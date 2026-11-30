@@ -1,5 +1,4 @@
-// Compiled from widget-descriptors.ts by build/typescript.mjs; edit that file.
-/* Revision-bound widget identity captured before a content module upgrades the DOM.
+/* Compiled from widget-descriptors.ts by build/typescript.mjs; edit that file. */ /* Revision-bound widget identity captured before a content module upgrades the DOM.
 
    A controller receives no caller-supplied declaration or scope. Leaf records the
    authored owner, its declared ancestors, and exhibit fence while the revision's
@@ -21,13 +20,14 @@ import { isElementName } from "../state/registry-contract.js";
 import { authoredParents } from "./projection/authored.js";
 import { readPart } from "../state/semantic-state.js";
 
-const byElement = new WeakMap();
+
+const byElement = new WeakMap                           ();
 const adoptedDescriptors = readPart((root) => root.document.descriptors);
 
-const parentOf = (element) =>
+const parentOf = (element         )                 =>
   authoredParents.has(element) ? authoredParents.get(element) : element.parentElement;
 
-const declaredAncestors = (element) => {
+const declaredAncestors = (element         ) => {
   const ancestors = [];
   for (let parent = parentOf(element); parent; parent = parentOf(parent))
     if (
@@ -45,21 +45,21 @@ const declaredAncestors = (element) => {
 // `tests/exhibit_cases.json` holds both runtimes to one set of cases. Asked of
 // authored parents, so a widget layout has moved still answers for where it was
 // written.
-const quotedBy = (element) => {
+const quotedBy = (element         ) => {
   for (let node = parentOf(element); node; node = parentOf(node))
     if (exhibits(node, runtime.registry[node.localName])) return true;
   return false;
 };
 
 export function stageWidgetDescriptors(
-  root = document,
-  documentContext = {
+  root                                        = document,
+  documentContext                               = {
     kind: "page",
     revision: runtime.currentRevision,
   },
 ) {
-  const captured = new Map();
-  const bindings = [];
+  const captured = new Map                          ();
+  const bindings                                                       = [];
   for (const element of declaredElements(root)) {
     if (!element.id) continue;
     const existing = byElement.get(element);
@@ -95,11 +95,13 @@ export function stageWidgetDescriptors(
 
 // Each staged descriptor on the element it stands for, before insertion can connect
 // the element's custom element.
-export function bindWidgetDescriptors(bindings) {
+export function bindWidgetDescriptors(
+  bindings                                                       ,
+) {
   for (const { element, descriptor } of bindings) byElement.set(element, descriptor);
 }
 
-export function widgetDescriptor(owner) {
+export function widgetDescriptor(owner         ) {
   const captured = byElement.get(owner);
   if (captured) return captured;
   // An element's descriptor is bound for its life, so a reader's paint doesn't follow
@@ -116,8 +118,8 @@ export function widgetDescriptor(owner) {
 // carry input back (a choose path, a drag grip), so an exhibit never takes the user's
 // edits. The answer is the one its controller's actions read, the descriptor's, or the
 // same rule for an element with no descriptor.
-export const quoted = (element) =>
+export const quoted = (element         ) =>
   widgetDescriptor(element)?.quoted ?? quotedBy(element);
 
-export const descriptorStillMatches = (owner, descriptor) =>
+export const descriptorStillMatches = (owner         , descriptor                  ) =>
   owner.id === descriptor.id && owner.localName === descriptor.tag;

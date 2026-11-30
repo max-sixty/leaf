@@ -1,5 +1,4 @@
-// Compiled from address.ts by build/typescript.mjs; edit that file.
-/* A thread's address: the `thread` query parameter of an entry's URL
+/* Compiled from address.ts by build/typescript.mjs; edit that file. */ /* A thread's address: the `thread` query parameter of an entry's URL
    (`?thread=<message-id>`, skills/leaf/references/threads.md), the one record of which
    thread an entry shows. It names the thread whose view stands open on the entry, the
    floating panel's or a margin card's, so a reload, a copied link, Back and Forward each
@@ -66,28 +65,41 @@ import { raiseError } from "../../transport/errors.js";
 import { fragmentTarget } from "../../readings/anchor-resolution.js";
 import { threadNamed } from "./state.js";
 
+
+
+
 // The query parameter that names the thread an entry shows.
 const PARAMETER = "thread";
 
 // The link to the message `id` (the header): this page's address naming it, without
 // a fragment.
-export function messageLink(id) {
+export function messageLink(id        ) {
   const url = new URL(location.href);
   url.searchParams.set(PARAMETER, id);
   url.hash = "";
   return url.href;
 }
 
-export function createThreadAddress({ shown, putAway, openPageThread }) {
+
+
+export function createThreadAddress({
+  shown,
+  putAway,
+  openPageThread,
+}
+
+
+
+ ) {
   // The thread an entry's URL names, by its id, or null.
-  const named = (url) => {
+  const named = (url     ) => {
     const name = url.searchParams.get(PARAMETER);
     return name ? (threadNamed(name)?.id ?? name) : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
   // parameter, which every entry history writes takes (records/history.js, `nameThread`).
-  function name(url) {
+  function name(url     ) {
     const open = untracked(shown)?.id ?? null;
     if (named(url) === open) return url;
     const renamed = new URL(url);
@@ -97,7 +109,7 @@ export function createThreadAddress({ shown, putAway, openPageThread }) {
   }
   // Each change of the thread that stands open renames the entry the user is on.
   function followOpenThread() {
-    let last;
+    let last                           ;
     return effect(() => {
       const open = shown()?.id ?? null;
       const changed = last !== undefined && open !== last;
@@ -106,7 +118,7 @@ export function createThreadAddress({ shown, putAway, openPageThread }) {
     });
   }
 
-  const claim = (url, record, intent) => {
+  const claim              = (url, record, intent) => {
     const id = named(url);
     const open = shown();
     const kept = record?.thread ?? null;
@@ -146,7 +158,7 @@ export function createThreadAddress({ shown, putAway, openPageThread }) {
   // (records/history.js, `beginRestoration`), or null where it names none. `restored` is an
   // arrival whose place the browser restored, a reload's or a traversal's into the
   // document.
-  function arrive(url, intent, { restored }) {
+  function arrive(url     , intent            , { restored }                       ) {
     const id = url.searchParams.get(PARAMETER);
     if (!id) return null;
     const beside = !restored && Boolean(fragmentTarget(url.hash));

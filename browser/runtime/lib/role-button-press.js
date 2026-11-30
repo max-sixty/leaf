@@ -1,5 +1,4 @@
-// Compiled from role-button-press.ts by build/typescript.mjs; edit that file.
-/* A button's keys for an element Leaf offers as a button without being one: a span
+/* Compiled from role-button-press.ts by build/typescript.mjs; edit that file. */ /* A button's keys for an element Leaf offers as a button without being one: a span
  * with `role="button"` and `data-lf-offer="button"`, such as a selectable offer
  * (controls.js), whose words must stay selectable, or a margin reading entry
  * (annotations/annotation-overlay/margin-projection.js), which turns between a press and a status
@@ -28,7 +27,7 @@
 
 export const ROLE_BUTTON_OFFER = '[role="button"][data-lf-offer="button"]:not(button)';
 
-const offerPressed = (ev) => {
+const offerPressed = (ev               ) => {
   const target = ev.composedPath()[0];
   return target instanceof HTMLElement &&
     target.matches(ROLE_BUTTON_OFFER) &&
@@ -37,7 +36,7 @@ const offerPressed = (ev) => {
     ? target
     : null;
 };
-let spaceOn = null;
+let spaceOn                     = null;
 addEventListener("keydown", (ev) => {
   const offer = offerPressed(ev);
   if (!offer || ev.defaultPrevented || ev.isComposing) return;

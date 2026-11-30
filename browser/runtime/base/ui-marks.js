@@ -1,5 +1,4 @@
-// Compiled from ui-marks.ts by build/typescript.mjs; edit that file.
-/* Which layer a node stands in: Leaf's chrome, a label a widget declared as the page
+/* Compiled from ui-marks.ts by build/typescript.mjs; edit that file. */ /* Which layer a node stands in: Leaf's chrome, a label a widget declared as the page
    speaking, or the document. Every reading that climbs out of a widget asks it, so it is
    answered here, from the marks Leaf's chrome wears, where dom/geometry.js and the passage
    readings both ask it and neither imports the other for it. The climb itself is the
@@ -15,7 +14,8 @@ import { closestAcross, isElement, overIn } from "../lib/shadow-tree.js";
 // Across the boundary as closestAcross does: the marker lives out in
 // the document, so a node inside a widget's shadow tree can only reach it by leaving the
 // tree, and a widget staged inside a reply would otherwise read as page content.
-export const inChrome = (node) => Boolean(node && closestAcross(node, ".lf-chrome"));
+export const inChrome = (node             ) =>
+  Boolean(node && closestAcross(node, ".lf-chrome"));
 
 // A label a widget writes, and which kind of word it is. Most are things to do — "Save",
 // "choose", a grip — and go with the rest of the UI on paper, out of reach of a
@@ -89,12 +89,20 @@ export const UI_MARKS = `.lf-ui, ${SAID}`;
 // it is stated once here so
 // that what a mark may hang on, what a settlement has emptied, and what a quote may
 // name cannot come apart.
-export const uiInside = (el, within) => Boolean(markedOver(el, ".lf-ui", SAID, within));
+export const uiInside = (
+  el                            ,
+  within                            ,
+) => Boolean(markedOver(el, ".lf-ui", SAID, within));
 // The nearest element at or over `el`, within `within`, that bears `mark`, unless one
 // bearing `over` stands nearer: the nearer mark decides, and `over` wins on one element.
-export const markedOver = (el, mark, over, within) => {
+export const markedOver = (
+  el                            ,
+  mark        ,
+  over        ,
+  within                            ,
+) => {
   const near = el && overIn(el, `${mark}, ${over}`, within);
   return near && !near.matches(over) ? near : null;
 };
-export const inUi = (node) =>
+export const inUi = (node                         ) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);

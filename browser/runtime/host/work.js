@@ -1,5 +1,4 @@
-// Compiled from work.ts by build/typescript.mjs; edit that file.
-/* Work projections read declared roles against one application publication.
+/* Compiled from work.ts by build/typescript.mjs; edit that file. */ /* Work projections read declared roles against one application publication.
  * Leaf owns the roles; a package maps its tags onto them in $work.widgets, which
  * composition holds to each tag's declaration (`registry.validation.validate_work_roles`),
  * so this reader takes the entries as given. It owns progress, assignments, report age
@@ -15,22 +14,66 @@ import { saidAt, reportSequence } from "./reports.js";
 import { controllerOf } from "./widget-controller.js";
 import { addressableName } from "../readings/addressable-names.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** One reading's scope (`workTree`) and its open widget obligations: those each goal holds, placed
  * once for every goal of the scope (`obligationsByRegion`); the ids of the widgets that
  * own one; and each goal's `stopped`, which a parent's reads again. */
 
-const widgets = () => registry.$work?.widgets ?? {};
 
-function workRole(element, role = null) {
+
+
+
+
+const widgets = ()                           => registry.$work?.widgets ?? {};
+
+
+
+
+
+
+
+
+
+
+function workRole(element                            , role              = null) {
   const spec = element ? widgets()[element.localName] : undefined;
   return spec && (!role || spec.role === role) ? spec : null;
 }
+
+
+
+
 
 /** A scope's goals and workers in document order, read in one walk. A goal's or worker's
  * children are those whose nearest work ancestor of any role is it; a goal's leaves are
  * the goals inside it, through any role but a nested scope, that have no child goal. */
 
-const append = (map, key, item) => {
+
+
+
+
+
+
+const append =       (map             , key   , item   ) => {
   const list = map.get(key);
   if (list) list.push(item);
   else map.set(key, [item]);
@@ -39,15 +82,15 @@ const append = (map, key, item) => {
 // for each goal (root AGENTS.md, "Responsiveness"). A nested scope's work is its own, so
 // the walk doesn't enter it. `root` is a scope, a goal, a worker, or the page or message
 // that stands in for a missing scope; a worker's walk is the worker alone.
-function workTree(root) {
+function workTree(root         )           {
   const roles = widgets();
-  const goals = [];
-  const workers = [];
-  const childGoals = new Map();
-  const childWorkers = new Map();
+  const goals                    = [];
+  const workers                      = [];
+  const childGoals                         = new Map();
+  const childWorkers                           = new Map();
   // Goals by their nearest goal ancestor.
-  const innerGoals = new Map();
-  const visit = (element, work, goal) => {
+  const innerGoals = new Map                                     ();
+  const visit = (element         , work                , goal                ) => {
     const role = roles[element.localName];
     if (role?.role === "goal") {
       const entry = { element, role };
@@ -65,8 +108,8 @@ function workTree(root) {
       if (roles[child.localName]?.role !== "scope") visit(child, inner, innerGoal);
   };
   visit(root, null, null);
-  const leafCache = new Map();
-  const leaves = (goal) => {
+  const leafCache = new Map                              ();
+  const leaves = (goal         )                      => {
     let found = leafCache.get(goal);
     if (!found) {
       found = (innerGoals.get(goal) ?? []).flatMap((inner) => [
@@ -80,33 +123,33 @@ function workTree(root) {
   return { goals, workers, childGoals, childWorkers, leaves };
 }
 
-function workAncestor(element, role) {
+function workAncestor(element                            , role              ) {
   for (let at = element; at; at = at.parentElement) if (workRole(at, role)) return at;
   return null;
 }
 
 // The role's state verb: the one widget value record on its state attribute, which
 // composition requires. It is also the role's report verb when the agent writes it.
-const stateVerb = (element, role) =>
+const stateVerb = (element         , role                       ) =>
   Object.entries(declarationFor(element)?.verbs ?? {}).find(
     ([, spec]) =>
       spec.unit === "widget" &&
       spec.record?.kind === "value" &&
       spec.record.attr === role.state,
-  )?.[0];
-function stateReport(element, role) {
+  )?.[0]          ;
+function stateReport(element         , role                       ) {
   const verb = stateVerb(element, role);
   return registry.$states[element.localName]?.[verb]?.writer === "agent" ? verb : null;
 }
-const roleState = (element, role, read) => {
+const roleState = (element         , role                       , read            ) => {
   const state = read(element).state[stateVerb(element, role)];
   return state && "value" in state ? state.value : null;
 };
 
-const actionReports = (element, action) =>
+const actionReports = (element         , action        ) =>
   reportSequence(element).filter((report) => report.action === action);
 
-function workerView({ element: worker, role }, read) {
+function workerView({ element: worker, role }                     , read            ) {
   const state = roleState(worker, role, read);
   const focus = role.on && worker.getAttribute(role.on);
   const reportVerb = stateReport(worker, role);
@@ -137,13 +180,13 @@ function workerView({ element: worker, role }, read) {
   };
 }
 
-const done = ({ element: goal, role }, read) => {
+const done = ({ element: goal, role }                   , read            ) => {
   return role.done.some((value) => value === roleState(goal, role, read));
 };
 
 // The elements of the obligations waiting on the user that `goal` holds (`obligationsByRegion`)
 // and owns itself: in its scope, under no nearer goal, and not a goal.
-function interventions(goal, open) {
+function interventions(goal         , open      ) {
   const scope = workAncestor(goal, "scope");
   return (
     (open.held.get(goal) ?? [])
@@ -161,7 +204,7 @@ function interventions(goal, open) {
   );
 }
 
-function stopped(entry, open, read) {
+function stopped(entry                   , open      , read            )          {
   const { element: goal } = entry;
   let result = open.stopped.get(goal);
   if (result === undefined) {
@@ -170,7 +213,7 @@ function stopped(entry, open, read) {
   }
   return result;
 }
-function stoppedNow(entry, open, read) {
+function stoppedNow(entry                   , open      , read            )          {
   const { element: goal, role } = entry;
   if (read(goal).thread.heldBy) return true;
   if (interventions(goal, open).length) return true;
@@ -181,12 +224,17 @@ function stoppedNow(entry, open, read) {
   return children.length ? children.some((child) => stopped(child, open, read)) : true;
 }
 
-function goalView(entry, open, workers, read) {
+function goalView(
+  entry                   ,
+  open      ,
+  workers                                             ,
+  read            ,
+) {
   const { element: goal, role } = entry;
   const leaves = open.tree.leaves(goal);
   const progressLeaves = leaves.length ? leaves : [entry];
   const liveWorkers = (open.tree.childWorkers.get(goal) ?? [])
-    .map((worker) => workers.get(worker))
+    .map((worker) => workers.get(worker)                                 )
     .filter((worker) => !worker.retired);
   const state = roleState(goal, role, read);
   const reportVerb = stateReport(goal, role);
@@ -229,13 +277,13 @@ const openWidgetObligations = readPart((root) =>
 // goal is. A goal or worker reads only its own work because neither's row reads its
 // siblings, and a worker's row reads nothing inside it, so a scope of N widgets that each
 // read their own row costs about the scope, not N times it.
-export function readWork(element) {
+export function readWork(element         ) {
   const scope = workAncestor(element, "scope");
   const own = workRole(element)?.role;
   const root =
     own === "goal" || own === "worker" ? element : (scope ?? authoredScope(element));
-  const readings = new Map();
-  const read = (element) => {
+  const readings = new Map                        ();
+  const read = (element         ) => {
     let reading = readings.get(element);
     if (!reading) {
       reading = controllerOf(element).read();
@@ -245,7 +293,7 @@ export function readWork(element) {
   };
   const obligations = openWidgetObligations();
   const tree = workTree(root);
-  const open = {
+  const open       = {
     tree,
     held: obligationsByRegion(
       tree.goals.map(({ element }) => element),

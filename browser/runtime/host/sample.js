@@ -1,5 +1,4 @@
-// Compiled from sample.ts by build/typescript.mjs; edit that file.
-/* A sample owns a disposable served page in an opaque browsing context. Its
+/* Compiled from sample.ts by build/typescript.mjs; edit that file. */ /* A sample owns a disposable served page in an opaque browsing context. Its
  * unguessable page URL grants native requests to its own document, assets and log;
  * presentation commands and observations cross a private port as values.
  * Allocation captures the owning widget's immutable revision and builds either its
@@ -118,6 +117,44 @@ import { exceptionRecord } from "../lib/exception.js";
 import { aborted } from "../base/abort.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A page can carry many samples. Their child documents each import the runtime;
 // upgrading them together can exhaust the browser's request pool before any child
 // finishes loading its module graph. Bound simultaneous loads across this page. A
@@ -129,12 +166,16 @@ const MAX_LOADING_SAMPLES = 3;
 // that will arrive does so within it.
 const SIZING_MS = 20_000;
 let loadingSamples = 0;
-const loadWaiters = [];
+const loadWaiters                 = [];
 let nextHost = 0;
-async function loadWithinLimit(work, signal) {
+async function loadWithinLimit   (
+  work                                             ,
+  signal             ,
+) {
   signal.throwIfAborted();
   if (loadingSamples === MAX_LOADING_SAMPLES) {
-    const { promise: turn, resolve: proceed } = Promise.withResolvers();
+    const { promise: turn, resolve: proceed }                             =
+      Promise.withResolvers();
     loadWaiters.push(proceed);
     await Promise.race([turn, aborted(signal)]);
     // A slot handed over before the abort is this load's to run and release.
@@ -160,19 +201,24 @@ async function loadWithinLimit(work, signal) {
 }
 
 // The child document left before answering a call.
-const departure = (message) => new DOMException(message, "SampleDepartedError");
+const departure = (message        ) => new DOMException(message, "SampleDepartedError");
 
-const mounted = new Map();
-export const isSampleFrame = (node) => mounted.has(node);
+const mounted = new Map                  ();
+export const isSampleFrame = (node      )                            =>
+  mounted.has(node);
 // A crop in the frame's viewport coordinates.
-export function sampleFrameImage(frame, crop) {
+export function sampleFrameImage(frame                   , crop            ) {
   const call = mounted.get(frame);
   if (!call) throw departure("Sample frame has departed");
   return call("image", crop);
 }
 
-const request = (url, body, headers = {}) =>
-  requestJson(
+const request =    (
+  url              ,
+  body        ,
+  headers                         = {},
+) =>
+  requestJson   (
     String(url),
     {
       method: "POST",
@@ -183,7 +229,9 @@ const request = (url, body, headers = {}) =>
     "sample",
   );
 
-function connectionMessage(value) {
+function connectionMessage(
+  value         ,
+)                                                                          {
   return (
     value !== null &&
     typeof value === "object" &&
@@ -199,16 +247,22 @@ function connectionMessage(value) {
 // `landed` is given where the reader saw the frame as its host mounted it, and is called
 // once what showed it to them need wait no longer (header).
 export function mountSample(
-  frame,
-  { template, source, window: asWindow = false },
-  landed = null,
-) {
+  frame                   ,
+  {
+    template,
+    source,
+    window: asWindow = false,
+  }
+
+   ,
+  landed                      = null,
+)             {
   if ((template == null) === (source == null))
     throw new Error("a sample needs either an authored template id or source document");
   // A template is declared in its revision's document or in a message's
   // markup, which the server reads from the log beside the current revision.
   let revision = runtime.currentRevision;
-  let message;
+  let message                    ;
   for (let owner = frame.parentElement; owner; owner = owner.parentElement) {
     const descriptor = widgetDescriptor(owner);
     if (!descriptor) continue;
@@ -216,24 +270,24 @@ export function mountSample(
     else if (source == null) message = descriptor.document.message;
     break;
   }
-  let current = null;
-  let samplePage = null;
+  let current                = null;
+  let samplePage                = null;
   let destroyed = false;
   // Asked again after each wait a load makes, during which `destroy` can run.
   const isDestroyed = () => destroyed;
-  let operation = null;
-  let closing = null;
-  let channel = null;
+  let operation                              = null;
+  let closing                          = null;
+  let channel                     = null;
   // Why the last channel closed: what a call aimed at its document rejects with.
-  let lost;
+  let lost         ;
   let nextId = 0;
-  let pendingInterface = null;
+  let pendingInterface                                           = null;
   let hasConnected = false;
-  let connectedNonce = null;
+  let connectedNonce                = null;
   const hostId = ++nextHost;
   const started = performance.now();
   let allocation = 0;
-  const record = (phase, detail = {}) =>
+  const record = (phase        , detail                     = {}) =>
     recordInteraction("sample", {
       host: hostId,
       template,
@@ -245,7 +299,7 @@ export function mountSample(
       phase,
       ...detail,
     });
-  const recordFailure = (error, detail = {}) =>
+  const recordFailure = (error         , detail                     = {}) =>
     record("failed", {
       error: {
         ...exceptionRecord(error),
@@ -257,15 +311,18 @@ export function mountSample(
       ...detail,
     });
   const lifetimeController = new AbortController();
-  const candidates = new Set();
-  const pending = new Map();
-  const listeners = {
+  const candidates = new Set             ();
+  const pending
+
+
+    = new Map();
+  const listeners                  = {
     input: new Set(),
     "current-location": new Set(),
     loading: new Set(),
     departed: new Set(),
   };
-  const notify = (type, detail) => {
+  const notify =                                (type   , detail                  ) => {
     for (const callback of listeners[type]) callback(detail);
   };
   keeps(
@@ -277,9 +334,9 @@ export function mountSample(
 
   // The block height the current document last reported, whether the reader asked for
   // that document's resizes, and the step that drops a resize waiting on them (header).
-  let height;
+  let height                    ;
   let theirs = landed !== null;
-  let dropHeld = null;
+  let dropHeld                      = null;
   const fit = () => {
     frame.style.height = `${height}px`;
   };
@@ -293,7 +350,7 @@ export function mountSample(
   // Take `reading` as the frame's height: at the page's next rendering, or now where
   // `immediate`. A resize the reader `asked` for applies whoever asked for the
   // document. A window's frame keeps its height, and its readings go unrecorded.
-  function resize(reading, { immediate = false, asked = false } = {}) {
+  function resize(reading        , { immediate = false, asked = false } = {}) {
     if (asWindow) return;
     height = reading;
     dropHeld?.();
@@ -311,7 +368,7 @@ export function mountSample(
     dropHeld = null;
     fit();
   }
-  let stopLooking = null;
+  let stopLooking                      = null;
   function land() {
     landed?.();
     landed = null;
@@ -347,12 +404,12 @@ export function mountSample(
   // until its deadline or a check's ask for near work, and otherwise until the
   // browser's first reading of the frame and then only while `rendered`.
 
-  let arriving = null;
-  let counted = null;
+  let arriving           = null;
+  let counted                      = null;
   // A block's deadline for its document's arrival out of view (`SIZING_MS`).
-  let sizing;
+  let sizing                                           ;
   let overdue = false;
-  function arrive(stage = arriving) {
+  function arrive(stage           = arriving) {
     arriving = stage;
     const heightOwed = stage === "drawing" && !asWindow && !near.asked();
     if (!heightOwed) {
@@ -379,10 +436,10 @@ export function mountSample(
       counted = null;
     }
   }
-  function moveOn(from, to) {
+  function moveOn(from          , to          ) {
     if (arriving === from) arrive(to);
   }
-  async function readVisibility(port, id) {
+  async function readVisibility(port             , id        ) {
     try {
       const outer = await readSampleVisibility();
       if (channel !== port) return;
@@ -404,7 +461,7 @@ export function mountSample(
       reportError(error);
     }
   }
-  function disconnect(reason) {
+  function disconnect(reason         ) {
     moveOn("drawing", null);
     channel?.close();
     channel = null;
@@ -417,7 +474,7 @@ export function mountSample(
   // allocation's own operation, so a reported failure already permits a fresh one.
   // A reload's upgrade, or a departure's wait, is not an operation: Reset then
   // allocates afresh.
-  function begin(work) {
+  function begin(work                      ) {
     const active = work;
     operation = active;
     host.ready = active;
@@ -427,7 +484,7 @@ export function mountSample(
     active.then(settled, settled);
     return active;
   }
-  async function settle(work) {
+  async function settle   (work                ) {
     try {
       return await work;
     } catch (error) {
@@ -440,7 +497,7 @@ export function mountSample(
     }
   }
   function interfaceReady() {
-    const completion = Promise.withResolvers();
+    const completion                                    = Promise.withResolvers();
     pendingInterface = completion;
     return completion.promise;
   }
@@ -453,7 +510,7 @@ export function mountSample(
     // operation's does.
     host.ready.catch(() => {});
   }
-  function failure(error) {
+  function failure(error         ) {
     if (pendingInterface) {
       const completion = pendingInterface;
       pendingInterface = null;
@@ -463,7 +520,7 @@ export function mountSample(
       notify("loading", undefined);
     }
   }
-  function connect(event) {
+  function connect(event                       ) {
     const data = event.data;
     if (
       !current ||
@@ -478,11 +535,13 @@ export function mountSample(
     const pair = new MessageChannel();
     const port = pair.port1;
     // Publish this private document endpoint at the existing diagnostic seam.
-    const entry = document.querySelector("script[data-lf-entry]");
+    const entry                           = document.querySelector(
+      "script[data-lf-entry]",
+    );
     if (!entry) throw new Error("A sample host needs the Leaf bootstrap entry");
     entry.lfDocumentPort = port;
     candidates.add(port);
-    port.onmessage = ({ data }) => {
+    port.onmessage = ({ data }                            ) => {
       if (data.type === "connected") {
         if (!candidates.has(port) || current !== owned || data.nonce !== nonce) return;
         candidates.delete(port);
@@ -606,7 +665,10 @@ export function mountSample(
 
   // What a pending call rejects with: the failure that retires the allocation, or
   // else the owner's cancellation.
-  function retire(reason, cause = new DOMException("sample replaced", "AbortError")) {
+  function retire(
+    reason        ,
+    cause          = new DOMException("sample replaced", "AbortError"),
+  ) {
     if (!current) return;
     const retiringDocument = connectedNonce;
     const previous = current;
@@ -643,7 +705,7 @@ export function mountSample(
     const loading = loadWithinLimit(async (release) => {
       if (isDestroyed()) throw new DOMException("sample destroyed", "AbortError");
       record("allocating");
-      const { url, page } = await request(
+      const { url, page } = await request                    (
         pageUrl("api/samples"),
         { template, source, message },
         revision ? { "Leaf-View-Revision": String(revision) } : {},
@@ -699,7 +761,13 @@ export function mountSample(
     return operation ?? begin(replace());
   }
 
-  function call(method, detail) {
+
+
+
+  function call(
+    method              ,
+    detail                                        ,
+  )                        {
     const ready = host.ready;
     return ready.then(() => {
       if (ready !== host.ready || !channel) throw lost;
@@ -715,7 +783,7 @@ export function mountSample(
   // (readings/presentation.js, `startNearWork`) asks each upgraded child document the same, once,
   // and counts the child as arriving until it has started that work. The check waits
   // for each document itself (render_checks.py, `start_near_work`).
-  let askedNear = null;
+  let askedNear                = null;
   function nearWork() {
     if (!near.asked() || !channel || pendingInterface || askedNear === connectedNonce)
       return;
@@ -726,7 +794,7 @@ export function mountSample(
     nearWork();
     arrive();
   });
-  const host = {
+  const host             = {
     ready: replace(),
     reset,
     // Full view keeps the realm, log and native editor; only its allocation changes.
@@ -785,7 +853,7 @@ export function mountSample(
       return closing;
     },
   };
-  const departing = (event) => {
+  const departing = (event                     ) => {
     if (!event.persisted) void host.destroy();
   };
   window.addEventListener("pagehide", departing);

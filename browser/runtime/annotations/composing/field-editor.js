@@ -1,5 +1,4 @@
-// Compiled from field-editor.ts by build/typescript.mjs; edit that file.
-/* A field's editor: CodeMirror under the runtime's text field (text-field.js), and the
+/* Compiled from field-editor.ts by build/typescript.mjs; edit that file. */ /* A field's editor: CodeMirror under the runtime's text field (text-field.js), and the
  * Markdown preview that draws the field's source the way a sent message reads.
  *
  * CodeMirror loads on request (`loadFieldEditor`; text-field.js says when). Only what
@@ -27,14 +26,68 @@ import {
 } from "../../lib/markdown.js";
 import { isCanonicalMediaUrl, scopedMediaUrl } from "../../records/media.js";
 
-const indentation = (text) => text.length - text.replace(/^[ \t]*/, "").length;
-const trailingIndentation = (text) => text.length - text.replace(/[ \t]*$/, "").length;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const indentation = (text        ) => text.length - text.replace(/^[ \t]*/, "").length;
+const trailingIndentation = (text        ) =>
+  text.length - text.replace(/[ \t]*$/, "").length;
 // A fenced or an indented code block; only a file reads indentation as code.
-const isCode = (token) => token.type === "fence" || token.type === "code_block";
+const isCode = (token       ) => token.type === "fence" || token.type === "code_block";
 
 // Whether the selection touches [from, to], ends included: the caret standing just
 // after a closing backtick still reveals it, so the user can delete what they see.
-const touches = (state, from, to) =>
+const touches = (state             , from        , to        ) =>
   state.selection.ranges.some((range) => range.from <= to && range.to >= from);
 
 // The draft as the renderer reads it, placed. A last line holding nothing past its
@@ -48,13 +101,13 @@ const touches = (state, from, to) =>
 // the draft it would leave, to choose its edit, and the field reading the draft the key
 // leaves parse it once.
 const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
-const lastRead = {
+const lastRead                                                                    = {
   source: null,
   message: false,
   placed: [],
 };
 /** @param message the reading (lib/markdown.js, `renderMarkdown`) */
-const readSource = (source, message) => {
+const readSource = (source        , message         ) => {
   if (lastRead.source === source && lastRead.message === message)
     return lastRead.placed;
   const placed = BARE.test(source.slice(source.lastIndexOf("\n") + 1))
@@ -65,14 +118,19 @@ const readSource = (source, message) => {
   if (placed.length) Object.assign(lastRead, { source, message, placed });
   return placed;
 };
-const read = (state, message) => readSource(state.doc.toString(), message);
+const read = (state             , message         ) =>
+  readSource(state.doc.toString(), message);
 
 // The characters a draft shows, whitespace aside, each with how often, in the reading
 // `read` takes: a bare last line holds a word nothing shows yet. The last few drafts'
 // are kept, as a key weighs each of its candidate edits against the draft before it,
 // and the edit it makes is the draft the next key starts from.
-const recentlyShown = [];
-const shownCharacters = (source, message) => {
+const recentlyShown
+
+
+
+    = [];
+const shownCharacters = (source        , message         ) => {
   const kept = recentlyShown.find((r) => r.source === source && r.message === message);
   if (kept) return kept.shown;
   const word = BARE.test(source.slice(source.lastIndexOf("\n") + 1)) ? "\u2063" : "";
@@ -82,29 +140,49 @@ const shownCharacters = (source, message) => {
   return shown;
 };
 // The characters of `text`, whitespace aside, each with how often.
-const counted = (text) => {
-  const counts = new Map();
+const counted = (text        ) => {
+  const counts = new Map                ();
   for (const ch of text.replace(/\s/g, "")) counts.set(ch, (counts.get(ch) ?? 0) + 1);
   return counts;
 };
 
 // Columns of leading whitespace, a tab reaching the next multiple of four, as the
 // renderer counts them.
-const columns = (text) => {
+const columns = (text        ) => {
   let col = 0;
   for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
   return col;
 };
 
+
+
+
+
+
 const ITEM = "list_item_open";
 const LIST = /^(bullet|ordered)_list_open$/;
 
+
+
+
+
+
+
+
+
+
+
 // The parser places a list before its items. Build the ownership from each list's
 // range and level once; consumers retain the containing list and its complete items.
-function readLists(placed) {
-  const open = [];
-  const groups = [];
-  const items = [];
+function readLists(placed              ) {
+  const open
+
+
+
+
+      = [];
+  const groups                = [];
+  const items             = [];
   for (const placement of placed) {
     for (
       let last = open.at(-1);
@@ -152,7 +230,7 @@ function readLists(placed) {
 
 // A list item's reading takes in the blank lines after its blocks, but words typed on
 // one stand outside it: it ends with its last block, or its last item's marker line.
-const itemEnd = (placed, item) =>
+const itemEnd = (placed              , item           ) =>
   Math.max(
     ...placed
       .filter(
@@ -175,18 +253,24 @@ const itemEnd = (placed, item) =>
  * changes to `source`, none for an item with nowhere to go (the first in its list, or
  * one in no other item), or null where the selection is in no list item. Touch has
  * no Tab: typing the spaces nests an item there, as it does anywhere. */
-export function nestItems(source, placed, from, to, deeper) {
+export function nestItems(
+  source        ,
+  placed              ,
+  from        ,
+  to        ,
+  deeper         ,
+) {
   const starts = [0];
   for (let at = source.indexOf("\n"); at !== -1; at = source.indexOf("\n", at + 1))
     starts.push(at + 1);
-  const lineStart = (pos) => source.slice(0, pos).lastIndexOf("\n") + 1;
-  const lineEnd = (start) => {
+  const lineStart = (pos        ) => source.slice(0, pos).lastIndexOf("\n") + 1;
+  const lineEnd = (start        ) => {
     const at = source.indexOf("\n", start);
     return at === -1 ? source.length : at;
   };
   const { groups, items } = readLists(placed);
-  const end = (item) => Math.min(source.length, itemEnd(placed, item));
-  const within = (c, at) => c.from <= at && at < c.to;
+  const end = (item           ) => Math.min(source.length, itemEnd(placed, item));
+  const within = (c           , at        ) => c.from <= at && at < c.to;
   const first = lineStart(from);
   const last = to > from && lineStart(to) === to ? lineStart(to - 1) : lineStart(to);
   const holding = items.filter((i) => i.from <= first && first < end(i)).at(-1);
@@ -195,23 +279,24 @@ export function nestItems(source, placed, from, to, deeper) {
   );
   if (!chosen.length) return null;
 
-  const above = (i) => i.list.items.findLast((s) => s.from < i.from);
-  const parent = (i) => {
+  const above = (i          ) => i.list.items.findLast((s) => s.from < i.from);
+  const parent = (i          ) => {
     const list = i.list.placement;
     return items.findLast(
       (c) => c.token.level === list.token.level - 1 && within(c, list.from),
     );
   };
   // The marker of the item after `c` in its list.
-  const next = ({ token }) => `${token.info && Number(token.info) + 1}${token.markup}`;
+  const next = ({ token }               ) =>
+    `${token.info && Number(token.info) + 1}${token.markup}`;
   // Where an item's line starts past the `>` of the quotes it stands in, the column
   // its marker stands at past that, its marker, and the columns from the marker to
   // its words, one for an item with none or more than four, as the renderer reads it.
-  const quotes = (i) =>
+  const quotes = (i               ) =>
     placed
       .filter((c) => isBlockPlacement(c, "blockquote_open"))
       .filter((c) => c.token.level < i.token.level && within(c, i.from));
-  const base = (i, start) =>
+  const base = (i               , start        ) =>
     Math.max(
       start,
       ...quotes(i)
@@ -219,7 +304,7 @@ export function nestItems(source, placed, from, to, deeper) {
         .filter(([a]) => a >= start && a <= lineEnd(start))
         .map(([, b]) => b),
     );
-  const shape = (i) => {
+  const shape = (i               ) => {
     const at = base(i, i.from);
     const [a, b] = i.markers[0];
     const mark = source.slice(a, b).trimEnd();
@@ -236,8 +321,8 @@ export function nestItems(source, placed, from, to, deeper) {
     };
   };
 
-  const changes = [];
-  const moved = [];
+  const changes                                                 = [];
+  const moved                                           = [];
   for (const item of chosen) {
     if (moved.some(({ item: m }) => m.from < item.from && item.from < end(m))) continue;
     const own = shape(item);
@@ -343,7 +428,7 @@ const FACE_ELEMENTS = {
 };
 // The gap two blocks' margins leave between them, collapsed as the platform collapses
 // adjoining margins, in px or as CSS over the two a gap line names (`standBlocks`).
-const collapsed = (a, b) => Math.max(a, b, 0) + Math.min(a, b, 0);
+const collapsed = (a        , b        ) => Math.max(a, b, 0) + Math.min(a, b, 0);
 const GAP =
   "calc(max(var(--lf-gap-end), var(--lf-gap-start), 0px) + " +
   "min(var(--lf-gap-end), var(--lf-gap-start), 0px))";
@@ -353,7 +438,7 @@ const GAP =
 // element standing beside the field, in its place among its siblings, so the page's own
 // rules, which skip Leaf's interface, and its density reach the probe's blocks as they
 // reach the display's. A list's outer margins collapse with its first and last items'.
-export function readFaces(field, display) {
+export function readFaces(field             , display             ) {
   const probe = display.cloneNode(false);
   probe.removeAttribute("id");
   probe.setAttribute("aria-hidden", "true");
@@ -373,7 +458,7 @@ export function readFaces(field, display) {
   const liNode = FACE_ELEMENTS.li();
   const ulNode = FACE_ELEMENTS.ul();
   ulNode.append(FACE_ELEMENTS.li(), liNode);
-  const nodes = [];
+  const nodes                          = [];
   probe.append(document.createElement("div"));
   for (const [tag, create] of Object.entries(FACE_ELEMENTS)) {
     if (tag === "li") continue;
@@ -396,9 +481,9 @@ export function readFaces(field, display) {
   // Type the field already inherits stays inherited.
   const own = getComputedStyle(field);
   const TYPE = ["font-size", "line-height", "font-weight", "letter-spacing"];
-  const readFace = (node) => {
+  const readFace = (node             )            => {
     const style = getComputedStyle(node);
-    const px = (value) => Number.parseFloat(value) || 0;
+    const px = (value        ) => Number.parseFloat(value) || 0;
     return {
       type: TYPE.filter(
         (name) => style.getPropertyValue(name) !== own.getPropertyValue(name),
@@ -420,11 +505,11 @@ export function readFaces(field, display) {
   // A cell's type leaves out its line height, which the field keeps as the factor of
   // its size the sent table sets (text-field.js), since a computed height in pixels
   // would hold a code span in the cell to the cell's line rather than its own.
-  const cell = (row) => {
+  const cell = (row                     ) => {
     const [first, middle, last] = [...row.cells].map((c) => getComputedStyle(c));
     return {
       face: {
-        ...readFace(row.cells[1]),
+        ...readFace(row.cells[1]               ),
         // Stated whole, as the row inherits the table's type, not the field's.
         type: `font-size: ${middle?.fontSize}; font-weight: ${middle?.fontWeight}; letter-spacing: ${middle?.letterSpacing}`,
       },
@@ -434,7 +519,7 @@ export function readFaces(field, display) {
   };
   const th = cell(headRow),
     td = cell(bodyRow);
-  const faces = nodes.map(([tag, node]) => [
+  const faces                        = nodes.map(([tag, node]) => [
     tag,
     tag === "li"
       ? li
@@ -485,7 +570,7 @@ export function readFaces(field, display) {
 // A code block's lines as its reading holds them, and the number of the source line
 // holding the first: the line after a fence's own, or the fence's own where words stand
 // on it (lib/markdown.js, `fence_words`).
-function codeRows(state, c) {
+function codeRows(state             , c             ) {
   const markers = c.markers ?? [];
   const opening = state.doc.lineAt(c.from);
   const inline = markers.length > 0 && (markers[0]?.[1] ?? 0) < opening.to;
@@ -500,7 +585,7 @@ function codeRows(state, c) {
 }
 
 // Calls `each` with every line of `doc` that holds a position from `from` up to `to`.
-function eachLine(doc, from, to, each) {
+function eachLine(doc      , from        , to        , each                      ) {
   for (let at = from; at < to;) {
     const current = doc.lineAt(at);
     each(current);
@@ -511,7 +596,11 @@ function eachLine(doc, from, to, each) {
 // The one edit that turns `was` into `put`, starting at `at` in the document: the run
 // between their longest common prefix and the longest common suffix that doesn't
 // overlap it.
-function differing(was, put, at = 0) {
+function differing(
+  was        ,
+  put        ,
+  at         = 0,
+)                                               {
   const most = Math.min(was.length, put.length);
   let head = 0;
   while (head < most && was[head] === put[head]) head++;
@@ -535,16 +624,16 @@ function differing(was, put, at = 0) {
 // item after the first in a list stands its gap above it.
 // The display trims the outer margins of its first and last blocks, so the field
 // leaves none there, but a list's first and last items keep theirs.
-const blockTag = (token) => (isCode(token) ? "pre" : token.tag);
+const blockTag = (token       ) => (isCode(token) ? "pre" : token.tag);
 const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
 
 // Whether a line, by its number, is blank where it stands: it holds nothing but spaces,
 // tabs and the `>` of the quotes around it, no block opens on it, and no paragraph,
 // heading, table or code block covers it. So a blank line inside code is not blank, nor
 // a `>` that code shows, nor a link's definition, which the parser keeps for itself.
-function blankLines(doc, placed) {
-  const taken = new Set();
-  const quotes = new Map();
+function blankLines(doc      , placed              ) {
+  const taken = new Set        ();
+  const quotes = new Map                ();
   for (const { token, from, to } of placed) {
     if (!token.block) continue;
     const first = doc.lineAt(from).number;
@@ -555,7 +644,7 @@ function blankLines(doc, placed) {
     if (CONTAINER.test(token.type)) continue;
     for (let n = first + 1; n <= last; n++) taken.add(n);
   }
-  return (n) => {
+  return (n        ) => {
     if (taken.has(n)) return false;
     let text = doc.line(n).text;
     for (let quote = quotes.get(n) ?? 0; quote > 0; quote--)
@@ -563,15 +652,20 @@ function blankLines(doc, placed) {
     return /^[ \t]*$/.test(text);
   };
 }
-function standBlocks(state, blocks, out, line) {
-  const named = (from, cls) => out.push(line(cls).range(from));
+function standBlocks(
+  state             ,
+  blocks              ,
+  out                     ,
+  line                                   ,
+) {
+  const named = (from        , cls        ) => out.push(line(cls).range(from));
   // One blank line stands as the gap. In a run of them, the first and last lines stand
   // as the gaps the prose leaves above and below a paragraph, and each line between as
   // one of its lines, so every Return shows a line. Words typed on the one line between
   // two gaps move nothing. In a longer run, the lines beside the new paragraph become its
   // gaps, so the words below it rise by a line less a gap. The display draws the run as
   // one gap, and saving writes it as one blank line (`oneLinePerGap`).
-  const gapLines = (from, to, prior, next) => {
+  const gapLines = (from        , to        , prior        , next        ) => {
     const first = state.doc.lineAt(from);
     const last = state.doc.lineAt(to - 1);
     if (first.number === last.number) {
@@ -585,9 +679,9 @@ function standBlocks(state, blocks, out, line) {
   };
   // The block before the one being read in each container still open, by level: the
   // draft itself and each quote. A list's items stand apart by their own gap.
-  const before = [];
-  const open = [];
-  let item = null;
+  const before                                         = [];
+  const open                                                = [];
+  let item                        = null;
   const blank = blankLines(state.doc, blocks);
   for (const { token, from, to } of blocks) {
     if (!token.block) continue;
@@ -641,7 +735,7 @@ function standBlocks(state, blocks, out, line) {
   }
 }
 
-let loaded = null;
+let loaded                                                 = null;
 /** The field's editor, CodeMirror loaded under it. The renderer loads beside it, so an
  * editor never stands without the reading its preview and Shift+Enter (`continueBlocks`)
  * take, which made a Shift+Enter pressed as the field opened a plain line. */
@@ -674,12 +768,13 @@ function fieldEditor(
     invertedEffects,
     insertNewline,
     ChangeSet,
-  },
-  LeafEditorView,
+  }                   ,
+  LeafEditorView                                   ,
 ) {
   // A step an owner recorded in the words' history (`record`): `run` makes it happen when
   // the history reaches it, and `back` is the step the other way.
-  const ownerStep = StateEffect.define();
+  const ownerStep                                                         =
+    StateEffect.define();
 
   const hide = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
@@ -691,7 +786,7 @@ function fieldEditor(
   // A container's marker in its source, a quote's `>` or an item's bullet or number,
   // unseen or shown, and the run of them that opens a line (`decorate`), which holds the
   // room kept at its end.
-  const markerFace = (kind) => ({
+  const markerFace = (kind                  ) => ({
     hidden: Decoration.mark({
       class: `lf-md-marker lf-md-${kind}-marker lf-md-unseen`,
       attributes: { "aria-hidden": "true" },
@@ -707,7 +802,7 @@ function fieldEditor(
   });
   // A cell's `|`, unseen or shown, taking no room: the one opening a cell stands in the
   // padding before its words, and the one closing a row after them.
-  const pipeFace = (side) => ({
+  const pipeFace = (side                  ) => ({
     hidden: Decoration.mark({
       class: `lf-md-pipe lf-md-pipe-${side} lf-md-unseen`,
       attributes: { "aria-hidden": "true" },
@@ -720,7 +815,7 @@ function fieldEditor(
   // the table's edge room after it. It holds every character of its stretch of the
   // row, and the hidden spaces at its ends, since anything outside every cell would
   // stand in the grid as a cell of its own.
-  const cellFace = (align, end) =>
+  const cellFace = (align        , end         ) =>
     Decoration.mark({
       class: `lf-md-cell lf-md-align-${align}${end ? " lf-md-cell-end" : ""}`,
       inclusive: true,
@@ -729,20 +824,22 @@ function fieldEditor(
     start: [cellFace("start", false), cellFace("start", true)],
     center: [cellFace("center", false), cellFace("center", true)],
     right: [cellFace("right", false), cellFace("right", true)],
-  };
+  }         ;
   // A column's alignment, as the renderer reads its delimiter: a left one is the
   // start's.
-  const alignment = (align) =>
+  const alignment = (align                    ) =>
     align === "center" || align === "right" ? align : "start";
   // The room a container's marker takes in a run, for a container whose marker the line
   // doesn't hold, as a quote's lazy line and an item's later line don't, so the markers
   // before it stand in their own containers' insets.
   class Inset extends WidgetType {
-    constructor(kind) {
+
+
+    constructor(kind                  ) {
       super();
       this.kind = kind;
     }
-    eq(other) {
+    eq(other       ) {
       return other.kind === this.kind;
     }
     toDOM() {
@@ -756,7 +853,7 @@ function fieldEditor(
     quote: Decoration.widget({ widget: new Inset("quote"), side: -1 }),
     item: Decoration.widget({ widget: new Inset("item"), side: -1 }),
   };
-  const line = (cls) => Decoration.line({ class: cls });
+  const line = (cls        ) => Decoration.line({ class: cls });
   // A quote and a list item are each a box around their lines, as the message's
   // blockquote and li are, so a nested one stands inside its container with the
   // container's rule and inset beside it, and so does a code block in either. An item
@@ -770,7 +867,12 @@ function fieldEditor(
   // block's frame replaced its quote's; and boxes for quotes alone, which put a quote's
   // rule outside the item holding it, and the item's bullet inside the quote.
   const BULLETS = ["lf-md-disc", "lf-md-circle", "lf-md-square"];
-  const box = (from, to, level, attributes) =>
+  const box = (
+    from        ,
+    to        ,
+    level        ,
+    attributes                        ,
+  ) =>
     BlockWrapper.create({
       tagName: "div",
       attributes: { ...attributes, "data-lf-level": String(level) },
@@ -779,7 +881,7 @@ function fieldEditor(
 
   // The inline constructs the preview draws, by the renderer's token type: each as the
   // element the renderer sends it as.
-  const INLINE = {
+  const INLINE                                                = {
     code_inline: Decoration.mark({ tagName: "code" }),
     em_open: Decoration.mark({ tagName: "em" }),
     strong_open: Decoration.mark({ tagName: "strong" }),
@@ -791,15 +893,18 @@ function fieldEditor(
   // renderer gives page media (records/page-markdown.js, `pageLinks`). A press on it puts the
   // caret in its source.
   class Picture extends WidgetType {
-    constructor(src, alt) {
+
+
+
+    constructor(src        , alt        ) {
       super();
       this.src = isCanonicalMediaUrl(src) ? scopedMediaUrl(src) : src;
       this.alt = alt;
     }
-    eq(other) {
+    eq(other         ) {
       return other.src === this.src && other.alt === this.alt;
     }
-    toDOM(view) {
+    toDOM(view            ) {
       const img = document.createElement("img");
       img.className = "lf-md-picture";
       img.alt = this.alt;
@@ -832,11 +937,13 @@ function fieldEditor(
   });
   // The character an entity names, where the message shows it.
   class Spelled extends WidgetType {
-    constructor(shown) {
+
+
+    constructor(shown        ) {
       super();
       this.shown = shown;
     }
-    eq(other) {
+    eq(other         ) {
       return other.shown === this.shown;
     }
     toDOM() {
@@ -851,11 +958,13 @@ function fieldEditor(
   // A task item's box, as the message draws it: disabled, so it shows the state the
   // source writes, which only the source changes.
   class TaskBox extends WidgetType {
-    constructor(checked) {
+
+
+    constructor(checked         ) {
       super();
       this.checked = checked;
     }
-    eq(other) {
+    eq(other         ) {
       return other.checked === this.checked;
     }
     toDOM() {
@@ -872,29 +981,45 @@ function fieldEditor(
   }
 
   // The draft's decorations, and the boxes its quotes and list items stand in.
-  function decorate(state, placed) {
-    const out = [];
-    const runs = [];
-    const boxes = [];
+  function decorate(state             , placed              ) {
+    const out                      = [];
+    const runs                      = [];
+    const boxes                        = [];
     // The lines whose leading
     // spaces the message drops, by the level of the block they lead, the blocks whose
     // lines draw their own leading spaces (code, by its reading, and a rule), the
     // containers' markers, and the containers.
-    const items = new Map(readLists(placed).items.map((item) => [item.source, item]));
-    const leads = [];
-    const whole = [];
+    const items                           = new Map(
+      readLists(placed).items.map((item) => [item.source, item]),
+    );
+    const leads                     = [];
+    const whole                     = [];
     // The table whose rows the placements after it read.
-    let table = null;
-    const opening = [];
-    const held = [];
+    let table
+
+
+
+
+
+             = null;
+    const opening
+
+
+
+
+
+
+        = [];
+    const held                                                                        =
+      [];
     // Where the markers end that open the line starting at `line` for the containers
     // outside `level`: a block inside them starts on that line no earlier.
-    const after = (line, level) =>
+    const after = (line        , level        ) =>
       Math.max(
         line,
         ...opening.filter((m) => m.line === line && m.level < level).map((m) => m.to),
       );
-    const add = (from, to, deco) => {
+    const add = (from        , to        , deco            ) => {
       if (from >= to) return;
       // A hidden range may not hold a line break; such syntax stays drawn.
       if (deco === hide && state.doc.sliceString(from, to).includes("\n")) deco = dim;
@@ -914,7 +1039,7 @@ function fieldEditor(
         else if (touched) add(a, b, dim);
         else out.push(Decoration.replace({ widget: new Spelled(shown) }).range(a, b));
       }
-      const words =
+      const words                               =
         token.type === "code_inline"
           ? [from + token.markup.length, to - token.markup.length]
           : content;
@@ -1076,8 +1201,8 @@ function fieldEditor(
         leads.push([row.from, table.level]);
         // A row the field reads a bare last line as holding (`read`) stands past the
         // draft's end.
-        const at = (n) => Math.min(n, row.to);
-        const spans = placement.markers.map(([a, b]) => [at(a), at(b)]);
+        const at = (n        ) => Math.min(n, row.to);
+        const spans = placement.markers.map(([a, b]) => [at(a), at(b)]         );
         const { aligns, shown, level } = table;
         const cells = spans.slice(0, aligns.length);
         const surplus = spans[aligns.length];
@@ -1109,7 +1234,7 @@ function fieldEditor(
           const words = [
             a + text.length - text.trimStart().length,
             a + text.trimEnd().length,
-          ];
+          ]         ;
           if (pipe !== null) add(pipe, pipe + 1, pipeFaces.open[face]);
           add(a, words[0], hide);
           add(words[1], b, hide);
@@ -1212,7 +1337,7 @@ function fieldEditor(
     // of the containers outside it.
     opening.sort((a, b) => a.from - b.from);
 
-    const groups = [];
+    const groups                                                       = [];
     for (const marker of opening) {
       const prior = groups.at(-1);
       if (prior && marker.from === prior.last.to) {
@@ -1256,7 +1381,7 @@ function fieldEditor(
   // motions extend one. Where a line wraps, one offset ends a row and starts the next;
   // the motion's `assoc` says which the caret stands at, so the caret is drawn there and
   // the next motion steps from that row. The motion's goal column carries on too.
-  const headTo = (range, moved) =>
+  const headTo = (range                , moved                ) =>
     EditorSelection.range(
       range.anchor,
       moved.head,
@@ -1274,52 +1399,60 @@ function fieldEditor(
   // Without Shift, a selection collapses to its end that way, as CodeMirror's own step
   // does, the caret standing where the selection's highlight ended: at a wrap, the end
   // of the row above for its last end, and the start of the next for its first.
-  const lineStep = (forward, extend) => (view) => {
-    const { selection, doc } = view.state;
-    const moved = EditorSelection.create(
-      selection.ranges.map((range) => {
-        if (!extend && !range.empty)
-          return EditorSelection.cursor(
-            forward ? range.to : range.from,
-            forward ? -1 : 1,
-          );
-        let step = view.moveVertically(range, forward);
-        const here = view.lineBlockAt(range.head);
-        const at = forward ? here.to + 1 : here.from - 1;
-        const beside = at >= 0 && at <= doc.length ? view.lineBlockAt(at) : null;
-        const passed = (block) => step.head < block.from || step.head > block.to;
-        if (beside && passed(here) && passed(beside) && step.goalColumn !== undefined) {
-          const head = view.posAtCoords(
-            {
-              x: view.contentDOM.getBoundingClientRect().left + step.goalColumn,
-              y: view.documentTop + beside.top + beside.height / 2,
-            },
-            false,
-          );
-          step = EditorSelection.cursor(head, 0, undefined, step.goalColumn);
-        }
-        return extend ? headTo(range, step) : step;
-      }),
-      selection.mainIndex,
-    );
-    // A step that moves no caret leaves the press to the keys after this one, as Down
-    // on the last line leaves a code block (`leaveCode`), though it would drop the goal
-    // column a vertical step carries.
-    if (
-      moved.ranges.every(
-        (range, at) =>
-          range.anchor === selection.ranges[at]?.anchor &&
-          range.head === selection.ranges[at].head,
+  const lineStep =
+    (forward         , extend         )                                  =>
+    (view) => {
+      const { selection, doc } = view.state;
+      const moved = EditorSelection.create(
+        selection.ranges.map((range) => {
+          if (!extend && !range.empty)
+            return EditorSelection.cursor(
+              forward ? range.to : range.from,
+              forward ? -1 : 1,
+            );
+          let step = view.moveVertically(range, forward);
+          const here = view.lineBlockAt(range.head);
+          const at = forward ? here.to + 1 : here.from - 1;
+          const beside = at >= 0 && at <= doc.length ? view.lineBlockAt(at) : null;
+          const passed = (block           ) =>
+            step.head < block.from || step.head > block.to;
+          if (
+            beside &&
+            passed(here) &&
+            passed(beside) &&
+            step.goalColumn !== undefined
+          ) {
+            const head = view.posAtCoords(
+              {
+                x: view.contentDOM.getBoundingClientRect().left + step.goalColumn,
+                y: view.documentTop + beside.top + beside.height / 2,
+              },
+              false,
+            );
+            step = EditorSelection.cursor(head, 0, undefined, step.goalColumn);
+          }
+          return extend ? headTo(range, step) : step;
+        }),
+        selection.mainIndex,
+      );
+      // A step that moves no caret leaves the press to the keys after this one, as Down
+      // on the last line leaves a code block (`leaveCode`), though it would drop the goal
+      // column a vertical step carries.
+      if (
+        moved.ranges.every(
+          (range, at) =>
+            range.anchor === selection.ranges[at]?.anchor &&
+            range.head === selection.ranges[at].head,
+        )
       )
-    )
-      return false;
-    view.dispatch({
-      selection: moved,
-      scrollIntoView: true,
-      userEvent: "select",
-    });
-    return true;
-  };
+        return false;
+      view.dispatch({
+        selection: moved,
+        scrollIntoView: true,
+        userEvent: "select",
+      });
+      return true;
+    };
   const LINE_STEPS = [
     {
       key: "ArrowUp",
@@ -1340,7 +1473,7 @@ function fieldEditor(
   // reading. Taken again when the words change or the renderer arrives. The preview,
   // Shift+Enter and the joints below read it from the state, where CodeMirror takes a
   // replacement across a line break.
-  const readField = (state) => ({
+  const readField = (state             ) => ({
     placed: read(state, state.facet(message)),
     judged: markdownReady(),
   });
@@ -1350,23 +1483,25 @@ function fieldEditor(
       tr.docChanged || markdownReady() !== value.judged ? readField(tr.state) : value,
   });
 
-  const container = (c) =>
+  const container = (c           )                          =>
     isBlockPlacement(c, "blockquote_open") || isBlockPlacement(c, "list_item_open");
-  const item = (c) => c !== undefined && isBlockPlacement(c, "list_item_open");
+  const item = (c                       )                     =>
+    c !== undefined && isBlockPlacement(c, "list_item_open");
   // Whether a quote or list item, as the renderer reads it, holds a line (`itemEnd`).
   // An item ends at its parsed end or before, so one ending earlier needs no reading of
   // its end, which scans the draft.
-  const holding = (placed, line) => (c) =>
+  const holding = (placed              , line      ) => (c           ) =>
     c.from <= line.from &&
     line.from < c.to &&
     (!item(c) || line.from < itemEnd(placed, c));
-  const markerOn = (c, l) => c.markers.find(([a]) => a >= l.from && a <= l.to);
+  const markerOn = (c                    , l      ) =>
+    c.markers.find(([a]) => a >= l.from && a <= l.to);
   // Where the markers that open a line end.
-  const opened = (l, among) =>
+  const opened = (l      , among                      ) =>
     Math.max(l.from, ...among.map((c) => markerOn(c, l)?.[1] ?? l.from));
   // A line a container holds without its marker carries the quote's `>`, or the item's
   // indent.
-  const carried = (c) =>
+  const carried = (c                    ) =>
     isBlockPlacement(c, "blockquote_open") ? "> " : " ".repeat(c.token.lfSource.indent);
 
   // A field that edits a Markdown body in place reads its words as the body does, as a
@@ -1378,13 +1513,13 @@ function fieldEditor(
   // field as it does in the body. It is never revealed, since revealing it would rewrap
   // the paragraph under the caret.
   const joint = Decoration.replace({ widget: new Spelled(" ") });
-  const jointsOf = (state) => {
+  const jointsOf = (state             ) => {
     if (state.facet(message)) return Decoration.none;
     const { placed } = state.field(reading);
     const inline = placed.filter(({ token }) => !token.block);
     const hard = inline.filter(({ token }) => token.type === "hardbreak");
     const containers = placed.filter(container);
-    const breaks = new Set();
+    const breaks = new Set        ();
     for (const { from, to } of inline) {
       const text = state.sliceDoc(from, to);
       for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
@@ -1440,14 +1575,14 @@ function fieldEditor(
   // stood. So it does where the caret stands at the start or end of a construct's words
   // among others, as before a code span's first letter, and inside code or a picture,
   // which no break may enter, it acts at the nearer end.
-  function newLine(view) {
+  function newLine(view             )          {
     const { state } = view;
     if (state.readOnly) return false;
     if (state.facet(message)) return insertNewline(view);
     const { from, to } = state.selection.main;
     const { placed } = state.field(reading);
     // Return as though the caret stood at `at`.
-    const actAt = (at) =>
+    const actAt = (at        )          =>
       newLine({
         state: state.update({ selection: { anchor: at } }).state,
         dispatch: (tr) =>
@@ -1599,7 +1734,7 @@ function fieldEditor(
     // On a blank line between blocks it leaves the caret on a blank line with a blank
     // line on each side, where the next words make a paragraph of their own: words on
     // a line beside a paragraph would join it.
-    const blankLine = (n) => /^[ \t]*$/.test(state.doc.line(n).text);
+    const blankLine = (n        ) => /^[ \t]*$/.test(state.doc.line(n).text);
     const inCode = placed.some(
       ({ token, from: a, to: b }) => isCode(token) && a <= line.from && line.from < b,
     );
@@ -1693,7 +1828,7 @@ function fieldEditor(
       // inside goes with the range, and one where it ends stays, the new line after it.
       const breaks = placed
         .filter(({ token }) => token.type === "hardbreak")
-        .map(({ from: at, to: end }) => [
+        .map(({ from: at, to: end })                   => [
           at - trailingIndentation(state.sliceDoc(state.doc.lineAt(at).from, at)),
           end,
         ]);
@@ -1705,7 +1840,7 @@ function fieldEditor(
       // reading as words, their first mark escaped. Where no break does, Return changes
       // nothing.
       const rest = hard ? hard[1] : b;
-      const broken = (mark) => {
+      const broken = (mark        ) => {
         const insert = `${space}${mark}\n${prefix}`;
         return state.changes(
           hard
@@ -1739,7 +1874,15 @@ function fieldEditor(
   // has, the words stand plain, and its arrival draws every open field.
   const livePreview = ViewPlugin.fromClass(
     class {
-      constructor(view) {
+
+
+
+
+
+
+
+
+      constructor(view            ) {
         this.live = true;
         this.read = view.state.field(reading);
         this.drawn = decorate(view.state, this.read.placed);
@@ -1752,7 +1895,7 @@ function fieldEditor(
       destroy() {
         this.live = false;
       }
-      update(update) {
+      update(update            ) {
         const read = update.state.field(reading);
         if (read === this.read && !update.selectionSet) return;
         this.read = read;
@@ -1794,7 +1937,7 @@ function fieldEditor(
   // beside the renderer's, read the whole draft again on every key, ended a quote or
   // item at a fence inside it, and took three presses to leave a list.
   const CHECKBOX = "[ ] ";
-  function continueBlocks(view, nextItem = false) {
+  function continueBlocks(view             , nextItem          = false) {
     const { state } = view;
     const { placed } = state.field(reading);
     const { from, to } = state.selection.main;
@@ -1806,25 +1949,25 @@ function fieldEditor(
     if (!inner) return false;
     const code = placed.some((c) => isCode(c.token) && holds(c));
     // A line holding nothing past its markers is bare.
-    const bare = (l) => {
+    const bare = (l      ) => {
       const rest = state.sliceDoc(opened(l, all), l.to).trim();
       return !rest || `${rest} ` === CHECKBOX;
     };
     if (from < opened(line, containers)) return false;
-    const task = ({ token }) =>
+    const task = ({ token }                    ) =>
       String(token.attrGet("class")).split(" ").includes("task-list-item");
-    const next = (c) =>
+    const next = (c                    ) =>
       `${c.token.info && Number(c.token.info) + 1}${c.token.markup} ${task(c) ? CHECKBOX : ""}`;
     const outside = containers.slice(0, -1);
     let change;
-    let before = null;
-    let cut = null;
+    let before                                          = null;
+    let cut                                      = null;
     if (!code && to <= line.to && bare(line)) {
       const parent = outside.at(-1);
       const outdent = item(inner) && item(parent);
       const around = outdent ? outside.slice(0, -1) : outside;
       // What a line keeps of its markers for the containers it stays in.
-      const kept = (l) => {
+      const kept = (l      ) => {
         let text = "";
         for (const c of around) {
           const own = markerOn(c, l);
@@ -1902,7 +2045,7 @@ function fieldEditor(
   // What begins a line below the one holding `at` in the quotes and list items that
   // line stands in, as the preview reads the draft, or null where `at` stands before
   // their markers end.
-  function beginBelow(state, at) {
+  function beginBelow(state             , at        ) {
     const { placed } = state.field(reading);
     const line = state.doc.lineAt(at);
     const containers = placed.filter(container).filter(holding(placed, line));
@@ -1913,7 +2056,7 @@ function fieldEditor(
   // The code block, fenced or indented, that the line holding `at` stands in, as the
   // preview reads the draft, and which of its fence's lines that line is, or null where
   // no code holds it.
-  function codeAt(state, at) {
+  function codeAt(state             , at        ) {
     const { placed } = state.field(reading);
     const line = state.doc.lineAt(at);
     const holds = holding(placed, line);
@@ -1931,7 +2074,8 @@ function fieldEditor(
       open: markers.length < 2 && line.to + 1 >= fence.to,
       begin: beginBelow(state, line.to) ?? "\n",
       // The words on a line up to `to`, past its containers' markers.
-      words: (l, to = l.to) => state.sliceDoc(opened(l, containers), to).trim(),
+      words: (l      , to         = l.to) =>
+        state.sliceDoc(opened(l, containers), to).trim(),
     };
   }
 
@@ -1940,7 +2084,7 @@ function fieldEditor(
   // lacks, or after a blank line that ends an indented block's code, whose indent the
   // preview hides and Return carries outside a quote or list item. Nothing else reaches
   // a line below code the draft ends with. Rich editors leave a code block the same way.
-  function leaveCode(view) {
+  function leaveCode(view            ) {
     const { state } = view;
     const { main } = state.selection;
     const at = main.empty ? codeAt(state, main.head) : null;
@@ -1970,7 +2114,7 @@ function fieldEditor(
 
   // The source an inline token's words show from and to: a code span's between the
   // padding its reading strips, and a text's past the backslash of an escape opening it.
-  function shownSpan(state, c) {
+  function shownSpan(state             , c           )                   {
     const { token } = c;
     if (token.type === "code_inline") {
       const at = state
@@ -1995,7 +2139,10 @@ function fieldEditor(
   // and end of the words it shows, and whether no line break may stand inside it: an
   // emphasis or a link, a code span or a picture, which may not, and each escape or
   // entity in a text, which shows one character for several, its first.
-  function constructsOf(state, c) {
+  function constructsOf(
+    state             ,
+    c           ,
+  )                                              {
     if (c.token.nesting === 1) return [[c.from, c.to, ...shownSpan(state, c), false]];
     if (c.token.type === "code_inline" || c.token.type === "image")
       return [[c.from, c.to, ...shownSpan(state, c), true]];
@@ -2029,7 +2176,7 @@ function fieldEditor(
   // as holding (`read`), counts as the draft's end. Characters are counted, not matched
   // to their places in the source, so an edit that hides one `#` and shows another
   // passes, as Backspace at `# ▏# T` does.
-  function keeps(state, changes, typed = "") {
+  function keeps(state             , changes         , typed         = "") {
     const doc = changes.apply(state.doc);
     const source = doc.toString();
     const inMessage = state.facet(message);
@@ -2045,11 +2192,17 @@ function fieldEditor(
     // Each block beside the lines from `from` to `to`, as its kind, depth and end, and
     // its start where it starts outside them: those ending above, those starting below,
     // and those starting among them or above and ending below.
-    const beside = (placed, text, from, to, place) => {
+    const beside = (
+      placed             ,
+      text      ,
+      from        ,
+      to        ,
+      place                        ,
+    ) => {
       const [first, last] = [text.lineAt(from).from, text.lineAt(to).to];
-      const above = [];
-      const below = [];
-      const ends = [];
+      const above           = [];
+      const below           = [];
+      const ends           = [];
       for (const { token, from: a, to } of placed) {
         if (!(LEAF.test(token.type) || CONTAINER.test(token.type)) || a >= text.length)
           continue;
@@ -2070,7 +2223,7 @@ function fieldEditor(
     );
     const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
     if (was.above !== is.above) return false;
-    const take = (list, entry) => {
+    const take = (list          , entry        ) => {
       const at = list.indexOf(entry);
       return at >= 0 && list.splice(at, 1).length > 0;
     };
@@ -2086,7 +2239,7 @@ function fieldEditor(
     const before = shownCharacters(state.doc.toString(), inMessage);
     const after = shownCharacters(source, inMessage);
     // The characters of source text and those it shows, as `©` for `&copy;`.
-    const spelled = (text) => {
+    const spelled = (text        ) => {
       const counts = counted(text);
       for (const [ch, n] of counted(markdownWords(text, inMessage)))
         counts.set(ch, Math.max(n, counts.get(ch) ?? 0));
@@ -2113,8 +2266,14 @@ function fieldEditor(
   // goes in the changed draft; null where neither is. The backslash goes before the
   // mark of the block the words would open, as the `.` of `1.` or the `|` of a table's
   // row.
-  function escapedWhere(state, changes, start, typed = "", means = () => true) {
-    const holds = (c) =>
+  function escapedWhere(
+    state             ,
+    changes         ,
+    start        ,
+    typed         = "",
+    means                                                     = () => true,
+  )                                                     {
+    const holds = (c         ) =>
       means(readSource(c.apply(state.doc).toString(), state.facet(message)), c) &&
       keeps(state, c, typed);
     if (holds(changes)) return { changes, escape: null };
@@ -2129,7 +2288,7 @@ function fieldEditor(
 
   // Where in `words` the first mark stands that could open a block, past a list's
   // number, or null.
-  const firstMark = (words) => {
+  const firstMark = (words        ) => {
     const mark = /^[ \t]*\d*[!-/:-@[-`{-~]/.exec(words);
     return mark ? mark[0].length - 1 : null;
   };
@@ -2139,7 +2298,7 @@ function fieldEditor(
   // escape the break's; and a space first, where a link's address would take both.
   const BREAKS = ["\\", "\\\\", " \\"];
   // Whether the reading `read` breaks the line at the line break at `at`.
-  const breaksAt = (read, at) =>
+  const breaksAt = (read             , at        ) =>
     read.some(
       ({ token, from: a, to: b }) => token.type === "hardbreak" && a < at && at < b,
     );
@@ -2175,13 +2334,19 @@ function fieldEditor(
   // an atomic range, so the caret could no longer reach an item's marker to change it.
   const LEAF =
     /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
-  const whole = (c) =>
+  const whole = (c           ) =>
     c.token.type !== "paragraph_open" && c.token.type !== "heading_open";
+
 
   // Where a code block's line shows its code from, past its containers' markers and the
   // indent the code's reading drops (`decorate`), and whether it is the code's first or
   // last line; null for a fence's own line.
-  function codeLine(state, c, l, containers) {
+  function codeLine(
+    state             ,
+    c           ,
+    l      ,
+    containers                      ,
+  ) {
     const markers = c.markers ?? [];
     const { body, opening, inline, first } = codeRows(state, c);
     const kept = body[l.number - first];
@@ -2203,7 +2368,7 @@ function fieldEditor(
   // on it, the innermost marker opening a block that starts on it, and where its shown
   // words start and end. A line holding only its block's marks, as a fence's does, is
   // marks, and a line in a container holding nothing past its markers is bare.
-  function lineParts(state, line) {
+  function lineParts(state             , line      ) {
     const { placed } = state.field(reading);
     const containers = placed.filter(container).filter(holding(placed, line));
     const block = placed.find(
@@ -2212,9 +2377,10 @@ function fieldEditor(
     const markers = opened(line, containers);
     const code =
       block && isCode(block.token) ? codeLine(state, block, line, containers) : null;
-    const startsHere = (c) => state.doc.lineAt(c.from).number === line.number;
-    let own = null;
-    const consider = (range) => {
+    const startsHere = (c           ) =>
+      state.doc.lineAt(c.from).number === line.number;
+    let own = null                           ;
+    const consider = (range                              ) => {
       if (range && (!own || range[0] > own[0])) own = range;
     };
     for (const c of containers) if (startsHere(c)) consider(markerOn(c, line));
@@ -2269,9 +2435,10 @@ function fieldEditor(
     };
   }
 
+
   // The hard break ending the line above `line`, from its backslash, or the spaces
   // that make one, into `line`.
-  const hardBreakBefore = (state, line) =>
+  const hardBreakBefore = (state             , line      ) =>
     state
       .field(reading)
       .placed.find(
@@ -2289,7 +2456,10 @@ function fieldEditor(
   // no break the whole draft reads as one fits, after a blank line. Where none of these
   // keeps the draft, as for an item's words that would read as a rule, the marker
   // stays.
-  function unwrap(state, parts) {
+  function unwrap(
+    state             ,
+    parts                                       ,
+  )           {
     const { line, own, block, containers } = parts;
     const [from] = own;
     if (from > line.to) {
@@ -2298,7 +2468,7 @@ function fieldEditor(
     }
     const heading = block && isBlockPlacement(block, "heading_open") ? block : null;
     const owner = containers.find((c) => markerOn(c, line)?.[0] === from);
-    const changes = [{ from, to: parts.words }];
+    const changes         = [{ from, to: parts.words }];
     const close =
       heading && own === heading.markers[0] ? heading.markers[1] : undefined;
     if (close && close[0] < close[1])
@@ -2343,7 +2513,7 @@ function fieldEditor(
   // Where taking `line` away starts: at the line break before it, and where that break
   // is a hard one, at its backslash, and at the breaks of the lines above it that hold
   // nothing else, since a hard break with no words after it shows as `\`.
-  function brokenFrom(state, line) {
+  function brokenFrom(state             , line      ) {
     let from = line.from - 1;
     for (let l = line, hard = hardBreakBefore(state, l); hard;) {
       from = hard.from;
@@ -2359,8 +2529,8 @@ function fieldEditor(
 
   // The joint, in a file's reading, that stands for the line break before `line`
   // (`joints`), whose space a key takes whole; null in a message's.
-  function jointBefore(state, line) {
-    let found = null;
+  function jointBefore(state             , line      ) {
+    let found = null                                       ;
     state.field(joints).between(line.from - 1, line.from, (from, to) => {
       if (from < line.from && to >= line.from) found = { from, to };
     });
@@ -2370,7 +2540,7 @@ function fieldEditor(
   // The lines next to `line`, upward or downward, past those the field shows blank: the
   // first that holds anything, null at the draft's end, and how many blank lines stand
   // between.
-  function nextHolding(state, line, forward) {
+  function nextHolding(state             , line      , forward         ) {
     const blank = blankLines(state.doc, state.field(reading).placed);
     const step = forward ? 1 : -1;
     let n = line.number + step;
@@ -2382,12 +2552,12 @@ function fieldEditor(
   // How many blank lines between two blocks the field draws as the gap between them
   // rather than as lines: one in a file, where the gap stands for it, and none in a
   // message, which shows each.
-  const gapLines = (state) => (state.facet(message) ? 0 : 1);
+  const gapLines = (state             ) => (state.facet(message) ? 0 : 1);
 
   // What Backspace at `at` takes (above): the edits it would make, in the order tried,
   // of which the first the draft reads as before under is made (`keeps`), and none where
   // none is; true where it takes nothing, and false where CodeMirror's own deletion acts.
-  function deletionBefore(state, at) {
+  function deletionBefore(state             , at        )                     {
     const line = state.doc.lineAt(at);
     const parts = lineParts(state, line);
     if (parts.bare)
@@ -2438,7 +2608,11 @@ function fieldEditor(
   // with the blank lines after it, and the words keep their own block. True where it is
   // a block never joined, one whose last line is its marks, as a setext heading's
   // underline, or source the field draws as typed, as a link's definition.
-  function joined(state, prior, words) {
+  function joined(
+    state             ,
+    prior           ,
+    words        ,
+  )                     {
     if (prior.block)
       return (
         whole(prior.block) ||
@@ -2456,12 +2630,15 @@ function fieldEditor(
   // Takes a line holding nothing past its markers by `change`, which removes it whole,
   // or, where the blocks beside it would then read as one, as a paragraph and the `---`
   // under it would, leaves it blank (`keeps`).
-  const lineGone = (line, change) => [[change], [{ from: line.from, to: line.to }]];
+  const lineGone = (line      , change      )           => [
+    [change],
+    [{ from: line.from, to: line.to }],
+  ];
 
   // A heading holds one line, so words joining it from a line that ends in a hard break
   // leave that break, which would show as `\` at the heading's end, and the lines after
   // stand below it as a paragraph.
-  function intoHeading(state, prior, words) {
+  function intoHeading(state             , prior           , words        ) {
     if (!prior.block || !isBlockPlacement(prior.block, "heading_open")) return [];
     const line = state.doc.lineAt(words);
     const hard = state
@@ -2475,13 +2652,13 @@ function fieldEditor(
 
   // The number of the last line a block holds: the draft's last where the block takes in
   // the word the field reads a bare last line as holding (`read`).
-  const lastLine = (state, block) =>
+  const lastLine = (state             , block           ) =>
     block.to > state.doc.length
       ? state.doc.lines
       : state.doc.lineAt(Math.max(block.from, block.to - 1)).number;
 
   // What Delete at `at` takes, as `deletionBefore` says.
-  function deletionAfter(state, at) {
+  function deletionAfter(state             , at        )                     {
     const line = state.doc.lineAt(at);
     const parts = lineParts(state, line);
     const below =
@@ -2547,36 +2724,38 @@ function fieldEditor(
   // `changes` without the source each edit puts back as it was, so the field rewrites
   // only what the key changes: an edit spans the blocks it joins for `keeps` to check
   // them, as Backspace on a message's blank line runs from the end of the block above.
-  function narrowed(state, changes) {
-    const edits = [];
+  function narrowed(state             , changes         ) {
+    const edits         = [];
     changes.iterChanges((from, to, _fromB, _toB, inserted) =>
       edits.push(differing(state.sliceDoc(from, to), inserted.toString(), from)),
     );
     return state.changes(edits);
   }
 
-  const deleteAtEdge = (forward) => (view) => {
-    const { state } = view;
-    const { main } = state.selection;
-    if (state.readOnly || !main.empty || state.selection.ranges.length > 1)
-      return false;
-    const taken = (forward ? deletionAfter : deletionBefore)(state, main.head);
-    if (typeof taken === "boolean") return taken;
-    const changes = taken
-      .map((edits) => state.changes(edits))
-      .find((made) => keeps(state, made));
-    if (changes)
-      view.dispatch(
-        state.update({
-          changes: narrowed(state, changes),
-          // The caret stays before the words it stood before, past a line put above them.
-          selection: { anchor: changes.mapPos(main.head, 1) },
-          scrollIntoView: true,
-          userEvent: forward ? "delete.forward" : "delete.backward",
-        }),
-      );
-    return true;
-  };
+  const deleteAtEdge =
+    (forward         )                                   =>
+    (view) => {
+      const { state } = view;
+      const { main } = state.selection;
+      if (state.readOnly || !main.empty || state.selection.ranges.length > 1)
+        return false;
+      const taken = (forward ? deletionAfter : deletionBefore)(state, main.head);
+      if (typeof taken === "boolean") return taken;
+      const changes = taken
+        .map((edits) => state.changes(edits))
+        .find((made) => keeps(state, made));
+      if (changes)
+        view.dispatch(
+          state.update({
+            changes: narrowed(state, changes),
+            // The caret stays before the words it stood before, past a line put above them.
+            selection: { anchor: changes.mapPos(main.head, 1) },
+            scrollIntoView: true,
+            userEvent: forward ? "delete.forward" : "delete.backward",
+          }),
+        );
+      return true;
+    };
 
   // Home and End go to the start and end of the row the caret stands on, and Cmd+Left
   // and Cmd+Right to its edge on that side, which in right-to-left words is its end and
@@ -2586,28 +2765,33 @@ function fieldEditor(
   // its markers and a heading's `#`, and the next press goes to the line's start, where
   // they show. A line a file's soft break joins to the one above (`joints`) shows no
   // markers to stop at, and its words may start mid-row.
-  const rowEdge = (edge, extend) => (view) => {
-    const { state } = view;
-    const ltr = view.textDirectionAt(state.selection.main.head) === Direction.LTR;
-    const forward =
-      edge === "end" || (edge === "right" && ltr) || (edge === "left" && !ltr);
-    const selection = EditorSelection.create(
-      state.selection.ranges.map((range) => {
-        let moved = view.moveToLineBoundary(range, forward);
-        if (!forward) {
-          const line = state.doc.lineAt(range.head);
-          const { words } = lineParts(state, line);
-          if (moved.head <= words && !jointBefore(state, line))
-            moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
-        }
-        return extend ? headTo(range, moved) : moved;
-      }),
-      state.selection.mainIndex,
-    );
-    if (!selection.eq(state.selection, true))
-      view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
-    return true;
-  };
+  const rowEdge =
+    (
+      edge                                    ,
+      extend         ,
+    )                                  =>
+    (view) => {
+      const { state } = view;
+      const ltr = view.textDirectionAt(state.selection.main.head) === Direction.LTR;
+      const forward =
+        edge === "end" || (edge === "right" && ltr) || (edge === "left" && !ltr);
+      const selection = EditorSelection.create(
+        state.selection.ranges.map((range) => {
+          let moved = view.moveToLineBoundary(range, forward);
+          if (!forward) {
+            const line = state.doc.lineAt(range.head);
+            const { words } = lineParts(state, line);
+            if (moved.head <= words && !jointBefore(state, line))
+              moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
+          }
+          return extend ? headTo(range, moved) : moved;
+        }),
+        state.selection.mainIndex,
+      );
+      if (!selection.eq(state.selection, true))
+        view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
+      return true;
+    };
 
   // Where words put at `at`, on a line of a body that held none past its markers, need a
   // line break before or after them to stand as blocks of their own, as Return on a
@@ -2618,7 +2802,7 @@ function fieldEditor(
   // words after its break. Null where they need none of these, or the field reads as a
   // message, whose lines stand alone.
   /** @param doc the words with them put */
-  function gapAround(state, at, put, doc) {
+  function gapAround(state             , at        , put        , doc      ) {
     if (state.facet(message)) return null;
     const line = state.doc.lineAt(at);
     const begin = beginBelow(state, at);
@@ -2654,7 +2838,7 @@ function fieldEditor(
     }
     if (holds || !/\S/.test(put)) return null;
     const { block } = lineParts(state, line);
-    const leaves = (source) =>
+    const leaves = (source        ) =>
       placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
     const read = leaves(doc.toString());
     // On a blank line inside code they are the code's while it holds them, as indented
@@ -2690,7 +2874,13 @@ function fieldEditor(
   // prose that opens an item opens the next of its list, so a pasted item stays the item
   // it was. Words put on a line that held none stand apart (`gapAround`), and marks put
   // at a fence's line stay marks (`fenceBreak`).
-  function settled(state, put, pasted, at, doc) {
+  function settled(
+    state             ,
+    put        ,
+    pasted         ,
+    at        ,
+    doc      ,
+  )               {
     const { from: start, empty } = state.selection.main;
     const begin = beginBelow(state, start);
     const code = codeAt(state, start) !== null || /^ {0,3}(`{3,}|~{3,})/m.test(put);
@@ -2733,7 +2923,7 @@ function fieldEditor(
   // leaves the next words in the code and misreads an agent's code whose line ends in
   // marks; and closing only as the caret leaves the line, which shows nothing at the
   // closing backtick.
-  function fenceBreak(state, put, pasted) {
+  function fenceBreak(state             , put        , pasted         ) {
     const { head: caret, empty } = state.selection.main;
     const at = empty ? codeAt(state, caret) : null;
     if (!at || caret !== at.line.to) return null;
@@ -2751,24 +2941,26 @@ function fieldEditor(
     return open && !pasted && closes && words(line, run) ? run : null;
   }
 
-  const nest = (deeper) => (view) => {
-    const { state } = view;
-    if (state.readOnly) return false;
-    const { from, to } = state.selection.main;
-    const { placed } = state.field(reading);
-    const changes = nestItems(state.doc.toString(), placed, from, to, deeper);
-    if (!changes?.length) return Boolean(changes) && deeper;
-    view.dispatch(
-      state.update({
-        changes,
-        scrollIntoView: true,
-        userEvent: deeper ? "indent.more" : "indent.less",
-        // One press is one step of undo, never joined to the typing around it.
-        annotations: isolateHistory.of("full"),
-      }),
-    );
-    return true;
-  };
+  const nest =
+    (deeper         )                                  =>
+    (view) => {
+      const { state } = view;
+      if (state.readOnly) return false;
+      const { from, to } = state.selection.main;
+      const { placed } = state.field(reading);
+      const changes = nestItems(state.doc.toString(), placed, from, to, deeper);
+      if (!changes?.length) return Boolean(changes) && deeper;
+      view.dispatch(
+        state.update({
+          changes,
+          scrollIntoView: true,
+          userEvent: deeper ? "indent.more" : "indent.less",
+          // One press is one step of undo, never joined to the typing around it.
+          annotations: isolateHistory.of("full"),
+        }),
+      );
+      return true;
+    };
 
   const editable = new Compartment();
   const histories = new Compartment();
@@ -2785,7 +2977,7 @@ function fieldEditor(
    * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),
    * `field.revealed(view, pos)` shows the row holding `pos` in the field's
    * host, and `field.focused()` hears the editor take or lose focus. */
-  function fieldState(words, field) {
+  function fieldState(words            , field                    ) {
     // The run of words that differs between `base` and `text`: where the user typed.
     const { base, text } = words;
     const typed = differing(base, text);
@@ -2896,7 +3088,7 @@ function fieldEditor(
         // platform, as Android's editing does, becomes a space.
         EditorState.transactionFilter.of((tr) => {
           if (!tr.docChanged || !field.oneLine()) return tr;
-          const breaks = [];
+          const breaks               = [];
           tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
             const text = inserted.toString();
             for (
@@ -2932,7 +3124,7 @@ function fieldEditor(
             }
           });
           if (!put) return tr;
-          const settle = (changes) =>
+          const settle = (changes              ) =>
             changes.length
               ? [
                   {
@@ -3075,12 +3267,12 @@ function fieldEditor(
   // an empty item and two blank lines. Only the renderer knows each such rule, so saving
   // draws the words both ways and compares them, run by run where dropping every run at
   // once draws them otherwise.
-  const oneLinePerGap = (state) => {
+  const oneLinePerGap = (state             ) => {
     const { doc } = state;
     const reading = state.facet(message);
     const source = doc.toString();
     const blank = blankLines(doc, placedMarkdownTokens(source, reading));
-    const runs = [];
+    const runs                                 = [];
     let run = 0;
     for (let n = 1; n <= doc.lines; n++) {
       if (blank(n)) {
@@ -3093,24 +3285,25 @@ function fieldEditor(
     }
     if (!runs.length) return source;
     const shown = renderMarkdown(source, {}, reading);
-    const saved = (dropped) => state.changes(dropped).apply(doc).toString();
+    const saved = (dropped                                ) =>
+      state.changes(dropped).apply(doc).toString();
     if (renderMarkdown(saved(runs), {}, reading) === shown) return saved(runs);
-    const spare = [];
+    const spare                                 = [];
     for (const drop of runs)
       if (renderMarkdown(saved([...spare, drop]), {}, reading) === shown)
         spare.push(drop);
     return saved(spare);
   };
 
-  const readOnly = (on) => ({
+  const readOnly = (on         ) => ({
     effects: editable.reconfigure(EditorState.readOnly.of(on)),
   });
-  const contentAttributes = (wanted) => ({
+  const contentAttributes = (wanted                        ) => ({
     effects: attributes.reconfigure(EditorView.contentAttributes.of(wanted)),
   });
   // A step in the history that changes no words, standing alone: taking it back calls
   // `undo`, redoing it calls `redo`.
-  const record = (undo, redo) => ({
+  const record = (undo            , redo            ) => ({
     effects: ownerStep.of({ run: redo, back: undo }),
     annotations: isolateHistory.of("full"),
   });
@@ -3120,7 +3313,7 @@ function fieldEditor(
   const startHistory = () => ({ effects: histories.reconfigure(history()) });
 
   /** Run the owner's steps an undo or redo reached. */
-  function runOwnerSteps(transactions) {
+  function runOwnerSteps(transactions                        ) {
     for (const tr of transactions)
       if (tr.isUserEvent("undo") || tr.isUserEvent("redo"))
         for (const effect of tr.effects) if (effect.is(ownerStep)) effect.value.run();

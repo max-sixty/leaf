@@ -1,5 +1,4 @@
-// Compiled from semantic-news.ts by build/typescript.mjs; edit that file.
-/* Meaningful news from complete, accepted page readings.
+/* Compiled from semantic-news.ts by build/typescript.mjs; edit that file. */ /* Meaningful news from complete, accepted page readings.
 
    The server owns thread content, user obligations and response conditions. This
    module compares those readings after presentation. It remembers which source
@@ -32,13 +31,27 @@ import { agentSays, leafSays } from "../base/voice.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NOTHING_ON_ME } from "../state/queues.js";
 
-const identity = (record) => record.attempt ?? record.id;
+
+
+
+
+
+
+
+
+
+
+
+
+
+const identity = (record                                                 ) =>
+  record.attempt ?? record.id;
 
 // News reads the shown revision's view: the one the page just presented, whose On Me list
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), an obligation the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
-export function semanticNewsReading(root) {
+export function semanticNewsReading(root                                    ) {
   const view = root.effective.view;
   if (!view) throw new Error("The shown page has no browser reading");
   const state = root.authoritative;
@@ -54,7 +67,7 @@ export function semanticNewsReading(root) {
 // Unread agent content in the threads that announce it, oldest first. A failure reply
 // is unread content too, but its news is the failed response's, announced from its
 // workflow.
-function unreadContent(threadView) {
+function unreadContent(threadView                       ) {
   return threadView.threads
     .filter(announces)
     .flatMap((thread) =>
@@ -70,8 +83,11 @@ function unreadContent(threadView) {
 // What the page asks of the user, with the agent message that holds each, if any. An
 // update handed back to them is news through its failed response (`responseFailures`),
 // not a second time as an obligation.
-function userObligations(items) {
-  const held = new Map();
+function userObligations(items                            ) {
+  const held
+
+
+    = new Map();
   for (const item of items) {
     if (item.next_actor !== "user" || item.source.kind === "update") continue;
     const key =
@@ -85,8 +101,16 @@ function userObligations(items) {
   return held;
 }
 
-function responseFailures(workflows) {
-  const failures = new Map();
+function responseFailures(workflows                          ) {
+  const failures
+
+
+
+
+
+
+
+    = new Map();
   for (const workflow of workflows) {
     if (workflow.state !== "blocked" || workflow.reason !== "failed") continue;
     const source = workflow.response;
@@ -103,7 +127,7 @@ function responseFailures(workflows) {
   return failures;
 }
 
-export function observeSemanticNews(prior, reading) {
+export function observeSemanticNews(prior                     , reading             ) {
   const content = unreadContent(reading.thread);
   const obligations = userObligations(reading.obligations);
   const failures = responseFailures(reading.workflows);
@@ -115,7 +139,7 @@ export function observeSemanticNews(prior, reading) {
     obligationEpisodes: new Map(prior?.obligationEpisodes),
     onMe: reading.onMe,
   };
-  const news = [];
+  const news                 = [];
 
   for (const { thread, message, version } of content) {
     if (!observed.content.has(version))
@@ -163,11 +187,15 @@ export function observeSemanticNews(prior, reading) {
 // A waiting status-line notice drops assertions that the latest successfully
 // presented reading has since superseded. In particular,
 // an answer can replace a failure while the user's own command holds the line.
-export function currentSemanticNews(news, reading, observed) {
+export function currentSemanticNews(
+  news                         ,
+  reading             ,
+  observed              ,
+)                 {
   const versions = new Set(unreadContent(reading.thread).map(({ version }) => version));
   const obligations = userObligations(reading.obligations);
   const failures = responseFailures(reading.workflows);
-  return news.flatMap((item) => {
+  return news.flatMap((item)                 => {
     if (item.kind === "agent_content") return versions.has(item.version) ? [item] : [];
     if (item.kind === "response_failure")
       return failures.has(item.key.slice("response:".length)) ? [item] : [];
@@ -183,14 +211,17 @@ export function currentSemanticNews(news, reading, observed) {
 // `gesture`), as it arrives: On Me emptying, else something new on it, which may come
 // with the agent's words that ask it, else those words. A failed response moves
 // nothing.
-export function newsMoment(news) {
+export function newsMoment(news                         )                {
   if (news.some((item) => item.kind === "on_me_empty")) return "on-me-empty";
   if (news.some((item) => item.kind === "user_obligation")) return "new-on-me";
   if (news.some((item) => item.kind === "agent_content")) return "reply";
   return null;
 }
 
-export function combineSemanticNews(older, newer) {
+export function combineSemanticNews(
+  older                         ,
+  newer                         ,
+) {
   return [...new Map([...older, ...newer].map((item) => [item.key, item])).values()];
 }
 
@@ -203,10 +234,10 @@ export function combineSemanticNews(older, newer) {
 // italic (glossary.md, "Reader-facing words"): what became of an answer, the counts, and
 // what else is new on the user's list by the list's name.
 const MESSAGE_WORDS = 60;
-export function semanticNewsNotice(news) {
+export function semanticNewsNotice(news                         ) {
   const content = news.filter((item) => item.kind === "agent_content");
   let obligations = news.filter((item) => item.kind === "user_obligation");
-  const clauses = [];
+  const clauses           = [];
 
   const single = content.length === 1 ? content[0] : null;
   if (single) {

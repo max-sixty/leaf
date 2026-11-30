@@ -1,5 +1,4 @@
-// Compiled from frame-visibility.ts by build/typescript.mjs; edit that file.
-/* Whether this document can be seen, and how a page reads a frame it holds.
+/* Compiled from frame-visibility.ts by build/typescript.mjs; edit that file. */ /* Whether this document can be seen, and how a page reads a frame it holds.
 
    A frame cannot tell from inside whether it shows, so the page that holds the frame
    element reads it (`watchFrame`). The frame shows when it is drawn and visible
@@ -39,9 +38,16 @@
 
 const child = document.documentElement.lfSample;
 let admitted = false;
-const observers = new Set();
+const observers                                                                   =
+  new Set();
 
-const readings = new Map();
+
+
+
+const readings
+
+
+  = new Map();
 let readingId = 0;
 
 /** What `frame`'s holding page shows of it: `shown()` says whether any of the frame is
@@ -50,7 +56,7 @@ let readingId = 0;
  * containing viewports, and when an attribute that can hide or exclude it changes on
  * the frame or an element holding it, which no observer of geometry hears. `stop`
  * disconnects. */
-export function watchFrame(frame, callback) {
+export function watchFrame(frame         , callback               ) {
   let intersecting = false;
   let read = false;
   const seen = new IntersectionObserver(
@@ -91,8 +97,8 @@ export function watchFrame(frame, callback) {
 }
 
 // A cross-origin ancestor's frame element reads null and ends the walk.
-const owners = [];
-let containingView = window;
+const owners                                  = [];
+let containingView         = window;
 if (!child)
   for (; containingView.frameElement; containingView = containingView.parent)
     owners.push(watchFrame(containingView.frameElement, publish));
@@ -103,7 +109,9 @@ export function frameVisibility() {
   if (owners.length) return { visible: owners.every((owner) => owner.shown()) };
   return null;
 }
-export function onFrameVisibility(callback) {
+export function onFrameVisibility(
+  callback                                                   ,
+) {
   observers.add(callback);
   return () => observers.delete(callback);
 }
@@ -114,7 +122,7 @@ export function onFrameVisibility(callback) {
 export function readSampleVisibility() {
   const bridge = child;
   if (!bridge) return null;
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve                                        , reject) => {
     const id = ++readingId;
     readings.set(id, { resolve, reject });
     bridge.send({ type: "visibility-read", detail: { id } });

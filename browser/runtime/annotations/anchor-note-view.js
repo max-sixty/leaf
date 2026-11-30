@@ -1,5 +1,4 @@
-// Compiled from anchor-note-view.ts by build/typescript.mjs; edit that file.
-/* The accessible comment note for each authored block carrying comments.
+/* Compiled from anchor-note-view.ts by build/typescript.mjs; edit that file. */ /* The accessible comment note for each authored block carrying comments.
  *
  * A painted range builds no accessibility node, so a block cannot say by itself that it
  * carries comments. Anchor controls supplies each commented block with its thread ids, and
@@ -22,11 +21,20 @@ import { spokenSubject } from "../base/contribution-model.js";
 import { offerAction } from "../lib/controls.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 
-export function createAnchorNoteProjection({ openThread, labelAnchor }) {
-  // holder -> { note, firstThreadId }
-  const claims = new Map();
 
-  function claim(firstThreadId) {
+
+
+export function createAnchorNoteProjection({
+  openThread,
+  labelAnchor,
+}
+
+
+ ) {
+  // holder -> { note, firstThreadId }
+  const claims = new Map                                   ();
+
+  function claim(firstThreadId        ) {
     const note = offerAction("proxy", "lf-mark-note");
     note.tabIndex = -1;
     const record = { note, firstThreadId };
@@ -37,17 +45,17 @@ export function createAnchorNoteProjection({ openThread, labelAnchor }) {
     return record;
   }
 
-  function release(holder, record) {
+  function release(holder         , record                          ) {
     unshelve(holder, record.note);
     claims.delete(holder);
   }
 
-  function present(notes) {
+  function present(notes                                      ) {
     // A block the page drew anew keeps its note, found by the thread it enters, so a
     // user on the note stays on it (features/details-shelf.js, `shelve`). One passage across
     // several blocks gives each a note entering the same thread, so the notes that
     // left wait in page order under that thread, and each new block takes the first.
-    const left = new Map();
+    const left = new Map                                               ();
     for (const [holder, record] of claims)
       if (!notes.has(holder) || !holder.isConnected) {
         claims.delete(holder);

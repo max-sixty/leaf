@@ -1,5 +1,4 @@
-// Compiled from resolved-target.ts by build/typescript.mjs; edit that file.
-/* The canonical result of resolving a durable anchor into the current document.
+/* Compiled from resolved-target.ts by build/typescript.mjs; edit that file. */ /* The canonical result of resolving a durable anchor into the current document.
  *
  * An element is the semantic hit and travel target; its optional visual `surface` changes
  * only contour paint, and a part of a picture carries the `label` its visual registers
@@ -16,12 +15,43 @@ import { shownParts } from "../dom/geometry.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 import { rangeOf, segmentLines, segmentsBox, segmentsIn } from "./passages.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export const resolvedElement = ({
   element,
   place = element,
   surface = null,
   label = null,
-}) => ({
+}
+
+
+
+
+ )                => ({
   exact: true,
   status: "exact",
   datumElement: null,
@@ -32,7 +62,13 @@ export const resolvedElement = ({
   label,
 });
 
-export const resolvedPassage = ({ place, segments }) => ({
+export const resolvedPassage = ({
+  place,
+  segments,
+}
+
+
+ )                => ({
   exact: true,
   status: "exact",
   datumElement: null,
@@ -41,7 +77,7 @@ export const resolvedPassage = ({ place, segments }) => ({
   segments,
 });
 
-export const resolvedInMessage = ({ message }) => ({
+export const resolvedInMessage = ({ message }                     )                => ({
   exact: true,
   status: "exact",
   datumElement: null,
@@ -50,7 +86,7 @@ export const resolvedInMessage = ({ message }) => ({
   place: null,
 });
 
-export const targetElement = (resolved) =>
+export const targetElement = (resolved                                   ) =>
   resolved?.kind === "element" ? resolved.element : null;
 
 // Where a target stands in the page's reading order: the node it stands by, the
@@ -59,14 +95,21 @@ export const targetElement = (resolved) =>
 // page's rendered order (lib/shadow-tree.js, `renderedOrder`, or the `renderedOrdering` a sort
 // of many passes), then, in one text node, by where each starts. Every list of the page's targets is in this order: the margin's entries
 // (features/annotation-inventory.js) and the threads a passage's mark names (annotations/anchor-paint.js).
-export const readingPlace = (resolved, point = null) => {
+export const readingPlace = (
+  resolved                                   ,
+  point                 = null,
+) => {
   const [first] = targetSegments(resolved);
   return {
     node: point ?? first?.node ?? targetElement(resolved),
     start: first?.start ?? -1,
   };
 };
-export function readingOrder(left, right, nodeOrder = renderedOrder) {
+export function readingOrder(
+  left                                 ,
+  right                                 ,
+  nodeOrder                               = renderedOrder,
+) {
   if (left.node !== right.node) {
     if (!left.node) return 1;
     if (!right.node) return -1;
@@ -76,13 +119,13 @@ export function readingOrder(left, right, nodeOrder = renderedOrder) {
   return left.start - right.start;
 }
 
-export const targetSegments = (resolved) =>
+export const targetSegments = (resolved                                   ) =>
   resolved?.kind === "passage" ? resolved.segments : [];
 
 // Whether two readings of a passage stand in the same text, segment by segment: a
 // revision or a script that writes words ahead of it keeps its ranges, which move with
 // the words, but not where it stands.
-export const sameSegments = (a, b) =>
+export const sameSegments = (a                    , b                    ) =>
   a.length === b.length &&
   a.every((segment, at) => {
     const other = b[at];
@@ -94,15 +137,16 @@ export const sameSegments = (a, b) =>
     );
   });
 
-export const targetPlace = (resolved) => resolved?.place ?? null;
+export const targetPlace = (resolved                                   ) =>
+  resolved?.place ?? null;
 
-export const exactTarget = (resolved) =>
+export const exactTarget = (resolved                                   ) =>
   resolved?.exact ? (targetElement(resolved) ?? targetPlace(resolved)) : null;
 
 // A passage's whole box decides visibility; its first nonempty fragment attaches
 // chrome. A later line can begin further left without changing that attachment.
 // Native selections and durable passages read the same Range geometry.
-export const targetRange = (resolved) => {
+export const targetRange = (resolved                                   ) => {
   const segments = targetSegments(resolved);
   // A document revision can shorten a live text node before the next anchor reading.
   // Its old offsets no longer describe a passage; callers use the place until the
@@ -121,7 +165,7 @@ export const targetRange = (resolved) => {
 // A selection's geometry. It attaches to the first line its words are drawn in, as a
 // passage does (`passageGeometry`), never to the box of an element it starts across,
 // whose padding stands above and before that line.
-export function rangeGeometry(range) {
+export function rangeGeometry(range       ) {
   return {
     range,
     contextNode:
@@ -139,7 +183,7 @@ export function rangeGeometry(range) {
 // The boxes a passage's words are drawn in: each segment's own lines, never the box of
 // an element the passage runs across. None where a revision has changed its text since
 // it resolved (`targetRange`).
-export const passageBoxes = (resolved) =>
+export const passageBoxes = (resolved                                   ) =>
   targetRange(resolved)
     ? segmentLines(targetSegments(resolved)).filter((box) => box.width && box.height)
     : [];
@@ -147,7 +191,7 @@ export const passageBoxes = (resolved) =>
 // A passage's geometry as `rangeGeometry` gives a selection's, read from its segments'
 // own lines, which hold where one range across a shadow root collapses (passages.js,
 // `rangeOf`).
-export function passageGeometry(resolved) {
+export function passageGeometry(resolved                                   ) {
   const range = targetRange(resolved);
   const segments = targetSegments(resolved);
   const [first] = segments;
@@ -161,10 +205,10 @@ export function passageGeometry(resolved) {
   };
 }
 
-export const targetSurface = (resolved) =>
+export const targetSurface = (resolved                                   ) =>
   resolved?.kind === "element" ? resolved.surface : null;
 
-export const targetParts = (resolved) => {
+export const targetParts = (resolved                                   ) => {
   const element = targetElement(resolved);
   if (!element) return [];
   const surface = targetSurface(resolved);

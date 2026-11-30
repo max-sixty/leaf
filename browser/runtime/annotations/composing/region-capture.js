@@ -1,5 +1,4 @@
-// Compiled from region-capture.ts by build/typescript.mjs; edit that file.
-/* Area capture is a bounded targeting mode; the selector and rasterizer load on demand.
+/* Compiled from region-capture.ts by build/typescript.mjs; edit that file. */ /* Area capture is a bounded targeting mode; the selector and rasterizer load on demand.
  * Its own pointer/touch listeners claim page input, while the shared page-mode slot
  * (`dom/page-modes.js`) keeps it exclusive with other modes. The passive overlay leaves
  * current target hit tests intact. Captures enter the same anchored draft and media
@@ -22,33 +21,42 @@ import { onCurrentLocation, pressHolds, pressRecords } from "../../dom/focus.js"
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
+
+
 export function createRegionCapture({
   refreshCrosshair,
   parent,
   visibleTargets,
   openComposerWithMedia,
-}) {
+}
+
+ ) {
   let opening = false;
-  let selector = null;
+  let selector                                                 = null;
   // A claimed drag owns its compatibility mouse events, even after release, for as long
   // as the press lasts (dom/focus.js, `pressRecords`), and the next primary press starts a
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
   // its work may outlive the next tap.
-  const claimed = pressRecords();
+  const claimed                     = pressRecords();
   const active = () => opening;
-  const claim = (event) => {
+  const claim = (event       ) => {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
   // Preventing pointer defaults and touch-action stop page input, but Chromium can
   // still recognize a fling that consumes the next tap. Consume the native touch
   // gesture at its start; Leaf's controls keep their own native activation.
-  const claimTouch = (event) => {
+  const claimTouch = (event            ) => {
     if (!leafSurface(event.composedPath()[0])) claim(event);
   };
   // Register before Drawing and Aim mount. Paint is pointer-transparent, so selection
   // never occludes the actual page targets that anchor confirmation reads.
-  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
+  for (const type of [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+  ]         )
     document.addEventListener(
       type,
       (event) => {
@@ -72,7 +80,13 @@ export function createRegionCapture({
       },
       { capture: true },
     );
-  const mouseEvents = ["mousedown", "mouseup", "click", "dblclick", "auxclick"];
+  const mouseEvents
+
+
+
+
+
+      = ["mousedown", "mouseup", "click", "dblclick", "auxclick"];
   for (const type of mouseEvents)
     document.addEventListener(
       type,
@@ -87,7 +101,7 @@ export function createRegionCapture({
     );
 
   // Native editing elsewhere is a new task. Keep the focus the user just chose.
-  onCurrentLocation((node) => {
+  onCurrentLocation((node                ) => {
     if (
       selector &&
       node &&
@@ -121,7 +135,7 @@ export function createRegionCapture({
       const intent = retainUserIntent();
       opening = true;
       paintKeys();
-      let removeScope;
+      let removeScope                          ;
       try {
         const { createRegionSelector } = await import("./region-selector.js");
         if (cancelled || !intent()) return;

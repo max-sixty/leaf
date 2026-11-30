@@ -1,5 +1,4 @@
-// Compiled from visual-mark-paint.ts by build/typescript.mjs; edit that file.
-/* Optional persistent element-target marks.
+/* Compiled from visual-mark-paint.ts by build/typescript.mjs; edit that file. */ /* Optional persistent element-target marks.
  *
  * The selected annotation renderer constructs this painter and supplies resolved
  * targets; it neither resolves anchors nor changes semantic state. Each box a target's
@@ -10,15 +9,20 @@
 import { keepsOnEach } from "../lib/keeps.js";
 import { markedParts, readMarkRoom } from "../dom/geometry.js";
 
+
+
+
+
+
 export function createVisualMarkPaint() {
   const paintMarks = keepsOnEach("data-lf-mark");
   const paintProjected = keepsOnEach("data-lf-projected-mark");
 
-  function setTargets(next) {
+  function setTargets(next                        ) {
     const targets = [...next].filter((target) => target.states.size);
     // Two targets can stand on one box, as a part does on the frame its parent is drawn
     // in, and the box draws both their states.
-    const marks = new Map();
+    const marks = new Map                      ();
     for (const { surface, states } of targets)
       for (const box of markedParts(surface))
         marks.set(box, new Set([...(marks.get(box) ?? []), ...states]));

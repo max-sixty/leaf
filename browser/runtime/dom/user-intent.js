@@ -1,5 +1,4 @@
-// Compiled from user-intent.ts by build/typescript.mjs; edit that file.
-/* A delayed completion may move the user only while the gesture that started it
+/* Compiled from user-intent.ts by build/typescript.mjs; edit that file. */ /* A delayed completion may move the user only while the gesture that started it
    remains their latest intent. Runtime-owned repaint and focus changes do not supersede
    that intent, including a repaint dropping focus on a container of the surface that
    began the work; a later user input, leaving the window, or focus moving anywhere else
@@ -17,12 +16,12 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 // before any newer input, as the Threads list passes its focus to the thread it shows
 // open. Focus that went anywhere else went somewhere in particular, as a widget handing
 // it on does.
-const passed = new WeakMap();
-export const passOn = (container, target) =>
+const passed                                                           = new WeakMap();
+export const passOn = (container         , target         ) =>
   passed.set(target, { container, intent: inputCount() });
 // So is focus a hold carried from the source, or from inside it, to the node a render put
 // in its place, before any newer input.
-const displaced = (source, at) => {
+const displaced = (source                  , at                ) => {
   if (!(source instanceof Node) || !at) return false;
   const via = passed.get(at);
   const carry = carriedFrom(at);
@@ -33,6 +32,12 @@ const displaced = (source, at) => {
       (carry.from === source || renderedUnder(carry.from, source)))
   );
 };
+
+
+
+
+
+
 
 // Capture before the first asynchronous step. Pass this same predicate into nested
 // reveals; capturing again after a wait gives stale work a newer gesture's authority.
@@ -50,7 +55,13 @@ export function retainUserIntent({
   fallback = null,
   count = inputCount,
   since = count(),
-} = {}) {
+}
+
+
+
+
+
+  = {})             {
   const retained = since;
   let held = source instanceof Node ? new WeakRef(source) : null;
   const current = () => {
@@ -72,7 +83,7 @@ export function retainUserIntent({
   // during replacement. Keep that destination instead of running the old focus move,
   // and adopt it for subsequent continuity without renewing the input generation.
   // A delayed caller must check current() before beginning its synchronous handoff.
-  current.handoff = (move) => {
+  current.handoff = (move               ) => {
     if (!available() || retained !== count()) return false;
     const moved = current();
     if (moved) move();
@@ -87,9 +98,12 @@ export function retainUserIntent({
 // that same capability; taking a new intent would authorize stale work with newer input.
 // Refine a retained gesture's availability without recapturing its generation. The
 // same admission guards readiness and the actual focus/scroll handoff.
-export function restrictUserIntent(retained, available) {
+export function restrictUserIntent(
+  retained            ,
+  available               ,
+)             {
   const current = () => available() && retained();
   current.available = () => available() && retained.available();
-  current.handoff = (move) => available() && retained.handoff(move);
+  current.handoff = (move               ) => available() && retained.handoff(move);
   return current;
 }

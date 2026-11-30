@@ -1,5 +1,4 @@
-// Compiled from geometry.ts by build/typescript.mjs; edit that file.
-/* This module owns the shared readings of visible boxes and clipping, how much of the
+/* Compiled from geometry.ts by build/typescript.mjs; edit that file. */ /* This module owns the shared readings of visible boxes and clipping, how much of the
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
@@ -31,6 +30,25 @@ import {
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
 import { scrollRange } from "../lib/scroll-range.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The geometry owner uses the active document's visual viewport, including pinch
 // zoom and the on-screen keyboard. Refuse a missing capability at this boundary.
@@ -96,7 +114,7 @@ export const shellRight = () => document.body.getBoundingClientRect().right;
 // nothing the page shows stands: `innerWidth` and `innerHeight` count a classic
 // scrollbar. Every reading of the whole window's box starts here, `doc`'s for a sample
 // asking it of its containing page.
-export const layoutWindow = (doc = document) => ({
+export const layoutWindow = (doc           = document) => ({
   left: 0,
   top: 0,
   right: doc.documentElement.clientWidth,
@@ -109,15 +127,23 @@ export const layoutWindow = (doc = document) => ({
 // What the surface holds is its own to show, so a reading of a node inside it leaves its
 // box out, and the top layer paints over every surface, so nothing covers a node
 // standing in an open native layer, a menu or a modal.
-const covers = new Set();
-export function declareCover(surface, box, rest = box) {
+const covers                                                                           =
+  new Set();
+export function declareCover(
+  surface         ,
+  box                  ,
+  rest                   = box,
+) {
   const cover = { surface, box, rest };
   covers.add(cover);
   return () => void covers.delete(cover);
 }
 // The boxes the declared surfaces cover over `item`, or over any page box: where they
 // are drawn now, or with `rest`, where they will stand once their motion ends.
-export const coverBoxes = (item = null, { rest = false } = {}) =>
+export const coverBoxes = (
+  item              = null,
+  { rest = false }                     = {},
+) =>
   isElement(item) && nativeLayerHolding(item)
     ? []
     : [...covers].flatMap((cover) => {
@@ -147,7 +173,13 @@ export function shownWindow({
   viewport = "visual",
   across = null,
   item = null,
-} = {}) {
+}
+
+
+
+
+
+  = {}) {
   const layout = layoutWindow();
   const { offsetLeft, offsetTop, width, height } =
     viewport === "visual"
@@ -189,7 +221,7 @@ export function shownWindow({
 //
 // The element's own document answers, so a sample can ask it of the containing page's
 // boxes in that page's viewport coordinates.
-export function shownBand(el, matrix) {
+export function shownBand(el         , matrix                    )             {
   const doc = el.ownerDocument;
   // The root element's border box travels with the document, while its scrollport stays
   // pinned to the viewport. Every other scroller's visible band can be derived from its
@@ -217,7 +249,7 @@ export function shownBand(el, matrix) {
 // (`getScreenCTM`). A foreignObject's map is that space's; a nested <svg>'s also fits
 // its viewBox into the box, which `viewBoxFit` takes back out. Any other element of a
 // drawing sets no viewport and clips nothing.
-function drawnViewport(el) {
+function drawnViewport(el            ) {
   const viewport = isSVG(el, "svg") || isSVG(el, "foreignObject") ? el : null;
   const screen = viewport?.getScreenCTM();
   if (!viewport || !screen) return null;
@@ -239,7 +271,7 @@ function drawnViewport(el) {
 // stands in: its viewBox fitted to its x, y, width and height as its preserveAspectRatio
 // says, or the move to x and y where it sets no viewBox (SVG, "The equivalent transform
 // of an SVG viewport").
-function viewBoxFit(svg) {
+function viewBoxFit(svg               ) {
   const x = svg.x.animVal.value;
   const y = svg.y.animVal.value;
   const width = svg.width.animVal.value;
@@ -268,7 +300,7 @@ function viewBoxFit(svg) {
 // (`clippingAxes`) and its map into the window. A clip on both axes cuts both. A clip on
 // one cuts the window's axis that one's direction lies nearest, so a quarter turn swaps
 // the axes and a slant keeps them, at the slant's few pixels' error.
-function windowAxes(local, matrix) {
+function windowAxes(local                            , matrix                   ) {
   if (local.x === local.y) return local;
   const [across, down] = local.x ? [matrix.a, matrix.b] : [matrix.c, matrix.d];
   const nearAcross = Math.abs(across) >= Math.abs(down);
@@ -278,7 +310,7 @@ function windowAxes(local, matrix) {
 // A box of text in `node` stretched across its line's leading, half the gap between
 // the line's height and the box's on each side, so a paragraph's lines meet with no gap
 // between them and whatever stands on a line holds every point of its height.
-export function lined(rect, node) {
+export function lined(rect     , node      )      {
   const holder = node instanceof Element ? node : node.parentElement;
   const pitch = holder ? parseFloat(getComputedStyle(holder).lineHeight) : NaN;
   const half = Number.isFinite(pitch)
@@ -294,7 +326,13 @@ export function lined(rect, node) {
 
 // Whether the point lies over the character at `at` in a text node, or with `whole`
 // over its line (`lined`).
-export function overCharacter(node, at, x, y, whole = false) {
+export function overCharacter(
+  node      ,
+  at        ,
+  x        ,
+  y        ,
+  whole          = false,
+) {
   if (at >= (node.textContent?.length ?? 0)) return false;
   const character = document.createRange();
   character.setStart(node, at);
@@ -338,18 +376,21 @@ export function overCharacter(node, at, x, y, whole = false) {
 // (`scrollContainer`). `userScrollport` is the same test without `hidden`: what the
 // user, rather than a script, can scroll, which keyboard stops and edge marks read
 // (reach.js, `paintSlot`), and the render checks asking what a reader can reach.
-const scrollport = (overflow) => /^(auto|scroll|hidden)$/.test(overflow);
-export const userScrollport = (overflow) => /^(auto|scroll)$/.test(overflow);
-export const scrollsBy = ({ overflowX, overflowY }) =>
+const scrollport = (overflow        ) => /^(auto|scroll|hidden)$/.test(overflow);
+export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overflow);
+export const scrollsBy = ({
+  overflowX,
+  overflowY,
+}                                                      ) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el) => scrollsBy(getComputedStyle(el));
+const scrolls = (el         ) => scrollsBy(getComputedStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
-export const scrollContainer = (box) =>
+export const scrollContainer = (box         ) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
 // Whether `box` scrolls what it holds: it clips into a scrollport, `hidden` included,
 // which a script or focus can scroll, and holds more than that scrollport shows on that
 // axis. An inline SVG drawing clips what it draws but scrolls none of it.
-export function scrollsContent(box) {
+export function scrollsContent(box             ) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
   const style = getComputedStyle(box);
@@ -373,41 +414,50 @@ export function scrollsContent(box) {
 // at the parent of the outermost: inside a sideways scroller the value counts from that
 // scroller, and the headers over `scroller`'s band are those outside it. A header's
 // holder puts the stacked value on a box that does not scroll (base.css, at `--lf-top`).
-const slotHolder = (el, scroller) => {
-  let at = el;
-  let box = el;
+const slotHolder = (el         , scroller         ) => {
+  let at                 = el;
+  let box                 = el;
   for (; box && box !== scroller; box = renderedParent(box))
     if (box.nodeType === 1 && scrolls(box)) at = renderedParent(box);
   return at;
 };
 // The inset read at `at`, the box where the slot counts from `scroller`.
-const insetAt = (at, scroller, slot, padding) => {
-  const read = (box) =>
+const insetAt = (
+  at                ,
+  scroller         ,
+  slot        ,
+  padding                                ,
+) => {
+  const read = (box         ) =>
     Number.parseFloat(getComputedStyle(box).getPropertyValue(slot)) || 0;
   const inset = at?.nodeType === 1 ? read(at) : 0;
   if (inset <= read(scroller)) return 0;
   return (Number.parseFloat(getComputedStyle(scroller)[padding]) || 0) + inset;
 };
-const TOP = ["--lf-top", "paddingTop"];
+const TOP                         = ["--lf-top", "paddingTop"];
 // Where a header sticking at the top of `scroller` stands, below its border edge: past
 // its padding, at the slot it starts (`--lf-top`, base.css).
-export function slotTop(scroller) {
+export function slotTop(scroller         ) {
   const style = getComputedStyle(scroller);
   return (
     (Number.parseFloat(style.paddingTop) || 0) +
     (Number.parseFloat(style.getPropertyValue("--lf-top")) || 0)
   );
 }
-const FOOT = ["--lf-bottom", "paddingBottom"];
-const edgeInset = (el, scroller, edge) =>
+const FOOT                            = ["--lf-bottom", "paddingBottom"];
+const edgeInset = (
+  el         ,
+  scroller         ,
+  edge                                          ,
+) =>
   !scrollContainer(scroller) || el === scroller
     ? 0
     : insetAt(slotHolder(el, scroller), scroller, ...edge);
-const headerInset = (el, scroller) => edgeInset(el, scroller, TOP);
+const headerInset = (el         , scroller         ) => edgeInset(el, scroller, TOP);
 // The same reading at the foot, for a box sticking there (`--lf-bottom`, base.css):
 // how far above the bottom of `scroller`'s band the view of `el` ends.
-const footerInset = (el, scroller) => edgeInset(el, scroller, FOOT);
-export function visibleBand(scroller, item = null) {
+const footerInset = (el         , scroller         ) => edgeInset(el, scroller, FOOT);
+export function visibleBand(scroller         , item                 = null) {
   const band = shownBand(scroller);
   if (!band || !item) return band;
   const top = band.top + headerInset(item, scroller);
@@ -425,7 +475,7 @@ export function visibleBand(scroller, item = null) {
 // so the cut holds at every scroll. `clips` is the walk's cache, shared by a pass that
 // reads many.
 const OPEN = 100000;
-export function headerCuts(item, clips = new Map()) {
+export function headerCuts(item         , clips            = new Map()) {
   return clipWalk(item, clips, false)
     .cuts.filter(({ covered, footed }) => covered || footed)
     .reverse()
@@ -469,8 +519,8 @@ export function headerCuts(item, clips = new Map()) {
 //
 // Which band a sticky box covers is a different question, answered from its stated
 // height whether it is stuck or not (`headerInset`, `footerInset`).
-export function stuckBox(node, within = null) {
-  let el = node;
+export function stuckBox(node         , within                 = null) {
+  let el                 = node;
   for (; el?.nodeType === 1 && el !== within; el = renderedParent(el)) {
     const style = getComputedStyle(el);
     if (style.position === "sticky" ? sticks(el) : inWindow(el, style)) return el;
@@ -488,23 +538,30 @@ export function stuckBox(node, within = null) {
 // ends a landing's walk short of the scroller that would show what it holds, and a
 // fixed `body` under a transformed root reads as fixed though the root's scroll moves
 // it. Neither is handled; main stopped at every fixed box, which these share.
-export const fixedInWindow = (el, style = getComputedStyle(el)) =>
-  style.position === "fixed" && (!isHTML(el) || el.offsetParent === null);
+export const fixedInWindow = (
+  el         ,
+  style                      = getComputedStyle(el),
+) => style.position === "fixed" && (!isHTML(el) || el.offsetParent === null);
 // The box that places a box positioned out of flow, past every box between them, which
 // neither moves nor clips it: its containing block, its offset parent as above, or null
 // for a box fixed in the window, which rides no box. Undefined for a box in flow, which
 // its rendered parent places.
-export const placedBy = (el, style = getComputedStyle(el)) =>
+export const placedBy = (
+  el         ,
+  style                      = getComputedStyle(el),
+)                             =>
   isHTML(el) && (style.position === "fixed" || style.position === "absolute")
     ? el.offsetParent
     : undefined;
 // A box stuck in the window: fixed there, and placed by no anchor.
-export const inWindow = (el, style = getComputedStyle(el)) =>
-  isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor.startsWith("--");
+export const inWindow = (
+  el         ,
+  style                      = getComputedStyle(el),
+) => isHTML(el) && fixedInWindow(el, style) && !style.positionAnchor.startsWith("--");
 // The box a sticky box moves within, its containing block: the first box around it that
 // holds blocks, past `display: contents` and inline wrappers, or `stop` where the climb
 // reaches it first.
-export function stickyHolder(sticky, stop = null) {
+export function stickyHolder(sticky         , stop                 = null) {
   let parent = renderedParent(sticky);
   while (
     parent &&
@@ -518,7 +575,7 @@ export function stickyHolder(sticky, stop = null) {
 // and the lines its top and its foot stick at, each NaN on a side it doesn't stick to.
 // A sticky box that clips what it holds, as a tab strip does, still sticks in that
 // scroller.
-function stickLines(sticky, style) {
+function stickLines(sticky         , style                     ) {
   let scroller = renderedParent(sticky);
   while (scroller?.nodeType === 1 && !scrollContainer(scroller))
     scroller = renderedParent(scroller);
@@ -538,7 +595,7 @@ function stickLines(sticky, style) {
   };
 }
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
-function sticks(sticky) {
+function sticks(sticky         ) {
   const lines = stickLines(sticky, getComputedStyle(sticky));
   if (!lines) return false;
   const { scroller, band, padTop, padBottom, top: topLine, foot: footLine } = lines;
@@ -572,7 +629,7 @@ function sticks(sticky) {
 // box inside another in the same scroller the outer box's offset is taken off and the
 // answer is the inner box's own: a walk down the boxes adds each one's shift to those
 // around it.
-let timelineOffsets = null;
+let timelineOffsets                 = null;
 // Firefox 157 lacks `ViewTimeline`; Firefox 159 builds one and throws NotSupportedError
 // on reading its `startOffset` and `endOffset`.
 function readsTimelineOffsets() {
@@ -588,10 +645,13 @@ function readsTimelineOffsets() {
   }
   return timelineOffsets;
 }
-export function stuckShift(sticky, style = getComputedStyle(sticky)) {
+export function stuckShift(
+  sticky         ,
+  style                      = getComputedStyle(sticky),
+) {
   const shift = { x: 0, y: 0 };
   if (style.position !== "sticky" || !readsTimelineOffsets()) return shift;
-  for (const axis of ["y", "x"]) {
+  for (const axis of ["y", "x"]         ) {
     const own = displaced(sticky, style, axis);
     if (!own) continue;
     let outer = renderedParent(sticky);
@@ -612,10 +672,10 @@ export function stuckShift(sticky, style = getComputedStyle(sticky)) {
 const SIDES = {
   y: { start: "top", end: "bottom", size: "height" },
   x: { start: "left", end: "right", size: "width" },
-};
+}         ;
 // How far a sticky box is drawn from its own place on one axis, and the scroller that
 // place is counted in, or null where the box sticks on neither of that axis's sides.
-function displaced(sticky, style, axis) {
+function displaced(sticky         , style                     , axis           ) {
   const { start, end, size } = SIDES[axis];
   const fromStart = style[start] !== "auto";
   if (!fromStart && style[end] === "auto") return null;
@@ -647,7 +707,10 @@ function displaced(sticky, style, axis) {
 // (`footCover`) plus however far a scroll of the page that far carries the scroller up
 // before it first stops (`carried`), and the root's band brings the destination the
 // rest of the way clear.
-export const landingBand = (scroller, across = null) => {
+export const landingBand = (
+  scroller         ,
+  across                                         = null,
+) => {
   const band = insetBand(scroller, landingInsets(scroller));
   const root = document.documentElement;
   if (!band || !across || scroller === root) return band;
@@ -679,7 +742,11 @@ export const landingBand = (scroller, across = null) => {
 // and it moved tall boxes the user already saw whole. The maintainer chose to read the
 // covers, though it may be more than landings need. Once it needs more code than this,
 // replace it with a fixed room and let those landings stand under an open view.
-function footCover(rootStyle, boxes, across = null) {
+function footCover(
+  rootStyle                     ,
+  boxes       ,
+  across                                         = null,
+) {
   const clear = Number.parseFloat(rootStyle.getPropertyValue("--lf-landing-foot"));
   if (Number.isNaN(clear)) return null;
   const { bottom } = layoutWindow();
@@ -710,11 +777,11 @@ function footCover(rootStyle, boxes, across = null) {
 // `whereGlidesLand`). A box on its line reads as stuck there, as `stuckBox` reads it,
 // though it may stand there in its own place and leave the line when the scroll goes
 // the other way.
-export function carried(node, box, by) {
+export function carried(node         , box         , by        ) {
   let ride = reachable(box, by);
   const way = Math.sign(ride);
   const scale = scrollAxes(box).y.y;
-  let el = node;
+  let el                 = node;
   for (; ride && scale && el && el !== box; el = renderedParent(el)) {
     const style = getComputedStyle(el);
     if (inWindow(el, style)) return 0;
@@ -741,7 +808,7 @@ export function carried(node, box, by) {
   }
   return ride;
 }
-function insetBand(scroller, inset) {
+function insetBand(scroller         , inset                                  ) {
   const band = shownBand(scroller);
   if (!band) return null;
   return {
@@ -759,7 +826,7 @@ function insetBand(scroller, inset) {
 // the whole window would have the browser's own reveals scroll the page under a box
 // stuck beside the panel. Callers that measure from the scroller's own box take the
 // clearance here rather than reading the style themselves.
-export function landingInsets(scroller) {
+export function landingInsets(scroller         ) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
@@ -772,8 +839,9 @@ export function landingInsets(scroller) {
       : padding.bottom,
   };
 }
-function scrollPadding(style) {
-  const inset = (side) => Number.parseFloat(style[`scrollPadding${side}`]) || 0;
+function scrollPadding(style                     ) {
+  const inset = (side                                     ) =>
+    Number.parseFloat(style[`scrollPadding${side}`]) || 0;
   return {
     top: inset("Top"),
     right: inset("Right"),
@@ -783,7 +851,7 @@ function scrollPadding(style) {
 }
 // The box an element shows as (`elementBox`, lib/shown-box.js), and for the document's
 // scroller the band of the window it shows.
-export function shownBox(el) {
+export function shownBox(el         )          {
   if (el === document.scrollingElement) {
     const { left, top, right, bottom } = layoutWindow(el.ownerDocument);
     return new DOMRect(left, top, right - left, bottom - top);
@@ -818,7 +886,10 @@ export function shownBox(el) {
 // to lay out a closed tab's panel holding a text document of several megabytes.
 // A mark that must stand once the content is drawn reads it, and pays (lib/shadow-tree.js,
 // `skipped`).
-export function shownParts(el, { leaveSkipped = false } = {}) {
+export function shownParts(
+  el         ,
+  { leaveSkipped = false }                             = {},
+)            {
   const r = el.getBoundingClientRect();
   if (r.width && r.height) return [el];
   return [...el.children]
@@ -828,7 +899,7 @@ export function shownParts(el, { leaveSkipped = false } = {}) {
 // The elements the marks Leaf draws round `el` stand on: each part `el` shows through
 // (`shownParts`), or the frame that part is drawn in (`drawnFrame`). Where `el` stands
 // and how much of it shows stay the shown parts' to say, words outside a frame included.
-export const markedParts = (el) =>
+export const markedParts = (el         )            =>
   shownParts(el).map((part) => drawnFrame(part) ?? part);
 // The frame a drawing's part is drawn in, or null: the first shape among the part's
 // children, where that shape shows, encloses an area, and its box holds the whole part.
@@ -837,7 +908,7 @@ export const markedParts = (el) =>
 // frame, such as an arrow with its label, wears the mark on every shape it draws
 // (element-marks.css). A line encloses nothing, though a diagonal one's box may hold
 // the whole part.
-function drawnFrame(part) {
+function drawnFrame(part         )                 {
   if (!isSVG(part) || !part.ownerSVGElement || part instanceof SVGGeometryElement)
     return null;
   let frame = part.firstElementChild;
@@ -858,7 +929,7 @@ function drawnFrame(part) {
 // The box an element's shown parts cover together: a mark hung on the element stands at
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
 // the drawing's edge. An element with no shown part has none.
-export const shownExtent = (el) =>
+export const shownExtent = (el         ) =>
   union(shownParts(el).map((part) => part.getBoundingClientRect()));
 // How far what Leaf draws round `box` reaches past its left and right edges to take in
 // a list marker beside it, in CSS pixels. The browser draws an outside marker beyond
@@ -872,7 +943,7 @@ export const shownExtent = (el) =>
 // which keeps to its own edge. What a target draws (`inkedBox`), where its marks stand
 // (`markedBox`) and the marks a box draws round itself (surfaces.css,
 // `[data-lf-beside-marker]`) all reach by this.
-function markerReach(box) {
+function markerReach(box         )                                  {
   const none = { left: 0, right: 0 };
   const own = getComputedStyle(box);
   if (own.display.startsWith("inline")) return none;
@@ -903,10 +974,10 @@ function markerReach(box) {
     : { left: reach, right: 0 };
 }
 // Whether a box at `at` opens `holder`: stands at its content's first line and start edge.
-function opens(at, holder, style) {
+function opens(at         , holder         , style                     ) {
   const outer = holder.getBoundingClientRect();
   const scale = scaleOf(holder);
-  const px = (value) => Number.parseFloat(value);
+  const px = (value        ) => Number.parseFloat(value);
   const top = outer.top + (px(style.borderTopWidth) + px(style.paddingTop)) * scale.y;
   const start =
     style.direction === "rtl"
@@ -922,8 +993,8 @@ function opens(at, holder, style) {
 // marks standing outside it (`clipsMarks`, `data-lf-flush`). A mark's writer reads this
 // with its other reads and writes it with its other writes, so marking many boxes lays
 // the page out once.
-export function readMarkRoom(boxes) {
-  const clips = new Map();
+export function readMarkRoom(boxes           ) {
+  const clips            = new Map();
   const reads = boxes.map((box) => {
     const { left, right } = markerReach(box);
     return {
@@ -959,14 +1030,14 @@ export function readMarkRoom(boxes) {
 // kind and layout leave it, and a stamp left on a box no longer marked decides nothing.
 // The stamp stands marks no further in than a box whose kind stands them inside, so
 // such a box takes it only to stop reaching over a list marker (`reaches`).
-function clipsMarks(box, clips, reaches) {
+function clipsMarks(box         , clips           , reaches         ) {
   if (getComputedStyle(box).getPropertyValue("--lf-flush-at")) return true;
   const room = bandRoom(box);
   if (room <= 0 && !reaches) return false;
   const scale = scaleOf(box);
   const marked = markedOf(box, room, scale);
   const { cuts } = clipWalk(box, clips, false);
-  return ["x", "y"].some((axis) => {
+  return (["x", "y"]         ).some((axis) => {
     const cut = cuts.find(({ axes }) => axes[axis]);
     const entry = cut && clips.get(cut.box);
     if (!cut || !entry || cut.box === box.ownerDocument.scrollingElement) return false;
@@ -984,9 +1055,10 @@ function clipsMarks(box, clips, reaches) {
   });
 }
 // Whether `box`, or a box round it inside `clip`, sticks on `axis`.
-function sticksIn(box, clip, axis) {
-  const sides = axis === "x" ? ["left", "right"] : ["top", "bottom"];
-  for (let at = box; at && at !== clip; at = renderedParent(at)) {
+function sticksIn(box         , clip         , axis           ) {
+  const sides =
+    axis === "x" ? (["left", "right"]         ) : (["top", "bottom"]         );
+  for (let at = box                  ; at && at !== clip; at = renderedParent(at)) {
     const style = getComputedStyle(at);
     if (style.position === "sticky" && sides.some((side) => style[side] !== "auto"))
       return true;
@@ -997,7 +1069,7 @@ function sticksIn(box, clip, axis) {
 // carried back to where its scroll starts (`scrollRange`) and grown to its scroll
 // size, on screen, so where a box stands in it is the same at every scroll. Not the
 // document's scroller, whose box travels with its scroll.
-export function scrolledBox(scroller, matrix) {
+export function scrolledBox(scroller             , matrix                    ) {
   const range = scrollRange(scroller);
   const left = scroller.clientLeft - (scroller.scrollLeft - range.left[0]);
   const top = scroller.clientTop - (scroller.scrollTop - range.top[0]);
@@ -1017,12 +1089,16 @@ export function scrolledBox(scroller, matrix) {
 // (element-axes.js, `elementAxes`): other than 1 under a scale, as in a slide scaled
 // to fit the window, and under a rotation, which turns each side's band partly
 // across and partly down.
-function scaleOf(box) {
+function scaleOf(box         )                           {
   const { x, y } = elementAxes(box);
   return { x: Math.abs(x.x) + Math.abs(y.x), y: Math.abs(x.y) + Math.abs(y.y) };
 }
 // What `part` draws: its border box, reaching over a list marker beside it.
-function inkOf(part, rect = part.getBoundingClientRect(), scale = scaleOf(part)) {
+function inkOf(
+  part         ,
+  rect          = part.getBoundingClientRect(),
+  scale                           = scaleOf(part),
+)      {
   const reach = markerReach(part);
   return {
     left: rect.left - reach.left * scale.x,
@@ -1035,18 +1111,22 @@ function inkOf(part, rect = part.getBoundingClientRect(), scale = scaleOf(part))
 // (`shownParts`) draw together, each reaching over a list marker beside it
 // (`markerReach`), or null where no part shows. Paint that stands beside a target,
 // such as the margin's bars, stands beside this.
-export const inkedBox = (target) =>
+export const inkedBox = (target         )             =>
   union(shownParts(target).map((part) => inkOf(part)));
 // The room the band of a mark on `part` takes outside it (`--lf-band-room`, its gap
 // and its width), or none where it stands inside it, as a table cell's does.
-const bandRoom = (part) =>
+const bandRoom = (part         ) =>
   Math.max(
     0,
     Number.parseFloat(getComputedStyle(part).getPropertyValue("--lf-band-room")),
   );
 // Where the marks Leaf draws round `part` stand: `room` (`bandRoom`) outside what it
 // draws (`inkOf`).
-function markedOf(part, room = bandRoom(part), scale = scaleOf(part)) {
+function markedOf(
+  part         ,
+  room         = bandRoom(part),
+  scale                           = scaleOf(part),
+)      {
   const rect = part.getBoundingClientRect();
   const ink = inkOf(part, rect, scale);
   return {
@@ -1061,7 +1141,7 @@ function markedOf(part, room = bandRoom(part), scale = scaleOf(part)) {
 // or null where no part shows. Every box states its room whether or not a mark shows,
 // so a surface that stands clear of the marks, such as a thread's card or a preview,
 // clears them before they show.
-export const markedBox = (target) =>
+export const markedBox = (target         )             =>
   union(shownParts(target).map((part) => markedOf(part)));
 // An item's bounds, held to what the page shows of them: the rect a box in the chrome's
 // layer is drawn from, for the aim's box and the legend's alike. The layer is one no
@@ -1084,16 +1164,19 @@ export const markedBox = (target) =>
 // `clips` caches each ancestor's answer for one pass: the legend asks for every item
 // on the page in one breath, and the items share their scrollers, so what a pass spends
 // on the walk is two style reads per ancestor rather than two per item per ancestor.
-export function shownRect(item, clips) {
+export function shownRect(item         , clips           ) {
   return clippedRect(shownBox(item), item, clips);
 }
 // `shownRect` with the box that supplies each of its edges (`holders`): the item's own,
 // a box whose band clips it there, or null where the window does. A floating surface
 // held in at one of those edges stands in that box's plane (floating.js).
-export function shownRectHeld(item, clips) {
+export function shownRectHeld(
+  item         ,
+  clips           ,
+)                                      {
   const root = item.ownerDocument.scrollingElement;
   const own = item === root ? null : item;
-  const holders = { left: own, top: own, right: own, bottom: own };
+  const holders          = { left: own, top: own, right: own, bottom: own };
   const cuts = clipWalk(item, clips, false).cuts;
   const shown = cutBy(shownBox(item), cuts, root, true, holders);
   return shown && { ...shown, holders };
@@ -1110,7 +1193,12 @@ export function shownRectHeld(item, clips) {
 // the item's own by default, or wider, as a focus ring's room is. `rest` reads the
 // covers where they come to rest (`coverBoxes`), for a key that acts on the page as
 // its motion will leave it.
-export function seenRect(item, clips, box = placeBox(item), rest = false) {
+export function seenRect(
+  item                 ,
+  clips           ,
+  box      = placeBox(item),
+  rest          = false,
+) {
   const holder = placeHolder(item);
   // What clips a box only cuts it, so a box the visible viewport's height doesn't reach
   // shows nothing in front of the user, and its walk goes unread.
@@ -1121,7 +1209,7 @@ export function seenRect(item, clips, box = placeBox(item), rest = false) {
 // Whether `box` stands wholly above or below the visible viewport, where none of it is
 // in front of the user. It answers for a box with no height too, such as an empty
 // outlet a comment box would be seated in (annotations/composing/surface.js, `seatFab`).
-export function outOfWindow({ top, bottom }) {
+export function outOfWindow({ top, bottom }     ) {
   const { offsetTop, height } = visualViewport;
   return bottom <= offsetTop || top >= offsetTop + height;
 }
@@ -1130,12 +1218,12 @@ export function outOfWindow({ top, bottom }) {
 // (`uncovered`), or null where none of it is. `seenRect` reads every item through it,
 // and a box with no element of its own, a search match's line, asks it directly
 // (key-badge-placement.js, `clearPart`).
-export function inFront(box, item, rest = false) {
+export function inFront(box     , item      , rest          = false) {
   const held = inViewportHeight(box);
   return held && uncovered(held, item, rest);
 }
 // What of `box` the visible viewport's height holds, or null where it holds none of it.
-function inViewportHeight({ left, top, right, bottom }) {
+function inViewportHeight({ left, top, right, bottom }     ) {
   const { offsetTop, height } = visualViewport;
   top = Math.max(top, offsetTop);
   bottom = Math.min(bottom, offsetTop + height);
@@ -1145,7 +1233,7 @@ function inViewportHeight({ left, top, right, bottom }) {
 // user from seeing `item` at `box`: some of it shows through every box clipping it and
 // within the visible viewport's height, and the covers leave none of that, cut by the
 // rule `seenRect` cuts with.
-export function hiddenByCovers(item, box) {
+export function hiddenByCovers(item                 , box     ) {
   const holder = placeHolder(item);
   if (!holder || outOfWindow(box)) return false;
   const shown = clippedPlace(item, new Map(), box);
@@ -1160,7 +1248,12 @@ export function hiddenByCovers(item, box) {
 // A span wholly past that edge keeps all of itself, as a seat scrolled below the window
 // is under no cover there. `shownWindow` cuts by it in the viewport it reads, `uncovered`
 // in the visible one.
-function coverCut(over, top, bottom, { offsetTop, height } = visualViewport) {
+function coverCut(
+  over     ,
+  top        ,
+  bottom        ,
+  { offsetTop, height }                                        = visualViewport,
+) {
   if (over.top + over.bottom < 2 * offsetTop + height)
     return bottom <= offsetTop
       ? { top, bottom }
@@ -1173,7 +1266,11 @@ function coverCut(over, top, bottom, { offsetTop, height } = visualViewport) {
 // `item`, or null where they leave none of it: a cover reaching into the box's columns
 // takes it from the cover to the window's edge it stands nearer (`coverCut`). `seenRect`
 // and paint stacked above the chrome (`paintClips`) cut by it.
-function uncovered({ left, top, right, bottom }, item, rest = false) {
+function uncovered(
+  { left, top, right, bottom }     ,
+  item      ,
+  rest          = false,
+) {
   for (const over of coverBoxes(item, { rest })) {
     if (!overlapsAcross(over, { left, right })) continue;
     ({ top, bottom } = coverCut(over, top, bottom));
@@ -1186,7 +1283,7 @@ function uncovered({ left, top, right, bottom }, item, rest = false) {
 // a view still opening will cover what its drawn box doesn't reach yet. A cover's cut
 // answers, not whether anything is left, so an empty box, such as a seat with nothing
 // in it yet, is covered only where a cover stands over it.
-export const covered = (box, item) =>
+export const covered = (box     , item      ) =>
   coverBoxes(item, { rest: true }).some((over) => {
     if (!overlapsAcross(over, box)) return false;
     const left = coverCut(over, box.top, box.bottom);
@@ -1197,19 +1294,19 @@ export const covered = (box, item) =>
 // of its own while the browser skips its contents, until find-in-page or `reveal`
 // (widget-elements.js) opens it, and `checkVisibility` answers only for that box, so
 // it alone would count a folded thread message or an unchosen tab's panel as shown.
-export const showsContents = (node, options) =>
+export const showsContents = (node         , options                         ) =>
   node.getAttribute("hidden") !== "until-found" && node.checkVisibility(options);
 // Whether the page puts `node` before the user at all, before any question of where:
 // drawn with its contents and visible, not inert, inside the topmost modal, and not
 // hidden with `aria-hidden`. Exposure asks it of a message body and of a sample's frame.
-export function presented(node) {
+export function presented(node         ) {
   if (
     !showsContents(node, { visibilityProperty: true }) ||
     excludedByInert(node) ||
     !nativeModalAdmits(node)
   )
     return false;
-  let at = node;
+  let at                 = node;
   for (; at; at = renderedParent(at))
     if (at.getAttribute("aria-hidden") === "true") return false;
   return true;
@@ -1222,7 +1319,7 @@ export function presented(node) {
 // cannot read this itself: only this page knows the boxes its chrome covers over the
 // frame, which cut it as they cut any of this page's boxes. A page in an ordinary
 // iframe reads only its own window.
-export function frameView(frame, within) {
+export function frameView(frame                   , within     ) {
   const seen = seenRect(frame, new Map());
   const shown = seen && intersect(seen, within);
   if (!shown || !hasArea(shown)) return null;
@@ -1240,11 +1337,11 @@ export function frameView(frame, within) {
 // is measured against changing the box it covers, which its owner announces
 // (`ROOM_MOVED`). Returns the call that stops watching.
 const ROOM_MOVED = "lf-room-moved";
-export const announceRoom = (target = document) =>
+export const announceRoom = (target              = document) =>
   target.dispatchEvent(new Event(ROOM_MOVED, { bubbles: true, composed: true }));
-export function watchRoom(callback) {
+export function watchRoom(callback            ) {
   const viewport = visualViewport;
-  const listening = [
+  const listening                                    = [
     [window, "resize"],
     [viewport, "scroll"],
     [viewport, "resize"],
@@ -1286,7 +1383,7 @@ export function watchRoom(callback) {
 // one that grows with what it holds, such as a code block that scrolls only sideways,
 // hands the change out to the box around it; one scrolled to its top anchors nothing, so
 // there the band starts at that scroller's own top, wherever the window cuts it.
-function motionBand(item, clips) {
+function motionBand(item         , clips           ) {
   const walk = clipWalk(item, clips, false);
   const all = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
   const heights = walk.cuts.map((each) => ({
@@ -1311,7 +1408,7 @@ function motionBand(item, clips) {
 }
 // Whether a change of size anywhere in `node` would move what the user sees: some of it
 // stands in its `motionBand`. A node not drawn changes nothing.
-export function growthIsSeen(node, clips = new Map()) {
+export function growthIsSeen(node         , clips            = new Map()) {
   const { top, bottom, height } = node.getBoundingClientRect();
   if (!height) return false;
   const band = motionBand(node, clips);
@@ -1319,7 +1416,7 @@ export function growthIsSeen(node, clips = new Map()) {
 }
 // Whether growth after `node`, at its foot, would move what the user sees: the foot
 // stands inside its `motionBand`.
-export function growthAfterIsSeen(node, clips = new Map()) {
+export function growthAfterIsSeen(node         , clips            = new Map()) {
   const { bottom, height } = node.getBoundingClientRect();
   if (!height) return false;
   const band = motionBand(node, clips);
@@ -1332,9 +1429,10 @@ export function growthAfterIsSeen(node, clips = new Map()) {
 // (`watchRoom`), a scroll's every frame included, or one of `nodes` entering or leaving
 // the window, which a change of layout moving it does. A pass calls back only once
 // every watch is read, so one that redraws cannot stale another's reading.
-const watches = new Set();
-let watchPass = null;
-let unlisten = null;
+const watches                                                                   =
+  new Set();
+let watchPass                                       = null;
+let unlisten                      = null;
 const readWatches = () => {
   watchPass = null;
   const clips = new Map();
@@ -1344,11 +1442,15 @@ const readWatches = () => {
 const rereadWatches = () => {
   watchPass ??= nextRender(readWatches);
 };
-export function whenChanges(holds, changed, nodes = []) {
-  let held = null;
+export function whenChanges(
+  holds                               ,
+  changed                        ,
+  nodes                     = [],
+) {
+  let held                 = null;
   const watch = {
     report: () => changed(Boolean(held)),
-    read(clips) {
+    read(clips           ) {
       const now = Boolean(holds(clips));
       const moved = now !== held;
       held = now;
@@ -1371,7 +1473,11 @@ export function whenChanges(holds, changed, nodes = []) {
 }
 // Calls `leave` once `holds(node, clips)` stops holding for every one of `nodes`, and
 // again each time it stops after holding once more (`whenChanges`).
-export const whenNone = (nodes, holds, leave) =>
+export const whenNone = (
+  nodes                    ,
+  holds                                              ,
+  leave            ,
+) =>
   whenChanges(
     (clips) => nodes.some((node) => node.isConnected && Boolean(holds(node, clips))),
     (now) => {
@@ -1389,7 +1495,7 @@ export const whenNone = (nodes, holds, leave) =>
 // an aim outline want; this answers "where does it start", which is what anything hung on a
 // corner wants. The first that survives rather than the first outright, since a link whose
 // opening line has scrolled away still has a corner on the line below it.
-export const startsAt = (item, clips) => {
+export const startsAt = (item         , clips           ) => {
   const fragments = item.getClientRects();
   return (fragments.length ? [...fragments] : [shownBox(item)])
     .map((box) => clippedRect(box, item, clips))
@@ -1401,9 +1507,9 @@ export const startsAt = (item, clips) => {
 // padding the user can't see, as a tab's or an icon button's does, so a chip hung on
 // that corner stands as near a neighbour's label as its own; hung on what the control
 // draws, it stands on its label or glyph.
-export function drawnBox(item, within) {
-  const drawn = [];
-  const visit = (node) => {
+export function drawnBox(item         , within     ) {
+  const drawn        = [];
+  const visit = (node      ) => {
     for (const child of node.childNodes)
       if (child.nodeType === Node.TEXT_NODE) {
         if (drawsText(child.parentElement)) drawn.push(...contentsRects(child));
@@ -1423,8 +1529,12 @@ export function drawnBox(item, within) {
 // `stop` reads only native ancestor bands before that boundary. The viewport and sticky
 // headers belong to the outer plane; margin seats keep their place while their CSS
 // frames apply those cuts.
-export const clippedRect = (box, item, clips, stop) =>
-  clipped(box, item, clips, false, true, stop);
+export const clippedRect = (
+  box     ,
+  item         ,
+  clips           ,
+  stop          ,
+) => clipped(box, item, clips, false, true, stop);
 // What cuts paint standing over an item's `box`, by the plane each cut stands in.
 // `plane` is the one the paint stands in: the window's where a fixed box escapes every
 // clip around it, and the page's otherwise, which the root scroll carries. `bands` are
@@ -1439,14 +1549,20 @@ export const clippedRect = (box, item, clips, stop) =>
 // paint past them is not drawn anyway, and cutting it there would move the cut with every
 // scroll. Paint over what `item` holds (`held`), as words inside it, is cut by its own
 // band too.
-export function paintClips(item, box, clips, aboveSurfaces, held = false) {
+export function paintClips(
+  item         ,
+  box     ,
+  clips           ,
+  aboveSurfaces         ,
+  held          = false,
+) {
   const walk = clipWalk(item, clips, held);
   const plane = walk.fixed ? "window" : "page";
   const root = item.ownerDocument.scrollingElement;
   const hidden = { plane, window: { left: 0, top: 0, right: 0, bottom: 0 }, bands: [] };
   // The root's band is the window's, which cuts only below a header stuck over it.
   let window = walk.cuts.find(({ box: cut, covered }) => cut === root && covered)?.band;
-  const bands = [];
+  const bands                              = [];
   for (const cut of walk.cuts) {
     const band = cut.band;
     if (!band) return hidden;
@@ -1472,7 +1588,8 @@ export function paintClips(item, box, clips, aboveSurfaces, held = false) {
 // The same walk for a box drawn in the document plane, which a root scroll carries with
 // the page: the page's own boxes cut it, and the window does not, so a box scrolled off
 // screen keeps its place for a reader asking how far away it stands.
-const pagePlaneRect = (box, item, clips) => clipped(box, item, clips, false, false);
+const pagePlaneRect = (box     , item         , clips           ) =>
+  clipped(box, item, clips, false, false);
 // Whether a box Leaf stands against `target` belongs in layout: the target stands within
 // a screen of the window, and within 600px of being scrolled into each scroller around
 // it, so ordinary scrolling brings the box into layout before it carries the target on
@@ -1485,9 +1602,9 @@ const pagePlaneRect = (box, item, clips) => clipped(box, item, clips, false, fal
 // scroller exactly, so it calls near only what the observer will, and the observer's
 // first record adds the rest. A percentage scroll margin misreads in Chromium
 // (notes/browser-support.md, "Percentage scroll margins in Chromium").
-export const nearObserver = (callback) =>
+export const nearObserver = (callback                              ) =>
   new IntersectionObserver(callback, { rootMargin: "100%", scrollMargin: "600px" });
-export function nearWindow(target, clips = new Map()) {
+export function nearWindow(target         , clips            = new Map()) {
   if (!target.checkVisibility()) return false;
   const box = pagePlaneRect(shownBox(target), target, clips);
   const { right: width, bottom: height } = layoutWindow();
@@ -1505,31 +1622,53 @@ export function nearWindow(target, clips = new Map()) {
 // any boxes. Text in display: contents has no parent box to ask, so its first boxed
 // ancestor supplies the browser's opacity and display reading; visibility belongs to the
 // text's parent, since its children may override that ancestor.
-export const drawsText = (parent) => {
+export const drawsText = (parent                ) => {
   if (!parent || skipped(parent) || getComputedStyle(parent).visibility !== "visible")
     return false;
-  let box = parent;
+  let box                 = parent;
   while (box && getComputedStyle(box).display === "contents") box = renderedParent(box);
   return Boolean(box?.checkVisibility({ opacityProperty: true }));
 };
 // The same walk for a box measured from what an element holds: a Range inside it. The
 // holder's own band stands over its contents, where it says nothing about the holder's
 // own box, so text scrolled out of the `pre` it sits in directly is text nobody sees.
-export const clippedContents = (box, holder, clips, stop) =>
-  clipped(box, holder, clips, true, true, stop);
-function clipped(box, item, clips, held, inWindow = true, stop) {
+export const clippedContents = (
+  box     ,
+  holder         ,
+  clips           ,
+  stop          ,
+) => clipped(box, holder, clips, true, true, stop);
+function clipped(
+  box     ,
+  item         ,
+  clips           ,
+  held         ,
+  inWindow          = true,
+  stop          ,
+) {
   const root = item.ownerDocument.scrollingElement;
   return cutBy(box, clipWalk(item, clips, held, stop).cuts, root, inWindow && !stop);
 }
-const BOX_EDGES = ["left", "top", "right", "bottom"];
+const BOX_EDGES                         = ["left", "top", "right", "bottom"];
 // `box` less the bands of `cuts`, each on the axes it clips, or null where they leave
 // none of it. In the window's plane the window cuts it; in the page's plane the root's
 // band is the window, which cuts nothing there, and only a header stuck over its top
 // does. `holders`, where given, starts with the box each edge of `box` belongs to and
 // ends with the box each edge of the answer does: the clip whose band cut that edge
 // furthest in, the first on a tie, or null where the window or the root's band did.
-function cutBy(box, cuts, root, inWindow, holders) {
-  const cut = (shown, edges, holder, axes) => {
+function cutBy(
+  box     ,
+  cuts           ,
+  root                ,
+  inWindow         ,
+  holders          ,
+) {
+  const cut = (
+    shown     ,
+    edges     ,
+    holder                ,
+    axes                             ,
+  ) => {
     const next = intersect(shown, edges, axes);
     if (holders)
       for (const edge of BOX_EDGES)
@@ -1557,7 +1696,7 @@ function cutBy(box, cuts, root, inWindow, holders) {
 // with that band less the headers stuck over its top and the footers over its foot, and
 // whether a fixed box among the item's ancestors escapes every clip further out, the
 // root's included.
-function clipWalk(item, clips, held, stop) {
+function clipWalk(item         , clips           , held         , stop          ) {
   // From the box itself, not from its parent: an element is not clipped by its own
   // overflow — that clips what it holds — so its band is skipped and only its position is
   // read. Its position matters when the item is itself fixed: a fixed box escapes its
@@ -1571,14 +1710,14 @@ function clipWalk(item, clips, held, stop) {
   // (`headerInset`, `footerInset`): the item, until a box that scrolls starts the slots
   // again for what it holds, and that box's parent from there out. The walk passes every
   // such box on its way, so it carries the place rather than climbing to it at each cut.
-  let holder = item;
+  let holder                 = item;
   let escaped = false;
-  let containing = null;
-  const cuts = [];
+  let containing                             = null;
+  const cuts            = [];
   clipEntries(item, clips, stop);
-  let a = item;
+  let a                 = item;
   for (; a && a !== stop; a = renderedParent(a)) {
-    const c = clips.get(a);
+    const c = clips.get(a)             ;
     if (escaped && a === containing) escaped = false;
     if (!escaped && (held || a !== item) && c.band) {
       const covered =
@@ -1610,9 +1749,10 @@ function clipWalk(item, clips, held, stop) {
 // Each box's entry from `item` out to `stop`, made from the outside in, so a box's map
 // into the window (element-axes.js, `elementMatrix`) turns the map of the box it stands
 // in, and a pass reads each box's transform once however many walks pass the box.
-function clipEntries(item, clips, stop) {
-  const walked = [];
-  for (let a = item; a && a !== stop; a = renderedParent(a)) walked.push(a);
+function clipEntries(item         , clips           , stop          ) {
+  const walked            = [];
+  for (let a = item                  ; a && a !== stop; a = renderedParent(a))
+    walked.push(a);
   let above = stop ? clips.get(stop)?.matrix : undefined;
   for (const box of walked.reverse()) {
     let entry = clips.get(box);
@@ -1639,15 +1779,20 @@ function clipEntries(item, clips, stop) {
 
 // The element a destination is measured through and scrolls with: itself, or the
 // element holding a Range's start (`holdingElement`).
-export const placeHolder = (where) =>
+export const placeHolder = (where                 ) =>
   where instanceof Range ? holdingElement(where.startContainer) : where;
 // A destination's box: a Range's own, or an element's shown box (`shownBox`).
-export const placeBox = (where) =>
+export const placeBox = (where                 ) =>
   where instanceof Range ? where.getBoundingClientRect() : shownBox(where);
 // What the page's clips leave of a destination's `box`: a Range's walked from the
 // element holding it (`clippedContents`), an element's from itself (`clippedRect`),
 // out to `stop` where one is given.
-export const clippedPlace = (where, clips, box = placeBox(where), stop = undefined) => {
+export const clippedPlace = (
+  where                 ,
+  clips           ,
+  box      = placeBox(where),
+  stop                      = undefined,
+) => {
   if (!(where instanceof Range)) return clippedRect(box, where, clips, stop);
   const holder = placeHolder(where);
   return holder && clippedContents(box, holder, clips, stop);
@@ -1659,9 +1804,9 @@ export const clippedPlace = (where, clips, box = placeBox(where), stop = undefin
 // order (elements.css, `:root > .lf-chrome`), so a chrome box reads its own rung above every
 // level a page box can read, whatever z-index the page sets.
 export const CHROME_LEVEL = 2 ** 31;
-export function stackLevel(node) {
+export function stackLevel(node         ) {
   let level = 0;
-  let a = node;
+  let a                 = node;
   for (; a; a = renderedParent(a)) {
     if (isNativeLayer(a)) return Infinity;
     if (a.matches(":root > .lf-chrome")) return CHROME_LEVEL + level;

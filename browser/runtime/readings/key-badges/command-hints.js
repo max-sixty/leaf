@@ -1,5 +1,4 @@
-// Compiled from command-hints.ts by build/typescript.mjs; edit that file.
-/* Inline command hints are a projection of the dispatcher's exact reachable bindings,
+/* Compiled from command-hints.ts by build/typescript.mjs; edit that file. */ /* Inline command hints are a projection of the dispatcher's exact reachable bindings,
  * the one reading every control's keys come from (dom/keyboard/control-keys.js, `reachingNow`).
  *
  * A row or route opts in through `bindingBadge`: an Element lends a widget-positioned
@@ -49,6 +48,8 @@ import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 
+
+
 export const commandHintLayer = Object.assign(document.createElement("div"), {
   className: "lf-ui lf-key-chips lf-command-binding-badges",
 });
@@ -71,13 +72,27 @@ const BindingChip = Html.component({
 // A chip rides each scroll with its control and is seated again once the scroll settles.
 const seats = chipSeats(commandHintLayer, BindingChip);
 
-const boundRoute = (route) => route.binding !== undefined;
+
+
+
+
+
+
+const boundRoute = (route              )                                              =>
+  route.binding !== undefined;
 
 // Expand the reachable bindings that ask for a face, retaining the original command
 // behind any contextual alias. A control has one face even when local and contextual
 // routes both reach it.
-function hintRoutes(available) {
-  const gathered = [];
+function hintRoutes(available                                             ) {
+  const gathered
+
+
+
+
+
+
+      = [];
   for (const [row, reachable] of available) {
     const routes = commandRoutes(row);
     const contributions = routes.length
@@ -140,30 +155,45 @@ function hintRoutes(available) {
  * preview shown on that move already counts them as its target's chips (annotations/preview.js).
  * A chip the paint withholds, for want of a free corner or while a scroll settles, is
  * still counted, so a preview leaves its key unsaid there too. */
-export const drawnKeys = (control) =>
+export const drawnKeys = (control         )           =>
   advertisesKeys()
     ? hintRoutes(reachingNow().available)
         .filter((route) => route.control === control)
         .map(({ binding }) => spell(binding))
     : [];
 
-export function createCommandHints({ presentedControl, coveredEntry }) {
+export function createCommandHints({
+  presentedControl,
+  coveredEntry,
+}
+
+
+
+
+
+
+ ) {
   let mounted = false;
   let hasRoutes = false;
   // Whether the last paint ran while a scroll moved, and so wore every face.
   let paintedMoving = false;
   // The pass whose chips' placement waits for their draw, and what each seat's chip was
   // last drawn saying.
-  let placing = null;
-  const drawnBindings = new WeakMap();
-  const wornBindingBadges = new Map();
+  let placing                = null;
+  const drawnBindings = new WeakMap                     ();
+  const wornBindingBadges = new Map                        ();
   // TODO(#5194): a Tab pays this hit test at every face the window shows. Leaving what
   // stands over a lent face to paint order would delete it: a thread card or a pin
   // covers the control as well as its face, so only a face under the page's own content,
   // such as a sticky bar, would go unseen instead of becoming a corner chip.
-  function exposedBindingBadge(bindingBadge, control, visible) {
+  function exposedBindingBadge(bindingBadge         , control         , visible     ) {
     const whole = bindingBadge.getBoundingClientRect();
-    const edges = ["left", "right", "top", "bottom"];
+    const edges                                                   = [
+      "left",
+      "right",
+      "top",
+      "bottom",
+    ];
     if (edges.some((edge) => Math.abs(whole[edge] - visible[edge]) > 0.5)) return false;
     const x = (visible.left + visible.right) / 2;
     const y = (visible.top + visible.bottom) / 2;
@@ -181,7 +211,7 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     // is withheld and a chip takes its place. A host whose own shadow tree draws a part
     // over a face slotted into it reads as the box that holds the face, so that face is
     // worn under the part. `reserve` gives two faces that overlap to the earlier route.
-    const points = [
+    const points                     = [
       [x, y],
       [x, visible.top + inset],
       [x, visible.bottom - inset],
@@ -197,19 +227,23 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     });
   }
   // Restore the widget's original words and inline properties when the hint leaves.
-  const LENT_PROPERTIES = ["display", "opacity"];
-  function restoreStyle(bindingBadge, face, name) {
+  const LENT_PROPERTIES                                  = ["display", "opacity"];
+  function restoreStyle(
+    bindingBadge              ,
+    face          ,
+    name                       ,
+  ) {
     const [value, priority] = face[name];
     if (value) inlineStyle(bindingBadge).setProperty(name, value, priority);
     else inlineStyle(bindingBadge).removeProperty(name);
   }
-  function restoreBindingBadge(bindingBadge, face) {
+  function restoreBindingBadge(bindingBadge              , face          ) {
     bindingBadge.removeAttribute("data-lf-binding-badge");
     keepsText(bindingBadge, face.text);
     for (const name of LENT_PROPERTIES) restoreStyle(bindingBadge, face, name);
     wornBindingBadges.delete(bindingBadge);
   }
-  function restoreBindingBadges(kept = new Set()) {
+  function restoreBindingBadges(kept                       = new Set()) {
     for (const [bindingBadge, face] of wornBindingBadges)
       if (!kept.has(bindingBadge)) restoreBindingBadge(bindingBadge, face);
   }
@@ -223,7 +257,11 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     const { available } = reachingNow({ fresh: true });
     // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
-    const visualRoutes = advertisesKeys() ? hintRoutes(available) : [];
+    const visualRoutes
+
+
+
+        = advertisesKeys() ? hintRoutes(available) : [];
     // A touch screen's dispatcher names no key, so no box wears one.
     const entry = coveredEntry();
     if (entry) visualRoutes.push(entry);
@@ -236,7 +274,7 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     // What a surface standing over the page hides is shownRect's to say, which the
     // placement below reads.
     const placement = keyBadgePlacement();
-    const bindingBadgeClaims = new Map();
+    const bindingBadgeClaims = new Map                      ();
     for (const { bindingBadge } of visualRoutes)
       if (bindingBadge)
         bindingBadgeClaims.set(
@@ -275,7 +313,12 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     // missed page content standing over a face and cost a repaint at each crossing.
     const moving = scrolling();
     paintedMoving = moving;
-    const shown = [];
+    const shown
+
+
+
+
+        = [];
     for (const { binding, control, bindingBadge } of visualRoutes)
       if (bindingBadge?.isConnected && bindingBadgeClaims.get(bindingBadge) === 1)
         shown.push({
@@ -284,12 +327,12 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
           bindingBadge,
           measured: !moving && Boolean(placement.visibleBounds(control)),
         });
-    const lent = new Set();
+    const lent = new Set              ();
     const lending = shown.map((route) => {
       const { binding, bindingBadge } = route;
       let said = wornBindingBadges.get(bindingBadge);
       if (!said) {
-        const property = (name) => [
+        const property = (name                       )                   => [
           inlineStyle(bindingBadge).getPropertyValue(name),
           inlineStyle(bindingBadge).getPropertyPriority(name),
         ];
@@ -318,8 +361,8 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
       const face = box && !exposed ? bindingBadge.getBoundingClientRect() : null;
       return { ...route, exposed, face };
     });
-    const worn = new Set();
-    const faceBoxes = new Map();
+    const worn = new Set              ();
+    const faceBoxes = new Map                       ();
     for (const { bindingBadge, said, exposed, face } of faces) {
       bindingBadge.toggleAttribute("data-lf-binding-badge", exposed);
       if (exposed) {
@@ -333,7 +376,7 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
     restoreBindingBadges(lent);
 
     // The chips read where each goes, then write their digits.
-    const placed = [];
+    const placed                                                         = [];
     for (const { binding, control, bindingBadge } of visualRoutes) {
       if (bindingBadge && worn.has(bindingBadge)) continue;
       const presented = presentedControl(control);
@@ -351,7 +394,7 @@ export function createCommandHints({ presentedControl, coveredEntry }) {
         : placement.badgeBox(presented);
       if (corner) placed.push({ binding, presented, corner });
     }
-    const chips = [];
+    const chips                                                       = [];
     let redrawn = false;
     for (const { binding, presented, corner } of placed) {
       // During a scroll only existing seats update; new chips wait for placement

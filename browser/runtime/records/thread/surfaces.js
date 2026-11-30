@@ -1,5 +1,4 @@
-// Compiled from surfaces.ts by build/typescript.mjs; edit that file.
-/* Canonical Thread placement into exact widget seats and one page presentation.
+/* Compiled from surfaces.ts by build/typescript.mjs; edit that file. */ /* Canonical Thread placement into exact widget seats and one page presentation.
 
    A widget whose element has a `threadOutlets` method is a seat for as long as it
    stands upgraded and has the method: `watchThreadSurfaces` registers it once its
@@ -59,17 +58,81 @@ import { tick } from "../../state/version-signal.js";
 
 import { registrations, setRegistration, updateSurface } from "./surface-handles.js";
 
+
+
+
+
+
+
 /** A widget receives only itself and the exact datums in it: `anchor.datum` and
  * `placement.datumElement` name a datum, and are absent where the target is the widget.
  * A null thread identifies composition. */
 
-let claimedIds = new Set();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let claimedIds = new Set        ();
 let renderGeneration = 0;
 // Moves when the answer `claimed` gives changes, so a paint reading it follows it.
 const ownership = signal(0);
-const sameSet = (a, b) => a.size === b.size && [...a].every((item) => b.has(item));
+const sameSet =    (a                , b                ) =>
+  a.size === b.size && [...a].every((item) => b.has(item));
 
-export function watchThreadSurfaces(commands) {
+export function watchThreadSurfaces(commands                 ) {
   // An export holds no thread and has nowhere to send a message (`exporting.py`), so a
   // widget there has nothing to seat and no comment box to open.
   if (offlineInteractive) return;
@@ -78,8 +141,8 @@ export function watchThreadSurfaces(commands) {
   const tags = Object.keys(registry.$modules ?? {});
   if (!tags.length) return;
   // Each widget refused for want of an id, which is said once however often it asks.
-  const refused = new WeakSet();
-  const offer = (owner) => {
+  const refused = new WeakSet         ();
+  const offer = (owner         ) => {
     if (registrations.has(owner)) return;
     // Every door that brings a tag in imports its module before connecting its
     // markup (`records/widget-loader.js`), and this watch starts after startup's upgrade, so
@@ -107,7 +170,7 @@ export function watchThreadSurfaces(commands) {
       owner,
       (targets, context) => {
         const outlets = owner.threadOutlets;
-        const result = outlets
+        const result          = outlets
           ? Reflect.apply(outlets, owner, [targets, context])
           : targets.map(() => null);
         return result;
@@ -140,13 +203,22 @@ export function watchThreadSurfaces(commands) {
 // The selected page presentation joins the same outlet and generation lifetime.
 // This owner nominates fallback candidates. Only the final cohort move knows which
 // widget nominations survived, and gives those seats priority over page nominations.
-export function placePageThreads(owner, render, options) {
+export function placePageThreads(
+  owner         ,
+  render              ,
+  options                 ,
+) {
   if ([...registrations.values()].some((item) => item.kind === "page"))
     throw new Error("The document already has a page Thread presentation");
   return register(owner, render, options, "page");
 }
 
-function register(owner, render, { invalidate, composition, reveal }, kind) {
+function register(
+  owner         ,
+  render              ,
+  { invalidate, composition, reveal }                 ,
+  kind                   ,
+) {
   if (!(owner instanceof Element))
     throw new TypeError("A Thread presentation needs an Element owner");
   if (registrations.has(owner))
@@ -164,7 +236,7 @@ function register(owner, render, { invalidate, composition, reveal }, kind) {
       ? (registration.placements?.pendingAt()?.place ?? null)
       : null;
   });
-  const handle = {
+  const handle                         = {
     read: readThreads,
     reveal(key) {
       if (registrations.get(owner) !== registration) return false;
@@ -196,7 +268,7 @@ function register(owner, render, { invalidate, composition, reveal }, kind) {
       updateSurface(registration);
     },
   };
-  const registration = {
+  const registration               = {
     render,
     stopSide,
     handle,
@@ -214,18 +286,18 @@ function register(owner, render, { invalidate, composition, reveal }, kind) {
   return registration.handle;
 }
 
-function clearOutlets(outlets) {
+function clearOutlets(outlets                      ) {
   for (const outlet of outlets) {
     clearThreadSurface(outlet);
     outlet.removeAttribute("data-lf-thread-surface");
   }
 }
 
-function reportFailure({ owner }, error) {
+function reportFailure({ owner }                             , error         ) {
   reportPageError(error, `thread surface ${owner.localName}#${owner.id} failed`);
 }
 
-function clearRegistration(registration) {
+function clearRegistration(registration              ) {
   registration.cancelRender();
   registration.stopSide();
   if (
@@ -240,7 +312,10 @@ function clearRegistration(registration) {
 
 // A nomination remains a capability only while its output is connected inside its
 // presentation owner. Preparation and final cohort admission share this one reading.
-function validateOutlets({ owner }, byOutlet) {
+function validateOutlets(
+  { owner }                             ,
+  byOutlet                              ,
+) {
   for (const outlet of byOutlet.keys()) {
     if (!outlet.isConnected) byOutlet.delete(outlet);
     else if (!under(outlet, owner))
@@ -250,11 +325,21 @@ function validateOutlets({ owner }, byOutlet) {
   }
 }
 
+
+
+
+
+
+
+
 // Initial callback admission and the final move read the same current directory.
 // A widget owns its exact datum and itself; the page can present any complete
 // attachment place. The composer's `about` stands in for the root's where no thread
 // exists yet, so a box and the thread it starts are admitted alike.
-function widgetTarget({ owner }, target) {
+function widgetTarget                               (
+  { owner }                             ,
+  target                    ,
+)                                              {
   const { anchor, placement, thread, about = null } = target;
   if (placement?.status !== "exact" || anchor?.section !== owner.id) return false;
   if (anchor.datum)
@@ -267,12 +352,20 @@ function widgetTarget({ owner }, target) {
     placement.element === owner
   );
 }
-function pageTarget(target) {
+function pageTarget                               (
+  target                    ,
+)                                                  {
   return (
     target.placement?.status === "exact" && target.placement.place instanceof Element
   );
 }
-function admitTarget(registration, target) {
+function admitTarget                               (
+  registration                                      ,
+  target                    ,
+)
+
+
+         {
   return registration.kind === "page"
     ? pageTarget(target)
       ? { kind: "page", target }
@@ -282,7 +375,17 @@ function admitTarget(registration, target) {
       : null;
 }
 
-export function renderSurfaces(collection, placements, commands) {
+
+
+
+
+
+
+export function renderSurfaces(
+  collection                                ,
+  placements                   ,
+  commands                                                      ,
+) {
   const generation = ++renderGeneration;
   const current = () => generation === renderGeneration;
   for (const registration of registrations.values()) registration.cancelRender();
@@ -292,7 +395,7 @@ export function renderSurfaces(collection, placements, commands) {
     for (const registration of registrations.values()) registration.cancelRender();
   };
   const activeComposition = commands.composition.active();
-  let prepared = null;
+  let prepared                       = null;
   const completion = prepare().then((plans) => {
     prepared = plans;
   });
@@ -301,7 +404,7 @@ export function renderSurfaces(collection, placements, commands) {
   // Callbacks nominate current contained outlets. They do not publish membership or
   // move the canonical editor before the required Thread cohort is ready to commit.
   async function prepare() {
-    const plans = [];
+    const plans                = [];
     // Registration order cannot confer source ownership: the selected page owner
     // runs after the widgets in this pass.
     const ordered = [...registrations.values()].sort(
@@ -309,7 +412,7 @@ export function renderSurfaces(collection, placements, commands) {
     );
     // Whether a registration still stands for its owner in the document, asked again
     // after a render's wait, during which either can change.
-    const stands = (registration) =>
+    const stands = (registration              ) =>
       registrations.get(registration.owner) === registration &&
       registration.owner.isConnected;
     for (const registration of ordered) {
@@ -321,14 +424,17 @@ export function renderSurfaces(collection, placements, commands) {
         continue;
       }
       registration.placements = placements;
-      const byOutlet = new Map();
+      const byOutlet = new Map                         ();
       const abort = new AbortController();
       const cancelled = aborted(abort.signal);
       registration.cancelRender = () => abort.abort();
-      let compositionOutlet = null;
-      const committed = [];
+      let compositionOutlet                 = null;
+      const committed                 = [];
       try {
-        const targets = new Map();
+        const targets
+
+
+          = new Map();
         for (const thread of collection.threads) {
           if (registration.kind !== "page" && thread.anchor?.section !== owner.id)
             continue;
@@ -347,7 +453,9 @@ export function renderSurfaces(collection, placements, commands) {
             : null;
         // The core supplies the complete admitted batch. Each position keeps its
         // canonical Thread or composer identity here; consumers only return seats.
-        const batch = [...targets.values()].map(({ target }) => Object.freeze(target));
+        const batch                                      = [...targets.values()].map(
+          ({ target }) => Object.freeze(target),
+        );
         const compositionTarget = admitTarget(registration, {
           anchor,
           placement,
@@ -378,7 +486,7 @@ export function renderSurfaces(collection, placements, commands) {
           throw new TypeError(
             "A Thread placement callback must return one outlet or null per target",
           );
-        const nominated = outlets;
+        const nominated                     = outlets;
         for (const [index, { thread }] of batch.entries()) {
           const outlet = nominated[index];
           if (outlet === null) continue;
@@ -485,7 +593,7 @@ export function renderSurfaces(collection, placements, commands) {
         );
         if (!seated) commands.composition.restore();
       }
-      const nextClaimed = new Set();
+      const nextClaimed = new Set        ();
       for (const { registration, byOutlet } of plans) {
         for (const outlet of registration.outlets)
           if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
@@ -540,7 +648,7 @@ export function renderSurfaces(collection, placements, commands) {
 
 // Whether a widget seat drew the thread `id` at the last commit. A paint reading it is
 // repainted when a commit changes the answer.
-export const claimed = (id) => {
+export const claimed = (id        ) => {
   ownership.value;
   return claimedIds.has(id);
 };
@@ -548,7 +656,10 @@ export const claimed = (id) => {
 // The node a widget's outlet draws for a thread's part.
 // Resolve after reveal/presentation: a datum's outlet may have been replaced. Travel
 // takes the node rather than a callback that privately focuses and scrolls it.
-export function surfaceFocusTarget(name, { part = "reply" } = {}) {
+export function surfaceFocusTarget(
+  name        ,
+  { part = "reply" }                        = {},
+) {
   const id = threadIdNamed(name);
   const thread = [...registrations.values()]
     .flatMap((registration) => [...registration.outlets])

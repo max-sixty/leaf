@@ -1,4 +1,9 @@
-// Compiled from bootstrap.ts by build/typescript.mjs; edit that file.
+/* Compiled from bootstrap.ts by build/typescript.mjs; edit that file. */
+
+
+
+
+
 
 // The server places this script before any loadable page resource.
 // It must run even when the entry module or one of its dependencies cannot load.
@@ -7,7 +12,7 @@
   // entry's own state, the record of where the user was on it, which a reload returns
   // them to (records/history.js) and `replaceState` alone drops. A sandboxed sample's document
   // keeps no entries.
-  const rename = (url) => {
+  const rename = (url     ) => {
     const state = window.navigation.currentEntry?.getState();
     history.replaceState(history.state, "", url);
     if (state !== undefined) window.navigation.updateCurrentEntry({ state });
@@ -45,7 +50,7 @@
   // layout, so a trusted input enters the browsing context before those handlers run.
   if (window !== window.top) {
     const nativeWindowFocus = window.focus;
-    const enterFrame = (event) => {
+    const enterFrame = (event       ) => {
       if (event.isTrusted && !document.hasFocus()) nativeWindowFocus.call(window);
     };
     for (const type of ["pointerdown", "keydown"])
@@ -59,13 +64,14 @@
       root.lfSample = window.lfSampleBridge;
       root.lfSample.install();
     } else {
-      let connection = null;
-      const { promise: ready, resolve: readyResolve } = Promise.withResolvers();
-      const queued = [];
-      const listeners = new Set();
-      const send = (value) =>
+      let connection                                                         = null;
+      const { promise: ready, resolve: readyResolve }                             =
+        Promise.withResolvers();
+      const queued                 = [];
+      const listeners                                        = new Set();
+      const send = (value              ) =>
         connection ? connection.port.postMessage(value) : queued.push(value);
-      const bridge = {
+      const bridge                   = {
         ready,
         get settings() {
           if (!connection) throw new Error("The sample private port is not connected");
@@ -92,15 +98,15 @@
       };
       root.lfSample = bridge;
       window.lfSampleBridge = bridge;
-      let worn = { attributes: {}, properties: {} };
-      const dress = (next = { attributes: {}, properties: {} }) => {
+      let worn            = { attributes: {}, properties: {} };
+      const dress = (next            = { attributes: {}, properties: {} }) => {
         const root = document.documentElement;
         window.lfRootState.wear(root, next);
         worn = next;
       };
       const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
       const nonce = randomId();
-      const connect = (event) => {
+      const connect = (event                                       ) => {
         const port = event.ports[0];
         if (
           event.source !== window.parent ||
@@ -114,7 +120,7 @@
         connection = { port, settings };
         // The bootstrap element owns diagnostic readings before the entry starts.
         script.lfDocumentPort = port;
-        port.onmessage = ({ data }) => {
+        port.onmessage = ({ data }                             ) => {
           if (data.type === "dress") dress(data.detail);
           else for (const callback of listeners) callback(data);
         };
@@ -172,7 +178,7 @@
   let recovering = false;
   let stopHoldingKeys = () => {};
   // The words the held keys show, or null while none do (`holdEarlyKeys`).
-  let shownKeys = () => null;
+  let shownKeys                         = () => null;
 
   // The floating panel's row stands from the first paint, so the panel never arrives
   // after the page: the panel's own first drawing, which delivery carries inert in a
@@ -218,7 +224,7 @@
   // goes as the hold on keys ends (`stopHoldingKeys`), and its sheet with it, which
   // nothing then draws with, unless its field holds words: they stay where the user
   // wrote them until recovery reloads the page.
-  let row = null;
+  let row                                                             = null;
   let rowEnded = false;
   // No panel is coming to take the row over.
   const endRow = () => {
@@ -277,7 +283,7 @@
       let offered = false;
       let gone = false;
       /** @param taken whether the panel took the row over */
-      const go = (taken) => {
+      const go = (taken         ) => {
         if (gone) return;
         gone = true;
         chrome.remove();
@@ -288,7 +294,7 @@
             (adopted) => adopted !== sheet,
           );
       };
-      const takeOver = ({ detail }) => {
+      const takeOver = ({ detail }                                       ) => {
         offered = true;
         const hand = () => {
           if (composing)
@@ -362,7 +368,10 @@
   // on the reading that a page not upgraded by then had faulted, which drops the keys
   // of a page that upgrades later than that on a loaded machine. A page that hangs with no
   // report keeps showing that it is still loading, which is then the truth.
-  const { takesLetters, holdKeys } = Reflect.get(window, Symbol.for("leaf.inputs"));
+  const { takesLetters, holdKeys } = Reflect.get(
+    window,
+    Symbol.for("leaf.inputs"),
+  )                  ;
   // Where the tab keeps the run of held keys (`holdEarlyKeys`), and the words typed
   // through Leaf's reload for a draft (`typeBack`). The event of the same name tells
   // the runtime that words wait there.
@@ -395,7 +404,7 @@
     // takes it as it takes any key once the reload puts the user back (`queue`).
     const draft = handoff?.draftEditing?.context ?? null;
     const field = draft || !handedFocus?.caret ? null : handedFocus;
-    const read = (key) => {
+    const read = (key        ) => {
       try {
         return JSON.parse(tabStore.get(key) || "null");
       } catch {
@@ -404,7 +413,7 @@
     };
     // The words the tab keeps for their drafts until the runtime types them in
     // (`typeBack`), in the order they were typed.
-    const keptWords = () => {
+    const keptWords = ()                                       => {
       const kept = read(HELD_WORDS);
       return Array.isArray(kept) ? kept : [];
     };
@@ -415,7 +424,7 @@
     // place back and was pressing them as it went; any other load starts a run of its
     // own.
     const stored = read(HELD_KEYS);
-    const held =
+    const held                  =
       placesUser() && Array.isArray(stored)
         ? stored.map((init) => new KeyboardEvent("keydown", init))
         : [];
@@ -439,17 +448,17 @@
           : null,
       );
     save();
-    let ready = null;
-    let keep = null;
+    let ready                                             = null;
+    let keep                         = null;
     let beat = 0;
     // The words shown, as text, or "" while none are.
     let shown = "";
-    let seat = null;
+    let seat                                             = null;
     // What the held keys say, wherever they show: each key as its badge, then Leaf's
     // words. The keys lead, so a narrow field that cuts the line short keeps them. Words
     // typed for a draft are in it already, which is what Leaf says of them, until the
     // user moves on.
-    const said = (keys, saying) =>
+    const said = (keys          , saying        )            =>
       keys.length
         ? [
             ...keys.flatMap((key, at) => [
@@ -459,7 +468,7 @@
             saying,
           ]
         : [];
-    const words = () => {
+    const words = ()            => {
       const kept = said(moved ? [] : [...typed], " kept in the draft");
       const waiting = said(
         held.map(({ key }) => key),
@@ -504,7 +513,7 @@
     // back holding it. Until the hand-back ends the hold shows the draft's words as it
     // shows held keys (`typed`), and then asks the runtime whether they are on screen.
     let typed = "";
-    const typeBack = (key) => {
+    const typeBack = (key        ) => {
       if (!draft) return typeIntoField(key);
       typed += key;
       tabStore.set(
@@ -520,8 +529,8 @@
     // field itself, which may already hold that value; the page hears them there as the
     // field's input, which is the user's typing replayed rather than a new input of
     // theirs (`echo`, `holdKeys`). Neither leaves the document.
-    let echo = null;
-    const typeIntoField = (key) => {
+    let echo                    = null;
+    const typeIntoField = (key        ) => {
       if (!field) return;
       const element = document.getElementById(field.id);
       const control =
@@ -529,7 +538,7 @@
           ? element
           : null;
       const value = field.state?.value ?? control?.defaultValue ?? "";
-      const [start, end] = field.caret;
+      const [start, end] = field.caret                    ;
       const at = start + key.length;
       const words = value.slice(0, start) + key + value.slice(end);
       field.state = { value: words };
@@ -545,7 +554,7 @@
       control.dispatchEvent(echo);
       echo = null;
     };
-    const queue = (event) => {
+    const queue = (event               ) => {
       if (event.repeat) return;
       held.push(event);
       save();
@@ -557,7 +566,7 @@
     // (`typeBack`) or waits in the run until it is replayed (`queue`). Where a place is
     // handed back, the input clock asks this first and leaves such a key uncounted
     // (base/document-inputs.js, `holdKeys`).
-    const holds = (event) => {
+    const holds = (event               ) => {
       if (!window.lfKeyboard.quick && !typingBack()) return false;
       if (event.isComposing || HALF_PRESSES.has(event.key)) return false;
       // Shift chooses which character prints; Ctrl, Alt and Meta make a chord instead.
@@ -583,7 +592,7 @@
       // whose input is still loading starts another ordered run.
       return !ready?.(event);
     };
-    const hold = (event) => {
+    const hold = (event               ) => {
       if (!window.lfKeyboard.quick && !typingBack()) return letGo();
       if (holds(event)) {
         if (typingBack() && (draft || field)) typeBack(event.key);
@@ -604,7 +613,7 @@
     // controller presses it (`pressed`), and a release lets go of any it leaves. Words
     // already shown stand until the run is pressed or pauses on a key that must still
     // wait, which they then name.
-    const take = (event) => {
+    const take = (event                                  ) => {
       ready = event.detail.ready;
       keep = event.detail.keep;
       // The hand-back is over, and the runtime says the draft is kept where its words
@@ -636,7 +645,7 @@
         if (!keep?.()) stopHoldingKeys();
       };
     };
-    const seated = (event) => {
+    const seated = (event                                       ) => {
       seat = event.detail.show;
       if (shown) seat(words());
     };
@@ -701,7 +710,7 @@
   // started with everything it is going to get. A fault that is the page's own
   // (`page`) is answered by no server: the page holds what its author wrote, so the
   // notice says the page has a problem and waits for nothing.
-  function recover(page) {
+  function recover(page         ) {
     stopHoldingKeys();
     if (recovering) return;
     recovering = true;

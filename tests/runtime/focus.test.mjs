@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compile } from "../../build/typescript.mjs";
 import { Window } from "happy-dom";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -327,9 +328,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
       listen(type, handler, options);
     };
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     const inputs = page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))');
@@ -366,9 +370,12 @@ test("early input ignores inaccessible foreign events but counts keys before int
     // The module graph evaluates the same input source after early delivery. It
     // must retain both the clock and its subscriptions, without counting twice.
     page.eval(
-      readFileSync(
-        new URL("../../browser/runtime/base/document-inputs.js", import.meta.url),
-        "utf8",
+      compile(
+        readFileSync(
+          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
+          "utf8",
+        ),
+        "browser/runtime/base/document-inputs.ts",
       ),
     );
     assert.equal(page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))'), inputs);

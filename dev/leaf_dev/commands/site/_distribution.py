@@ -23,7 +23,7 @@ import click
 from leaf.base.schema import ASSETS, KERNEL
 from leaf.base.state import PLUGIN_ROOT, write_json
 from leaf.source.layer import payload_provenance
-from leaf_dev import ROOT
+from leaf_dev import ROOT, check_typescript
 from leaf_dev.arms import PAYLOAD, extract_payload
 
 
@@ -47,6 +47,10 @@ def prepare(output: Path) -> None:
     """Build a new installation tree from this checkout, with its kernel compiled."""
     if output.exists():
         raise click.ClickException(f"installation destination already exists: {output}")
+    try:
+        check_typescript(ROOT)
+    except RuntimeError as error:
+        raise click.ClickException(str(error)) from error
     if (ROOT / ".git").exists():
         extract_payload(output)
     else:

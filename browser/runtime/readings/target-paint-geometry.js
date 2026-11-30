@@ -1,5 +1,4 @@
-// Compiled from target-paint-geometry.ts by build/typescript.mjs; edit that file.
-/* Where paint Leaf stands beside the page's targets stands: the design legend and its
+/* Compiled from target-paint-geometry.ts by build/typescript.mjs; edit that file. */ /* Where paint Leaf stands beside the page's targets stands: the design legend and its
  * label, key chips, margin bars, the search's mark, drawing ink, and the comparison's
  * bars and change card. Marks round a box are drawn by the box itself (surfaces.css).
  *
@@ -33,6 +32,70 @@ import { move } from "../dom/dom-move.js";
 import { objectIds } from "../base/ids.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A stand holds paint boxes over their targets in the planes of what carries the
 // targets, through the anchored cut frames every box that follows scrolled content
 // stands in (dom/css-anchors.js). Each box that clips a target (`paintClips`) gets a frame
@@ -52,7 +115,12 @@ import { keeps, layoutPx } from "../lib/keeps.js";
 // again. The stand, not the box, carries the paint's stacking (`data-lf-paint-plane`),
 // since the frames it holds stack what they hold.
 
-export function paintStand(box = null) {
+
+
+
+export function paintStand(
+  box                                           = null,
+)                                                       {
   const root = document.createElement("div");
   root.className = "lf-ui lf-target-paint lf-paint-stand";
   root.style.position = "fixed";
@@ -67,7 +135,7 @@ export function paintStand(box = null) {
 // (dom/css-anchors.js), where every scroll that moves `el` moves that box with it
 // (`scrollsWith`), or that box's own parts where `el` draws none. Null where the anchor
 // cannot position a box at `root` (`anchorReaches`).
-function anchoredBy(el, root) {
+function anchoredBy(el         , root         ) {
   const anchor = anchorElement(el);
   if (!anchorReaches(anchor, root)) return null;
   return anchor === el ||
@@ -88,7 +156,11 @@ const makeFrame = () => {
 // that anchor stands (`at`, `anchorBox`) and its name (`reading`, `anchorReading`). Read
 // before any write, since each reads style or layout.
 /** @param anchors holder → its reading, shared by a pass's levels */
-function anchorLevels(levels, root, anchors = new Map()) {
+function anchorLevels                 (
+  levels     ,
+  root         ,
+  anchors                            = new Map(),
+)                      {
   return levels.map((level) => {
     const { holder } = level;
     if (!holder) return { ...level, anchor: null, at: null, reading: null };
@@ -112,7 +184,11 @@ function anchorLevels(levels, root, anchors = new Map()) {
 // (`standBox`): anchored, or written from `origin`, the client point the carrier's
 // corner stands at. It reads neither style nor layout, so a pass can stand many stands
 // after its writes begin.
-function standIn(stand, placed, anchored) {
+function standIn(
+  stand                                                      ,
+  placed                                     ,
+  anchored         ,
+)        {
   const { levels } = placed;
   anchored &&= levels.every(({ holder, anchor }) => !holder || anchor !== null);
   stand.anchored = anchored;
@@ -142,11 +218,11 @@ function standIn(stand, placed, anchored) {
 // corner stands at. Without a size, `rect` is a point, the box's corner, and the box
 // keeps its own size.
 export function standBox(
-  box,
-  rect,
-  stood,
-  anchor = null,
-  at = anchor && anchorBox(anchor),
+  box                                      ,
+  rect          ,
+  stood       ,
+  anchor                = null,
+  at             = anchor && anchorBox(anchor),
 ) {
   if (stood.anchored) {
     anchorAt(box, anchor, rect, at, stood.visibility ?? "always");
@@ -170,7 +246,10 @@ export function standBox(
 // Stands `stand`'s frames over `placed`, anchored to its surface where the anchor
 // reaches, and answers how a box in it stands (`standBox`) with the anchor and where it
 // was read.
-export function standAt(stand, placed) {
+export function standAt(
+  stand                                                      ,
+  placed           ,
+) {
   const anchor = anchoredBy(placed.surface, stand.root);
   const at = anchor && anchorBox(anchor);
   const levels = anchorLevels(placed.levels, stand.root);
@@ -200,17 +279,20 @@ export function standAt(stand, placed) {
 // anchor before it writes any, and the names those anchors need before it gives any,
 // since reading an author's name after a write forces the style that write
 // invalidated. It answers each box's placement, null where it stands nowhere.
-export function paintSet(root, { onNear = () => {} } = {}) {
-  const stands = new Map(); // key → stand
-  const entries = new Map(); // node → how it stands
+export function paintSet(
+  root         ,
+  { onNear = () => {} }                          = {},
+) {
+  const stands = new Map                    (); // key → stand
+  const entries = new Map                              (); // node → how it stands
   // Each target is watched through the box it anchors by, which a target with no box
   // of its own has in its first shown part (`anchorElement`).
-  const near = new Set(); // targets
-  const watched = new Map(); // target → the box watched for it
-  const watching = new Map(); // box → the targets it is watched for
-  const nearBy = (target) => !target || near.has(target);
+  const near = new Set         (); // targets
+  const watched = new Map                  (); // target → the box watched for it
+  const watching = new Map                       (); // box → the targets it is watched for
+  const nearBy = (target                ) => !target || near.has(target);
   const view = nearObserver((records) => {
-    const moved = new Set();
+    const moved = new Set                ();
     for (const { target: box, isIntersecting } of records)
       for (const target of watching.get(box) ?? []) {
         if (isIntersecting) near.add(target);
@@ -225,7 +307,12 @@ export function paintSet(root, { onNear = () => {} } = {}) {
   // A stand's key: the frames that cut it, each band from its holder's corner, which no
   // scroll moves, whether they are anchored, and the plane it stands in.
   const idOf = objectIds();
-  const keyOf = ({ surface, levels }, anchor, plane, framed) =>
+  const keyOf = (
+    { surface, levels }              ,
+    anchor               ,
+    plane        ,
+    framed         ,
+  ) =>
     !surface
       ? `${plane}|window`
       : [
@@ -240,7 +327,7 @@ export function paintSet(root, { onNear = () => {} } = {}) {
 
   // A stand's boxes in its carrier in order, those whose target is near, the rest out of
   // the document. Each box seated here, every near one for a pass, is written.
-  function seat(stand, all = false) {
+  function seat(stand            , all          = false) {
     const { carrier, members } = stand;
     const seating = new Set(
       members.filter(
@@ -267,11 +354,11 @@ export function paintSet(root, { onNear = () => {} } = {}) {
     }
   }
 
-  function place(items, clips = new Map()) {
-    const holders = new Map();
-    const holderAnchors = new Map();
-    const targets = new Set();
-    const read = items.map((item) => {
+  function place(items                      , clips            = new Map()) {
+    const holders = new Map                  ();
+    const holderAnchors = new Map                      ();
+    const targets = new Set         ();
+    const read = items.map((item)            => {
       const { node, held = false, anchor, plane = "page" } = item;
       const { cut: framed = true } = item;
       if (!item.target) {
@@ -368,8 +455,8 @@ export function paintSet(root, { onNear = () => {} } = {}) {
       }
     // The writes: each stand's frames, in the order its first box comes, then each box
     // in its stand.
-    const stood = new Map();
-    let previous = null;
+    const stood                                                 = new Map();
+    let previous                    = null;
     for (const item of read) {
       if (!item.placed) continue;
       const { placed, key, anchor, plane, framed } = item;
@@ -435,13 +522,13 @@ export function paintSet(root, { onNear = () => {} } = {}) {
     // Whether `target`'s boxes stand in the document, near enough to be shown.
     near: nearBy,
     // Whether `node` stands in the set, near or not.
-    stands: (node) => Boolean(entries.get(node)?.stand),
+    stands: (node           ) => Boolean(entries.get(node)?.stand),
   };
 }
 
 // A stand whose box is put away keeps no frames, which would hold the scrollers they are
 // anchored to after a revision removed them.
-function dropStand(stand) {
+function dropStand(stand                                                      ) {
   stand.frames = cutFrames(
     [],
     stand.frames.map(({ frame }) => frame),
@@ -457,11 +544,16 @@ function dropStand(stand) {
 // is, none for the window's. `clips` is the clip walk's cache, shared by a pass that
 // places many. Paint over what `surface` holds (`held`), as words standing in it, is cut
 // by its own band as well.
-export function placement(surface, aboveSurfaces, clips = new Map(), held = false) {
+export function placement(
+  surface         ,
+  aboveSurfaces         ,
+  clips            = new Map(),
+  held          = false,
+) {
   const { left, top, right, bottom } = shownBox(surface);
   const rect = { left, top, right, bottom };
   const cuts = paintClips(surface, rect, clips, aboveSurfaces, held);
-  const levels = [];
+  const levels          = [];
   if (cuts.window)
     levels.push({ band: cuts.window, axes: { x: true, y: true }, holder: null });
   for (const { box: holder, band, axes } of cuts.bands)

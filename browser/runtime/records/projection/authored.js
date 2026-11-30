@@ -1,5 +1,4 @@
-// Compiled from authored.ts by build/typescript.mjs; edit that file.
-/* This module owns typed authored initial values and anchor parentage. It decodes the
+/* Compiled from authored.ts by build/typescript.mjs; edit that file. */ /* This module owns typed authored initial values and anchor parentage. It decodes the
  * authored initial condition once from validated source markup, before content modules
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
@@ -9,6 +8,7 @@ import { elementReading } from "../../readings/passages.js";
 import { readPart } from "../../state/semantic-state.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
+
 
 /* `rememberAuthoredParents` records parent identities before imports for anchor
    ownership. `stageAuthoredStates` decodes source elements while their validated
@@ -40,11 +40,11 @@ import { authoredRank } from "../../lib/rank.js";
 export const authoredStates = readPart((root) => root.document.authored);
 export const authoredParents = new WeakMap();
 
-const recordedOwner = (member, record) => {
+const recordedOwner = (member         , record             ) => {
   const selector = recordedWidgetSelector(record);
   return selector ? (member.parentElement?.closest(selector) ?? null) : null;
 };
-const ownedRecordMembers = (widget, selector, record) =>
+const ownedRecordMembers = (widget         , selector        , record             ) =>
   [...widget.querySelectorAll(selector)].filter(
     // Only a Leaf element holds recorded state, as the server's index reads it
     // (structure.py): a native `<option selected>` inside an option's card is the
@@ -53,7 +53,7 @@ const ownedRecordMembers = (widget, selector, record) =>
       member.localName.startsWith("lf-") && recordedOwner(member, record) === widget,
   );
 
-export function domValue(el, record) {
+export function domValue(el         , record             ) {
   if (record.kind === "attribute")
     return ownedRecordMembers(el, `[${record.attr}]`, record)
       .map((o) => o.id)
@@ -68,11 +68,11 @@ export function domValue(el, record) {
 // readings that ask about its place are right before insertion; a root already in the
 // document answers for itself.
 export function rememberAuthoredParents(
-  root = document,
-  parent = root.parentElement,
-  original = (node) => node,
+  root                                        = document,
+  parent                 = root.parentElement,
+  original                             = (node) => node,
 ) {
-  const remember = (element) => {
+  const remember = (element         ) => {
     const live = original(element);
     if (authoredParents.has(live)) return;
     authoredParents.set(
@@ -82,16 +82,19 @@ export function rememberAuthoredParents(
         : (parent ?? live.parentElement),
     );
   };
-  if (root.nodeType === Node.ELEMENT_NODE) remember(root);
+  if (root.nodeType === Node.ELEMENT_NODE) remember(root           );
   for (const element of root.querySelectorAll("*")) remember(element);
 }
 
-function initialState(widget, spec) {
+function initialState(
+  widget         ,
+  spec            ,
+)                                  {
   const record = spec.record;
   if (spec.unit !== "widget") {
-    const value = {};
+    const value                           = {};
     if (record?.kind !== "position") return { value, units: {} };
-    const ranks = {};
+    const ranks                         = {};
     for (const container of elementsIn(widget, record.within))
       if (
         container.id &&
@@ -119,9 +122,11 @@ function initialState(widget, spec) {
   return { action: null, value, detail: record ? { value } : {} };
 }
 
-export function stageAuthoredStates(root) {
-  const captured = new Map();
-  const byTag = new Map();
+export function stageAuthoredStates(
+  root                                       ,
+)                              {
+  const captured = new Map                        ();
+  const byTag = new Map                                 ();
   for (const { tag, verb, spec } of stateSpecs()) {
     const specs = byTag.get(tag) ?? new Map();
     specs.set(verb, spec);

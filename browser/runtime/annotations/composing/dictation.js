@@ -1,5 +1,4 @@
-// Compiled from dictation.ts by build/typescript.mjs; edit that file.
-/* Native speech recognition for one composition session. The composer owns its words
+/* Compiled from dictation.ts by build/typescript.mjs; edit that file. */ /* Native speech recognition for one composition session. The composer owns its words
  * and presentation; this owner writes the recognizer's current reading until editing,
  * sending, closing or replacing that draft retires it. Stop accepts the browser's last
  * result, whereas cancel retires the recognizer before aborting it, so late callbacks
@@ -10,7 +9,21 @@ import { labelWords } from "../../lib/words.js";
 
 /** The browser recognition capability supplied by the composer, including prefixed implementations. */
 
-const FAILURES = {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const FAILURES                                   = {
   "not-allowed": "Microphone access blocked",
   "service-not-allowed": "Dictation is off in this browser",
   "audio-capture": "No microphone found",
@@ -24,7 +37,7 @@ const STATUS = {
   listening: "Listening…",
   stopping: "Finishing…",
 };
-let active = null;
+let active                         = null;
 
 export function createDictation({
   Recognition,
@@ -33,13 +46,20 @@ export function createDictation({
   write,
   changed,
   announce,
-}) {
-  let session = null;
-  let phase = "idle";
-  let failure = null;
+}
+
+
+
+
+
+
+ ) {
+  let session                     = null;
+  let phase                      = "idle";
+  let failure                                         = null;
   let writing = false;
 
-  const end = (news) => {
+  const end = (news         ) => {
     const previous = session;
     session = null;
     phase = "idle";

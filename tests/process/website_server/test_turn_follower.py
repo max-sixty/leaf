@@ -4,6 +4,7 @@ and releasing the page's claim and status however the turn ends."""
 import json
 import os
 import threading
+from contextlib import ExitStack
 
 import pytest
 from interact_support import (
@@ -152,6 +153,47 @@ def test_a_turn_whose_stream_drops_is_stopped_and_its_move_receipted(
     assert claim_record["turn_closed"] is not None
     assert activity["state"] != "running"
     assert activity["obligations"] == []
+
+
+def test_closing_the_harness_waits_for_each_turn_to_receipt_its_move(
+    page_dir, monkeypatch
+):
+    """A container stops in the middle of a turn, as a deploy stops one. Stopping App
+    Server drops the turn's connection, and its follower then receipts the move. The
+    server's stop publishes the page once the harness has closed (`close_on_signal`),
+    so `close` returns only once the receipt is on the page."""
+    comment = append_event(
+        page_dir,
+        {"kind": "comment", "author": "user", "text": "edit the page"},
+    )
+    harness = website_server.WebsiteCodexHarness("codex")
+    monkeypatch.setattr(
+        harness, "_send", lambda *a, **k: {"turn": {"id": "app-server-turn"}}
+    )
+    monkeypatch.setattr(harness, "_interrupt", lambda *a, **k: None)
+    stopped = threading.Event()
+    harness.server_resources.callback(stopped.set)
+
+    class AppServerConnection:
+        def recv(self, timeout):
+            stopped.wait()
+            raise OSError("connection lost")
+
+        def close(self):
+            pass
+
+    turn = harness._start_turn(
+        AppServerConnection(),
+        page_dir,
+        "hosted-thread",
+        type("Process", (), {"pid": os.getpid()})(),
+    )
+    harness._hold_waiter(page_dir, "hosted-thread")
+    harness._follow(turn, ExitStack())
+    harness.close()
+
+    [reply] = [event for event in read_events(page_dir) if event["kind"] == "reply"]
+    assert (reply["responds"], reply["failure"]) == (comment["id"], "turn_failed")
 
 
 def test_notifications_before_start_response_reach_the_turn_follower(

@@ -862,47 +862,46 @@ export function defineWidget<Props extends object, Model, Msg>(
     Msg
   >
 ) {
-  type ActivePhase = {
+  type InputResult =
+    | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
+    | { readonly ok: false; readonly error: unknown };
+  type WatchedInputs = {
+    readonly unwatch: () => void;
+    inputs: Partial<Inputs<Props>>;
+  };
+  type LivePhase = {
+    readonly tag: "live";
     readonly scope: Scope.Closeable;
     readonly container: Node;
     readonly unwatch: (() => void) | undefined;
     inputs: Partial<Inputs<Props>>;
     unread: boolean;
     failed: boolean;
+    announced: boolean;
+    state:
+      | { readonly tag: "mounting"; dirty: boolean }
+      | { readonly tag: "mounted"; readonly root: Renderer.Root<Model, Msg, Props> };
   };
-  type MountingPhase = ActivePhase & {
-    readonly tag: "mounting";
-    dirty: boolean;
-    disconnected: boolean;
-  };
-  type MountedPhase = ActivePhase & {
-    readonly tag: "mounted";
-    readonly root: Renderer.Root<Model, Msg, Props>;
-  };
-  // A connection is in exactly one of these phases, and each phase's record holds the
-  // resources it opened, so leaving the phase drops them:
+  // Each connection is in one of these phases; scheduled and deferred callbacks compare
+  // the phase object by identity so a callback from an older connection or root cannot
+  // act on a newer one:
   // - `idle`: disconnected, or in the document before `connectedCallback` has run. The
   //   callbacks of a subtree inserted at once run in tree order, so an earlier one may
   //   have the host set this element's `state`. `freshState` records that set, which is
   //   this connection's; the host makes no other.
-  // - `connecting`: dispatching `lf-connect`; `freshState` turns true if the host sets
-  //   `state` during the event.
-  // - `waiting-host`: host cancelled `lf-connect` and has not set `state` yet.
-  // - `scheduled`: host set `state` after `lf-connect`; waiting a microtask for the
-  //   rest of the host's pass of sets before mounting.
-  // - `waiting-inputs`: ready to mount, watching `inputs` until a reading succeeds.
-  // - `mounting`: synchronously inside `Effect.runSync(mountRoot(...))`; prop moves,
-  //   failures, and disconnects during first draw are recorded here and reconciled once
-  //   the root returns.
-  // - `mounted`: root is standing; owns its scope, container, watch, and latest inputs.
+  // - `connecting`, `waiting-host`, `scheduled`, `waiting-inputs`: handshake and input
+  //   readiness before a root stands. `scheduled` may carry an already-running `inputs`
+  //   watch recovered from `waiting-inputs`.
+  // - `live`: one root-lifetime record spanning `mounting` (`Effect.runSync(mountRoot)`)
+  //   and `mounted`, so one identity covers fallback errors, deferred disconnects, and
+  //   teardown.
   type Phase =
     | { readonly tag: "idle"; freshState: boolean }
     | { readonly tag: "connecting"; freshState: boolean }
     | { readonly tag: "waiting-host" }
-    | { readonly tag: "scheduled" }
+    | { readonly tag: "scheduled"; watched?: WatchedInputs }
     | { readonly tag: "waiting-inputs"; readonly unwatch: () => void }
-    | MountingPhase
-    | MountedPhase;
+    | LivePhase;
 
   const Widget = class extends HTMLElement {
     static {
@@ -916,24 +915,29 @@ export function defineWidget<Props extends object, Model, Msg>(
             if (value !== null && typeof value === "object")
               Equal.byReferenceUnsafe(value);
             this.#properties = { ...this.#properties, [name]: value };
-            if (this.#phase.tag === "mounted") this.#update(this.#phase);
-            else if (this.#phase.tag === "mounting") this.#phase.dirty = true;
+            const phase = this.#phase;
+            if (phase.tag !== "live") return;
+            if (phase.state.tag === "mounted") this.#update(phase, phase.state.root);
+            else phase.state.dirty = true;
           },
         });
       for (const [name, { get, set }] of Object.entries(members))
         Object.defineProperty(this.prototype, name, {
           get(this: InstanceType<typeof Widget>) {
+            const phase = this.#phase;
             const model =
-              this.#phase.tag === "mounted" ? this.#phase.root.model() : this.#ended;
+              phase.tag === "live" && phase.state.tag === "mounted"
+                ? phase.state.root.model()
+                : this.#ended;
             return model === undefined ? undefined : get(model);
           },
           set(this: InstanceType<typeof Widget>, value: unknown) {
             const message = set(value);
-            if (this.#phase.tag !== "mounted") this.#held.push(message);
-            else {
-              this.#phase.root.send(message);
-              this.#redraws(this.#phase);
-            }
+            const phase = this.#phase;
+            if (phase.tag === "live" && phase.state.tag === "mounted") {
+              phase.state.root.send(message);
+              this.#redraws(phase);
+            } else this.#held.push(message);
           },
         });
     }
@@ -980,7 +984,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       // A listener on a shadow host sees itself as the target of an event from inside
       // its root, so the element that connected is read off the path.
       this.addEventListener(CONNECT, (event) => {
-        if (inputs && this.#phase.tag === "mounted" && event.composedPath()[0] !== this)
+        if (!inputs || event.composedPath()[0] === this) return;
+        const phase = this.#phase;
+        if (
+          phase.tag === "waiting-inputs" ||
+          (phase.tag === "scheduled" && phase.watched) ||
+          phase.tag === "live"
+        )
           this.#reread();
       });
     }
@@ -1003,17 +1013,19 @@ export function defineWidget<Props extends object, Model, Msg>(
         case "scheduled":
         case "waiting-inputs":
           return;
-        case "mounting":
-          phase.dirty = true;
-          return;
-        case "mounted":
-          this.#update(phase);
+        case "live":
+          if (phase.state.tag === "mounted") this.#update(phase, phase.state.root);
+          else phase.state.dirty = true;
           return;
       }
     }
 
     connectedCallback() {
       const phase = this.#phase;
+      if (phase.tag === "live") {
+        if (phase.state.tag === "mounted" && !phase.announced) this.#drawn(phase);
+        return;
+      }
       if (phase.tag !== "idle") return;
       untracked(() => {
         const connecting: Phase = { tag: "connecting", freshState: phase.freshState };
@@ -1034,6 +1046,11 @@ export function defineWidget<Props extends object, Model, Msg>(
     // With `moveBefore()`, a move calls only this, so the root stays.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
+      if (
+        this.#phase.tag === "waiting-inputs" ||
+        (this.#phase.tag === "scheduled" && this.#phase.watched)
+      )
+        this.#reread();
     }
 
     disconnectedCallback() {
@@ -1044,67 +1061,91 @@ export function defineWidget<Props extends object, Model, Msg>(
           return;
         case "connecting":
         case "waiting-host":
-        case "scheduled":
           this.#phase = { tag: "idle", freshState: false };
           return;
+        case "scheduled": {
+          const unwatch = phase.watched?.unwatch;
+          this.#phase = { tag: "idle", freshState: false };
+          unwatch?.();
+          return;
+        }
         case "waiting-inputs":
-          phase.unwatch();
           this.#phase = { tag: "idle", freshState: false };
+          phase.unwatch();
           return;
-        case "mounting":
-          phase.disconnected = true;
-          return;
-        case "mounted":
+        case "live":
           queueMicrotask(() => {
             if (this.isConnected || this.#phase !== phase) return;
-            this.#close(phase);
+            this.#teardown(phase);
           });
           return;
       }
     }
 
-    // What `inputs` reads, or undefined where it throws: the failure stays on this
-    // widget, rather than aborting the update that moved a signal it reads.
-    #readInputs(signal: AbortSignal): Partial<Inputs<Props>> | undefined {
+    // What `inputs` reads, or its thrown error: ownership is checked before reporting a
+    // failure, so an obsolete read cannot fault its replacement, and a failure stays on
+    // this widget rather than aborting the update that moved a signal it reads.
+    #readInputs(signal: AbortSignal): InputResult {
       try {
         void this.#asked.value;
         const next = inputs?.(this, this.#reread, signal) ?? {};
         markInputNodes(next);
-        return next;
+        return { ok: true, value: next };
       } catch (error) {
-        untracked(() => failSoft(this, error));
-        return undefined;
+        return { ok: false, error };
       }
     }
 
-    #inputsChanged(source: () => void, next: Partial<Inputs<Props>> | undefined) {
+    #ownsWatch(source: () => void) {
+      const phase = this.#phase;
+      return (
+        (phase.tag === "waiting-inputs" && phase.unwatch === source) ||
+        (phase.tag === "scheduled" && phase.watched?.unwatch === source) ||
+        (phase.tag === "live" && phase.unwatch === source)
+      );
+    }
+
+    #inputsChanged(source: () => void, result: InputResult) {
       const phase = this.#phase;
       switch (phase.tag) {
         case "waiting-inputs":
-          if (phase.unwatch !== source || next === undefined) return;
-          untracked(() => this.#mountRoot(next, phase.unwatch));
-          return;
-        case "mounting":
           if (phase.unwatch !== source) return;
-          if (next === undefined) {
-            phase.unread = true;
+          if (!result.ok) {
+            untracked(() => failSoft(this, result.error));
             return;
           }
-          phase.inputs = next;
-          phase.unread = false;
-          phase.dirty = true;
-          if (!phase.failed) untracked(() => this.#mended());
+          untracked(() => {
+            this.#mended();
+            this.#schedule({ unwatch: phase.unwatch, inputs: result.value });
+          });
           return;
-        case "mounted":
-          if (phase.unwatch !== source) return;
-          if (next === undefined) {
-            phase.unread = true;
+        case "scheduled":
+          if (phase.watched?.unwatch !== source) return;
+          if (!result.ok) {
+            this.#phase = { tag: "waiting-inputs", unwatch: phase.watched.unwatch };
+            this.#waiting();
+            untracked(() => failSoft(this, result.error));
             return;
           }
-          phase.inputs = next;
+          phase.watched.inputs = result.value;
+          untracked(() => this.#mended());
+          return;
+        case "live":
+          if (phase.unwatch !== source) return;
+          if (!result.ok) {
+            phase.unread = true;
+            untracked(() => failSoft(this, result.error));
+            return;
+          }
+          phase.inputs = result.value;
           phase.unread = false;
-          if (!phase.failed) untracked(() => this.#mended());
-          untracked(() => this.#update(phase));
+          if (phase.state.tag === "mounting") {
+            if (!phase.failed) untracked(() => this.#mended());
+            phase.state.dirty = true;
+          } else {
+            const root = phase.state.root;
+            untracked(() => this.#update(phase, root));
+          }
           return;
       }
     }
@@ -1114,13 +1155,18 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // A set the host makes after `lf-connect` returns belongs to a pass of sets that is
-    // still running, so the mount waits for its end. The pass waits on the mount.
-    #schedule() {
-      const scheduled: Phase = { tag: "scheduled" };
+    // still running, so the mount waits for its end. Input recovery schedules outside the
+    // signal watch too, so a Mount's first draw can still wake the watch synchronously.
+    #schedule(watched?: WatchedInputs) {
+      const scheduled: Phase = watched
+        ? { tag: "scheduled", watched }
+        : { tag: "scheduled" };
       this.#phase = scheduled;
       const mounted = Promise.resolve().then(() => {
         if (this.#phase !== scheduled) return;
-        this.#startMount();
+        if (scheduled.watched)
+          this.#mountRoot(scheduled.watched.inputs, scheduled.watched.unwatch);
+        else this.#startMount();
       });
       this.dispatchEvent(new PendingTaskEvent(mounted));
     }
@@ -1139,26 +1185,29 @@ export function defineWidget<Props extends object, Model, Msg>(
       // next run or as the watch ends with the root. A root waits for a reading that
       // succeeds, since one drawn from none would fail on props it never had.
       const entry = this.#phase;
-      let initial: Partial<Inputs<Props>> | undefined;
+      let initial: InputResult | undefined;
       let seeding = true;
       const unwatch = watch(() => {
+        if (!seeding && !this.#ownsWatch(unwatch)) return;
         const reading = new AbortController();
-        const next = this.#readInputs(reading.signal);
-        if (seeding) initial = next;
-        else this.#inputsChanged(unwatch, next);
+        const result = this.#readInputs(reading.signal);
+        if (seeding) initial = result;
+        else this.#inputsChanged(unwatch, result);
         return () => reading.abort();
       });
       seeding = false;
-      if (this.#phase !== entry || !this.isConnected) {
+      const first = initial;
+      if (this.#phase !== entry || !this.isConnected || !first) {
         unwatch();
         return;
       }
-      if (initial === undefined) {
+      if (!first.ok) {
         this.#phase = { tag: "waiting-inputs", unwatch };
         this.#waiting();
+        untracked(() => failSoft(this, first.error));
         return;
       }
-      this.#mountRoot(initial, unwatch);
+      this.#mountRoot(first.value, unwatch);
     }
 
     #mountRoot(
@@ -1171,34 +1220,32 @@ export function defineWidget<Props extends object, Model, Msg>(
       const container = this.shadowRoot ?? this.#box();
       this.shadowRoot?.replaceChildren();
       elementOf.set(container, this);
-      const mounting: MountingPhase = {
-        tag: "mounting",
+      const live: LivePhase = {
+        tag: "live",
         scope,
         container,
         unwatch,
         inputs: initialInputs,
         unread: false,
         failed: false,
-        dirty: false,
-        disconnected: false,
+        announced: false,
+        state: { tag: "mounting", dirty: false },
       };
-      this.#phase = mounting;
-      const ours = (phase: Phase): phase is MountingPhase | MountedPhase =>
-        (phase.tag === "mounting" || phase.tag === "mounted") && phase.scope === scope;
+      this.#phase = live;
       let root: Renderer.Root<Model, Msg, Props>;
       try {
         root = Effect.runSync(
           mountRoot(
             component,
-            this.#props(mounting.inputs),
+            this.#props(live.inputs),
             container as unknown as Element,
             {
               key: `${tag}:${mounts++}`,
               onEmit: (event) => this.#emit(event),
               fallback: (failure, h) => {
-                if (ours(this.#phase)) this.#phase.failed = true;
+                if (this.#phase === live) live.failed = true;
                 queueMicrotask(() => {
-                  if (ours(this.#phase)) failSoft(this, Cause.squash(failure.cause));
+                  if (this.#phase === live) failSoft(this, Cause.squash(failure.cause));
                 });
                 return this.shadowRoot ? h.slot : h.span;
               },
@@ -1206,44 +1253,38 @@ export function defineWidget<Props extends object, Model, Msg>(
           ).pipe(Scope.provide(scope), leafServices(this)),
         );
       } catch (error) {
-        this.#teardown(mounting);
-        this.#waiting();
-        untracked(() => failSoft(this, error));
+        if (this.#teardown(live)) {
+          this.#waiting();
+          untracked(() => failSoft(this, error));
+        }
         return;
       }
-      const { dirty, disconnected, ...active } = mounting;
-      const mounted: MountedPhase = { ...active, tag: "mounted", root };
-      this.#phase = mounted;
+      const dirty = live.state.tag === "mounting" && live.state.dirty;
+      live.state = { tag: "mounted", root };
       // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read those props.
-      if (dirty) root.setProps(this.#props(mounted.inputs));
+      if (dirty) root.setProps(this.#props(live.inputs));
       const held = this.#held.splice(0);
       for (const message of held) root.send(message);
-      if (disconnected) {
-        queueMicrotask(() => {
-          if (this.isConnected || this.#phase !== mounted) return;
-          this.#close(mounted);
-        });
-        if (!this.isConnected) return;
-      }
-      this.#drawn();
-      if (dirty || held.length) this.#redraws(mounted);
+      if (this.isConnected) this.#drawn(live);
+      if (dirty || held.length) this.#redraws(live);
     }
 
-    #close(phase: MountedPhase) {
-      this.#ended = phase.root.model();
-      this.#teardown(phase);
-    }
-
-    #teardown(phase: MountingPhase | MountedPhase) {
-      phase.unwatch?.();
+    // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
+    #teardown(phase: LivePhase) {
+      if (phase.state.tag === "mounted") this.#ended = phase.state.root.model();
       elementOf.delete(phase.container);
       if (!this.shadowRoot) (phase.container as Element).remove();
       const own = this as unknown as Record<string, unknown>;
       for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
       declaredOn.delete(this);
-      this.#phase = { tag: "idle", freshState: false };
+      // Retire this owner before closing its scope and aborting its watch so a
+      // reattachment during cleanup connects cleanly once old resources are released.
+      const idle: Phase = { tag: "idle", freshState: false };
+      this.#phase = idle;
       Effect.runFork(Scope.close(phase.scope, Exit.void));
+      phase.unwatch?.();
+      return this.#phase === idle;
     }
 
     // While a connection waits for its root, its shadow root shows the authored
@@ -1272,8 +1313,8 @@ export function defineWidget<Props extends object, Model, Msg>(
       return box;
     }
 
-    #update(phase: MountedPhase) {
-      phase.root.setProps(this.#props(phase.inputs));
+    #update(phase: LivePhase, root: Renderer.Root<Model, Msg, Props>) {
+      root.setProps(this.#props(phase.inputs));
       this.#redraws(phase);
     }
 
@@ -1281,7 +1322,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // `send` queued, so a task queued now runs after it. Where that draw takes away the
     // node the user is on, they land on the datum now carrying its key, or the nearest
     // one still drawn (Focus, typed words and moves, above).
-    #redraws(phase: MountedPhase) {
+    #redraws(phase: LivePhase) {
       // A draw the adapter starts is the widget's next attempt, so a failure its drawing
       // reported goes, and one this draw meets stands again (Failure, above).
       if (!phase.failed && !phase.unread) this.#mended();
@@ -1294,14 +1335,17 @@ export function defineWidget<Props extends object, Model, Msg>(
       // where a removal empties the list.
       const drawn = afterDraw(() => {
         restore?.(this);
-        if (this.#phase === phase) this.#drawn();
+        if (this.#phase !== phase) return;
+        if (this.isConnected) this.#drawn(phase);
+        else phase.announced = false;
       });
       this.dispatchEvent(new PendingTaskEvent(drawn));
     }
 
     // Said on the element, which Leaf reads off the event's path, and which holds
     // every scope its shadow root draws.
-    #drawn() {
+    #drawn(phase: LivePhase) {
+      phase.announced = true;
       this.dispatchEvent(
         new CustomEvent(COMMANDS, {
           bubbles: true,

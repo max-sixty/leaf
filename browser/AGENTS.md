@@ -777,11 +777,8 @@ State a module keeps for one press, one open view or one connection lives in one
 record that starts when the press, view or connection starts and is dropped when it
 ends, rather than in variables the module resets by hand. A module keeps its record
 against the press through `dom/focus.js` `pressRecords`. Where that state passes
-through phases, as a connection waits for its host, mounts and then stands, the module
-holds one record per phase and exactly one at a time, and each resource a phase opens,
-such as a watch or a scope, is a field of that phase's record. A field added to a
-record then ends with the others, where a separate variable needs a reset at every
-place the press, view or phase can end.
+through phases, keep one record per phase and each resource with the connection or root
+that releases it, so ending it drops every field with it.
 
 ### One answer for each question
 

@@ -115,9 +115,13 @@ const keyed = (node, key) => {
   return undefined;
 };
 
-test("a draw that changes nothing reuses every file's entry", () =>
+test("a draw reuses each file's entry, and an entry drawn again its rows", () =>
   story((s) => {
     s.send(DiffMessage.DrewFiles());
+    for (const path of ["a.py", "b.py"]) {
+      const rendering = { fileKey: path, overflow: "wrap", digits: 1, rows: [] };
+      s.send(DiffMessage.RenderedFile({ path, rendering }));
+    }
     // What an instance keeps between its draws (`View.LazyStore`).
     const store = { lazy: undefined };
     const draw = () =>
@@ -128,6 +132,14 @@ test("a draw that changes nothing reuses every file's entry", () =>
       assert.ok(entry, path);
       assert.equal(keyed(second, `file:${path}`), entry, path);
     }
+    // A thread on b.py's header draws its entry again, around the rows it had.
+    s.send(DiffMessage.RequestedSeats({ keys: [JSON.stringify(["b.py", "file"])] }));
+    const third = draw();
+    const [before, after] = [second, third].map((view) => keyed(view, "file:b.py"));
+    assert.notEqual(after, before);
+    assert.ok(keyed(before, "rows"));
+    assert.equal(keyed(after, "rows"), keyed(before, "rows"));
+    assert.equal(keyed(third, "file:a.py"), keyed(first, "file:a.py"));
   }));
 
 /** Resolve the return of focus the story's last message asked for, after checking

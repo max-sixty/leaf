@@ -2605,13 +2605,14 @@ function fileStat(h: H, summary: FileSummary) {
 // body holds independently addressed lines and authored prose, whose comments must
 // not inherit its identity. Every argument is a value `h.lazy` compares, so a file
 // nothing changed in draws nothing. The file's own source comes first, since `h.lazy`
-// tells its calls apart by their first argument.
+// tells its calls apart by their first argument. `rows` are the file's drawn lines
+// (`files`).
 function fileEntry(
   h: H,
   source: SourceFile,
   host: HTMLElement,
   index: number,
-  rendering: Rendering | null,
+  rows: View.Content<DiffMessage> | null,
   error: string | null,
   openAtFirst: boolean,
   preparing: boolean,
@@ -2622,7 +2623,6 @@ function fileEntry(
   runStart: boolean,
   runEnd: boolean,
   seats: string,
-  lineNotes: string,
   footNotes: string,
 ) {
   const { path } = source;
@@ -2634,7 +2634,6 @@ function fileEntry(
     manifest ? JSON.stringify(["files", index, "path"]) : null,
   );
   const fileSeat = fileKey(path);
-  const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified && !kept;
   const words = counted ? evidenceWords(summary) : "";
   const textual = kept || !verified || "error" in source || summary.hunkCount !== 0;
@@ -2671,17 +2670,7 @@ function fileEntry(
                 .class("lf-error")
                 .attr("data-lf-gen", "1")
                 .children(`That file's diff cannot be shown: ${error}`)
-            : rendering
-              ? h.lazy(
-                  fileRows,
-                  rendering,
-                  path,
-                  opener,
-                  manifest ? JSON.stringify(["files", index, "patch"]) : null,
-                  lineSeats,
-                  lineNotes,
-                )
-              : null,
+            : rows,
           ...listed(footNotes).map((slot) => noteSlot(h, slot)),
         )
     : h.div
@@ -2813,28 +2802,44 @@ function files(
   return [...derived.entries, ...derived.leaving].map((entry) => {
     if (!entry.filtered && !(entry.kept && entry.index < 0)) at += 1;
     const notes = noted.get(entry.path) ?? [];
+    const seated = (seats.get(entry.path) ?? []).map(({ key }) => key);
+    // A file the source no longer holds came from no field of it.
+    const fromSource = manifest && entry.index >= 0;
+    // The rows are drawn here rather than inside the entry: a draw keeps only the
+    // `h.lazy` calls it makes, so rows drawn inside an entry the draw reused would be
+    // dropped, and built again whole at the entry's next change.
+    const rows =
+      entry.rendering && entry.error === null
+        ? h.lazy(
+            fileRows,
+            entry.rendering,
+            entry.path,
+            props.commentable,
+            fromSource ? JSON.stringify(["files", entry.index, "patch"]) : null,
+            joined(seated.filter((key) => key !== fileKey(entry.path))),
+            joined(
+              notes.flatMap(({ slot, after }) =>
+                after === null ? [] : [`${slot}\t${after}`],
+              ),
+            ),
+          )
+        : null;
     return h.lazy(
       fileEntry,
       entry.source,
       props.host,
       entry.index,
-      entry.rendering,
+      rows,
       entry.error,
       entry.openAtFirst,
       entry.wanted && !entry.current,
       entry.kept,
       entry.filtered,
       props.commentable,
-      // A file the source no longer holds came from no field of it.
-      manifest && entry.index >= 0,
+      fromSource,
       at === 0 || talks(shown[at - 1]),
       at === shown.length - 1 || talks(entry),
-      joined((seats.get(entry.path) ?? []).map(({ key }) => key)),
-      joined(
-        notes.flatMap(({ slot, after }) =>
-          after === null ? [] : [`${slot}\t${after}`],
-        ),
-      ),
+      joined(seated),
       joined(notes.flatMap(({ slot, after }) => (after === null ? [slot] : []))),
     );
   });

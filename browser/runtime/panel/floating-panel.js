@@ -442,7 +442,6 @@ const CONNECTING = {
   adds: "",
   addsParts: [],
   asks: false,
-  publication: null,
 };
 // What a press on the leaf opens (`leafOpens`), by the name its label and preview give it.
 const LEAF_PRESSES = Object.freeze({
@@ -3020,18 +3019,8 @@ export function createFloatingPanel({
     // finger alike. Each line names the state itself ("Codex away"), so no word for the
     // tone stands over it, and the line takes the ink the row's status does, its tone's
     // only where it asks the user to act (floating-panel.css, `.lf-fp-summary`).
-    const { summaryParts, adds, addsParts, publication } = status();
-    // A published page's introduction follows, with its links.
-    const said = adds ? statusParts(addsParts) : "";
-    const explains = publication
-      ? html`${said}${adds ? " " : nothing}${voiced(leafSays(publication.copy))}${
-            publication.examplesUrl
-              ? html`<a href=${publication.examplesUrl}>${publication.examples}</a> `
-              : nothing
-          }<a href=${publication.installUrl} target="_blank" rel="noopener"
-            >${publication.install}</a
-          >`
-      : said;
+    const { summaryParts, adds, addsParts } = status();
+    const explains = adds ? statusParts(addsParts) : "";
     const held = opening.menuLines;
     /** @param {"summary" | "explain"} name @param {unknown} text */
     const part = (name, text) =>

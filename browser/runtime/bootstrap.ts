@@ -176,11 +176,6 @@ import type {
   const layer = script.dataset.lfLayer;
   const release = script.dataset.lfRelease;
   let recovering = false;
-  // What the profile says about a startup fault. A page that would not start is the one
-  // reading nobody here can reproduce, so the record has to name the thing that did not
-  // load. A fault the page recovers from is worth the name too, so the outcome that
-  // eventually wins carries it rather than a separate record standing for it.
-  let recordStartupFault: (reason: string) => void = () => {};
   let stopHoldingKeys = () => {};
   // The words the held keys show, or null while none do (`holdEarlyKeys`).
   let shownKeys: () => HeldWords | null = () => null;
@@ -702,117 +697,6 @@ import type {
     if (held.length) beat = setTimeout(show, 150);
   }
 
-  // A small public-site profile separates browser upgrade from the first state
-  // response and authoritative presentation. Failed module graphs report too.
-  function observePublicStartup() {
-    if (!release) return;
-    let sent = false;
-    let upgradedMs: number | null = null;
-    let firstStateResponseMs: number | null = null;
-    let presentedMs: number | null = null;
-    let fault: string | null = null;
-    const rounded = (value: number | undefined) =>
-      value !== undefined && Number.isFinite(value) && value >= 0
-        ? Math.round(value)
-        : null;
-    const pageRoot = new URL(`${script.dataset.lfPageRoot}/`, location.origin);
-    const stateUrl = new URL("api/state", pageRoot);
-    const readStateResponses = (entries: readonly PerformanceEntry[]) => {
-      for (const entry of entries) {
-        if (!(entry instanceof PerformanceResourceTiming)) continue;
-        const url = new URL(entry.name);
-        if (
-          url.origin !== stateUrl.origin ||
-          url.pathname !== stateUrl.pathname ||
-          entry.responseStart <= 0 ||
-          entry.responseEnd <= 0
-        )
-          continue;
-        const ended = Math.round(entry.responseEnd);
-        firstStateResponseMs =
-          firstStateResponseMs === null ? ended : Math.min(firstStateResponseMs, ended);
-      }
-    };
-    // Observe completions as they arrive: the global resource timeline can fill
-    // before state answers, and reading it only at presentation would lose this fact.
-    const resources = new PerformanceObserver((list) => {
-      readStateResponses(list.getEntries());
-    });
-    resources.observe({ type: "resource", buffered: true });
-    const readMilestones = () => {
-      if (upgradedMs === null && document.body?.hasAttribute("data-lf-upgraded"))
-        upgradedMs = rounded(performance.now());
-      if (presentedMs === null && document.body?.hasAttribute("data-lf-presented"))
-        presentedMs = rounded(performance.now());
-    };
-    const report = (outcome: "presented" | "failed" | "abandoned" | "timeout") => {
-      if (sent) return;
-      sent = true;
-      readMilestones();
-      observer.disconnect();
-      readStateResponses(resources.takeRecords());
-      resources.disconnect();
-      const navigation = performance
-        .getEntriesByType("navigation")
-        .find((entry) => entry instanceof PerformanceNavigationTiming);
-      const paint = performance
-        .getEntriesByName("first-contentful-paint", "paint")
-        .at(0);
-      void fetch(new URL("api/performance", pageRoot), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        keepalive: true,
-        body: JSON.stringify({
-          loadId: randomId(),
-          release,
-          layer,
-          outcome,
-          ...(fault && { reason: String(fault).slice(0, 300) }),
-          navigationType: navigation?.type ?? "unknown",
-          serverMs: rounded(
-            navigation?.serverTiming?.find((entry) => entry.name === "leaf")?.duration,
-          ),
-          firstByteMs: rounded(navigation?.responseStart),
-          firstContentfulPaintMs: rounded(paint?.startTime),
-          upgradedMs,
-          firstStateResponseMs,
-          presentedMs,
-        }),
-      }).catch(() => {});
-    };
-    const observer = new MutationObserver(() => {
-      readMilestones();
-      if (presentedMs === null) return;
-      observer.disconnect();
-      const afterLoad = () => setTimeout(() => report("presented"));
-      if (document.readyState === "complete") afterLoad();
-      else window.addEventListener("load", afterLoad, { once: true });
-    });
-    observer.observe(document, {
-      attributes: true,
-      attributeFilter: ["data-lf-upgraded", "data-lf-presented"],
-      childList: true,
-      subtree: true,
-    });
-    // The prepaint's `lf-startup-failed` listener runs before this one, since the
-    // prepaint runs first, so a declared failure has already named its fault by the
-    // time `failed` is reported here.
-    window.addEventListener("lf-startup-failed", () => report("failed"), {
-      once: true,
-    });
-    window.addEventListener("pagehide", () => report("abandoned"), { once: true });
-    setTimeout(() => {
-      readMilestones();
-      // A usable interface may still be waiting on a healthy state read. Its
-      // eventual answer or departure closes the authoritative profile.
-      if (upgradedMs === null) report("timeout");
-    }, 15000);
-    recordStartupFault = (reason) => {
-      fault ??= reason;
-    };
-  }
-
   // A page is incomplete where something it needs did not arrive (prepaint.js, which
   // takes `data-lf-interactive` off the root for each such fault, the first or a
   // later one): it lacks that however far it gets, so the notice stands until a load
@@ -826,8 +710,7 @@ import type {
   // started with everything it is going to get. A fault that is the page's own
   // (`page`) is answered by no server: the page holds what its author wrote, so the
   // notice says the page has a problem and waits for nothing.
-  function recover(reason: string, page: boolean) {
-    recordStartupFault(reason);
+  function recover(page: boolean) {
     stopHoldingKeys();
     if (recovering) return;
     recovering = true;
@@ -921,19 +804,12 @@ import type {
   }
 
   // The prepaint names each startup fault and marks the page for it (prepaint.js).
-  window.addEventListener("lf-startup-fault", (event) =>
-    recover(event.detail.reason, event.detail.page),
-  );
+  window.addEventListener("lf-startup-fault", (event) => recover(event.detail.page));
   // A sample opened as a window of its own has no containing page to connect it, so its
   // runtime never starts (leaf.js waits on `lfSample.ready`): no panel takes a row over
   // there, and nothing takes what is held.
   if (!(root.hasAttribute("data-lf-sample") && window.parent === window)) {
     standRow();
     holdEarlyKeys();
-  }
-  try {
-    observePublicStartup();
-  } catch {
-    // Optional website diagnostics must never take startup supervision down with them.
   }
 })();

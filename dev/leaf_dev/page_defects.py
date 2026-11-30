@@ -21,10 +21,12 @@ import json
 import tempfile
 from pathlib import Path
 
-from leaf_dev.arms import observed_sum, run_agent, scratch, trace_result, trace_summary
 from leaf_dev.arrangement_eval import judge_pages
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import definition
+from leaf_dev.sandbox import scratch
+from leaf_dev.sessions import run_agent
+from leaf_dev.traces import observed_sum, trace_result, trace_summary
 
 DEFINITION = definition("page_defects")
 SKILL_PREFIX = definition("eval")["skill_prefix"]

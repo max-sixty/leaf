@@ -420,7 +420,8 @@ share one:
 A widget may also hold a typed value for other widgets to read, such as the files a
 diff lists or the step a film shows. Its registry entry declares
 `"outputs": {"files": {"contract": "file-list"}}`; the contract is an ordinary
-`$data.contracts` entry, and the output's name is the element property that holds it.
+`$data.contracts` entry, and the output's name is the element property that holds it,
+so no output takes the name of a property the element already has, such as `id`.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
 as a form control does for `value`. A component meets both by stating every output

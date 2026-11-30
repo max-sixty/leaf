@@ -32,7 +32,7 @@ from leaf.source.layer import selected_layer, stylesheet
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry
-from leaf_dev import arms, page_fixtures
+from leaf_dev import arms, page_fixtures, serving
 from leaf_dev.commands import preview
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
@@ -64,7 +64,7 @@ def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, r
 
     state = tmp_path / "isolated-state"
     page = tmp_path / "arm-page"
-    arms.build_source(ROOT, state, source, page)
+    serving.build_source(ROOT, state, source, page)
     [context] = read_interactions(page, types=("run_context",))
     assert context | {"ts": "clock"} == {
         "source": "developer",

@@ -21,8 +21,7 @@
  * for words, an open outline; in a document's sidebar narrowed to the map's spine, a
  * reading map. The disclosure's open state is the browser's, the reader's own choice,
  * as root AGENTS.md has open disclosures: the view writes `open` only as the
- * disclosure arrives, so no draw, such as the one each step of reading starts, undoes a
- * press the Model would hear only with `toggle`, a task later. It arrives as the reader
+ * disclosure arrives, and the Model keeps no copy of the fold. It arrives as the reader
  * left it in this tab, else as the author's `open` says: each fold the reader makes,
  * heard with `toggle`, is kept for the tab where it differs from the author's
  * (`KeepInTab`, module-state.md, "State only this tab keeps"), so contents that mount

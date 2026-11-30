@@ -137,6 +137,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from leaf.agents.clerk import heard, queued
 from leaf.agents.delivery import (
@@ -145,6 +146,7 @@ from leaf.agents.delivery import (
     delivery_pointer_prompt,
     freeze_delivery,
     inline_context,
+    reader_envelope,
     reads_reference,
     receive_held,
     record_pickup,
@@ -152,6 +154,7 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
+from leaf.base.json_block import json_block
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.state import (
@@ -164,6 +167,9 @@ from leaf.base.state import (
     take_status_check,
 )
 from leaf.records.transaction import PageTransaction, owned_pages
+
+if TYPE_CHECKING:
+    from leaf.agents.codex import PreparedDelivery
 
 
 def status_reminders(plans: list["PagePlan"]) -> list[str]:
@@ -508,6 +514,19 @@ def pointer_opening(delivery: dict) -> str:
 ATTENTION_OPENING = "Leaf needs attention:"
 
 
+def _format_offer(
+    harness: Harness, offered: "PreparedDelivery", trailing: list[str]
+) -> str:
+    """Compose a `"record"` delivery offer with trailing lines (`attention` or
+    `renewals`), checking `Harness.fits_hook_context` on the whole output so
+    appended lines never push an inline JSON envelope past the harness's spill
+    limit."""
+    inline = "\n".join([json_block(reader_envelope(offered.payload)), *trailing])
+    if harness.fits_hook_context(inline):
+        return inline
+    return "\n".join([offered.prompt, *trailing])
+
+
 def carry_turn(
     harness: Harness,
     event: str | None,
@@ -534,12 +553,19 @@ def carry_turn(
             return False, expected
         from leaf.agents.codex import offer_hook_delivery
 
-        prompt, expected = offer_hook_delivery(sid, expected, received=False)
-        if take_status_check(sid, deadline=deadline):
-            renewals = status_reminders(read_plans(sid))
-            prompt = "\n".join(filter(None, [prompt, *renewals])) or None
-        if prompt:
-            print(json.dumps(harness.hook_context(event, prompt)), flush=True)
+        offered, expected = offer_hook_delivery(sid, expected, received=False)
+        renewals = (
+            status_reminders(read_plans(sid))
+            if take_status_check(sid, deadline=deadline)
+            else []
+        )
+        message = (
+            _format_offer(harness, offered, renewals)
+            if offered is not None
+            else "\n".join(renewals)
+        )
+        if message:
+            print(json.dumps(harness.hook_context(event, message)), flush=True)
         return False, expected
     # What Leaf queued since the agent last heard (`clerk.queued`), which the next
     # prompt or tool boundary carries.
@@ -586,6 +612,7 @@ def carry_turn(
     renewals = status_reminders(plans) if due else []
     if event == "PostToolBatch" and not batches and not renewals and not told:
         return False, expected
+    offered = None
     if event == "UserPromptSubmit":
         pick_up_acknowledged(sid, plans)
     elif event == "Stop":
@@ -595,19 +622,19 @@ def carry_turn(
         if harness.delivery_receipt == "record" and turn_id:
             from leaf.agents.codex import offer_hook_delivery
 
-            prompt, expected = offer_hook_delivery(sid, expected, received=True)
-            if prompt:
-                print(json.dumps(harness.hook_context(event, prompt)), flush=True)
-                return False, expected
-            if session_record(sid) != expected:
-                return False, expected
-            # Nothing was offered from the delivery record; if pending batches
-            # were the only reason Stop continued, let the turn end now.
-            if batches and not stop_continues(
-                plans, [], repeated=repeated, reminds=watches
-            ):
-                return True, expected
-            batches = []
+            offered, expected = offer_hook_delivery(sid, expected, received=True)
+            if offered is None:
+                if session_record(sid) != expected:
+                    return False, expected
+                # Nothing was offered from the delivery record; if pending
+                # batches were the only reason Stop continued, let the turn end.
+                if batches and not stop_continues(
+                    plans, [], repeated=repeated, reminds=watches
+                ):
+                    return True, expected
+                batches = []
+            else:
+                batches = offered.payload["batches"]
     # A tool boundary carries only new input and a status line gone unrenewed;
     # response-debt and housekeeping reminders belong to prompt and Stop. It
     # neither reopens nor ends a turn.
@@ -646,11 +673,11 @@ def carry_turn(
                 *(f"\n{delivery_pointer_prompt(identity)}" for identity in reminders),
             ]
         )
-    delivery = freeze_delivery(batches) if batches else None
     attention = [*attention, *renewals, *told]
-    if delivery is None:
-        message = "\n".join(attention)
-    else:
+    if offered is not None:
+        message = _format_offer(harness, offered, attention)
+    elif batches:
+        delivery = freeze_delivery(batches)
         assert expected is not None
 
         def inline(batches: list[dict]) -> str:
@@ -693,6 +720,8 @@ def carry_turn(
                     *attention,
                 ]
             )
+    else:
+        message = "\n".join(attention)
     if message:
         assert event is not None
         print(json.dumps(harness.hook_context(event, message)), flush=True)

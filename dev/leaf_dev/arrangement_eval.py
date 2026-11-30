@@ -41,28 +41,7 @@ from leaf.serving.user_views import read_user_views
 from leaf.source.render_checks import SERVED_TIMEOUT_MS
 from leaf.source.structure import source_index, splice
 from leaf_dev import ROOT, pane_readings, plain_html
-from leaf_dev.arms import (
-    JUDGE_MODELS,
-    TURN_LIMIT,
-    LiveChild,
-    LiveSession,
-    author_failure,
-    environment,
-    live_copies,
-    now,
-    observed_sum,
-    pages,
-    phase_traces,
-    read_page_state,
-    read_trace,
-    resumed,
-    run_agent,
-    run_leaf,
-    scratch,
-    stage_task_files,
-    trace_result,
-    trace_summary,
-)
+from leaf_dev.arms import JUDGE_MODELS, environment, run_leaf
 from leaf_dev.browser import (
     WINDOWS,
     Window,
@@ -72,13 +51,31 @@ from leaf_dev.browser import (
     shell_executable,
     tab,
 )
-from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, selected_viewports
+from leaf_dev.eval_cases import (
+    DEFAULT_VIEWPORTS,
+    definition,
+    selected_viewports,
+    stage_task_files,
+)
 from leaf_dev.eval_user import (
     CLIPBOARD_PERMISSIONS,
     COMMAND_LIMIT,
     cli,
     comment_on_passage,
     decide,
+)
+from leaf_dev.sandbox import scratch
+from leaf_dev.serving import live_copies, pages, read_page_state
+from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession, run_agent
+from leaf_dev.traces import (
+    author_failure,
+    now,
+    observed_sum,
+    phase_traces,
+    read_trace,
+    resumed,
+    trace_result,
+    trace_summary,
 )
 
 TASKS = ROOT / "evals"

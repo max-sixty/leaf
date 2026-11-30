@@ -10,7 +10,6 @@ import { actionIcon, iconMarkup } from "./icon-paths.js";
 export function iconTemplate(icon, className = "lf-margin-entry-icon") {
   return html`<svg
     viewBox="0 0 16 16"
-    focusable="false"
     aria-hidden="true"
     class=${className}
     data-lf-icon=${icon}

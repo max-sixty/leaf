@@ -107,8 +107,8 @@
    too, and the pointer couldn't reach a preview there. It holds no control, so it is
    no layer the keyboard tiers its scopes over (layer-stack.js). A pointer's preview
    takes the pointer, a point's excepted (below), so the pointer can cross from the
-   target onto it and read it there; leaving it puts it away after `LINGER`, and
-   reaching another target from it shows that one at once (WCAG 1.4.13, "Hoverable").
+   target onto it and read it there, and leaving it puts it away after `LINGER` (WCAG
+   1.4.13, "Hoverable").
 
    Where it stands is one decision (`stand`), made again whenever what it rests on may
    have changed, and drawn by the browser from that decision alone, with no fallback of
@@ -176,17 +176,19 @@
 
    Its routes:
 
-   - A pointer resting on a target for `DWELL` shows its preview, fading in; moving onto
-     another target within `WARM` of the last one the user saw going shows the next at
-     once and with no fade, so reading along a row of controls waits once and then moves
-     one preview along the row. Where the next one stands by the element the last one
-     stands by, as each of a widget's controls may stand its preview by the widget, the
-     preview redraws where it stands, so the reading changes under a face that holds
-     still. A pointer that leaves its target for nothing, as on its way onto the
-     preview, puts the preview away after `LINGER`. A press hides it, and so does any key
-     but Escape, as the platform's tooltip goes, while the key does its own work; the
-     target then stays quiet until the pointer comes back to it. A modifier alone is
-     half a press rather than a key (dom/control-selectors.js, `MODIFIER_KEYS`), so ⌥ held
+   - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
+     target it reaches next waits its own `DWELL`, a neighbour in a row of controls
+     included. A target inside the element the standing preview declares it stands by
+     (`at`), as each of the dial's depths stands its preview by the dial, reads at
+     once and redraws the preview where it stands, so the reading changes under a face
+     that holds still. What an element draws for the pointer at once, as a chart's
+     ring on its point, it draws from the pointer's own events, and this preview joins
+     it after the dwell. A pointer that leaves its target for nothing, as on its way
+     onto the preview, puts the preview away after `LINGER`. A press hides it, and so
+     does any key but Escape, as the platform's tooltip goes, while the key does its
+     own work; the target then stays quiet until the pointer comes back to it. A
+     modifier alone is half a press rather than a key (dom/control-selectors.js,
+     `MODIFIER_KEYS`), so ⌥ held
      to aim a comment leaves standing the preview of the point it aims at. A target that
      arrives under a pointer the user hasn't moved shows nothing, so news landing under
      a resting pointer never covers what the user reads, and nor does one a pointer
@@ -231,7 +233,7 @@
      engine says nothing (WebKit bug 213953), so there it shows after `HOLD`
      (notes/browser-support.md, "A touch long press in WebKit"). The finger reads its
      neighbours by sliding onto them: one of the same parent shows its own instead, in
-     place where it stands by the same element, as the pointer's next does. A
+     place where it stands by the same element, with no fade. A
      hold is the touch form of pointing, so it reads and presses nothing, as a
      platform's long press follows no link and its tooltip clicks nothing: once the hold
      has shown a preview, the touch's end is cancelled (`touchend`), wherever the finger
@@ -267,11 +269,13 @@
    Decisions: a pointer's dwell, 500 ms, is the platforms' own tooltip delay (Windows'
    initial delay, a little under Radix's 700 ms and the 650 ms Wikipedia's link previews
    wait), so a pointer passing over a control or resting on the words the user reads
-   shows nothing, and once one preview has shown the next comes at once, as theirs do.
-   The user asked for a longer wait than 200 ms, which showed a preview wherever the
-   pointer paused on its way, each a control's name the user could already see beside a
-   key they hadn't reached for. Leaving for nothing keeps the preview `LINGER`, 200 ms,
-   long enough to cross onto it.
+   shows nothing. The user asked for a longer wait than 200 ms, which showed a preview
+   wherever the pointer paused on its way, each a control's name the user could already
+   see beside a key they hadn't reached for. Each target waits its own dwell, the next
+   along a row included, as the user asked: showing the next at once after one had
+   shown, as the platforms' tooltips do, named every control in a thread card's header
+   the pointer crossed on its way to the one it wanted. Leaving for nothing keeps the
+   preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a
    tap, which presses: Android's, as the user set it, and 500 ms where WebKit says
    nothing, UIKit's default for a long press. A preview says its words whole, wrapping
@@ -318,7 +322,11 @@
    preview inside the box around its target, which only a script measuring that box
    could do, where the window's edge serves; placing it afresh at each new aim inside
    its element, which flipped a chart's preview between above and below its points
-   four times in one sweep along a chart at the window's top; and keeping its top
+   four times in one sweep along a chart at the window's top; reading each target's
+   declaration as the pointer arrives, to show an `unseen` one at once, which ran every
+   widget's `lfPreview` for a pointer only passing over and replaced the reading a
+   chart's focus held, so the pointer crossing a focused chart took its ring away; and
+   keeping its top
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
 import { html, nothing, render } from "/vendor/lit.js";
@@ -381,10 +389,9 @@ const HOLD = 500;
 // Whether the engine says nothing as a touch press grows long: WebKit, which alone
 // exposes `GestureEvent`, desktop Safari's included, where no touch reaches a hold.
 const holdsUntold = () => "GestureEvent" in window;
-const WARM = 400;
 // The timers above, for a reader outside the page that runs the page's clock past one
 // (check-api.js).
-export const PREVIEW_TIMERS = Object.freeze({ DWELL, LINGER, HOLD, WARM });
+export const PREVIEW_TIMERS = Object.freeze({ DWELL, LINGER, HOLD });
 
 // The one element every preview draws in.
 const tip = document.createElement("div");
@@ -953,8 +960,6 @@ function stepMoved() {
   stoodForEscape = !stoodForEscape;
   paintCloseRequests();
 }
-// When the last preview the user saw went, for the warm switch.
-let cooled = -Infinity;
 
 // What a hovering pointer rests on, in two layers, each kept until whoever said it says
 // otherwise: the element `pointerover` found that previews itself (`over`), and the
@@ -976,8 +981,8 @@ function stopDwell() {
   clearTimeout(dwell);
   dwelling = null;
 }
-// The target under the pointer whose wait is over, by its dwell or at once while warm,
-// so a new aim inside it shows at once (`changed`).
+// The target under the pointer whose wait is over, so a new aim inside it shows at once
+// (`changed`).
 let rested = null;
 // The wait before a pointer's preview goes once the pointer has left its target.
 let leaving;
@@ -1079,21 +1084,17 @@ function show(from, route, read = null, at, again = false, aim = false) {
   }
   // Ending the standing record's watch can run its disconnect, which hides whatever
   // `shown` names, so the record stops being the one shown first.
+  // The first preview a pointer or a finger reads fades in; one that follows another
+  // on its route, as a finger slides onto the next control, is there at once, as
+  // focus's always is (chrome.css, `data-lf-fade`).
+  const fades = route !== "focus" && !(shown && !shown.away && shown.route === route);
   if (standing) {
     shown = null;
     standing.stop();
     if (standing.target !== found.target) ended(standing);
   } else hide();
   const { target, holder, reading } = found;
-  // The first preview a pointer or a finger reads fades in; one that takes another's
-  // place, or comes while the last has only just gone, is there at once, as focus's
-  // always is, so reading along a row of controls moves one preview rather than fading
-  // a new one in at each (chrome.css, `data-lf-fade`).
-  keeps(
-    tip,
-    "data-lf-fade",
-    route !== "focus" && !standing && performance.now() - cooled >= WARM ? "" : null,
-  );
+  keeps(tip, "data-lf-fade", fades ? "" : null);
   render(face(reading), body);
   const record = {
     from,
@@ -1767,9 +1768,6 @@ function hide() {
     record.holder.removeAttribute("data-lf-touch-held");
   follow(null);
   awaitView(null);
-  // Only a preview that stood (`placed`) warms the next: one that found no place to
-  // stand was never seen.
-  if (placed) cooled = performance.now();
   placed = null;
   // Its words stay in the closed popover, so the next preview that says the same
   // writes nothing.
@@ -1787,11 +1785,15 @@ function ended(record) {
     );
 }
 
-// The pointer's target changed: start its dwell, or show it at once while warm or where
-// it aims again inside the target it rested on (`again`). A
-// pointer that leaves its target for nothing, as on its way onto the preview, puts the
-// preview away only after `LINGER`, which its reaching the preview or the target
-// cancels; one that reaches another target shows that one at once.
+// The pointer's target changed: start its dwell, so a pointer crossing a row of
+// controls on its way names none of them. It shows at once where it aims again inside
+// the target it rested on (`again`), or comes to a target inside the element the
+// standing preview declares it stands by (`at`), as from one of the dial's depths to the
+// next, each standing its preview by the dial, which moves one preview along under the
+// pointer. A pointer that leaves its target for
+// nothing, as on its way onto the preview, puts the preview away only after `LINGER`,
+// which its reaching the preview or the target cancels; one that reaches another
+// target puts it away then.
 function point(target, read = null, at, again = false) {
   riding = false;
   if (sameTarget(target, pointing)) return;
@@ -1821,13 +1823,14 @@ function point(target, read = null, at, again = false) {
   }
   // Back on the target whose preview stands, as from a link onto the words around it.
   if (shown?.route === "pointer" && sameTarget(shown.from, target)) return;
-  // The next target's preview replaces the one the pointer left at once, which reads
-  // the next before the last ends, and takes its place where it stands by the same
-  // element (`standsBy`); a next that says nothing leaves none.
-  if (left || again || performance.now() - cooled < WARM) {
+  // The next reading replaces the standing one at once, which reads it before the last
+  // ends; one that says nothing leaves none.
+  const by = left?.route === "pointer" && left.reading.at;
+  if (again || (isElement(by) && isElement(target) && renderedUnder(target, by))) {
     rested = target;
     if (!show(target, "pointer", read, at) && shown === left) hide();
   } else {
+    if (left) hide();
     dwelling = target;
     dwell = setTimeout(() => {
       dwelling = null;

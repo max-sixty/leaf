@@ -4564,31 +4564,21 @@ def test_a_failed_save_is_an_error_until_the_next_valid_one(browser, serve):
     expect(panel_menu(page).locator('[data-lf-row="errors"]')).to_have_count(0)
 
 
-def test_a_website_copy_says_who_revises_it_and_where_leaf_comes_from(browser, serve):
-    """On Leaf's website the agent is on call: the leaf wears listening's tone and the
-    field invites the comment that starts it, and the leaf's menu keeps the
-    introduction with its links."""
+def test_a_hosted_copies_agent_is_on_call(browser, serve):
+    """On a host that answers every comment itself, as Leaf's website does, the agent
+    is on call: the leaf wears listening's tone and the field says the host's agent
+    awaits."""
     page = floating(
         browser,
         serve(
             leaf_page("Website example", "<h1>Website example</h1>"),
-            website_publication={
-                "kind": "example",
-                "agent": "Leaf guide",
-                "install_url": "/#install",
-            },
+            website_publication={"agent": "Leaf guide"},
         ),
     )
     expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^Ready — comment to revise this copy")
+        "placeholder", re.compile("^Leaf guide awaits")
     )
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-tone", "listening")
-    links = panel_menu(page).locator(".lf-fp-state a")
-    expect(links).to_have_count(2)
-    assert links.evaluate_all("as => as.map(a => a.getAttribute('href'))") == [
-        "/examples/",
-        "/#install",
-    ]
 
 
 def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):

@@ -42,7 +42,7 @@ from leaf.base.harnesses.antigravity import antigravity_endpoint
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.state import session_record, turn_open
 from leaf_dev import ROOT
-from leaf_dev.arms import environment, now
+from leaf_dev.arms import environment
 from leaf_dev.commands.journey._journey import (
     STEP_LIMIT,
     Isolation,
@@ -52,6 +52,7 @@ from leaf_dev.commands.journey._journey import (
     user_at,
 )
 from leaf_dev.review_scenario import SLEEP, USER_TURN, prepare, require
+from leaf_dev.traces import now
 
 
 class Antigravity(Terminal):

@@ -19,9 +19,10 @@ from playwright.sync_api import Page
 
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
-from leaf_dev.arms import ServedPage, environment
+from leaf_dev.arms import environment
 from leaf_dev.browser import PANEL_THREAD, go_to_threads
 from leaf_dev.commands._bench.pages import WORD, document_text
+from leaf_dev.serving import ServedPage
 
 # How long any one wait may take: a superlinear path can hold the main thread for
 # seconds per input on a large page, which is what this measures rather than a

@@ -562,6 +562,13 @@ A task's pinned assets are copied to the root of the agent's working directory
 (`arms.stage_task_files`), so `evals/<task>/captures/before.png` reaches the agent as
 `captures/before.png`, and the task's prompt names it by that path.
 
+Authoring cases and complete tasks run on the real clock, while a short probe is
+told the time first (above). Once a calendar date that the task's work must meet or
+schedule around has passed, such as a booking or a deadline, the agent stops to ask
+about it: whether the booking still stands, or which year was meant. So their
+fixtures and inputs leave such dates out, or give them relative to the day the user
+speaks, as in "a week from today".
+
 Python prepares fixtures, drives live chat turns or user input through the page,
 and extracts evidence. Complete authoring tasks have only two execution
 checks: the author completed all turns, and a final page exists. The one live

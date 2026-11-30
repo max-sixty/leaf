@@ -6463,6 +6463,19 @@ export function createFloatingPanel({
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-leaf") === null,
+    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
+    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
+    // chord floats clear of the panel border.
+    stanceAnchor: () => {
+      const row = host.querySelector(".lf-fp-row") ?? host;
+      const rowRect = row.getBoundingClientRect();
+      const mode = host.querySelector(".lf-fp-mode");
+      if (mode instanceof HTMLElement && mode.checkVisibility()) {
+        const modeRect = mode.getBoundingClientRect();
+        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
+      }
+      return rowRect;
+    },
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {

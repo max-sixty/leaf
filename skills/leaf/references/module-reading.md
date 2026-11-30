@@ -97,7 +97,8 @@ nothing. Focus stays on the source unless `focus` is true, as it stays on a file
 navigator beside the evidence it selects. A lazy target can implement
 `lfRevealDatum(key)`, returning a promise that resolves once the datum is loaded,
 `lfDataDatum(key)` to map a key to its projected element, and `lfDatumLabel(key)` to
-name a datum not yet drawn. Leaf also asks `lfRevealDatum` for the key of a thread on
+name a datum not yet drawn. Leaf waits for that promise with no deadline, so a reveal
+resolves once a later one takes its place too. Leaf also asks `lfRevealDatum` for the key of a thread on
 the widget as it takes the user to that thread on the page, including a thread made
 on an earlier value of the data. Such a key can name a part that has since changed or gone,
 so open what would hold it, as a diff opens the file an earlier line was in, or return

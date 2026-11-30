@@ -187,7 +187,8 @@ case is about. `fixtures/pages/` holds full-page regressions under
 `examples/AGENTS.md`'s rules, and `fixtures/plain/` ordinary web pages
 (`journeys/test_plain_pages.py`).
 A result that depends on a primitive Node and Chrome implement differently, such as
-`Intl.Segmenter`, is tested in the browser.
+`Intl.Segmenter` or the order in which elements inserted together connect, is tested
+in the browser.
 
 A property a particular page causes belongs in `render_version`, because
 `leaf page check --render` must report it to that page's author. A property identical

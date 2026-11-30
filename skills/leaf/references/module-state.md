@@ -286,7 +286,7 @@ earlier one's revision, unless it compares by identity
 (`Schema.overrideToEquivalence(() => (a, b) => a === b)`). Equal primitive values
 share a revision. Where the words come later than the draw, as from a renderer a
 Mount awaits, the marks follow the words: the Mount prepares the words, then sends a
-message naming the value they show; the draw that message starts writes the marks
+message naming the value they show, or no value where they failed to draw; the draw that message starts writes the marks
 from that value in the Model rather than from the props, the Mount puts the words in
 place as it hears that draw, and `drawn` names the value. Marks on nodes
 inside a nested widget belong to that widget. On a page without Leaf, nothing listens

@@ -16,9 +16,9 @@
      stylesheet while it draws. lf-gloss.js decorates its authored children from
      here: `inputs` hands it the author's nodes, and a Mount listens to them and tells
      `update` what the user and the browser did to them. A view that places the
-     author's nodes among what it draws, as lf-playground.js places the author's form
-     in the regions it draws, places them in an `Outlet` (below), where they stay the
-     author's words for every reading though the box is generated.
+     author's nodes among what it draws, as lf-playground.js places the author's fields
+     in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
+     they stay the author's words for every reading though the box is generated.
    - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
      the view draws shows the authored children in place, and a bare slot shows them
      while a connection waits for its root. A widget that draws on both sides of those
@@ -33,9 +33,11 @@
    selection stops at the slot (Firefox selects only the slotted node, and Leaf can
    quote another range than the one painted), a `<form>` the root draws owns no
    slotted field, and an id the root names, as `for` or `aria-labelledby` does, finds no
-   authored node. So a widget whose words stand among the author's, where the user
-   selects across both, draws in the light box, as lf-code.ts places its authored
-   notes between the lines it draws, each in an `Outlet`.
+   authored node. So a widget whose drawing must reach the author's nodes in one tree,
+   as a selection across its words and theirs does, or a `<form>` or `<label>` it draws
+   around the author's fields, draws in the light box and places those nodes in an
+   `Outlet`, as lf-code.ts places its authored notes between the lines it draws and
+   lf-playground.js places the author's fields in its form.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to the root. A move keeps
@@ -60,8 +62,8 @@
      (module-widgets.md). `reread()` asks for it to be read again, for a change no
      signal carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
-     hold a reading, give it to a Mount that follows its args and
-     disposes its `HeldReading` when the scope closes.
+     hold a reading, give it to a Mount that follows its args and disposes its
+     `HeldReading` when the scope closes.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the

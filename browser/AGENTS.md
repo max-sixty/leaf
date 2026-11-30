@@ -1058,7 +1058,9 @@ leaves the view no harder to work on, and follows this rule:
   significantly slower, and the page's costs grow with its size no significantly
   faster than before. One `leaf-dev bench` run of a page full of its widget, base
   beside head, checks that, and a port measures further only where that run shows a
-  significant slowdown. Loading Effect UI itself, which a page pays once whichever
+  significant slowdown. Where one widget's input work grows with what it holds, such
+  as a recording's moments, a diff's rows or the threads a chrome view lists, the bench
+  page grows that as well as the number of widgets. Loading Effect UI itself, which a page pays once whichever
   widget brings it, counts against the move rather than the port. Where no page the
   bench generates holds the widget, the port adds one to `COLLECTIONS`
   (`dev/leaf_dev/commands/_bench/pages.py`).
@@ -1129,7 +1131,10 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends
-  the work.
+  the work. Such a Mount stands on a node the view draws for that state, not on the
+  node the work is about, as lf-diff's `StepHold` stands apart from the file a step
+  lands in: a draw that removed that node and drew it again would start the work again
+  while the Model still held the state.
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which

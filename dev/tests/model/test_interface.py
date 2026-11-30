@@ -29,10 +29,10 @@ def test_each_part_reads_its_list_and_its_users():
         ("protocol", "lf-commands"): "packages",
         ("protocol", "data-lf-focus-visible"): "packages",
         ("contracts", "text-document"): "examples",
-        ("modules", "/vendor/lit.js"): "packages",
+        ("modules", "/vendor/effect-ui.js"): "packages",
         ("functions", "whileConnected"): "packages",
         ("functions", "defineWidget"): "packages",
-        ("vendored", "html"): "packages",
+        ("vendored", "Html"): "packages",
         ("styling", "--lf-ink"): "packages",
     }
     for (part, name), group in used.items():

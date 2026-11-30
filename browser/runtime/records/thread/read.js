@@ -1,5 +1,4 @@
-// Compiled from read.ts by build/typescript.mjs; edit that file.
-/* The page's evidence that the user has seen exact agent content.
+/* Compiled from read.ts by build/typescript.mjs; edit that file. */ /* The page's evidence that the user has seen exact agent content.
 
    Whether a version is unread is the server's reading of the whole log (`read_state`),
    published as each Thread's `unread`; replying, answering and resolving already count
@@ -55,12 +54,37 @@ import {
   readSampleVisibility,
 } from "../../base/frame-visibility.js";
 
-const keyOf = (item) => `${item.message}\u0000${item.version}`;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const keyOf = (item                ) => `${item.message}\u0000${item.version}`;
 const EPSILON = 1;
 
-function mergeIntervals(intervals) {
+function mergeIntervals(intervals            ) {
   const ordered = intervals.sort((a, b) => a[0] - b[0]);
-  const merged = [];
+  const merged             = [];
   for (const [start, end] of ordered) {
     const prior = merged.at(-1);
     if (prior && start <= prior[1] + EPSILON) prior[1] = Math.max(prior[1], end);
@@ -69,7 +93,11 @@ function mergeIntervals(intervals) {
   return merged;
 }
 
-function visibleInterval(body, clips, band) {
+function visibleInterval(
+  body         ,
+  clips           ,
+  band     ,
+)                                                                                      {
   if (!presented(body)) return null;
   const box = body.getBoundingClientRect();
   // Sticky headers and the floating panel are left out of what is seen (dom/geometry.js), so
@@ -93,7 +121,7 @@ function visibleInterval(body, clips, band) {
 
 // An element's box can intersect the viewport while all its words are clipped or
 // below it. Measure the text itself through the one reading of what is seen.
-function wordsAreVisible(body, clips, band) {
+function wordsAreVisible(body         , clips           , band     ) {
   if (!presented(body) || !body.checkVisibility({ opacityProperty: true }))
     return false;
   const text = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
@@ -116,25 +144,31 @@ function wordsAreVisible(body, clips, band) {
   return false;
 }
 
-export function createReadTracking({ markRead, openThread }) {
-  let coverage = new WeakMap();
-  const renderedBodies = new Map();
-  const visibleReplies = new Set();
-  const refusedThisVisit = new Set();
+export function createReadTracking({
+  markRead,
+  openThread,
+}
+
+
+ ) {
+  let coverage = new WeakMap                   ();
+  const renderedBodies = new Map                                          ();
+  const visibleReplies = new Set        ();
+  const refusedThisVisit = new Set        ();
   const sizes = sizeObserver(() => scheduleScan());
   const crossings = new IntersectionObserver(() => scheduleScan(), {
     threshold: [0, 1],
   });
-  const frameWatches = [];
+  const frameWatches                 = [];
   // The threads the last presented pass drew. A signal, because the first-unread
   // command's liveness reads it once the pass has committed.
-  const committedThreads = signal([]);
+  const committedThreads = signal([]                                             );
   let threadsPresented = false;
   let presentationGeneration = 0;
   let visitGeneration = 0;
   let scheduled = false;
   // What waits for the next pass over the presented threads (`afterPass`).
-  let passWaiters = [];
+  let passWaiters                 = [];
 
   function resetExposure() {
     visitGeneration++;
@@ -143,7 +177,7 @@ export function createReadTracking({ markRead, openThread }) {
     refusedThisVisit.clear();
   }
 
-  const unreadIn = (threads) =>
+  const unreadIn = (threads                                           ) =>
     threads.flatMap((thread) => {
       const unread = new Map(thread.unread.map((item) => [item.message, item]));
       return thread.msgs.flatMap((message) => {
@@ -162,7 +196,7 @@ export function createReadTracking({ markRead, openThread }) {
   };
 
   // The first unread message on the page, or in the thread keyed `thread`.
-  function firstUnread(thread = null) {
+  function firstUnread(thread                = null) {
     const target = actionableUnread()
       .filter((each) => thread === null || each.thread.key === thread)
       .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq))[0];
@@ -183,9 +217,9 @@ export function createReadTracking({ markRead, openThread }) {
       leavePageModes();
       void firstUnread();
     },
-  };
+  }                  ;
 
-  function scan(sampleBand) {
+  function scan(sampleBand                          ) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = new Map(
@@ -196,7 +230,7 @@ export function createReadTracking({ markRead, openThread }) {
     );
     const mayRead = threadsPresented && document.hasFocus() && sessionIsActive();
     const clips = new Map();
-    const completed = new Map();
+    const completed = new Map                        ();
     const unseenWords = [];
     for (const [node, rendered] of renderedBodies) {
       const { body, items, feedback } = rendered;
@@ -279,7 +313,7 @@ export function createReadTracking({ markRead, openThread }) {
   // box the body renders inside brings one more pass when that run ends or is
   // cancelled. A replayed animation has a new `finished` promise and is awaited again.
   const awaitedRuns = new WeakSet();
-  function passAfterFades(bodies) {
+  function passAfterFades(bodies                    ) {
     for (const body of bodies) {
       const animations = body.getAnimations({ subtree: true });
       for (let at = renderedParent(body); at; at = renderedParent(at))
@@ -295,7 +329,7 @@ export function createReadTracking({ markRead, openThread }) {
   // Runs `then` after the next pass over the presented threads, once what that pass
   // read counts as read in `readThreads()`: what still stands unread then is what the
   // page has not shown whole, as a thread's Next unread asks.
-  function afterPass(then) {
+  function afterPass(then            ) {
     passWaiters.push(then);
     scheduleScan();
   }
@@ -350,7 +384,7 @@ export function createReadTracking({ markRead, openThread }) {
     });
   }
 
-  function observeBody(body, reading) {
+  function observeBody(body         , reading             ) {
     if (!renderedBodies.has(body)) {
       sizes.observe(body);
       crossings.observe(body);
@@ -369,7 +403,15 @@ export function createReadTracking({ markRead, openThread }) {
     };
   }
 
-  function observeMessage(body, message) {
+  function observeMessage(
+    body         ,
+    message
+
+
+
+
+     ,
+  ) {
     return observeBody(body, {
       items: [{ message: message.id, version: message.version }],
       feedback:
@@ -384,14 +426,14 @@ export function createReadTracking({ markRead, openThread }) {
     });
   }
 
-  // A working line displays explicit agent words, which have no MessageView. Its
+  // A working line displays explicit agent words, which no message draws. Its
   // renderer supplies exact source identity, never its thread parent.
-  function observeFeedback(body, feedback) {
+  function observeFeedback(body         , feedback          ) {
     return observeBody(body, { items: [], feedback });
   }
 
   // A fold, read for the messages it folds, each in the version it folds.
-  function observeSummary(body, items) {
+  function observeSummary(body         , items                           ) {
     return observeBody(body, { items, feedback: null });
   }
 

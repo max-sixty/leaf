@@ -634,7 +634,11 @@ class LocalWorker:
             container in self.containers(), "refusing to stop another run's container"
         )
         stopping = int(time.time())
-        docker_command("stop", "--time", "1", container)
+        # The server's stop handler returns once the page store holds each page as
+        # its directory stands (`Publications.close`), a write made through `python`
+        # included. Docker kills the process once the grace ends, so the grace only
+        # caps a handler that never returns.
+        docker_command("stop", "--time", "60", container, timeout=120)
         # `docker stop` returns once the container stops running, which can precede
         # the `die` event and the update to the list `docker ps` reads. Wait for
         # that event, so the listing below and the verifier's later readings of
@@ -667,6 +671,13 @@ class LocalWorker:
         check(
             container not in self.containers(),
             "the page container started again after it stopped",
+        )
+        code = docker_command(
+            "inspect", "--format", "{{.State.ExitCode}}", container
+        ).strip()
+        check(
+            code != "137",
+            "the page container was killed before its server finished stopping",
         )
         wait_for_host_network()
 

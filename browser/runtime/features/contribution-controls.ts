@@ -3,14 +3,16 @@
    that seats them. Every projection uses this directory for control, focus and
    containment, so a producer updates one registration whichever surface shows it. */
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
-import { html, render } from "/vendor/lit.js";
 import { untracked } from "/vendor/signals-core.js";
-import { iconTemplate } from "../lib/icons.js";
+import { iconElement, iconMarkup } from "../lib/icon-paths.js";
+import { el } from "../lib/elements.js";
+import { move } from "../dom/dom-move.js";
+import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentSays, linesOf, saidBy, voiced } from "../base/voice.js";
+import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
-import { keeps, inlineStyle } from "../lib/keeps.js";
+import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import {
   currentLocationIn,
@@ -326,12 +328,12 @@ function entryPreview(this: Element) {
     )
     .flatMap((part, index) => (index ? [" · ", part] : [part]));
   return {
-    name: record.voice ? voiced(saidBy(record.voice, label)) : label,
+    name: record.voice ? saidBy(record.voice, label) : label,
     about: closestAcross(this, "[data-lf-margin-for]")?.lfTarget ?? null,
     detail: [
       // A context of several lines says each on its own (base/voice.js, `linesOf`).
-      ...(record.context ? linesOf(record.context).map(voiced) : []),
-      more.length ? voiced(more) : null,
+      ...(record.context ? linesOf(record.context) : []),
+      more.length ? more : null,
     ],
   };
 }
@@ -483,9 +485,71 @@ export function presentContributionReceipts(
   syncContributionTurn(control, awaitsUser);
 }
 
-// An entry's badges stand in one row on its top edge (`.lf-badges`, controls.css): the
-// unread dot, for agent content the user has not taken in (the same Thread `unread`
-// the panel paints), and its count where it stands for more than one. Like `selected`,
+// The nodes of each control's face (`presentContributionEntry`), kept so a face
+// presented again unchanged writes nothing.
+type Face = {
+  mark: Element | null;
+  badges: HTMLElement;
+  dot: HTMLElement;
+  count: HTMLElement;
+};
+const faces = new WeakMap<Element, Face>();
+function paintFace(control: HTMLElement, record: Entry, unread: boolean) {
+  let face = faces.get(control);
+  if (!face) {
+    const badges = el("span", "lf-badges");
+    badges.setAttribute("aria-hidden", "true");
+    face = {
+      mark: null,
+      badges,
+      dot: el("span", "lf-unread-dot"),
+      count: el("span", "lf-badge-count"),
+    };
+    faces.set(control, face);
+  }
+  const { icon, glyph } = record;
+  let mark = face.mark;
+  if (icon) {
+    // Another icon keeps its <svg>, so a press that started on it still ends on it.
+    if (!mark?.hasAttribute("data-lf-icon")) mark = iconElement(icon);
+    else if (mark.getAttribute("data-lf-icon") !== icon) {
+      mark.innerHTML = iconMarkup(icon);
+      mark.setAttribute("data-lf-icon", icon);
+    }
+  } else {
+    if (!mark?.classList.contains("lf-margin-entry-glyph")) {
+      mark = el("span", "lf-margin-entry-glyph");
+      mark.setAttribute("aria-hidden", "true");
+    }
+    keepsText(mark, glyph);
+  }
+  // The face goes after whatever the caller put in the control, so the caller's nodes
+  // don't move, and its nodes go in or out only where they change, so an unchanged face
+  // writes nothing (dom/dom-children.js, `setChildren`, which reads no selection for a
+  // list that stands as given).
+  if (mark !== face.mark) {
+    if (face.mark?.parentNode === control) face.mark.replaceWith(mark);
+    else control.append(mark);
+    face.mark = mark;
+  }
+  const counted = record.count > 1;
+  if (counted) keepsText(face.count, record.count);
+  const { badges, dot, count } = face;
+  setChildren(badges, [...(unread ? [dot] : []), ...(counted ? [count] : [])]);
+  if (unread || counted) move(control, badges, mark.nextSibling);
+  else badges.remove();
+}
+
+// An entry's face is its icon, or its glyph where it has none, and its badges in one
+// row on its top edge (`.lf-badges`, controls.css): the unread dot, for agent content
+// the user has not taken in (the same Thread `unread` the panel paints), and its count
+// where it stands for more than one. The face is written by hand in the control
+// (`paintFace`), since the control is a retained node that each of the margin's owners
+// keeps and retires in its own way, and moves to Effect UI with the margin's controls,
+// as a view function of the view that draws them. Each pass presents every entry, so a
+// face presented unchanged writes nothing. Rejected: an Effect UI root per control,
+// which Effect UI holds until it closes, so each owner would have to close it as its
+// control retires, a widget through a public call. Like `selected`,
 // each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`, is painted
 // where the options carry it, and otherwise left as the seat last painted it.
 export function presentContributionEntry(
@@ -510,24 +574,7 @@ export function presentContributionEntry(
   // fully, as a thread's entry previews its threads.
   control.classList.toggle("lf-margin-entry", true);
   control.lfPreview = options.preview ?? entryPreview;
-  const glyph = record.icon
-    ? iconTemplate(record.icon)
-    : html`<span class="lf-margin-entry-glyph" aria-hidden="true"
-        >${record.glyph}</span
-      >`;
-  const counted = record.count > 1;
-  render(
-    html`${glyph}${
-      counted || options.unread
-        ? html`<span class="lf-badges" aria-hidden="true"
-            >${options.unread ? html`<span class="lf-unread-dot"></span>` : null}${
-              counted ? html`<span class="lf-badge-count">${record.count}</span>` : null
-            }</span
-          >`
-        : null
-    }`,
-    control,
-  );
+  paintFace(control, record, Boolean(options.unread));
   paintAgentDescription(control);
   return control;
 }

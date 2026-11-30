@@ -1,5 +1,4 @@
-// Compiled from selection.ts by build/typescript.mjs; edit that file.
-/* The selection composer: the response bar's field bound to a passage's draft.
+/* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The selection composer: the response bar's field bound to a passage's draft.
 
    The selection composer keeps its passage painted after an explicit Comment gesture
    moves focus into the field. Automatic passage selection leaves the native
@@ -81,6 +80,22 @@ import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { PRESS, rowArrows } from "../../lib/keys.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The comment field keeps Send or Dictate as its primary action. Other responses
 // open in one anchored picker from a ⋯ in the field's corner, Tab, or e. The same
 // picker follows the composer between the floating panel, a passage, and a widget
@@ -128,7 +143,7 @@ const fabSuggest = responseAction(offerAction("response", "lf-fab-suggest"), {
   collapse: true,
 });
 fabOptions.append(fabSuggest);
-// It joins the field `wireInput` builds around the editor when the composer mounts.
+// It stands in the composer's field, which its frame holds beside the words (`fieldNodes`).
 export const fabOptionsTrigger = offerAction(
   "symbol",
   "lf-response-trigger",
@@ -169,13 +184,58 @@ composerField.append(composerInput);
 composer.append(composerQuote);
 fabBar.prepend(composer);
 
-export let pendingAnchor = null;
-export let pendingAbout = null;
-export let pendingDrawing = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export let pendingAnchor                = null;
+export let pendingAbout                  = null;
+export let pendingDrawing                      = null;
 
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/pointed-place.js); null for none.
-function wordsOf(element) {
+function wordsOf(element         ) {
   const range = document.createRange();
   range.selectNodeContents(element);
   const words = anchorForRange(range);
@@ -206,7 +266,7 @@ export function createSelectionComposer({
   refreshThread,
   wireInput,
   drawingEdits,
-}) {
+}                 ) {
   const closeReactions = () => setReact(false);
 
   // What the open composer's comment is about: "design" for one opened in design mode, so
@@ -222,7 +282,7 @@ export function createSelectionComposer({
   // draft follows an identified subject across a data replacement as `sameAnchor` does;
   // reopened on the re-minted anchor, it posts that anchor, the rendering last aimed at.
   const COMPOSER_KEY = commentContext("");
-  let syncComposer;
+  let syncComposer           ;
   let pendingRevision = applicationState.read().document.revision;
   // The draft owns its mode; the response action and editor hint present it.
   let suggestionMode = false;
@@ -238,7 +298,7 @@ export function createSelectionComposer({
     saveDraft(composerCtx(pendingAnchor), text, composerDraftPayload());
   // Words and their submission metadata belong to the shared draft generation.
   // The draft store parses and caches it once for every reader, including parked ink.
-  const composerRecord = (ctx) => {
+  const composerRecord = (ctx        ) => {
     const draft = loadDraft(ctx);
     return draft && isComposerDraft(draft.payload)
       ? { ...draft.payload, text: draft.text }
@@ -246,7 +306,7 @@ export function createSelectionComposer({
   };
   // The drawing a passage's draft holds, whether or not its box is up: putting the box
   // away keeps the draft, strokes included.
-  const draftDrawing = (anchor) => {
+  const draftDrawing = (anchor               ) => {
     return composerRecord(composerCtx(anchor))?.drawing ?? null;
   };
   // Every passage's draft that holds a drawing, box up or not: each is ink the user drew
@@ -268,7 +328,7 @@ export function createSelectionComposer({
   // words. The composer on that passage, up or put away, holds the draft's
   // current reading, so it takes the change and saves it; any other draft is rewritten
   // where it is stored, and one left holding nothing is settled.
-  function setDraftDrawing(anchor, drawing) {
+  function setDraftDrawing(anchor               , drawing                     ) {
     const ctx = composerCtx(anchor);
     if (ctx === composerCtx(pendingAnchor)) {
       pendingDrawing = drawing;
@@ -283,7 +343,8 @@ export function createSelectionComposer({
     else saveDraft(ctx, text, { ...payload, drawing });
   }
   // News of any passage's draft, whose ink the page shows whether or not its box is up.
-  const watchHeldDrawings = (callback) => watchDrafts(COMPOSER_KEY, callback);
+  const watchHeldDrawings = (callback            ) =>
+    watchDrafts(COMPOSER_KEY, callback);
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
   function pendingComposer() {
@@ -303,7 +364,8 @@ export function createSelectionComposer({
   // hiding box says about what became of the words, and the word Escape's row shows. With
   // a spelling each, the one over the field alone would read a box holding a picture
   // and nothing else as empty.
-  const holdsContent = (draft) => Boolean(draft || pendingDrawing);
+  const holdsContent = (draft                           ) =>
+    Boolean(draft || pendingDrawing);
   const composerHolds = () => holdsContent(syncComposer.value());
 
   // The composer's suggest-mode rendering — the offer of it, the button label and the
@@ -318,12 +380,11 @@ export function createSelectionComposer({
       label: suggest ? "Suggest" : "Comment",
       collapse: true,
     });
-    keeps(fabSuggest, "aria-label", suggest ? "Suggest" : "Comment");
     syncComposer();
     syncResponseOptions();
     repaint(); // the submit action says which of the two the box will do
   }
-  function setSuggestionMode(suggest) {
+  function setSuggestionMode(suggest         ) {
     suggestionMode = Boolean(suggest);
     if (suggestionMode && syncComposer.hasMedia()) {
       suggestionMode = false;
@@ -342,7 +403,9 @@ export function createSelectionComposer({
 
   let responseOptionsOpen = false;
   const availableResponseOptions = () => {
-    const controls = fabOptions.querySelectorAll(".lf-response-action:not([hidden])");
+    const controls                                = fabOptions.querySelectorAll(
+      ".lf-response-action:not([hidden])",
+    );
     return [...controls];
   };
 
@@ -356,7 +419,7 @@ export function createSelectionComposer({
     responseOptionButtons().filter((control) => control.classList.contains("lf-react"));
 
   // The options stand whole around the ring, so a step says no position.
-  function stepResponseOptions(binding) {
+  function stepResponseOptions(binding        ) {
     const choices = responseOptionButtons();
     if (!hasRows(choices)) return;
     const backward = [rowArrows(choices[0])[0], "ArrowUp"].includes(binding);
@@ -370,7 +433,7 @@ export function createSelectionComposer({
     );
   }
 
-  const focusResponseOption = (focus) => {
+  const focusResponseOption = (focus                      ) => {
     // The bar may place a frame or more later; a newer input meanwhile keeps the user
     // where it put them.
     const mayFocus = retainUserIntent();
@@ -386,7 +449,10 @@ export function createSelectionComposer({
     });
   };
 
-  function setResponseOptions(open, { focus = null } = {}) {
+  function setResponseOptions(
+    open         ,
+    { focus = null }                                          = {},
+  ) {
     const next = Boolean(open && fabAnchorAt() && responseOptionsAvailable());
     if (next === responseOptionsOpen) {
       if (next && focus) focusResponseOption(focus);
@@ -401,7 +467,7 @@ export function createSelectionComposer({
     return next;
   }
 
-  function syncResponseOptions(anchor = fabAnchorAt()) {
+  function syncResponseOptions(anchor                = fabAnchorAt()) {
     keepsHidden(
       fabSuggest,
       !(
@@ -423,7 +489,7 @@ export function createSelectionComposer({
   // doesn't — display is "" before the first open, which is neither "block" nor "none", and
   // a guard testing for one of them ran on every mousedown in the page and swallowed the
   // click. Painting hangs off the same call, so the mark and the box are up together.
-  function showComposer(open) {
+  function showComposer(open         ) {
     if (open && composerField.hasChildNodes()) composer.append(composerField);
     if (!open) syncComposer.cancelDictation();
     // Hiding keeps the words and says so: a hide that says nothing lets a press on the
@@ -453,7 +519,14 @@ export function createSelectionComposer({
   // Every view adopts the complete draft here. A fresh capture supplies its own
   // anchor/revision while taking existing words and modes; Resume supplies the saved
   // pair. Mirroring another tab takes that same pair rather than only its new text.
-  function adoptComposerDraft({ anchor, revision, text, suggest, about, drawing }) {
+  function adoptComposerDraft({
+    anchor,
+    revision,
+    text,
+    suggest,
+    about,
+    drawing,
+  }                                            ) {
     const retargeted = JSON.stringify(pendingAnchor) !== JSON.stringify(anchor);
     if (syncComposer.value() !== text) {
       syncComposer.load(text);
@@ -471,8 +544,8 @@ export function createSelectionComposer({
   // gesture passes the row inside the target it landed on (`point`, readings/pointed-place.js),
   // or null; a route that names no point leaves the bar where it stands on this anchor.
   function openComposer(
-    anchor,
-    text,
+    anchor               ,
+    text                           ,
     {
       suggest = undefined,
       about = undefined,
@@ -480,7 +553,14 @@ export function createSelectionComposer({
       focus = true,
       point = undefined,
       revision = applicationState.read().document.revision,
-    } = {},
+    }
+
+
+
+
+
+
+      = {},
   ) {
     closeReactions();
     const ctx = composerCtx(anchor || null);
@@ -555,7 +635,11 @@ export function createSelectionComposer({
   // synchronous turn binds delivery to that draft's arrival generation. Upload
   // completion cannot retarget the picture if the user moves this composer to another
   // passage.
-  function openComposerWithMedia(anchor, images, options = {}) {
+  function openComposerWithMedia(
+    anchor               ,
+    images                 ,
+    options                                     = {},
+  ) {
     openComposer(anchor, "", options);
     return syncComposer.addMedia(images);
   }
@@ -563,7 +647,7 @@ export function createSelectionComposer({
   // boxes' rule with one thing of its own: the composer is chrome as well as a box, so a
   // draft settled in another tab — sent, or discarded — leaves it nothing to be open about
   // and it goes down. The subscription moves with the anchor, because the key does.
-  let composerWatch = null;
+  let composerWatch                      = null;
   function watchComposer() {
     composerWatch?.();
     composerWatch = watchDraft(
@@ -591,7 +675,7 @@ export function createSelectionComposer({
   // Hiding keeps the draft and closing discards it, but the mark goes down with the box
   // either way: a marked passage with no composer on screen points at nothing.
   const hideComposer = () => showComposer(false);
-  function leaveComposer(discard) {
+  function leaveComposer(discard         ) {
     if (discard) clearDraft(composerCtx(pendingAnchor)); // before the anchor goes: the key is the anchor
     composerWatch?.();
     composerWatch = null;
@@ -619,7 +703,7 @@ export function createSelectionComposer({
     if (kept) noticeDraftKept();
   }
   // This tab's send, while it settles the composer it sends from (`send` below).
-  let sending = null;
+  let sending                                           = null;
   // The composer going down because its draft is spent rather than because the user
   // dropped it: the words are somewhere else now, or on their way back.
   function settleComposer() {
@@ -692,6 +776,10 @@ export function createSelectionComposer({
         suggestionMode ? "Images can be added to comments, not replacement text" : true,
       hasContent: holdsContent,
       save: saveComposerDraft,
+      // Other responses stands in the field, which the frame holds beside the words.
+      fieldNodes: [fabOptionsTrigger],
+      // The floating composer stands for the page's life, moving between its seats.
+      lasting: true,
       drawing: {
         read: () => pendingDrawing,
         target: () => drawingEdits.target(pendingAnchor),
@@ -720,10 +808,10 @@ export function createSelectionComposer({
         // A send that lands the user nowhere, its conversation unshown or a later
         // gesture taking over, lets them go from the bar it took down as the
         // settlement would have (`takeDownFab`).
-        const settling = { letGo: null };
+        const settling                                    = { letGo: null };
         sending = settling;
         const landElsewhere = () => settling.letGo?.();
-        let sent;
+        let sent                                ;
         try {
           sent = sendMessage(
             ctx,
@@ -766,8 +854,9 @@ export function createSelectionComposer({
         // write to the live region and would otherwise be all a listener heard. What
         // being held means is the widget's to say, as it labelled the press.
         if (holds) notice("Held until resolved");
-        const revealSent = bindQueuedWork((options) =>
-          openPageThread(sent.id, options),
+        const revealSent = bindQueuedWork(
+          (options                                      ) =>
+            openPageThread(sent.id, options),
         );
         // The semantic publication is synchronous, while the retained thread list
         // commits its keyed DOM asynchronously. Wait for that presentation before
@@ -798,7 +887,6 @@ export function createSelectionComposer({
         landElsewhere();
       },
     });
-    syncComposer.composition().field.append(fabOptionsTrigger);
     fabSuggest.onclick = () => {
       setResponseOptions(false);
       setSuggestionMode(!suggestionMode);
@@ -806,7 +894,7 @@ export function createSelectionComposer({
     fabOptions.addEventListener("toggle", () => {
       if (!isNativeLayer(fabOptions)) setResponseOptions(false);
     });
-    onCurrentLocation((node) => {
+    onCurrentLocation((node                ) => {
       if (node && responseOptionsOpen && !fabBar.contains(node))
         setResponseOptions(false);
     });
@@ -822,7 +910,7 @@ export function createSelectionComposer({
   // through the choices themselves. Tab is the browser's: it walks the field and the
   // choices in their order and on out of the bar, which closes them.
   const RESPONSE_OPTIONS_TITLE = "With other responses open";
-  const RESPONSE_REACTION = {
+  const RESPONSE_REACTION          = {
     id: "response.reaction.choose",
     touch: false,
     ready: savedReadingSettled,
@@ -844,9 +932,9 @@ export function createSelectionComposer({
       reactionAvailable() &&
       !takesLetters(focused()) &&
       responseReactionButtons().length > 0,
-    runKey: (binding) => responseReactionButtons()[+binding - 1]?.click(),
+    runKey: (binding        ) => responseReactionButtons()[+binding - 1]?.click(),
   };
-  const RESPONSE_MOVE = {
+  const RESPONSE_MOVE          = {
     id: "response.move",
     touch: false,
     keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
@@ -855,7 +943,7 @@ export function createSelectionComposer({
     when: () => focusedResponseOption() !== null,
     runKey: stepResponseOptions,
   };
-  const RESPONSE_ACTIVATE = {
+  const RESPONSE_ACTIVATE          = {
     id: "response.activate",
     touch: false,
     keys: PRESS,
@@ -869,7 +957,7 @@ export function createSelectionComposer({
     },
     run: () => focusedResponseOption()?.click(),
   };
-  const RESPONSE_CLOSE = {
+  const RESPONSE_CLOSE          = {
     id: "response.close",
     touch: false,
     keys: ["Escape"],

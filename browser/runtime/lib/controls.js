@@ -7,8 +7,8 @@
  *
  * A press the user activates, such as a button, is built by its role (`offerAction`,
  * `offeredAction`, `selectableOffer` with a face), so it wears the face Leaf draws for
- * that kind of press. `offer` and `offered` mark a field, a box of controls, or a
- * press whose look the module draws itself.
+ * that kind of press. `offer` marks a field, a box of controls, or a press whose look
+ * the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (module-widgets.md, "Words it
@@ -91,7 +91,7 @@ const writeAttributes = (node, attributes) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
 /** @template {Element} T @param {T} node @param {string} [cls] @param {boolean} [pressable] @returns {T} */
-const offerElement = (node, cls, pressable = false) => {
+export const offerElement = (node, cls, pressable = false) => {
   writeAttributes(
     node,
     offerAttributes(node.localName, cls, { type: ownType(node), pressable }),
@@ -277,12 +277,6 @@ export function elementDirective(name, write) {
     },
   );
 }
-
-// The template form of `offerElement`: `<div ${offered("lf-tools")}>`. It owns the
-// element's class and generated-control markers; attributes, values and handlers
-// remain ordinary Lit bindings. An input's `type` binding stands before it, so the
-// marker reads the type the input has. Both forms use the same chrome anatomy.
-export const offered = elementDirective("offered", offerElement);
 
 // A press that wears one of Leaf's control faces is built by its role, never by naming
 // the face's classes: `offerAction(role, className, label, {action})` and, in a

@@ -1,13 +1,12 @@
-// Compiled from lf-toc.ts by build/typescript.mjs; edit that file.
-/* lf-toc: navigation derived from the headings the page already says, drawn by an Effect
+/* Compiled from lf-toc.ts by build/typescript.mjs; edit that file. */ /* lf-toc: navigation derived from the headings the page already says, drawn by an Effect
  * UI component (runtime/effect-widget.js).
  *
  * The outline. `inputs` reads the document the outline covers: the view member holding
  * the widget, such as a tab's panel, or else the `main` holding it, or for contents
  * beside the page's main, that main. Scope follows document ownership, not visibility:
  * a closed disclosure still contributes headings a native fragment link can reveal. It
- * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, the
- * first h1 as the start row, and each row's destination (`destinationFor`), and reads
+ * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, a
+ * start row named for the document, and each row's destination (`destinationFor`), and reads
  * them again as a revision settles the page's interface (`lf-page-interface`) and as a
  * destination's id changes. Rows are keyed by their heading, so a revision that keeps a
  * heading, or replaces it with one of the same authored id or in the same identified
@@ -95,6 +94,7 @@ import {
   keptInTab,
   landingInsets,
   named,
+  nameOf,
   readObligations,
   readThreads,
   scrollerFor,
@@ -107,20 +107,32 @@ import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { marksWords, sectionMarks } from "./toc-marks.js";
 
+
 /** A row of the outline: the start row first, then each heading's. */
+
+
+
+
+
+
+
+
+
 
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
 const LENS_FLOOR = 14;
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
-const NO_MARKS = { threads: 0, onMe: 0, changes: 0 };
+const NO_MARKS        = { threads: 0, onMe: 0, changes: 0 };
 
 // ---------------------------------------------------------------------------
 // The outline
 // ---------------------------------------------------------------------------
 
+const VIEW_MEMBER = "[data-lf-views] > *";
+
 /** The document the outline of the contents `host` covers. */
-const outlineDocument = (host) =>
-  host.closest("[data-lf-views] > *, main") ??
+const outlineDocument = (host             ) =>
+  host.closest(`${VIEW_MEMBER}, main`) ??
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 
@@ -136,19 +148,24 @@ const outlineDocument = (host) =>
 // destination rather than on an element inserted beside it, because an inserted
 // element changes which child a page rule finds first or last and what an `h2 + p`
 // rule finds next to the heading.
-function destinationFor(host, scope, heading, position) {
+function destinationFor(
+  host             ,
+  scope         ,
+  heading         ,
+  position        ,
+) {
   const titled = titledElement(heading);
   let destination = heading.closest("hgroup") ?? heading;
   if (titled.contains(destination))
     for (let at = destination; at !== titled;) {
-      at = at.parentElement;
+      at = at.parentElement           ;
       if (at === scope) break;
       if (at.id && !at.id.startsWith("lf-")) destination = at;
     }
   return lend(host, destination, position);
 }
 
-function lend(host, destination, position) {
+function lend(host             , destination         , position        ) {
   if (destination.id) return destination;
   const stem = `lf-${host.id}-section-${position}`;
   let id = stem;
@@ -158,17 +175,17 @@ function lend(host, destination, position) {
   return destination;
 }
 
-const level = (heading) => Number(heading.localName.slice(1));
+const level = (heading         ) => Number(heading.localName.slice(1));
 
 // A row's key, which its heading keeps for as long as it stands: the authored id of
 // the heading, or else of its destination, when it first came, so a revision's new
 // heading in that place, such as one of another level, takes the row of the one it
 // replaces, or else a number of its own. A lent id is no key.
-const keys = new WeakMap();
+const keys = new WeakMap                 ();
 let unkeyed = 0;
-const authored = (element) =>
+const authored = (element         ) =>
   element.id && !element.id.startsWith("lf-") ? `#${element.id}` : "";
-function keyOf(heading, destination, taken) {
+function keyOf(heading         , destination         , taken             ) {
   let key = keys.get(heading) ?? (authored(heading) || authored(destination));
   while (!key || taken.has(key)) key = `@${unkeyed++}`;
   keys.set(heading, key);
@@ -179,11 +196,11 @@ function keyOf(heading, destination, taken) {
 /** The outline of the contents `host`: the document it covers and its rows, the start
  *  row first, or none where no heading below the title stands in it. `max-level`
  *  bounds it before any id is lent. */
-export function readOutline(host, label) {
+export function readOutline(host             , label                              ) {
   const main = outlineDocument(host);
-  if (!main) return { main, sections: [] };
+  if (!main) return { main, sections: []              };
   const maxLevel = Number(host.getAttribute("max-level") ?? 6);
-  const chrome = (heading) => closestAcross(heading, ".lf-chrome") !== null;
+  const chrome = (heading         ) => closestAcross(heading, ".lf-chrome") !== null;
   const headings = [...main.querySelectorAll(HEADING_SELECTOR)]
     .filter(
       (heading) =>
@@ -194,18 +211,22 @@ export function readOutline(host, label) {
     )
     .map((heading) => ({ heading, label: label(heading) }))
     .filter((item) => item.label);
-  if (!headings.length) return { main, sections: [] };
+  if (!headings.length) return { main, sections: []              };
   const title = [...main.querySelectorAll("h1")].find((h1) => !chrome(h1)) ?? null;
-  const href = (destination) => `#${destination.id}`;
+  // The start row names the document: its title, else the name a view declares, as a
+  // part's `label`, since a page of parts keeps its one title outside every part.
+  const name =
+    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(main) : "");
+  const href = (destination         ) => `#${destination.id}`;
   const startDestination = title
     ? destinationFor(host, main, title, 0)
     : lend(host, main, 0);
   const floor = Math.min(...headings.map(({ heading }) => level(heading)));
-  const taken = new Set();
-  const sections = [
+  const taken = new Set        ();
+  const sections            = [
     {
       key: "start",
-      label: (title ? label(title) : "") || "Top",
+      label: name || "Top",
       href: href(startDestination),
       depth: 0,
       heading: title,
@@ -230,30 +251,33 @@ export function readOutline(host, label) {
 // The map: where each row stands on the document's scale
 // ---------------------------------------------------------------------------
 
+
+
+
 /** The map of the rows `rows` drew, measured from the document as it lays out, and the
  *  lens, which the scroll moves. It reports the rows it leaves off the map. */
 class MapFit {
-  #rows;
-  #host;
-  #report;
-  #main = null;
-  #scroller = null;
-  #destinations = [];
-  #depths = [];
-  #measured = [];
-  #offMap = [];
+  #rows             ;
+  #host             ;
+  #report                                     ;
+  #main                 = null;
+  #scroller                 = null;
+  #destinations                     = [];
+  #depths                    = [];
+  #measured             = [];
+  #offMap                    = [];
   #mapHeight = 1;
   #contentStart = 0;
   #contentEnd = 1;
-  #lensMotion = null;
+  #lensMotion                                                          = null;
   #sizes = sizeObserver(() => this.#measure());
   #frame = 0;
   #listening = new AbortController();
-  #following = null;
+  #following                         = null;
 
-  constructor(rows, report) {
+  constructor(rows             , report                                     ) {
     this.#rows = rows;
-    this.#host = rows.closest("lf-toc");
+    this.#host = rows.closest("lf-toc")               ;
     this.#report = report;
     const signal = this.#listening.signal;
     // Presentation replaces the startup reading in its own turn, so the map it shows
@@ -262,7 +286,11 @@ class MapFit {
     addEventListener("resize", this.#schedule, { signal });
   }
 
-  follow(args) {
+  follow(args
+
+
+
+   ) {
     this.#main = args.main;
     this.#scroller = args.main && scrollerFor(args.main);
     this.#destinations = args.destinations;
@@ -301,7 +329,7 @@ class MapFit {
     const main = this.#main,
       scroller = this.#scroller;
     if (!main || !scroller || !this.#rows.isConnected) return;
-    const markers = this.#rows.querySelector(".lf-toc-markers");
+    const markers = this.#rows.querySelector(".lf-toc-markers")               ;
     const [first] = this.#destinations;
     if (!first || getComputedStyle(markers).display === "none") {
       this.#host.removeAttribute("data-lf-compact");
@@ -336,11 +364,13 @@ class MapFit {
 
   // The rows' nodes, in the outline's order: each one's label row, link and marker.
   #nodes() {
-    const rows = this.#rows.querySelectorAll(".lf-toc-start, .lf-toc-labels li");
-    const markers = this.#rows.querySelectorAll(".lf-toc-marker");
+    const rows = this.#rows.querySelectorAll             (
+      ".lf-toc-start, .lf-toc-labels li",
+    );
+    const markers = this.#rows.querySelectorAll             (".lf-toc-marker");
     return [...rows].map((row, index) => ({
       row,
-      link: row.querySelector(":scope > a"),
+      link: row.querySelector             (":scope > a"),
       marker: markers.item(index),
     }));
   }
@@ -349,18 +379,21 @@ class MapFit {
   // its marker's stretch of the spine, from it to the next marker or the map's end, on
   // the scale the lens shares, where a changed section is drawn (toc.css). A row off
   // the map wears `data-lf-toc-off`, which keeps its label's measure, hidden, so the
-  // next fit reads it as it reads the rest.
+  // next fit reads it as it reads the rest. A label on the map wears `data-lf-toc-on`,
+  // which the rules that reveal the map name, so revealing it restyles those labels
+  // alone (toc.css).
   #write() {
     const nodes = this.#nodes();
-    const offMap = [];
+    const offMap           = [];
     let next = this.#mapHeight;
     for (let index = nodes.length - 1; index >= 0; index--) {
-      const { row, link, marker } = nodes[index];
+      const { row, link, marker } = nodes[index] ;
       const measured = this.#measured[index];
       const off = Boolean(measured && !measured.shown);
       if (off) offMap.unshift(index);
       for (const node of [link, marker])
         if (node) keeps(node, "data-lf-toc-off", off ? "" : null);
+      if (link) keeps(link, "data-lf-toc-on", measured?.shown ? "" : null);
       const at = measured?.mapPosition;
       if (at === undefined) {
         for (const node of [row, marker]) node?.style.removeProperty("--lf-toc-at");
@@ -404,7 +437,7 @@ class MapFit {
       .map((measured, index) => ({ measured, index }))
       .filter(({ measured, index }) => measured.shown && links[index])
       .map(({ measured, index }) => {
-        const full = sizeOf(links[index]);
+        const full = sizeOf(links[index] );
         return {
           measured,
           depth: this.#depths[index] ?? 0,
@@ -415,24 +448,24 @@ class MapFit {
       });
     if (!rows.length) return;
     const scale = track.height / Math.max(1, this.#contentEnd - this.#contentStart);
-    const nav = this.#rows.closest("nav");
+    const nav = this.#rows.closest("nav")               ;
     const lineHeight = parseFloat(getComputedStyle(nav).lineHeight);
     const preferredGap = Number.isFinite(lineHeight) ? lineHeight * 0.5 : 0;
     let compactRead = false;
     // Whether these rows' labels fit down the track: at full size with the preferred
     // gap between them, or a line each with whatever gap is left.
-    const fits = (kept, size) => {
+    const fits = (kept             , size                    ) => {
       const gap = size === "full" ? preferredGap : 0;
       const height = kept.reduce((sum, row) => sum + row[size].height + gap, -gap);
       return height <= track.height + (kept[0]?.[size].center ?? 0) + 1;
     };
     // A label wraps by its own words alone, so one reading of each size serves every
     // set of rows.
-    const sized = (kept) => {
+    const sized = (kept             )                                 => {
       if (fits(kept, "full")) return "full";
       if (!compactRead) {
         host.setAttribute("data-lf-compact", "");
-        for (const row of rows) row.compact = sizeOf(links[row.index]);
+        for (const row of rows) row.compact = sizeOf(links[row.index] );
         compactRead = true;
       }
       return fits(kept, "compact") ? "compact" : undefined;
@@ -448,7 +481,7 @@ class MapFit {
     if (!size) {
       const top = kept;
       // `count` of the top level's sections, spread evenly from its first to its last.
-      const spread = (count) => {
+      const spread = (count        ) => {
         const picked = new Set(
           Array.from({ length: count }, (_, index) =>
             Math.round((index * (top.length - 1)) / Math.max(1, count - 1)),
@@ -497,7 +530,7 @@ class MapFit {
     const occupiedHeight = Math.max(0, prefix - gap);
     // Pool adjacent labels that overlap into one weighted block. Each block retains
     // its labels directly, so fitting needs no parallel index ranges.
-    const blocks = [];
+    const blocks                                                          = [];
     for (const label of labels) {
       let block = {
         labels: [label],
@@ -526,8 +559,8 @@ class MapFit {
     }
   }
 
-  #mapPosition(position) {
-    const anchors = [];
+  #mapPosition(position        ) {
+    const anchors                                                      = [];
     for (const { shown, position: documentPosition, mapPosition } of this.#measured) {
       if (!shown || mapPosition === undefined || !Number.isFinite(mapPosition))
         continue;
@@ -567,7 +600,7 @@ class MapFit {
   // and the floating panel's row over its bottom: the scroll-driven keyframes between
   // the scroll positions where the map bends.
   #standLens() {
-    const lens = this.#rows.querySelector(".lf-toc-window");
+    const lens = this.#rows.querySelector(".lf-toc-window")               ;
     const scroller = this.#scroller;
     if (!scroller || !this.#measured.some(({ shown }) => shown)) {
       this.#lensMotion?.animation.cancel();
@@ -579,7 +612,7 @@ class MapFit {
     const reach = scroller.scrollHeight - scroller.clientHeight;
     const band = scroller.clientHeight - clear.top - clear.bottom;
     const floor = Math.max(LENS_FLOOR, this.#mapHeight * 0.012);
-    const span = (scrolled) => {
+    const span = (scrolled        ) => {
       const start = this.#mapPosition(scrolled + clear.top);
       return {
         start,
@@ -587,7 +620,7 @@ class MapFit {
       };
     };
     // Both at layout's 1/64px, so a measure that jitters below it writes nothing new.
-    const transform = ({ start, size }) =>
+    const transform = ({ start, size }                                 ) =>
       `translateY(${layoutPx(start)}) scaleY(${atLayoutPrecision(Math.max(floor, size))})`;
     if (reach <= 0) {
       this.#lensMotion?.animation.cancel();
@@ -631,15 +664,15 @@ class MapFit {
 }
 
 // A label's height and the middle of its first line in the face the map shows it in.
-const sizeOf = (link) => ({
+const sizeOf = (link             )       => ({
   height: link.getBoundingClientRect().height,
   center: parseFloat(getComputedStyle(link).lineHeight) / 2,
 });
 
 // Where `element` stands in the scroller's document, or the nearest ancestor that has
 // a box, up to `main`.
-function documentTop(element, scroller, main) {
-  for (let at = element; at; at = at.parentElement) {
+function documentTop(element         , scroller         , main         ) {
+  for (let at                 = element; at; at = at.parentElement) {
     const box = at.getBoundingClientRect();
     if (box.width || box.height) return box.top + scroller.scrollTop;
     if (at === main) break;
@@ -651,23 +684,31 @@ function documentTop(element, scroller, main) {
 // Where the reader is
 // ---------------------------------------------------------------------------
 
+
+
 /** Which row the reader is in, heard from the headings crossing the window's top half
  *  and from the scroller reaching its end. It reports the row's index. */
 class Reading {
-  #report;
-  #headings = [];
-  #places = new Map();
-  #observer = null;
-  #scroller = null;
+  #report                           ;
+  #headings                              = [];
+  #places = new Map                ();
+  #observer                              = null;
+  #scroller                 = null;
   #atEnd = false;
   #current = -1;
-  #following = null;
+  #following                         = null;
 
-  constructor(report) {
+  constructor(report                           ) {
     this.#report = report;
   }
 
-  follow({ main, headings }) {
+  follow({
+    main,
+    headings,
+  }
+
+
+   ) {
     this.#headings = headings;
     // What the observer last heard of each heading stands until it hears it again.
     const kept = new Set(headings);
@@ -707,7 +748,7 @@ class Reading {
     this.#following?.abort();
   }
 
-  #heard(entries) {
+  #heard(entries                             ) {
     const scrollTop = this.#scroller?.scrollTop ?? 0;
     for (const entry of entries) {
       const box = entry.boundingClientRect;
@@ -751,8 +792,9 @@ class Reading {
     const current = this.#atEnd
       ? (shown.at(-1)?.index ?? 0)
       : first
-        ? inHalf.filter(({ place }) => Math.abs(place.top - first.place.top) < 1).at(-1)
-            .index
+        ? inHalf
+            .filter(({ place }) => Math.abs(place .top - first.place .top) < 1)
+            .at(-1) .index
         : (shown.filter(({ place }) => place?.above).at(-1)?.index ?? 0);
     if (current === this.#current) return;
     this.#current = current;
@@ -814,12 +856,12 @@ const TocMessage = UiSchema.TaggedEnum({
 // as by a script, is that choice, and the outline stands open still; as it returns,
 // that choice comes back, or the outline stays open where focus is on a link in it.
 // Each fold made while the summary shows is the reader's, which the Mount says.
-const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary) =>
-  Stream.callback((queue) =>
+const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary             ) =>
+  Stream.callback         ((queue) =>
     Effect.gen(function* () {
-      let exposed;
+      let exposed                     ;
       let chosen = false;
-      const details = summary.parentElement;
+      const details = summary.parentElement                      ;
       const folded = () => {
         if (!exposed) {
           Queue.offerUnsafe(queue, details.open);
@@ -843,7 +885,8 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary) =>
           // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
           if (!details.open) chosen = false;
           const rows = details.querySelector(".lf-toc-rows");
-          const focused = summary.getRootNode().activeElement;
+          const focused = (summary.getRootNode()                         )
+            .activeElement;
           open = chosen || Boolean(focused && rows?.contains(focused));
         }
         if (details.open !== open) details.open = open;
@@ -862,14 +905,18 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary) =>
 const FitMap = Mount.makeStream(
   "FitMap",
   {
+    // The rows' keys too, though the fit reads none: a revision that replaces a label
+    // while its destination, depth and size stand fits the map again, which marks the
+    // new label as it marked the one it replaces (`MapFit`, `#write`).
     args: {
       main: Main,
       destinations: Schema.Array(Destination),
       depths: Schema.Array(Schema.Number),
+      keys: Schema.Array(Schema.String),
     },
   },
-  (rows, _args, changes) =>
-    Stream.callback((queue) =>
+  (rows             , _args, changes) =>
+    Stream.callback                   ((queue) =>
       Effect.gen(function* () {
         const map = new MapFit(rows, (offMap) => Queue.offerUnsafe(queue, offMap));
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
@@ -883,8 +930,8 @@ const FitMap = Mount.makeStream(
 const FollowReading = Mount.makeStream(
   "FollowReading",
   { args: { main: Main, headings: Schema.Array(Heading) } },
-  (_nav, _args, changes) =>
-    Stream.callback((queue) =>
+  (_nav             , _args, changes) =>
+    Stream.callback        ((queue) =>
       Effect.gen(function* () {
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
@@ -896,17 +943,17 @@ const FollowReading = Mount.makeStream(
 );
 
 // The one mark a row wears, an On Me item outranking a thread.
-const markKind = (marks) =>
+const markKind = (marks       ) =>
   marks.onMe ? "on-me" : marks.threads ? "thread" : undefined;
 
 // Each row's marks, with those of a row off the map counted in the nearest row above it
 // on the map.
-function standingMarks(rows, offMap) {
+function standingMarks(rows                , offMap                     ) {
   const marks = rows.map(() => ({ ...NO_MARKS }));
   let standing = 0;
   rows.forEach((row, index) => {
     if (!offMap.has(index)) standing = index;
-    const held = marks[standing];
+    const held = marks[standing] ;
     held.threads += row.marks.threads;
     held.onMe += row.marks.onMe;
     held.changes += row.marks.changes;
@@ -944,13 +991,13 @@ const Toc = Html.component({
     let current = rows.length ? Math.min(model.current, rows.length - 1) : -1;
     while (current > 0 && offMap.has(current)) current--;
     const first = marks[0] ?? NO_MARKS;
-    const changed = (held) => (held.changes ? "" : undefined);
-    const markView = (held) =>
+    const changed = (held       ) => (held.changes ? "" : undefined);
+    const markView = (held       ) =>
       markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
     // A row's link previews its marks' counts alone, in place of the name its face
     // already says, so a room holding one line holds the counts, and a screen reader
     // hears them after the link's name; none where the row has none.
-    const preview = (held) => () => {
+    const preview = (held       ) => () => {
       const words = marksWords(held);
       return words ? { name: words } : null;
     };
@@ -961,7 +1008,7 @@ const Toc = Html.component({
     // stand for, which its face doesn't say. The label takes no focus: the walks and
     // the Page Map reach what it counts by keyboard.
     const words = marksWords(first);
-    function beforeFirst() {
+    function beforeFirst(             ) {
       return words && this.querySelector(":scope > .lf-toc-mark")?.checkVisibility()
         ? { name: "Before the first section", detail: [words] }
         : null;
@@ -972,12 +1019,12 @@ const Toc = Html.component({
       "data-lf-toc-changed": changed(first),
       "data-lf-toc-mark": markKind(first),
     };
-    const link = (row, index) =>
+    const link = (row     , index        ) =>
       h.a
         .class("lf-toc-link")
         .attr("href", row.href)
         .attr("aria-current", index === current ? "location" : undefined)
-        .prop("lfPreview", preview(marks[index]))
+        .prop("lfPreview", preview(marks[index] ))
         .children(row.label);
     const [start, ...items] = rows;
     return h.nav
@@ -989,7 +1036,7 @@ const Toc = Html.component({
         FollowReading({
           main: h.props.main,
           headings: rows.map((row) => row.heading),
-        }).pipe(Mount.map((current) => TocMessage.Read({ current }))),
+        }).pipe(Mount.map((current        ) => TocMessage.Read({ current }))),
       )
       .children(
         h.p
@@ -1007,7 +1054,9 @@ const Toc = Html.component({
               .prop("lfPreview", beforeFirst)
               .children("On this page", markView(first))
               .onMount(
-                FollowPosture().pipe(Mount.map((open) => TocMessage.Folded({ open }))),
+                FollowPosture().pipe(
+                  Mount.map((open         ) => TocMessage.Folded({ open })),
+                ),
               ),
             h.div
               .class("lf-toc-rows")
@@ -1016,7 +1065,12 @@ const Toc = Html.component({
                   main: h.props.main,
                   destinations: rows.map((row) => row.destination),
                   depths: rows.map((row) => row.depth),
-                }).pipe(Mount.map((offMap) => TocMessage.Fitted({ offMap }))),
+                  keys: rows.map((row) => row.key),
+                }).pipe(
+                  Mount.map((offMap                   ) =>
+                    TocMessage.Fitted({ offMap }),
+                  ),
+                ),
               )
               .children(
                 h.span.class("lf-toc-window").attr("aria-hidden", "true"),
@@ -1032,8 +1086,8 @@ const Toc = Html.component({
                       h.span
                         .class("lf-toc-marker")
                         .attr("data-lf-depth", String(row.depth))
-                        .attr("data-lf-toc-changed", changed(marks[index]))
-                        .attr("data-lf-toc-mark", markKind(marks[index]))
+                        .attr("data-lf-toc-changed", changed(marks[index] ))
+                        .attr("data-lf-toc-mark", markKind(marks[index] ))
                         .attr("data-lf-current", index === current ? "" : undefined),
                     ),
                   ),
@@ -1051,9 +1105,9 @@ const Toc = Html.component({
                       h.li
                         .key(row.key)
                         .attr("data-lf-depth", String(row.depth))
-                        .attr("data-lf-toc-changed", changed(marks[at + 1]))
-                        .attr("data-lf-toc-mark", markKind(marks[at + 1]))
-                        .children(link(row, at + 1), markView(marks[at + 1])),
+                        .attr("data-lf-toc-changed", changed(marks[at + 1] ))
+                        .attr("data-lf-toc-mark", markKind(marks[at + 1] ))
+                        .children(link(row, at + 1), markView(marks[at + 1] )),
                     ),
                   ),
                 ),

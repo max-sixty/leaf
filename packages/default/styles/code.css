@@ -180,8 +180,8 @@ lf-code {
    their lines where notes crowd and narrow the code; and over notes listed after the
    block, which leave the reader matching numbers. */
 /* The card: the note's own box after the source before upgrade, and the box that holds
-   it under its line once drawn (`note`). Its block spacing is padding and the card is
-   drawn inside it, so frame-edge margin trimming cannot change the box. The line's
+   it under its line once drawn (`note`). Its block spacing is the note's padding and
+   the card is drawn inside it, so frame-edge margin trimming cannot change the box. The line's
    indent is the card's inline-start margin rather than part of its box, so a card that
    fits its words keeps the size it had at first paint. The indent stops at 22
    characters, as a wrapped line's hang does, so a deep note in a narrow frame keeps
@@ -202,18 +202,20 @@ lf-code > lf-note,
   );
   margin: 0;
   margin-inline-start: var(--lf-code-note-indent);
-  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
-    calc(var(--lf-code-note-at) + 12px);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
   white-space: normal;
   --lf-block-frame: 1;
   --lf-code-inline-size: 94%;
 }
-/* Firefox ends the note's native selection text with a line break when the
-   authored element itself is a block. */
+/* The card's spacing is the note's own padding, before upgrade and inside its outlet,
+   so the authored note keeps its first box once drawn. Firefox ends the note's native
+   selection text with a line break when the authored element itself is a block. */
+lf-code > lf-note,
 .lf-code-note > lf-note {
   display: block;
+  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
+    calc(var(--lf-code-note-at) + 12px);
 }
 lf-code > lf-note::before,
 .lf-code-note::before {

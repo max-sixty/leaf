@@ -1,5 +1,4 @@
-// Compiled from voice.ts by build/typescript.mjs; edit that file.
-/* Who says each word a seat shows about the work (glossary.md, "Reader-facing words").
+/* Compiled from voice.ts by build/typescript.mjs; edit that file. */ /* Who says each word a seat shows about the work (glossary.md, "Reader-facing words").
 
    Every such word is said by the agent or by Leaf, and each speaker has one face on
    every surface: the agent's words are regular and upright, as its messages are set,
@@ -20,6 +19,7 @@
    interface's own. */
 import { html } from "/vendor/lit.js";
 
+
 // What an empty comment box says, in every box, at rest and with the caret in, in
 // Leaf's voice. The user chose these, with the ellipsis a box that prompts for words
 // may carry and the italic of words the agent didn't write, over Reply and Comment in
@@ -28,20 +28,23 @@ export const COMMENT_HINT = "Comment…";
 export const REPLY_HINT = "Reply…";
 export const REOPEN_HINT = "Reply to reopen…";
 
+
 /** A word said, and who says it. */
 
 /** What a seat shows: the interface's own words, one part said, or a run of either. */
 
-export const saidBy = (voice, text) => Object.freeze({ text, voice });
-export const agentSays = (text) => saidBy("agent", text);
-export const leafSays = (text) => saidBy("leaf", text);
 
-const runOf = (words) =>
+export const saidBy = (voice       , text        )       =>
+  Object.freeze({ text, voice });
+export const agentSays = (text        ) => saidBy("agent", text);
+export const leafSays = (text        ) => saidBy("leaf", text);
+
+const runOf = (words       )                             =>
   typeof words === "string" || "voice" in words ? [words] : words;
 
 /** The words as one line reads them, for a title, the live region or a native
  * placeholder. */
-export const wordsText = (words) =>
+export const wordsText = (words       ) =>
   runOf(words)
     .map((part) => (typeof part === "string" ? part : part.text))
     .join("");
@@ -49,7 +52,7 @@ export const wordsText = (words) =>
 /** The one voice every word of a run is said in, which a seat that holds a single
  * face, such as the field's native placeholder, wears whole; null where the run mixes
  * voices or holds the interface's own words. */
-export function voiceOf(words) {
+export function voiceOf(words       )               {
   const voices = new Set(
     runOf(words)
       .filter((part) => (typeof part === "string" ? part : part.text))
@@ -61,8 +64,8 @@ export function voiceOf(words) {
 
 /** The run's lines, split where a part is a line break ("\n"), for a seat that draws
  * each line as its own. */
-export function linesOf(words) {
-  const lines = [[]];
+export function linesOf(words       )                      {
+  const lines                      = [[]];
   for (const part of runOf(words))
     if (part === "\n") lines.push([]);
     else lines[lines.length - 1]?.push(part);
@@ -70,7 +73,7 @@ export function linesOf(words) {
 }
 
 /** The words in their speakers' faces. */
-export const voiced = (words) =>
+export const voiced = (words       ) =>
   runOf(words).map((part) =>
     typeof part === "string"
       ? part
@@ -78,7 +81,7 @@ export const voiced = (words) =>
   );
 
 /** The same, drawn by an Effect UI view with its builder `h`. */
-export const voicedNodes = (h, words) =>
+export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>
     typeof part === "string"
       ? part

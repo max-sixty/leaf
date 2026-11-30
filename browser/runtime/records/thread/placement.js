@@ -1,5 +1,4 @@
-// Compiled from placement.ts by build/typescript.mjs; edit that file.
-/* Placement for threads: the page's order, which the walks and the marks share, and
+/* Compiled from placement.ts by build/typescript.mjs; edit that file. */ /* Placement for threads: the page's order, which the walks and the marks share, and
    the part of the page a thing stands in (`partOver`).
 
    On Me groups every item under the part its subject stands in (`partOver` of the
@@ -33,6 +32,10 @@ import { upFrom } from "../../lib/shadow-tree.js";
 import { threadState } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
+
+
+
+
 
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
@@ -72,7 +75,36 @@ import { kept } from "../../state/kept.js";
 /** Where anchor placement puts a thread, a saved draft or the comment being composed
  * (annotations/anchor-placement.js), as the readers it is handed to read it. */
 
-export const threadPlace = (t, placedAt) => {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export const threadPlace = (
+  t                                                                  ,
+  placedAt          ,
+) => {
   const place = placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null);
   return place?.isConnected && !leafSurface(place) ? place : null;
 };
@@ -86,9 +118,9 @@ export const threadPlace = (t, placedAt) => {
 // declared shadow trees as they draw, a slot's assignment and not its fallback, and none
 // of Leaf's chrome. Each stands as long as its document's reading does
 // (`documentOutline`).
-const outlineOf = (node) => documentOutline(authoredScope(node));
+const outlineOf = (node      ) => documentOutline(authoredScope(node));
 /** The heading after `heading` in its document's outline, or null. */
-export function headingAfter(heading) {
+export function headingAfter(heading         ) {
   const { outline, at } = outlineOf(heading);
   const index = at.get(heading);
   return index === undefined ? null : (outline[index + 1] ?? null);
@@ -132,7 +164,7 @@ export function headingAfter(heading) {
 // The reading records what stood over each element as its walk reached it, so a call
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
-export function partOver(node) {
+export function partOver(node         ) {
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -156,7 +188,7 @@ export function partOver(node) {
 }
 // Whether the contract's name for `container` names what it holds: short of the document
 // it stands in and the page's column, never a slot, and never what Leaf generated there.
-const namesWhatItHolds = (container, scope) =>
+const namesWhatItHolds = (container         , scope         ) =>
   container !== scope &&
   container.localName !== "slot" &&
   !(container.localName === "main" && container.parentElement === scope) &&
@@ -167,17 +199,22 @@ const namesWhatItHolds = (container, scope) =>
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
 // `partOver` does, so a trail costs its length times that.
-export function partTrail(node) {
-  const over = (at) => {
+export function partTrail(node         )            {
+  const over = (at         )                 => {
     const { above } = outlineOf(at);
     if (!above.has(at)) return partOver(at);
     const container = headed(at);
     return above.get(at) ?? (container ? partOver(container) : null);
   };
-  const trail = [];
+  const trail            = [];
   for (let part = over(node); part; part = over(part)) trail.unshift(part);
   return trail;
 }
+
+
+
+
+
 
 // ---------- where the open conversations stand ----------
 // Gathered once for each reading of the threads and the page, so asking about a place
@@ -200,10 +237,10 @@ export function partTrail(node) {
 const gatherConversations = kept(() => {
   const { collection, bySection } = threadState();
   const agent = agentName();
-  const inside = new Map();
-  const headed = new Map();
-  const parents = new Map();
-  const add = (map, at, these) => {
+  const inside = new Map                        ();
+  const headed = new Map                        ();
+  const parents = new Map                         ();
+  const add = (map                             , at         , these               ) => {
     const held = map.get(at);
     map.set(
       at,
@@ -223,7 +260,8 @@ const gatherConversations = kept(() => {
           .map((thread) => threadAttention(thread, agent))
           .find((attention) => attention?.turn === "user") ?? null,
     };
-    for (let at = element; at; at = upFrom(at)) add(inside, at, these);
+    for (let at = element                  ; at; at = upFrom(at))
+      add(inside, at, these);
     for (let at = headingOf(element); at; at = parentHeading(at, parents))
       add(headed, at, these);
   }
@@ -231,7 +269,7 @@ const gatherConversations = kept(() => {
 });
 /** The open conversations about `place`: for a heading, about the part it heads; for
  * any other element, about it or anything it holds. Null where there are none. */
-export function conversationsAbout(place) {
+export function conversationsAbout(place         ) {
   const { inside, headed } = gatherConversations();
   return (place.matches(HEADING) ? headed : inside).get(place) ?? null;
 }
@@ -240,11 +278,11 @@ export function conversationsAbout(place) {
 // around it that a heading titles (`titlingHeading`). So a thread about a question is
 // its heading's, though `partOver` puts the question in the part around it, and a
 // sub-heading inside a titled section still heads what follows it there.
-function headingOf(element) {
+function headingOf(element         )                 {
   let over = element.matches(HEADING) ? element : partOver(element);
   while (over && !over.matches(HEADING)) over = partOver(over);
-  let titled = null;
-  for (let at = element; at && !titled; at = upFrom(at))
+  let titled                 = null;
+  for (let at = element                  ; at && !titled; at = upFrom(at))
     titled = at.matches(HEADING) ? at : titlingHeading(at);
   if (!over || !titled) return over ?? titled;
   return over.compareDocumentPosition(titled) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -252,7 +290,10 @@ function headingOf(element) {
     : over;
 }
 // The heading whose part holds `heading`'s: the first heading over it at a higher level.
-function parentHeading(heading, parents) {
+function parentHeading(
+  heading         ,
+  parents                              ,
+)                 {
   const known = parents.get(heading);
   if (known !== undefined) return known;
   let at = partOver(heading);
@@ -262,7 +303,8 @@ function parentHeading(heading, parents) {
   return at;
 }
 
-const subjectLabel = (target) => addressableLabel(target) || addressableWord(target);
+const subjectLabel = (target         ) =>
+  addressableLabel(target) || addressableWord(target);
 
 // A repeated outline subject needs the nearest named reading region to remain
 // distinguishable after a route leaves the page: the name of that region, its context.
@@ -271,10 +313,12 @@ const subjectLabel = (target) => addressableLabel(target) || addressableWord(tar
 // is repeated where another of `peers` in the page's outline has its label; the peers
 // are counted by label once, so each target's context costs one lookup rather than a
 // walk of the others, and a target outside the outline reads no label at all.
-export function outlineContexts(peers) {
+export function outlineContexts(
+  peers                    ,
+)                              {
   const { at } = documentOutline(pageDocument());
-  const labels = new Map();
-  const labelOf = (target) => {
+  const labels = new Map                 ();
+  const labelOf = (target         ) => {
     const kept = labels.get(target);
     if (kept !== undefined) return kept;
     const label = subjectLabel(target);
@@ -282,7 +326,7 @@ export function outlineContexts(peers) {
     return label;
   };
   const named = new Set(peers.filter((peer) => at.has(peer)));
-  const counted = new Map();
+  const counted = new Map                ();
   for (const peer of named)
     counted.set(labelOf(peer), (counted.get(labelOf(peer)) ?? 0) + 1);
   return (target) => {
@@ -294,7 +338,7 @@ export function outlineContexts(peers) {
 
 // The name of the nearest region around a node that has one: a bounded block inside a
 // labelled pane is read as part of that pane.
-function regionLabel(node) {
+function regionLabel(node         ) {
   for (
     let region = readingRegionFor(node);
     region;

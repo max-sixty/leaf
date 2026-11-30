@@ -140,6 +140,7 @@ html[data-lf-draw-mode] {
      best motion for a box growing as the words do (15 October). */
   :scope {
     --lf-motion-box-resize: 300ms;
+    --lf-motion-hint-confirm: 350ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
      its outline grown by its shadow's reach, holding a ring and a fill inside it cut to
@@ -383,8 +384,16 @@ html[data-lf-draw-mode] {
   .lf-drawing-mark.lf-drawing-parked path {
     stroke-opacity: 0.6;
   }
+  /* Pinned to the window's corner and contained, so the words an announcement writes
+     here lay out only this box. In Chromium, a change inside a fixed box lays out the
+     whole document when the box stands at its static position, which only its parent's
+     layout can find, or has no layout containment. That layout also lays out again
+     every chip anchored to the page. */
   .lf-live {
     position: fixed;
+    top: 0;
+    left: 0;
+    contain: strict;
     width: 1px;
     height: 1px;
     overflow: hidden;
@@ -912,9 +921,12 @@ html[data-lf-draw-mode] {
     overflow: auto;
     min-height: 0;
   }
-  /* The box the dialog's view draws in lends its parts to the sheet's column
-     (panel/page-map-dialog.js). */
-  .lf-page-map-body {
+  /* The box each dialog's view draws in lends its parts to the sheet's column
+     (panel/page-map-dialog.js, panel/page-inspection.js,
+     panel/page-keys/command-reference.js). */
+  .lf-page-map-body,
+  .lf-inspection-view,
+  .lf-command-reference-view {
     display: contents;
   }
   .lf-page-map-body > .lf-rows-empty {
@@ -974,6 +986,10 @@ html[data-lf-draw-mode] {
     height: 0;
     pointer-events: none;
   }
+  /* A chip its placement found no room for (chip-seats.js, `place`). */
+  .lf-chip-seat[data-lf-withheld] {
+    visibility: hidden;
+  }
   .lf-chip-seat > .lf-key-badge {
     position: absolute;
     left: 0;
@@ -981,8 +997,12 @@ html[data-lf-draw-mode] {
     display: block;
   }
   /* Obligation binding badges sit on the answer control's upper-left corner: the single digit is
-     a local label for the control it touches. */
+     a local label for the control it touches. The chip is its keys' group, whose keys
+     wear the badge (key-sequence.js, `KeySequence`). */
   .lf-command-binding-badge {
+    position: absolute;
+    left: 0;
+    top: 0;
     transform: translate(-50%, -50%);
   }
   /* The Target picker and Go-to sequence both give visible targets generated, prefix-free
@@ -1006,6 +1026,14 @@ html[data-lf-draw-mode] {
   :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
     font-weight: 600;
     box-shadow: var(--lf-focus-shadow);
+  }
+  /* An ephemeral afterimage of a taken hint chip (readings/key-badges/hints.ts,
+     `flashChip`), held at the chip's viewport seat while the action runs immediately. */
+  .lf-hint-confirm {
+    position: fixed;
+    pointer-events: none;
+    z-index: var(--lf-z-key-badges);
+    transform-origin: center center;
   }
   /* The page's jumps to its top and bottom, while Go-to stands (go-to-sequence.js,
      `standPageJumps`): each in its corner of what the window shows of the box its step
@@ -1116,6 +1144,10 @@ html[data-lf-draw-mode] {
     pointer-events: none;
     background: color-mix(in srgb, var(--lf-ok) 17%, transparent);
     box-shadow: inset 0 -2px color-mix(in srgb, var(--lf-ok) 72%, transparent);
+  }
+  /* The box the count draws in lends it to the panel's row (target-picker.js). */
+  .lf-page-search-count {
+    display: contents;
   }
   /* As wide as "99 of 99", so the field keeps its width as the count changes, and
      `--lf-clear` before the first step, so a hovered step's face doesn't touch it. */
@@ -1315,8 +1347,8 @@ html[data-lf-draw-mode] {
   .lf-preview[data-lf-face="excerpt"] {
     max-width: min(26rem, var(--lf-preview-span));
   }
-  /* A preview whose element draws what it shows stands unseen, so it still ends and
-     describes as any other (annotations/preview.js, `unseen`). */
+  /* A preview read inside a widget that draws its previews itself stands unseen, so it
+     still ends and describes as any other (annotations/preview.js, `draws-preview`). */
   .lf-preview[data-lf-face="unseen"] {
     visibility: hidden;
   }

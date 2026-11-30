@@ -1,5 +1,4 @@
-// Compiled from actions.ts by build/typescript.mjs; edit that file.
-/* Typed commands over the current Thread reading.
+/* Compiled from actions.ts by build/typescript.mjs; edit that file. */ /* Typed commands over the current Thread reading.
 
    A package names a stable Thread key and the meaning of its gesture; this owner
    resolves the current message target and constructs the event. Core controls call
@@ -11,14 +10,33 @@ import { randomId } from "../../base/ids.js";
 import { editable } from "../../state/thread/model.js";
 import { threadNamed } from "./state.js";
 
+
+
+
+
+
+
+
+
+
 export function createThreadActions({
   post,
   withdraw,
   sendReaction,
   currentRevision,
   open,
-}) {
-  const create = (command) => {
+}
+
+
+
+
+
+
+
+
+
+ ) {
+  const create = (command               ) => {
     if (!command.text && !command.drawing) return null;
     const { revision = currentRevision(), attempt = randomId(), ...content } = command;
     if (revision === null) return null;
@@ -30,7 +48,7 @@ export function createThreadActions({
     });
     return Object.freeze({ key: attempt, delivery });
   };
-  const reply = (key, text, { attempt } = {}) => {
+  const reply = (key        , text        , { attempt }                       = {}) => {
     if (!text) return null;
     const thread = threadNamed(key);
     if (!thread) return null;
@@ -48,7 +66,12 @@ export function createThreadActions({
   // The user rewriting a message of their own (`message-edit.js`), written over the
   // revision `base` names. Words the message already says send nothing; none at all
   // delete it.
-  const edit = (key, messageId, text, { attempt, base } = {}) => {
+  const edit = (
+    key        ,
+    messageId        ,
+    text        ,
+    { attempt, base }                                      = {},
+  ) => {
     const thread = threadNamed(key);
     if (!thread) return null;
     const message = thread.msgs.find((item) => item.id === messageId);
@@ -64,7 +87,11 @@ export function createThreadActions({
 
   // A thread that already stands as asked, such as one resolved elsewhere while its
   // card still draws it open (held-news.js), sends nothing.
-  const setResolved = (key, resolved, { attempt } = {}) => {
+  const setResolved = (
+    key        ,
+    resolved         ,
+    { attempt }                       = {},
+  ) => {
     if (typeof resolved !== "boolean")
       throw new TypeError("A settlement needs its desired state");
     const thread = threadNamed(key);
@@ -78,7 +105,12 @@ export function createThreadActions({
 
   // An explicit desired state retains the meaning of a control drawn from a held
   // reading. A concurrent change that already achieved it sends nothing.
-  const setReaction = (key, messageKey, emoji, active) => {
+  const setReaction = (
+    key        ,
+    messageKey        ,
+    emoji        ,
+    active         ,
+  ) => {
     if (typeof active !== "boolean")
       throw new TypeError("A reaction needs its desired state");
     const thread = threadNamed(key);
@@ -102,7 +134,15 @@ export function createThreadActions({
   };
 
   return Object.freeze({
-    async open(key, { message = null, ...options } = {}) {
+    async open(
+      key        ,
+      {
+        message = null,
+        ...options
+      }
+
+           = {},
+    ) {
       const thread = threadNamed(key);
       if (!thread) return null;
       const target =

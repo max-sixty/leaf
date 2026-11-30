@@ -1,5 +1,4 @@
-// Compiled from inline.ts by build/typescript.mjs; edit that file.
-/* Synchronous thread seats outside the panel. Each seat owns its host's children: its
+/* Compiled from inline.ts by build/typescript.mjs; edit that file. */ /* Synchronous thread seats outside the panel. Each seat owns its host's children: its
    retained open thread cards in order, its Resolved disclosure, then its response row.
    Descriptors contain values; the native editor of a seat's response row remains an
    explicit capability.
@@ -23,7 +22,7 @@
    still decides when a passive settlement may move the reader. */
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { html, render } from "/vendor/lit.js";
+import { keepsText } from "../../lib/keeps.js";
 import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import {
@@ -37,46 +36,79 @@ import { releaseReplies, replyIsEditing } from "./replies.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
 
-const seats = new WeakMap();
-const activeSeats = new Set();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const seats = new WeakMap                     ();
+const activeSeats = new Set            ();
 const EMPTY = Object.freeze({ threads: Object.freeze([]), response: false });
-let activeBatch = null;
+let activeBatch                   = null;
 
 class ResolvedThreads {
   node = document.createElement("details");
   summary = document.createElement("summary");
+  // The words after the summary's fixed "Resolved · ", each written only as it changes,
+  // so a selection in the rest of the line outlives an update.
+  #count = new Text();
+  #names = new Text();
 
-  constructor(opened) {
+  constructor(opened            ) {
     this.node.className = "lf-resolved-threads lf-ui";
     this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
     generatedElement(this.node);
     this.node.dataset.lfOffer = "";
     this.summary.className = "lf-resolved-summary lf-disclosure-marker";
+    this.summary.append("Resolved · ", this.#count, this.#names);
     // Native disclosure opens at the attribute checkpoint, before paint.
     new MutationObserver(() => {
       if (this.node.open) opened();
     }).observe(this.node, { attributeFilter: ["open"] });
   }
 
-  present(threads, nodes) {
+  present(threads                            , nodes                 ) {
     // A name that is a sentence keeps its words but not its full stop, which a list
     // of names would read as two marks in a row.
     const names = threads.map((thread) => thread.name.replace(/\.$/, "")).join(", ");
     const count = threads.length > 1 ? `${threads.length} · ` : "";
-    render(html`Resolved · ${count}${names}`, this.summary);
+    keepsText(this.#count, count);
+    keepsText(this.#names, names);
     setChildren(this.node, [this.summary, ...nodes]);
   }
 }
 
 class ThreadSeat {
-  #views = new Map();
-  #resolved = null;
-  #folding = new Map();
+
+
+  #views                          = new Map();
+  #resolved                         = null;
+  #folding                        = new Map();
   #settled = new Set();
   #place = () => {};
-  #model = EMPTY;
-  #shown = EMPTY;
-  #committed = EMPTY;
+  #model              = EMPTY;
+  #shown              = EMPTY;
+  #committed              = EMPTY;
   // A seat holds back news that would move what the reader reads (held-news.js). The
   // margin's floating card is a seat too, so it holds news as a seat in the page's flow
   // does. A thread in the flow that the user is in draws what its news adds at once,
@@ -86,27 +118,27 @@ class ThreadSeat {
   // thread between the seat's open threads and its Resolved disclosure, out from under
   // the user. The margin's card keeps its own rule for a user in it (thread-card.js,
   // `newsMoves`).
-  #held = null;
+  #held                  = null;
   #commands;
-  #response = () => null;
+  #response                           = () => null;
   // Whether the seat has stood in the document, read at a commit or when its owner
   // places it (`claim`). A seat that stood there and left is pruned at the next commit;
   // one drawn but not yet placed is kept for its owner.
   #connected = false;
   // Where the margin's floating card stands its thread's parts (thread-card.js,
   // `ViewOutlets`); a seat in the page's flow gives none.
-  #outlets = {};
+  #outlets              = {};
 
-  constructor(node, commands) {
+  constructor(node         , commands                ) {
     this.node = node;
     this.#commands = commands;
   }
-  configure(response, outlets = {}) {
+  configure(response                          , outlets              = {}) {
     this.#response = response;
     this.#outlets = outlets;
   }
 
-  present(model, batch = activeBatch) {
+  present(model             , batch                   = activeBatch) {
     // A refused batch hands the user back their previous location when the seat joined
     // it (`retainThreadSeats`); this render hands them their place across itself.
     if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
@@ -131,7 +163,7 @@ class ThreadSeat {
           if (!view || this.#model.surface === "margin") return view ?? null;
           return {
             node: view.node,
-            newsMoves: (change) =>
+            newsMoves: (change              ) =>
               (!currentLocationIn(view.node) || Boolean(change.news.settled)) &&
               view.newsMoves(change),
           };
@@ -205,7 +237,7 @@ class ThreadSeat {
       return { descriptor, view };
     });
     const place = () => {
-      const nodes = drawn.flatMap(({ descriptor: thread, view }) =>
+      const nodes         = drawn.flatMap(({ descriptor: thread, view }) =>
         !settled.includes(thread) || this.#folding.has(thread.key) ? [view.node] : [],
       );
       if (resolved) {
@@ -258,41 +290,47 @@ class ThreadSeat {
     // on that went, as its last thread reopened, hands them to that thread.
     const own = added.filter(({ messages }) => messages[0]?.author === "user");
     const start = own.length === 1 ? own[0] : added.length === 1 ? added[0] : null;
-    const started = drawn.find(({ descriptor }) => descriptor === start)?.view.node;
-    restoreFocus?.(
-      started && (() => this.#commands.reply.landSent(started)),
-      ...gathered,
-    );
-    // A thread the user was in that settling folded into the closed disclosure leaves
-    // them on its summary, whether the move kept them on the hidden thread or dropped
-    // them to the body, and the gesture's landing follows them there (`passOn`). One
-    // reopened out of it keeps them, as its card hands their place across its own
-    // render.
-    const now = focused();
-    const foldedThread =
-      fold &&
-      stoodIn &&
-      (fold.node.contains(stoodIn.node) ||
-        [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
-        ? stoodIn
-        : null;
-    if (
-      fold &&
-      foldedThread &&
-      !fold.node.open &&
-      (!now ||
-        now === document.body ||
-        currentLocationIn(foldedThread.node) ||
-        (currentLocationIn(fold.node) && now !== fold.summary))
-    ) {
-      focusDestination(fold.summary, "return");
-      passOn(foldedThread.node, fold.summary);
-    }
+    const started = drawn.find(({ descriptor }) => descriptor === start)?.view;
+    // The landing on the thread the send started measures that thread, so it waits for
+    // the draw of its messages to commit (thread-card.js, `afterCommit`).
+    const land = () => {
+      restoreFocus?.(
+        started && (() => this.#commands.reply.landSent(started.node)),
+        ...gathered,
+      );
+      // A thread the user was in that settling folded into the closed disclosure leaves
+      // them on its summary, whether the move kept them on the hidden thread or dropped
+      // them to the body, and the gesture's landing follows them there (`passOn`). One
+      // reopened out of it keeps them, as its card hands their place across its own
+      // render.
+      const now = focused();
+      const foldedThread =
+        fold &&
+        stoodIn &&
+        (fold.node.contains(stoodIn.node) ||
+          [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
+          ? stoodIn
+          : null;
+      if (
+        fold &&
+        foldedThread &&
+        !fold.node.open &&
+        (!now ||
+          now === document.body ||
+          currentLocationIn(foldedThread.node) ||
+          (currentLocationIn(fold.node) && now !== fold.summary))
+      ) {
+        focusDestination(fold.summary, "return");
+        passOn(foldedThread.node, fold.summary);
+      }
+    };
+    if (started) started.afterCommit(land);
+    else land();
     if (!batch) this.commit();
     return drawn;
   }
 
-  #stopFold(key, { node, played }) {
+  #stopFold(key        , { node, played }          ) {
     this.#folding.delete(key);
     node.inert = false;
     played?.cancel();
@@ -322,7 +360,7 @@ class ThreadSeat {
     }
     this.#connected ||= this.node.isConnected;
   }
-  retain(restoreFocus) {
+  retain(restoreFocus                              ) {
     this.present(this.#committed);
     restoreFocus?.();
   }
@@ -336,7 +374,12 @@ class ThreadSeat {
   }
 }
 
-function seatFor(host, commands, response, outlets = {}) {
+function seatFor(
+  host         ,
+  commands                ,
+  response                          ,
+  outlets              = {},
+) {
   let seat = seats.get(host);
   if (!seat) {
     seat = new ThreadSeat(host, commands);
@@ -346,7 +389,12 @@ function seatFor(host, commands, response, outlets = {}) {
   seat.configure(response, outlets);
   return seat;
 }
-function seatReading(threads, surface, commands, response) {
+function seatReading(
+  threads                         ,
+  surface        ,
+  commands                ,
+  response         ,
+)              {
   return Object.freeze({
     threads: Object.freeze(
       threads.map((thread) => threadReading(thread, surface, commands)),
@@ -356,7 +404,14 @@ function seatReading(threads, surface, commands, response) {
   });
 }
 
-export function renderThreadSurface(host, threads, commands, response = null) {
+export function renderThreadSurface(
+  host         ,
+  threads                         ,
+  commands
+
+   ,
+  response          = null,
+) {
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
   seatFor(host, commands, editor).present(
@@ -364,13 +419,18 @@ export function renderThreadSurface(host, threads, commands, response = null) {
   );
 }
 
-export const claimSeatReplies = (host) => seats.get(host)?.claim();
+export const claimSeatReplies = (host         ) => seats.get(host)?.claim();
 
-export function clearThreadSurface(host) {
+export function clearThreadSurface(host         ) {
   seats.get(host)?.present(EMPTY);
 }
 
-export function renderMarginThread(host, thread, commands, outlets) {
+export function renderMarginThread(
+  host             ,
+  thread              ,
+  commands                ,
+  outlets             ,
+) {
   return seatFor(host, commands, () => null, outlets)
     .present(seatReading([thread], "margin", commands, false))
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
@@ -378,7 +438,7 @@ export function renderMarginThread(host, thread, commands, outlets) {
       transcript: view.transcript,
       settled: () => view.settled(),
       answering: () => view.answering,
-      placesEnd: (before) => view.placesEnd(before),
+      placesEnd: (before           ) => view.placesEnd(before),
     }));
 }
 
@@ -386,7 +446,7 @@ export function beginThreadSeats() {
   activeBatch = { seats: new Map() };
   return activeBatch;
 }
-export function commitThreadSeats(batch) {
+export function commitThreadSeats(batch           ) {
   if (activeBatch !== batch) return;
   for (const seat of batch.seats.keys()) seat.commit();
   activeBatch = null;
@@ -401,13 +461,13 @@ export function commitThreadSeats(batch) {
 // (`commitThreadSeats`), so its drawings let go of what they held, a message's widgets
 // among them, which the drawing standing in its place takes (messages.js,
 // `authoredHolders`).
-export function pruneThreadSeat(host) {
+export function pruneThreadSeat(host         ) {
   const seat = seats.get(host);
   if (!seat?.prune()) return;
   activeSeats.delete(seat);
   seats.delete(seat.node);
 }
-export function retainThreadSeats(batch) {
+export function retainThreadSeats(batch           ) {
   if (activeBatch !== batch) return;
   for (const [seat, restoreFocus] of batch.seats) seat.retain(restoreFocus);
   activeBatch = null;

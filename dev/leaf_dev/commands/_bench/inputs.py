@@ -20,7 +20,13 @@ from playwright.sync_api import Page
 from leaf.source.data import PUBLICATION, source_file
 from leaf.source.render_checks import OUTSTANDING, wait_until_ready
 from leaf_dev.arms import environment
-from leaf_dev.browser import PANEL_THREAD, go_to_threads
+from leaf_dev.browser import (
+    CHECK_API,
+    PANEL_THREAD,
+    go_to_threads,
+    open_menu,
+    panel_view,
+)
 from leaf_dev.commands._bench.pages import WORD, document_text
 from leaf_dev.serving import ServedPage
 
@@ -47,10 +53,15 @@ THREAD_TEXT = "Bench thread.\n\n" + "\n\n".join(
 # tabs and documents by.
 DOCUMENTS = "#docs #d0[source]"
 BENCH_GLOSS = "#bench-gloss"
+# A suggestion's Accept in the margin. Deciding takes it away, so the first on the page
+# is the first suggestion still undecided.
+ACCEPT = "[data-lf-margin-entry-key=accept]"
 BENCH_DIAL = "#bench-dial"
 FILM_PLAY = "lf-sort-film .sort-play, lf-merge-film .film-play"
 # A row of the margin, which a page whose Page Map lists anything holds.
 MARGIN_ROW = "[data-lf-margin-for]"
+# The margin entry of section 1, where `crowd` puts every thread and `passages` one.
+ENTRY = '[data-lf-margin-for="s1"] > .lf-margin-marker'
 
 # Leave nothing focused, put the scroller under the window's centre halfway down, less
 # half of `band`: the page, then any scroller inside it there, as a text document's
@@ -132,6 +143,14 @@ COLOURED = """(d) => {
 # How tall the run of a text document's lines at a point stands.
 RUN_HEIGHT = """([x, y]) => document.elementFromPoint(x, y)
   .closest(".lf-text-document-run").getBoundingClientRect().height"""
+# Once Go-to's map has drawn, the first letter of a two-letter code a chip shows, or
+# "" where every code is one letter; null before the map draws.
+PREFIX = """() => {
+  const codes = [...document.querySelectorAll('.lf-go-to-hint')]
+    .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+    .map((chip) => chip.dataset.lfHintCode ?? '');
+  return codes.length ? { prefix: codes.find((code) => code.length > 1)?.[0] ?? '' } : null;
+}"""
 # The target of the margin row whose thread card is open.
 OPEN_ROW = """() => document
   .querySelector('[aria-controls="lf-margin-preview"][aria-expanded="true"]')
@@ -330,6 +349,34 @@ def aim_at_option(tab: Tab) -> Goals:
     return {"shown": ("delivered", {"kind": "action"})}
 
 
+def aim_at_accept(tab: Tab) -> Goals:
+    """Rest the mouse over the first undecided suggestion's Accept, in view. The press
+    shows its own result as that suggestion's Undo, wherever its margin entries then
+    stand. Each press decides another suggestion, so a page holds one per press."""
+    owner = tab.page.locator(ACCEPT).first.get_attribute("data-lf-margin-entry-owner")
+    aim_at_press(tab, ACCEPT)
+    undo = f'[data-lf-margin-entry-owner="{owner}"][data-lf-margin-entry-key=undo]'
+    return {
+        "painted": ("shows", [undo, ""]),
+        "shown": ("delivered", {"kind": "action"}),
+    }
+
+
+def aim_at_undo(tab: Tab) -> Goals:
+    """Decide the first undecided suggestion as `decide` does, wait for the page to
+    take in the server's reading of it, and rest the mouse over its Undo. The press
+    shows Accept again."""
+    owner = tab.page.locator(ACCEPT).first.get_attribute("data-lf-margin-entry-owner")
+    tab.page.locator(ACCEPT).first.click()
+    ended(tab.page)
+    entry = f'[data-lf-margin-entry-owner="{owner}"][data-lf-margin-entry-key='
+    aim_at_press(tab, f"{entry}undo]")
+    return {
+        "painted": ("shows", [f"{entry}accept]", ""]),
+        "shown": ("delivered", {"kind": "undo"}),
+    }
+
+
 def press(tab: Tab) -> None:
     tab.page.mouse.down()
     tab.page.mouse.up()
@@ -450,6 +497,21 @@ def hover_step(tab: Tab) -> None:
     tab.page.mouse.move(tab.target["x"], tab.target["y"] + LINE * lines)
 
 
+def focus_entry(tab: Tab) -> Goals:
+    """Focus section 1's margin entry, whose preview lists the threads it holds, with
+    no preview standing, so `K` draws it afresh."""
+    tab.page.locator(ENTRY).first.focus()
+    if tab.page.evaluate("() => !!document.querySelector('#lf-preview:popover-open')"):
+        tab.page.keyboard.press("Escape")
+    tab.quiet(600)
+    return {}
+
+
+def preview_key(tab: Tab) -> None:
+    """Read the focused entry's preview (annotations/preview.js, `preview.show`)."""
+    tab.page.keyboard.press("Shift+K")
+
+
 def focus_chart(tab: Tab) -> Goals:
     charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
     charts.nth(charts.count() // 2).focus()
@@ -475,6 +537,32 @@ def focus_film(tab: Tab) -> Goals:
     tab.page.locator(FILM_PLAY).first.focus()
     tab.quiet(600)
     return {}
+
+
+def aim_at_trace(tab: Tab) -> Goals:
+    """Bring the middle recording's timeline into view, where a scrub presses."""
+    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    ruler = timelines.nth(timelines.count() // 2)
+    ruler.scroll_into_view_if_needed()
+    box = ruler.bounding_box()
+    assert box is not None
+    tab.target = {
+        "x": box["x"],
+        "y": box["y"] + box["height"] / 2,
+        "width": box["width"],
+    }
+    tab.quiet(600)
+    return {}
+
+
+def scrub_step(tab: Tab) -> None:
+    """Press the aimed recording's ruler at a time a tenth further along than the last
+    press, or back, and let go: a mouse's scrub, which seeks as it goes down."""
+    at = 0.3 + 0.1 * sum(WAYS[: tab.sample % len(WAYS) + 1])
+    x = tab.target["x"] + tab.target["width"] * min(0.9, max(0.1, at))
+    tab.page.mouse.move(x, tab.target["y"])
+    tab.page.mouse.down()
+    tab.page.mouse.up()
 
 
 def arrow_step(tab: Tab) -> None:
@@ -540,6 +628,46 @@ def leave_picker(tab: Tab) -> None:
     """Close the target picker, then leave Design mode."""
     tab.page.keyboard.press("Escape")
     design_key(tab)
+
+
+def open_go_to(tab: Tab) -> Goals:
+    """Leave nothing focused, arm Go-to (`g`), and note the first letter of a
+    two-letter code its map shows (`PREFIX`), which `hint_letter` types: on the
+    `contents` page, the contents' rows give the map more targets than letters, except
+    at the few sizes whose window shows fewer, where no letter narrows the map."""
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.page.keyboard.press("g")
+    prefix = until(tab.page, PREFIX, "Go-to never drew its map")["prefix"]
+    if not prefix:
+        raise click.ClickException(
+            f"{tab.page.url}: every Go-to code is one letter, so the hint input has no "
+            "letter that narrows the map; measure it on a larger `contents` page"
+        )
+    tab.target = {"prefix": prefix}
+    tab.quiet(600)
+    return {}
+
+
+def hint_letter(tab: Tab) -> None:
+    """Type the noted letter, which narrows the map to the chips whose codes start with
+    it and marks it typed on each, or give it back with Escape, in turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else tab.target["prefix"])
+
+
+def leave_go_to(tab: Tab) -> None:
+    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    tab.page.keyboard.press("Escape")
+
+
+def unfocus(tab: Tab) -> Goals:
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    return {}
+
+
+def arm_go_to(tab: Tab) -> None:
+    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
+    turn."""
+    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -761,6 +889,32 @@ def agent_reply(tab: Tab) -> float:
     )
 
 
+def name_seated_reply(tab: Tab) -> Goals:
+    """The agent's next message in the first seated thread (`seated_sections`), which
+    its card on the patch's line draws at once, as the user stands in its reply box: a
+    thread the user is not in holds news behind its notice (held-news.js)."""
+    reply = tab.page.locator(
+        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+    )
+    if not reply.evaluate("box => box.matches(':focus-within')"):
+        reply.click()
+    tab.words = f"Bench seated reply {tab.bench.serial()}."
+    return {"painted": ("seated", tab.words)}
+
+
+def agent_seated_reply(tab: Tab) -> float:
+    return tab.bench.written(
+        "thread",
+        "reply",
+        tab.bench.directory,
+        "c0",
+        "--title",
+        "Bench seated thread",
+        "--text",
+        tab.words,
+    )
+
+
 def name_status(tab: Tab) -> Goals:
     """The next line of the page's own to-do, made at the first status."""
     if not tab.bench.task:
@@ -927,6 +1081,94 @@ def put_away_map(tab: Tab) -> None:
         tab.page.keyboard.press("Escape")
 
 
+def aim_at_about(tab: Tab) -> Goals:
+    """Put away the About this page an earlier sample opened, open the leaf's menu and
+    rest the pointer on its About row, so the reading times the press: what About
+    reads of the tab, and the source the page's server reads, drawn."""
+    put_away_about(tab)
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="inspection"]')
+    return {"painted": ("shows", [".lf-inspection-dialog", "Source captured"])}
+
+
+REFERENCE_OPEN = "() => !!document.querySelector('.lf-command-reference[open]')"
+
+
+def aim_at_reference(tab: Tab) -> Goals:
+    """Put away the command reference an earlier sample opened, and leave nothing
+    focused, so `?` opens it from the page with every command the page declares."""
+    put_away_reference(tab)
+    tab.page.evaluate("() => document.activeElement?.blur()")
+    tab.quiet(400)
+    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+
+
+def open_reference(tab: Tab) -> None:
+    tab.page.keyboard.press("?")
+
+
+def enter_reference(tab: Tab) -> Goals:
+    """The command reference open with the caret in its emptied search, every command
+    listed, so each letter typed narrows the whole catalog. The caret is put there
+    itself, since the reference opens on Close over a selection an earlier input
+    left."""
+    if not tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.evaluate("() => document.activeElement?.blur()")
+        open_reference(tab)
+        until(tab.page, REFERENCE_OPEN, "the command reference never opened")
+    tab.page.locator(".lf-command-reference-search").focus()
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    tab.quiet(600)
+    return {}
+
+
+def put_away_reference(tab: Tab) -> None:
+    if tab.page.evaluate(REFERENCE_OPEN):
+        tab.page.keyboard.press("Escape")
+
+
+def put_away_about(tab: Tab) -> None:
+    if tab.page.evaluate(
+        "() => !!document.querySelector('.lf-inspection-dialog[open]')"
+    ):
+        tab.page.keyboard.press("Escape")
+
+
+ERRORS = panel_view("errors")
+
+
+def put_away_panel(tab: Tab) -> None:
+    """Escape out of whatever view the panel shows, back to the page."""
+    for _ in range(3):
+        if tab.page.evaluate(
+            "() => document.querySelector('leaf-floating-panel')?.hasAttribute('data-lf-open')"
+        ):
+            tab.page.keyboard.press("Escape")
+
+
+def aim_at_errors(tab: Tab) -> Goals:
+    """Raise three errors, which wait in the leaf's menu, open the menu afresh, since an
+    open one keeps the rows it opened with, and rest the pointer on its Errors row, so
+    the reading times the press: the list drawn."""
+    put_away_panel(tab)
+    tab.page.evaluate(
+        f"""async () => {{
+          const api = await {CHECK_API};
+          for (const n of [1, 2, 3]) api.raiseError(`Bench error ${{n}}`);
+        }}"""
+    )
+    open_menu(tab.page)
+    aim_at_press(tab, '.lf-fp-item[data-lf-row="errors"]')
+    return {"painted": ("shows", [ERRORS, "Bench error 3"])}
+
+
+def dismiss_errors(tab: Tab) -> None:
+    """Dismiss all, which takes the errors away, then put the panel away."""
+    tab.page.locator(ERRORS).get_by_role("button", name="Dismiss all").click()
+    put_away_panel(tab)
+
+
 # Every input, in the order a pass takes them. Those that open the panel's views or
 # add threads and to-dos to the page come after those on the page's own content, and
 # a selection after any revision, which the runtime holds back while the user's
@@ -980,6 +1222,9 @@ INPUTS: dict[str, Input] = {
     "film-step": Input(
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),
+    "scrub": Input(
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
+    ),
     "playground-key": Input(
         type_letter,
         20,
@@ -1020,6 +1265,16 @@ INPUTS: dict[str, Input] = {
     "part": Input(
         press, 4, enter_design, leave=leave_composer, after=400, needs="[role=tab]"
     ),
+    "hint": Input(
+        hint_letter,
+        16,
+        open_go_to,
+        leave=leave_go_to,
+        each=False,
+        after=100,
+        needs="lf-toc#contents",
+    ),
+    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(
@@ -1060,6 +1315,23 @@ INPUTS: dict[str, Input] = {
         needs=MARGIN_ROW,
         whole=True,
     ),
+    "reference": Input(
+        open_reference,
+        4,
+        aim_at_reference,
+        leave=put_away_reference,
+        after=400,
+        whole=True,
+    ),
+    "reference-key": Input(
+        type_letter, 16, enter_reference, leave=put_away_reference, after=60
+    ),
+    "about": Input(
+        press, 4, aim_at_about, leave=put_away_about, paints=True, after=400, whole=True
+    ),
+    "errors": Input(
+        press, 4, aim_at_errors, leave=dismiss_errors, paints=True, after=400
+    ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
@@ -1088,6 +1360,8 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs=BENCH_GLOSS,
     ),
+    "decide": Input(press, 4, aim_at_accept, paints=True, after=400, needs=ACCEPT),
+    "undo": Input(press, 4, aim_at_undo, paints=True, after=400, needs=ACCEPT),
     "dial": Input(
         press, 4, aim_at_depth, paints=True, after=400, needs=BENCH_DIAL, whole=True
     ),
@@ -1095,6 +1369,14 @@ INPUTS: dict[str, Input] = {
     "resolve": Input(press, ready=aim_at_resolve, paints=True, after=400, needs="h1"),
     "move": Input(drop_card, ready=lift_card, paints=True, after=400, needs="lf-card"),
     "reply": Input(agent_reply, ready=ask_agent, paints=True, after=300, agent=True),
+    "seated-reply": Input(
+        agent_seated_reply,
+        ready=name_seated_reply,
+        paints=True,
+        after=300,
+        agent=True,
+        needs="#seat-1",
+    ),
     "status": Input(
         agent_status, ready=name_status, paints=True, after=300, agent=True
     ),
@@ -1110,6 +1392,7 @@ INPUTS: dict[str, Input] = {
         whole=True,
     ),
     "browse": Input(run_step, 16, open_tabs, each=False, after=300, needs=DOCUMENTS),
+    "preview": Input(preview_key, 8, focus_entry, after=100, needs=ENTRY),
 }
 
 

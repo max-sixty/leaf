@@ -1,5 +1,4 @@
-// Compiled from lf-chart.ts by build/typescript.mjs; edit that file.
-/* lf-chart compiles the author's Plot options from its <pre>. The Plot bundle loads
+/* Compiled from lf-chart.ts by build/typescript.mjs; edit that file. */ /* lf-chart compiles the author's Plot options from its <pre>. The Plot bundle loads
  * when the chart first has a box. Plot draws for that box's width and height, with
  * the legend measured in the page's font. Each redraw restores the reader's point
  * by datum. The component owns the selection and its keyboard, pointer and touch
@@ -13,6 +12,7 @@
  * A failed drawing shows its diagnostic over its source. */
 import {
   Effect,
+  Equivalence,
   Html,
   Mount,
   Queue,
@@ -38,14 +38,15 @@ import {
 import { ChartDrawing, compile, POINT, pointKey, pointWords } from "./chart-drawing.js";
 import { cross, datumOf, datumWords, sayPoint, shapeOf } from "./chart-points.js";
 
+
 const Host = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 const Props = Schema.Struct({ host: Host, source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);
 
-const samePoint = (a, b) => a?.series === b?.series && a?.n === b?.n;
+const samePoint = (a     , b     ) => a?.series === b?.series && a?.n === b?.n;
 const firstPoint = { series: 0, n: 0 };
 const Points = Schema.Struct({ at: PointKey, place: PointKey, away: PointKey });
 const PlotInfo = Schema.Struct({
@@ -96,18 +97,19 @@ const Message = UiSchema.TaggedEnum({
   Walked: { walk: WalkTarget, words: Schema.String },
 });
 
-let plotReady;
+
+let plotReady                                 ;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-function chartFocus(host) {
+function chartFocus(host             ) {
   return Subscription.make(
     "ChartFocus",
-    Stream.callback((queue) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const controller = new AbortController();
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        const focus = (step) =>
+        const focus = (step         ) =>
           queueMicrotask(() => {
             if (!signal.aborted && host.matches(":focus-visible"))
               Queue.offerUnsafe(queue, Message.Focused({ step }));
@@ -131,12 +133,15 @@ function chartFocus(host) {
   );
 }
 
-function walkPlace(drawing, { point, position, total }) {
+function walkPlace(
+  drawing              ,
+  { point, position, total }                        ,
+) {
   const landed = drawing.point(point);
   if (!landed) return "";
   const { reading, nodes } = drawing;
   const series = reading.series[landed.series] ?? [];
-  const end = (point) =>
+  const end = (point                   ) =>
     point && drawing.part(POINT + datumOf(point), () => point)?.element;
   const target = shapeOf(reading, landed) ?? nodes.svg;
   target.dispatchEvent(
@@ -159,20 +164,20 @@ function walkPlace(drawing, { point, position, total }) {
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
   { args: { ...Props.fields, ...Points.fields, ...Targets.fields } },
-  (node, initial, changes) =>
-    Stream.callback((queue) =>
+  (node                , initial, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const { host } = initial;
         const controller = new AbortController();
         const { signal } = controller;
-        const send = (message) => Queue.offerUnsafe(queue, message);
-        const redraw = yield* Queue.sliding(1);
-        const first = Promise.withResolvers();
+        const send = (message     ) => Queue.offerUnsafe(queue, message);
+        const redraw = yield* Queue.sliding      (1);
+        const first = Promise.withResolvers      ();
         let shown = initial;
-        let drawing;
-        let presented = null;
-        let walked = null;
-        let followed = {
+        let drawing                          ;
+        let presented               = null;
+        let walked               = null;
+        let followed                                                             = {
           crossing: null,
           walk: null,
           dismiss: null,
@@ -182,9 +187,10 @@ const ChartSurface = Mount.makeStream(
         let height = 0;
         let legendHeight = 0;
         let asked = false;
-        let declared = null;
+        let declared                = null;
         let frame = 0;
-        const rendered = (value) => host.classList.toggle("lf-rendered", value);
+        const rendered = (value         ) =>
+          host.classList.toggle("lf-rendered", value);
         const settle = () => {
           rendered(true);
           first.resolve();
@@ -232,7 +238,7 @@ const ChartSurface = Mount.makeStream(
         );
 
         const leave = () => send(Message.PointerLeft({ showing: declared !== null }));
-        const aim = (event) => {
+        const aim = (event              ) => {
           if (event.pointerType === "mouse" && event.buttons) return;
           if (
             !drawing ||
@@ -323,7 +329,7 @@ const ChartSurface = Mount.makeStream(
           },
         });
 
-        const preview = (aim) =>
+        const preview = (aim         ) =>
           host.dispatchEvent(
             new CustomEvent(PREVIEW, {
               bubbles: true,
@@ -332,7 +338,7 @@ const ChartSurface = Mount.makeStream(
             }),
           );
 
-        const followTargets = (plot) => {
+        const followTargets = (plot              ) => {
           const { crossing, walk, dismiss } = shown;
           const before = followed;
           followed = { crossing, walk, dismiss };
@@ -399,8 +405,8 @@ const ChartSurface = Mount.makeStream(
           });
         });
 
-        let compiled;
-        let bundle;
+        let compiled                                                ;
+        let bundle                        ;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
             bundle ??= yield* Effect.promise(loadPlot);
@@ -416,7 +422,7 @@ const ChartSurface = Mount.makeStream(
               width,
               height - legendHeight,
             );
-            const again = (key) => {
+            const again = (key     ) => {
               if (!before) return pointKey(next.point(key));
               const point = before.point(key);
               return pointKey(point && next.datum(POINT + datumOf(point)));
@@ -466,13 +472,21 @@ const Model = Schema.Struct({
   ...Targets.fields,
 });
 
-function choose($, at, by, aim = false, fields = {}) {
+
+
+function choose(
+  $        ,
+  at     ,
+  by             ,
+  aim = false,
+  fields                                                  = {},
+) {
   const next = $.evolve({ ...fields, at, by });
   if (samePoint($.model.at, at)) return next;
   return next.evolve({ aim, crossing: null, walk: null, dismiss: null });
 }
 
-function land($, point) {
+function land($        , point     ) {
   const total = point && $.model.info?.lengths[point.series];
   return $.evolve({
     at: point,
@@ -485,13 +499,13 @@ function land($, point) {
   });
 }
 
-const rows = (info) => {
+const rows = (info                             ) => {
   if (!info?.lengths.length) return [];
-  const [back, ahead, before, after] =
+  const [back, ahead, before, after]                                   =
     info.axis === "y"
       ? ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]
       : ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-  const moves = [
+  const moves                                            = [
     ["previous", "Previous point", back],
     ["next", "Next point", ahead],
     ["first", "First point", "Home"],

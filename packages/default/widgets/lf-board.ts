@@ -106,12 +106,14 @@
  * nothing; what they leave to the board is the slot under the pointer and the
  * autoscroll at an edge.
  *
- * Keys. The grip's rows are the board's, since they read the gesture the board holds:
- * `ShowBoard` makes each card's rows once and the card's view states them on its grip
- * with `Keys`, where a key scope of one control's own belongs. Each row runs a function
- * that reads the board's latest drawing when its key is pressed and sends the board a
- * message, since a row's `message` would reach the card that drew it. Grabbing says
- * where the card starts and which keys act on it now (`AnnounceGrab`). The page's own
+ * Keys. The grip's rows are the board's, since they follow the gesture the board holds:
+ * `ShowBoard` gives each card its rows with its face, and the card's view states them on
+ * its grip with `Keys`, where a key scope of one control's own belongs. Whether each
+ * row is available is the board's drawing at each draw, as booleans, so a draw that
+ * moves one states the grip's keys again. Each row's press is a function made once for
+ * the card that sends the board a message, since a row's `message` would reach the
+ * card that drew it. Grabbing says where the card starts and which keys act on it now
+ * (`AnnounceGrab`). The page's own
  * keys still work mid-grab, and
  * that is not an oversight: any of them that takes focus off the grip (c into the
  * composer, d to the next Decision) moves the user's current location off it, and that
@@ -139,7 +141,7 @@ import {
   scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, type DrawnRow } from "/runtime/effect-widget.js";
 import { Announce, RecordAction } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -340,8 +342,14 @@ export const AnnounceGrab = Command.make(
   ({ host, card, words }) =>
     Effect.sync(() => {
       const shown = cardsOf(host).find((candidate) => candidate.id === card);
-      const rows = shown && gripOf(shown)?.lfCommands?.rows;
-      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: { words, rows } }));
+      // Read as the words are said, once the grab's draw has stated the grip's keys.
+      const detail = {
+        words,
+        get rows() {
+          return shown && gripOf(shown)?.lfCommands?.rows;
+        },
+      };
+      window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail }));
       return Component.noop;
     }),
 );
@@ -915,11 +923,13 @@ function arrange(
   return revealed;
 }
 
-// The grip's rows for one card, made once and reading the board's latest drawing when
-// a key is pressed.
-function rowsFor(host: HTMLElement, card: HTMLElement, latest: () => Show, send: Send) {
+// Which of a card's grip rows the board's drawing makes available.
+type Open = { grab: boolean; held: boolean; cancel: boolean };
+
+// The grip's rows for one card, with their presses made once, so rows a draw gives the
+// same availability are the same keys to `Keys`.
+function rowsFor(host: HTMLElement, card: HTMLElement, shows: boolean, send: Send) {
   const id = card.id;
-  const held = () => latest().lifted === id;
   // Columns run the way the page's words do, so left is the previous column only in
   // left-to-right text; the title names the column, which holds whichever way the board
   // lays them out.
@@ -932,14 +942,28 @@ function rowsFor(host: HTMLElement, card: HTMLElement, latest: () => Show, send:
     { id: "board.move-down", binding: "ArrowDown", title: "Move it down" },
     { id: "board.move-left", binding: "ArrowLeft", title: column("ArrowLeft") },
     { id: "board.move-right", binding: "ArrowRight", title: column("ArrowRight") },
-  ].slice(latest().shows[id] ? 2 : 0);
-  const rows: NonNullable<HTMLElement["lfCommands"]>["rows"] = [
+  ].slice(shows ? 2 : 0);
+  const grab = () => send(BoardMessage.PressedGrab({ card: id }));
+  const step = (binding: string) => {
+    const [back, ahead] = rowArrows(host);
+    const row = binding === "ArrowUp" ? -1 : binding === "ArrowDown" ? 1 : 0;
+    send(
+      BoardMessage.PressedStep({
+        column: binding === back ? -1 : binding === ahead ? 1 : 0,
+        row,
+        crosses: Boolean(row) && stacked(card, row),
+      }),
+    );
+  };
+  const drop = () => send(BoardMessage.PressedDrop());
+  const cancel = () => send(BoardMessage.PressedCancel());
+  return (open: Open): DrawnRow<never>[] => [
     {
       id: "board.grab",
       keys: PRESS,
       title: "grab the card",
-      when: () => Boolean(latest().faces[id]?.movable) && !latest().holding,
-      run: () => send(BoardMessage.PressedGrab({ card: id })),
+      when: open.grab,
+      run: grab,
     },
     {
       id: "board.move",
@@ -947,39 +971,22 @@ function rowsFor(host: HTMLElement, card: HTMLElement, latest: () => Show, send:
       routes,
       label: "arrows",
       title: "move",
-      when: held,
+      when: open.held,
       repeat: true,
       // The card goes where it is moved, and the view and the user with it.
       travels: true,
-      runKey: (binding: string) => {
-        const [back, ahead] = rowArrows(host);
-        const row = binding === "ArrowUp" ? -1 : binding === "ArrowDown" ? 1 : 0;
-        send(
-          BoardMessage.PressedStep({
-            column: binding === back ? -1 : binding === ahead ? 1 : 0,
-            row,
-            crosses: Boolean(row) && stacked(card, row),
-          }),
-        );
-      },
+      runKey: step,
     },
-    {
-      id: "board.drop",
-      keys: PRESS,
-      title: "drop",
-      when: held,
-      run: () => send(BoardMessage.PressedDrop()),
-    },
+    { id: "board.drop", keys: PRESS, title: "drop", when: open.held, run: drop },
     {
       id: "board.cancel",
       keys: ["Escape"],
       title: "cancel the move",
       travels: true,
-      when: () => held() || latest().dragged === id,
-      run: () => send(BoardMessage.PressedCancel()),
+      when: open.cancel,
+      run: cancel,
     },
   ];
-  return rows;
 }
 
 // Whether the column a row step past the end of `card`'s column points at stands on
@@ -1000,7 +1007,7 @@ function stacked(card: HTMLElement, row: number) {
 class BoardLight {
   readonly host: HTMLElement;
   readonly send: Send;
-  #latest: Show | null = null;
+  #shown = false;
   #rows = new WeakMap<HTMLElement, ReturnType<typeof rowsFor>>();
   #faces = new WeakMap<HTMLElement, string>();
   #marked = new Set<HTMLElement>();
@@ -1026,8 +1033,8 @@ class BoardLight {
   }
 
   show(show: Show) {
-    const first = !this.#latest;
-    this.#latest = show;
+    const first = !this.#shown;
+    this.#shown = true;
     const { host } = this;
     if (first) {
       host.toggleAttribute("data-lf-scroll", true);
@@ -1045,12 +1052,19 @@ class BoardLight {
       const face = show.faces[card.id];
       if (!face) continue;
       const rows =
-        this.#rows.get(card) ?? rowsFor(host, card, () => this.#latest!, this.send);
+        this.#rows.get(card) ??
+        rowsFor(host, card, Boolean(show.shows[card.id]), this.send);
       this.#rows.set(card, rows);
-      const said = JSON.stringify(face);
+      const lifted = show.lifted === card.id;
+      const open: Open = {
+        grab: face.movable && !show.holding,
+        held: lifted,
+        cancel: lifted || show.dragged === card.id,
+      };
+      const said = JSON.stringify([face, open]);
       if (this.#faces.get(card) === said) continue;
       this.#faces.set(card, said);
-      (card as HTMLElement & { face?: CardFace }).face = { ...face, rows };
+      (card as HTMLElement & { face?: CardFace }).face = { ...face, rows: rows(open) };
     }
     this.#following(show.follow);
     // A grabbed card says so with its contour (`lf-lift`), and a dragged one also

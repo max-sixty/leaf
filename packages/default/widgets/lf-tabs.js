@@ -1,5 +1,4 @@
-// Compiled from lf-tabs.ts by build/typescript.mjs; edit that file.
-/* lf-tabs: several views of one page, one panel on screen at a time, drawn by an Effect
+/* Compiled from lf-tabs.ts by build/typescript.mjs; edit that file. */ /* lf-tabs: several views of one page, one panel on screen at a time, drawn by an Effect
  * UI component (runtime/effect-widget.js).
  *
  * What it draws. The component draws the strip of tabs in defineWidget's box before the
@@ -190,6 +189,7 @@ const TabsPanel = Schema.Struct({
   asked: Schema.NullOr(TabsAsked),
 });
 
+
 const TabsProps = Schema.Struct({
   host: HostNode,
   panels: Schema.Array(TabsPanel),
@@ -222,6 +222,7 @@ const TabsModel = Schema.Struct({
   over: Schema.Boolean,
 });
 
+
 export const TabsMessage = UiSchema.TaggedEnum({
   PressedTab: { id: Schema.String, pointer: Schema.Boolean },
   FocusedTab: { id: Schema.String },
@@ -236,9 +237,10 @@ export const TabsMessage = UiSchema.TaggedEnum({
   },
 });
 
+
 // The id of the tab that shows the panel `id`, which the panel's `aria-labelledby`
 // names. Its `lf-` keeps it out of the ids a comment anchors to.
-const tabId = (id) => `lf-tab-${id}`;
+const tabId = (id        ) => `lf-tab-${id}`;
 
 // The nodes the view draws that the Commands act on: the strip and each tab, by its
 // panel's id.
@@ -249,7 +251,7 @@ const TabRef = Html.ref("TabSet.tab", "span");
 // What an act does: the Commands, on the author's panels and the drawn strip
 // ---------------------------------------------------------------------------
 
-const childOf = (panel) => {
+const childOf = (panel         ) => {
   const children = [...panel.childNodes].filter(
     (child) =>
       (child instanceof Element && !child.matches("script, style, template")) ||
@@ -260,7 +262,7 @@ const childOf = (panel) => {
 };
 
 // Dressing every panel as a tab panel, as the set arrives.
-function dress(host, panels, side) {
+function dress(host             , panels                    , side         ) {
   // The set rings its open panel (surfaces.css, `.lf-ring-frame`).
   host.classList.toggle("lf-ring-frame", true);
   for (const panel of panels) {
@@ -297,7 +299,7 @@ function dress(host, panels, side) {
 // tab brings the label in with it, standing in its own place, and a later tab comes in
 // beside the stuck label. Where they cannot share the row, the tab lands whole and the
 // label gives way (`data-lf-group-apart`).
-function showTab(strip, tab, within) {
+function showTab(strip             , tab             , within                ) {
   const run = tab.parentElement;
   if (!run) return;
   const label = run.querySelector(":scope > .lf-tab-group");
@@ -382,7 +384,7 @@ export const OpenPanel = Command.make(
           // before the landing scrolls, so a list running past the window's edge says
           // it even where the landing brings the rest in.
           focusDestination(tab, "move");
-          const all = [...strip.querySelectorAll('[role="tab"]')];
+          const all = [...strip.querySelectorAll             ('[role="tab"]')];
           tab.dispatchEvent(
             new CustomEvent(WALK, {
               bubbles: true,
@@ -455,7 +457,12 @@ export const PageStrip = Command.make(
 );
 
 // The opening of the panel at `to` from the one at `from`, by `how`.
-const opening = (props, to, from, how) =>
+const opening = (
+  props                       ,
+  to        ,
+  from        ,
+  how                     ,
+) =>
   OpenPanel.make({
     host: props.host,
     panels: props.panels.map((panel) => panel.node),
@@ -471,7 +478,13 @@ const opening = (props, to, from, how) =>
 // has that id. Only a pointer's choice of the tab beside the open one moves the
 // underline: a step repeats, so motion would trail every step after the first
 // (browser/AGENTS.md, "Motion is brief and keeps the user oriented").
-function opened(props, model, id, how, pointer) {
+function opened(
+  props                       ,
+  model           ,
+  id        ,
+  how                     ,
+  pointer         ,
+) {
   const ids = props.panels.map((panel) => panel.id);
   const to = ids.indexOf(id);
   if (to < 0) return null;
@@ -489,7 +502,10 @@ const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
  *  its description, which says what the tab shows only as a mark, its summary where
  *  the tab doesn't show it, the version diff's marked passages, and its obligations'
  *  state where the answer line leaves it out. */
-export function rowFacts(panel, { side, down, agent }) {
+export function rowFacts(
+  panel           ,
+  { side, down, agent }                                                 ,
+) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   // Withdrawn items are already left out, so every item that isn't open is answered.
   const answered = total > 0 && open === 0;
@@ -530,8 +546,8 @@ export function rowFacts(panel, { side, down, agent }) {
 
 // A run of neighbouring panels sharing a group, which a side list stands under its
 // group's label.
-function runsOf(panels) {
-  const runs = [];
+function runsOf(panels                      ) {
+  const runs                                                  = [];
   for (const panel of panels) {
     const run = runs.at(-1);
     if (run && run.group === panel.group) run.panels.push(panel);
@@ -544,16 +560,19 @@ function runsOf(panels) {
  *  pattern. The keys apply only while focus is on a tab, which says so as it arrives
  *  (`FocusedTab`). The open tab already shows its panel, so the press that opens the
  *  focused tab names itself only on a closed one; the steps beside it are what move. */
-function tabKeys(props, model) {
+function tabKeys(
+  props                       ,
+  model           ,
+)                         {
   const ids = props.panels.map((panel) => panel.id);
   const { focused, open } = model;
   const from = focused ?? open;
   const at = from === null ? -1 : ids.indexOf(from);
   // A step past either end comes round to the other; from no open tab, it takes the
   // end it faces.
-  const step = (by) =>
+  const step = (by        ) =>
     ids[at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length];
-  const to = (id) =>
+  const to = (id                    ) =>
     id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
   // Across the row, back is the way the names run from; a list standing beside its
   // panels is read down, so it walks down too.
@@ -605,7 +624,7 @@ function tabKeys(props, model) {
 }
 
 // A symbol the strip shows, which is no press of its own.
-const Icon = (h, action, className) => {
+const Icon = (h                     , action        , className        ) => {
   const icon = actionIcon(action);
   return h.svg
     .attrs(iconAttributes(icon, className))
@@ -616,7 +635,7 @@ const Icon = (h, action, className) => {
 // package theme shows it only while there is more that way; `PageStrip`). It takes no
 // tab stop: the tabs are the keyboard's route, and a focused tab brings itself into
 // view.
-const Edge = (h, to) =>
+const Edge = (h                     , to                 ) =>
   h.span
     .key(`edge:${to}`)
     .class("lf-tabstrip-scroll")
@@ -630,7 +649,12 @@ const Edge = (h, to) =>
         ),
     );
 
-const Tab = (h, panel, open, facts) => {
+const Tab = (
+  h                     ,
+  panel           ,
+  open         ,
+  facts                                                 ,
+) => {
   const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
   const { down } = facts;
   const mark = h.span.class("lf-tab-mark").attr("aria-hidden", "true");
@@ -719,8 +743,8 @@ const Tab = (h, panel, open, facts) => {
 const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
-  (view, { host, panels: first }, changes) =>
-    Stream.callback((queue) =>
+  (view             , { host, panels: first }, changes) =>
+    Stream.callback             ((queue) =>
       Effect.gen(function* () {
         // What the latest draw gives: its panels, and whether the set is the page's
         // navigation. A set that becomes it after it arrived, as when a revision takes
@@ -796,7 +820,7 @@ export const TabSet = Html.component({
     );
   },
   update: ($, message) => {
-    const open = (id, how, pointer = false) => {
+    const open = (id        , how                     , pointer = false) => {
       const next = opened($.props, $.model, id, how, pointer);
       return next ? $.set(next.model).run(next.command) : $.model;
     };
@@ -822,12 +846,12 @@ export const TabSet = Html.component({
     const { side, agent } = props;
     const down = side || (props.parts && props.root);
     const facts = { side, down, agent };
-    const tab = (panel) => Tab(h, panel, panel.id === model.open, facts);
+    const tab = (panel           ) => Tab(h, panel, panel.id === model.open, facts);
     // Group runs are fixed by the authored panels.
     const tabs = side
       ? runsOf(props.panels).map((run) =>
           h.div
-            .key(`run:${run.panels[0].id}`)
+            .key(`run:${run.panels[0] .id}`)
             .class("lf-tab-run")
             .attr("role", "none")
             .children(
@@ -889,63 +913,65 @@ export const TabSet = Html.component({
  *  element holding it that has a name, such as its section. The page's navigation
  *  stands in no section, and the page's `<title>` names it: `main` has no name of its
  *  own, so its label would be its words run together. */
-export const tabSetInputs = (parts) => (host, reread, signal) => {
-  const side = host.getAttribute("list") === "side";
-  const [back, ahead] = rowArrows(host);
-  const main = host.parentElement;
-  // A tab set arriving in or leaving the page's `main` can change which set is the
-  // page's navigation.
-  const sets = new MutationObserver((records) => {
-    const set = (node) => node instanceof Element && node.localName === host.localName;
-    if (
-      records.some(({ addedNodes, removedNodes }) =>
-        [...addedNodes, ...removedNodes].some(set),
+export const tabSetInputs =
+  (parts         ) => (host             , reread            , signal             ) => {
+    const side = host.getAttribute("list") === "side";
+    const [back, ahead] = rowArrows(host);
+    const main = host.parentElement;
+    // A tab set arriving in or leaving the page's `main` can change which set is the
+    // page's navigation.
+    const sets = new MutationObserver((records) => {
+      const set = (node      ) =>
+        node instanceof Element && node.localName === host.localName;
+      if (
+        records.some(({ addedNodes, removedNodes }) =>
+          [...addedNodes, ...removedNodes].some(set),
+        )
       )
-    )
-      reread();
-  });
-  if (main?.matches("body > main")) sets.observe(main, { childList: true });
-  signal.addEventListener("abort", () => sets.disconnect());
-  const root =
-    !!main &&
-    main.matches("body > main") &&
-    (parts
-      ? getComputedStyle(main).getPropertyValue("--lf-layout-box").trim() !== "1"
-      : main.querySelector(":scope > lf-tabs") === host);
-  const down = side || (parts && root);
-  const panels = viewMembers(host).map((node) => {
-    const template = node.firstElementChild;
-    // A row whose panel's markup asks the user something keeps the answer line's room.
-    const held = down ? readObligations(node) : null;
-    const items = held?.asks ? held.all : null;
+        reread();
+    });
+    if (main?.matches("body > main")) sets.observe(main, { childList: true });
+    signal.addEventListener("abort", () => sets.disconnect());
+    const root =
+      !!main &&
+      main.matches("body > main") &&
+      (parts
+        ? getComputedStyle(main).getPropertyValue("--lf-layout-box").trim() !== "1"
+        : main.querySelector(":scope > lf-tabs") === host);
+    const down = side || (parts && root);
+    const panels = viewMembers(host).map((node) => {
+      const template = node.firstElementChild;
+      // A row whose panel's markup asks the user something keeps the answer line's room.
+      const held = down ? readObligations(node) : null;
+      const items = held?.asks ? held.all : null;
+      return {
+        node,
+        id: node.id,
+        label: node.getAttribute("label") ?? "",
+        summary: node.getAttribute("summary"),
+        group: node.getAttribute("group"),
+        face: template instanceof HTMLTemplateElement ? template.innerHTML : null,
+        changes: comparisonChanges(node).length,
+        asked: items && {
+          ...tally(items),
+          words: items.length === 1 ? answerWords(items[0] ) : "",
+        },
+      };
+    });
     return {
-      node,
-      id: node.id,
-      label: node.getAttribute("label") ?? "",
-      summary: node.getAttribute("summary"),
-      group: node.getAttribute("group"),
-      face: template instanceof HTMLTemplateElement ? template.innerHTML : null,
-      changes: comparisonChanges(node).length,
-      asked: items && {
-        ...tally(items),
-        words: items.length === 1 ? answerWords(items[0]) : "",
-      },
+      host,
+      panels,
+      side,
+      parts,
+      root,
+      flow: parts ? root : host.getAttribute("flow") === "page",
+      back,
+      ahead,
+      label: nameOf(host) || (root ? nameOf(document) : ""),
+      agent: agentName(),
+      initialOpen: openingView(host)?.id ?? null,
     };
-  });
-  return {
-    host,
-    panels,
-    side,
-    parts,
-    root,
-    flow: parts ? root : host.getAttribute("flow") === "page",
-    back,
-    ahead,
-    label: nameOf(host) || (root ? nameOf(document) : ""),
-    agent: agentName(),
-    initialOpen: openingView(host)?.id ?? null,
   };
-};
 
 defineWidget("lf-tabs", TabSet, {
   inputs: tabSetInputs(false),

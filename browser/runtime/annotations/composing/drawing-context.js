@@ -1,5 +1,4 @@
-// Compiled from drawing-context.ts by build/typescript.mjs; edit that file.
-/* A composer's drawing preview is a frozen picture of the page beneath its ink.
+/* Compiled from drawing-context.ts by build/typescript.mjs; edit that file. */ /* A composer's drawing preview is a frozen picture of the page beneath its ink.
  *
  * The drawing record remains geometry, independent of this disposable local picture.
  * `pageImage` draws the crop, as region capture does, leaving out Leaf's apparatus so
@@ -8,6 +7,10 @@
  * repaint. The compact thumbnail retains bounded native pixels for the shared image
  * inspector; opening it serializes this frozen canvas, never captures the current page
  * again. The renderer loads at the first preview, outside page presentation.
+ *
+ * The thumbnail is its canvas, which says how far it has got with the page behind the
+ * ink on itself (`data-lf-drawing-context`) and to its maker (`settled`); what the
+ * press holding it says of that is its maker's to draw (field-frame.js).
  */
 import { describeFailure } from "../../lib/exception.js";
 import { canvas2D } from "../../lib/canvas.js";
@@ -16,11 +19,12 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { drawingGeometry } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";
 
+
 const CONTEXT_PAD = 24;
 const PREVIEW_WIDTH = 2048;
 const PREVIEW_HEIGHT = 1536;
 
-function readPicture(drawing, target) {
+function readPicture(drawing         , target                ) {
   const geometry = target && drawingGeometry(drawing, target);
   const strokes = geometry?.strokes ?? drawing.strokes;
   const points = strokes.flat();
@@ -41,7 +45,11 @@ function readPicture(drawing, target) {
   };
 }
 
-export function drawingThumbnail(drawing, target) {
+export function drawingThumbnail(
+  drawing         ,
+  target                ,
+  settled                                            ,
+) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.lfDrawingContext = "pending";
@@ -98,23 +106,14 @@ export function drawingThumbnail(drawing, target) {
       paintInk();
       if (warnings.length) canvas.title = warnings.join(" ");
       canvas.dataset.lfDrawingContext = "ready";
+      settled("ready");
     })
     .catch((error) => {
       // Remote page assets can refuse embedding. The ink remains visible, and the
       // attachment says why the local picture could not be produced.
       canvas.dataset.lfDrawingContext = "unavailable";
       canvas.title = `Page preview unavailable: ${describeFailure(error)}`;
-      if (canvas.parentElement) {
-        const status = document.createElement("span");
-        status.className = "lf-drawing-context-status";
-        status.textContent = "Page preview unavailable";
-        canvas.parentElement.append(status);
-        const label = canvas.parentElement.getAttribute("aria-label");
-        canvas.parentElement.setAttribute(
-          "aria-label",
-          `${label}; page preview unavailable`,
-        );
-      }
+      settled("unavailable");
     });
   return canvas;
 }

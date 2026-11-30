@@ -1,5 +1,4 @@
-// Compiled from key-badge-placement.ts by build/typescript.mjs; edit that file.
-/* Shared visibility for addressable targets and placement for command
+/* Compiled from key-badge-placement.ts by build/typescript.mjs; edit that file. */ /* Shared visibility for addressable targets and placement for command
    binding badges. The window bounds every target's usable box. A binding face hangs off its
    control's upper-left corner, and off another of its corners where that one would cover
    a different control: a digit laid over a neighbour's corner reads as that neighbour's.
@@ -51,10 +50,25 @@ import { clamp, intersect, overlaps } from "../../dom/rect.js";
 import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 
+
+
+
+
+
+
+
+
+
 // A rectangle, or nothing where its edges crossed. `clippedTop` records that the source
 // box began above the room the user has, which a chip hung on the surviving corner
 // needs in order to say so.
-const rect = (left, top, right, bottom, sourceTop = top) =>
+const rect = (
+  left        ,
+  top        ,
+  right        ,
+  bottom        ,
+  sourceTop         = top,
+) =>
   right > left && bottom > top
     ? {
         left,
@@ -70,14 +84,14 @@ const rect = (left, top, right, bottom, sourceTop = top) =>
 // The corner each binding chip's seat was last placed at, as an index into `paint`'s
 // corners. A seat lasts while its control stays in reach (chip-seats.js), so this lasts
 // as long as the chip shows.
-const seatedCorner = new WeakMap();
+const seatedCorner = new WeakMap                     ();
 
 export function keyBadgePlacement() {
-  const clips = new Map();
+  const clips            = new Map();
   const room = layoutWindow();
-  const kept = [];
+  const kept        = [];
   // Whether `box` keeps clear of the chrome over `owner` and of every box reserved so far.
-  const clear = (box, owner) =>
+  const clear = (box     , owner         ) =>
     ![...coverBoxes(owner), ...kept].some((other) => overlaps(box, other));
 
   // What the user can see of a box: the window.
@@ -88,7 +102,10 @@ export function keyBadgePlacement() {
   // legend grew. A chip that would land there is moved by the placement pass instead
   // (`seatHints`, hints.js), or withheld where no move leaves it reading as its own
   // target's, and its member stays in the map either way.
-  const clearBox = (box, sourceTop = box?.top) => {
+  const clearBox = (
+    box                        ,
+    sourceTop                     = box?.top,
+  ) => {
     if (!box) return null;
     const { left, top, right, bottom } = intersect(box, room);
     return rect(left, top, right, bottom, sourceTop);
@@ -96,16 +113,16 @@ export function keyBadgePlacement() {
 
   // Where a member begins, held inside the window: the corner a badge hangs off, which for
   // an inline run that wraps is not the middle of its bounds.
-  const badgeBox = (item) => clearBox(startsAt(item, clips));
+  const badgeBox = (item         ) => clearBox(startsAt(item, clips));
   // An item's whole box, held inside the window, for a member addressed as one block.
-  const visibleBounds = (item) => clearBox(shownRect(item, clips));
+  const visibleBounds = (item         ) => clearBox(shownRect(item, clips));
   // The clip an item's own ancestors put over what it holds, for a box measured from a
   // Range rather than from an element.
-  const clipOver = (item) => shownRect(item, clips);
+  const clipOver = (item         ) => shownRect(item, clips);
   // What the user sees of a box with no element of its own, through the clip over the
   // element that owns it (`clipOver`), the window and the chrome's covers (see the
   // header).
-  const clearPart = (box, clip, owner) => {
+  const clearPart = (box            , clip            , owner         ) => {
     const seen = box && clip && inFront(intersect(box, clip), owner);
     return seen && rect(seen.left, seen.top, seen.right, seen.bottom, box.top);
   };
@@ -118,7 +135,11 @@ export function keyBadgePlacement() {
   // chip cannot answer for the member under it. A box with no member of its own — a
   // Range's, which may run across several blocks — takes any page element, no one element
   // owning the whole box.
-  const exposes = (member, box, exposure = "across") => {
+  const exposes = (
+    member                ,
+    box            ,
+    exposure                    = "across",
+  ) => {
     if (!box) return false;
     // Ask inside a box the member actually paints. Its bounds are not always one of them:
     // a `display: contents` element's are the union of its children's, and the space
@@ -145,7 +166,7 @@ export function keyBadgePlacement() {
 
   // A page-local target hint cannot be moved by the chrome pass, but it reserves its own
   // visible box so later chrome badges cannot claim the same pixels.
-  function reserve(box, owner) {
+  function reserve(box                        , owner         ) {
     if (!box || box.right <= box.left || box.bottom <= box.top || !clear(box, owner))
       return false;
     kept.push(box);
@@ -155,9 +176,9 @@ export function keyBadgePlacement() {
   // Whether a chip's box stands over a control other than the one it labels: asked of the
   // rendered stack at its middle and just inside each corner, as `exposes` asks, since a
   // box can stand over a control without the control's rectangle saying so.
-  function coversAnotherControl(box, owner) {
+  function coversAnotherControl(box     , owner         ) {
     const inset = 1;
-    const points = [
+    const points                     = [
       [(box.left + box.right) / 2, (box.top + box.bottom) / 2],
       [box.left + inset, box.top + inset],
       [box.right - inset, box.top + inset],
@@ -176,25 +197,25 @@ export function keyBadgePlacement() {
   // that place, pulled back inside the window, covers no other control and no chrome or
   // badge, and otherwise moves to the first corner whose place does, failing every one
   // keeping the first corner's place where that is free. A
-  // chip with no room is hidden rather than removed, so a pass that changes nothing
-  // writes nothing.
-  function paint(seats, chips) {
+  // chip with no room is hidden at its seat rather than removed (chip-seats.js,
+  // `place`), so a pass that changes nothing writes nothing.
+  function paint(seats                              , chips                        ) {
     const { right, bottom } = layoutWindow();
     const measured = chips.map((one) => ({
       ...one,
       ...seats.measure(one.seat, one.corner),
     }));
-    const free = (box, owner) =>
+    const free = (box     , owner         ) =>
       box.right > box.left && box.bottom > box.top && clear(box, owner);
     const seated = [];
-    for (const { chip, seat, owner, corner, box: start } of measured) {
-      const corners = [
+    for (const { seat, owner, corner, box: start } of measured) {
+      const corners                     = [
         [corner.left, corner.top],
         [corner.right, corner.top],
         [corner.left, corner.bottom],
         [corner.right, corner.bottom],
       ];
-      const placeAt = ([x, y]) => {
+      const placeAt = ([x, y]                  ) => {
         const left = start.left + x - corner.left;
         const top = start.top + y - corner.top;
         const place = new DOMRect(
@@ -208,7 +229,7 @@ export function keyBadgePlacement() {
         return Object.assign(place, { held: Math.abs(place.top - top) >= 0.5 });
       };
       const places = corners.map(placeAt);
-      const serves = (place) =>
+      const serves = (place         ) =>
         free(place, owner) && !coversAnotherControl(place, owner);
       const stood = places[seatedCorner.get(seat) ?? -1];
       const box =
@@ -217,8 +238,7 @@ export function keyBadgePlacement() {
       seatedCorner.set(seat, Math.max(places.indexOf(box), 0));
       seated.push({
         seat,
-        chip,
-        shows: reserve(box, owner),
+        hidden: !reserve(box, owner),
         target: owner,
         at: corner,
         start,
@@ -228,9 +248,6 @@ export function keyBadgePlacement() {
     }
     // Written once every chip is placed: a chip takes no presses (chrome.css,
     // `.lf-chip-seat`), so none is in the stack another chip's place reads.
-    for (const { chip, shows } of seated)
-      if (shows) chip.style.removeProperty("visibility");
-      else chip.style.visibility = "hidden";
     seats.place(seated);
   }
 

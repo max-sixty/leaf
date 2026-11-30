@@ -1,5 +1,4 @@
-// Compiled from lf-trace-compare.ts by build/typescript.mjs; edit that file.
-/* A comparison keeps its source chooser in place while each recording owns its
+/* Compiled from lf-trace-compare.ts by build/typescript.mjs; edit that file. */ /* A comparison keeps its source chooser in place while each recording owns its
  * native timeline, playback and moments. Explicit bookmark keys pair results;
  * elapsed times and labels never establish correspondence. A chosen key also
  * reaches recordings whose data arrives later. Source switches share the image
@@ -25,11 +24,15 @@ import { actionClass } from "/runtime/lib/control-faces.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { Trace } from "./lf-trace.js";
+
+// Defines the recordings a comparison holds.
+import "./lf-trace.js";
 
 const Host = Schema.instanceOf(HTMLElement);
 const View = Schema.instanceOf(Element);
-const Recording = Schema.instanceOf(Trace);
+const isRecording = (node         )                       =>
+  node instanceof HTMLElement && node.localName === "lf-trace";
+const Recording = Schema.declare(isRecording);
 const Member = Schema.Struct({
   id: Schema.String,
   view: View,
@@ -76,7 +79,7 @@ const ShowRecording = Command.make(
       // clamps scrolling to its shorter end.
       keepView(host, selected?.view ?? null);
       for (const { recording } of members) {
-        if (recording !== selected?.recording) recording.pause();
+        if (recording !== selected?.recording) recording.playing = false;
         keeps(recording, "aria-label", recording.getAttribute("label"));
       }
       if (selected && previous) selected.recording.inspectionView = inspection;
@@ -87,13 +90,14 @@ const ShowRecording = Command.make(
     }),
 );
 
+// The recording that chose the moment keeps its key itself.
 const PairMoment = Command.make(
   "PairComparedMoment",
   { args: { members: Schema.Array(Member), source: Recording, key: Schema.String } },
   ({ members, source, key }) =>
     Effect.sync(() => {
       for (const { recording } of members)
-        recording.selectMoment(key, recording !== source);
+        if (recording !== source) recording.pairedMoment = key;
       return Component.noop;
     }),
 );
@@ -111,13 +115,14 @@ const SetClearance = Command.make(
 const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
-  (header, { host }) =>
-    Stream.callback((queue) =>
+  (header                , { host }) =>
+    Stream.callback                     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const controller = new AbortController();
           const signal = controller.signal;
-          const send = (message) => Queue.offerUnsafe(queue, message);
+          const send = (message                     ) =>
+            Queue.offerUnsafe(queue, message);
           // Web Awesome's change event carries no value. Read the group's value
           // here so both its pointer and keyboard routes send the same message.
           header.addEventListener(
@@ -144,7 +149,7 @@ const Observe = Mount.makeStream(
           host.addEventListener(
             "lf-trace-moment",
             ({ target, detail: { key } }) => {
-              if (target instanceof Trace)
+              if (isRecording(target))
                 send(Message.ChoseMoment({ recording: target, key }));
             },
             { capture: true, signal },
@@ -263,7 +268,7 @@ export const TraceComparison = Html.component({
 defineWidget("lf-trace-compare", TraceComparison, {
   inputs: (host) => {
     const members = viewMembers(host).map((view) => {
-      const recording = view instanceof Trace ? view : view.querySelector("lf-trace");
+      const recording = isRecording(view) ? view : view.querySelector("lf-trace");
       if (!recording)
         throw new Error(
           "Each lf-trace-compare child must be an lf-trace or contain one; put shared introductory text outside the comparison.",

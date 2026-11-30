@@ -35,8 +35,9 @@
  * Targets stay live: a held row keeps its historical words, but its fragment link
  * follows only a destination in the current document, and a departed destination
  * leaves historical text in the same node, without an active link. Paper shows the
- * complete current history, open or not. A held row the server's history no longer
- * holds keeps its words without a link until the reader shows the latest.
+ * complete current history, open or not. A held row keeps its words, and links only
+ * where a row of the history the feed draws from names its widget, until the reader
+ * shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
  * until the first ready reading, which `HeldReading` then compares with it. This never
@@ -45,6 +46,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlSubscription,
   Mount,
   Queue,
   Schema,
@@ -199,8 +201,9 @@ const Rows = Schema.Array(ActivityRow);
 const ActivityProps = Schema.Struct({
   ...widgetProps,
   ready: Schema.Boolean,
-  printing: Schema.Boolean,
   host: Schema.instanceOf(HTMLElement),
+  // The history as the server serves it, and the rows the tab kept from the last
+  // presentation, which the feed draws on screen until that history is ready.
   current: Rows,
   initialRows: Schema.NullOr(Rows),
   // The fragments of the rows' widgets that stand in this document.
@@ -213,10 +216,14 @@ const ActivityProps = Schema.Struct({
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
   shown: Schema.NullOr(Rows),
+  // Whether the page is being printed, which shows the history as served, open or
+  // not; null until the browser has said, so no presentation is kept before then.
+  printing: Schema.NullOr(Schema.Boolean),
 });
 /** @typedef {typeof ActivityModel.Type} ActivityModelType */
 
 const ActivityMessage = UiSchema.TaggedEnum({
+  ChangedPrinting: { printing: Schema.Boolean },
   ShowCurrent: {},
   ClickedNotice: {},
   ClickedThread: { id: Schema.String },
@@ -227,11 +234,13 @@ const sameRows = Schema.toEquivalence(Rows);
 // What the feed draws from its Model and props: its rows, the notice's words, and
 // whether the rows differ from the authoritative reading.
 /** @param {ActivityModelType} model @param {ActivityPropsType} props */
-export function reading(model, props) {
-  const rows = props.printing ? props.current : (model.shown ?? props.current);
-  const news = props.ready && !sameRows(rows, props.current);
+function reading(model, props) {
+  const latest =
+    props.ready || model.printing ? props.current : (props.initialRows ?? []);
+  const rows = model.printing ? latest : (model.shown ?? latest);
+  const news = props.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
-  const arrived = props.current.filter(({ id }) => !known.has(id)).length;
+  const arrived = latest.filter(({ id }) => !known.has(id)).length;
   const label = !props.ready
     ? (props.initialLabel ?? (model.open ? "Hide activity" : "Show activity"))
     : !model.open
@@ -310,8 +319,15 @@ export const Activity = Html.component({
   init: ({ props }) => ({
     open: props.initialOpen,
     shown: props.initialRows ?? (props.ready ? props.current : null),
+    printing: null,
   }),
+  subscriptions: () => [
+    HtmlSubscription.onMediaQuery("print", (printing) =>
+      ActivityMessage.ChangedPrinting({ printing }),
+    ),
+  ],
   update: {
+    ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
@@ -327,7 +343,8 @@ export const Activity = Html.component({
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
-    const { ready, printing, targets } = h.props;
+    const { ready, targets } = h.props;
+    const { printing } = model;
     const { rows, news, label } = reading(model, h.props);
     const hidden = !model.open && !printing;
     const live = new Set(targets);
@@ -359,7 +376,7 @@ export const Activity = Html.component({
         .children(row.label ?? "");
     };
     // A view has one root: a plain block around the notice, the list and the empty line.
-    const screen = ready && !printing;
+    const screen = ready && printing === false;
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
@@ -441,9 +458,6 @@ defineWidget("lf-activity", Activity, {
     const stored = keptInTab(element, "reading");
     /** @type {{open: boolean, shown: ActivityRowType[], label: string} | null} */
     const kept = stored ? JSON.parse(stored) : null;
-    const paper = matchMedia("print");
-    paper.addEventListener("change", reread, { signal });
-    const printing = paper.matches;
     const history = readHistory();
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.
@@ -468,16 +482,16 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    const rows = ready || printing ? current : (kept?.shown ?? []);
-    const targets = rows
+    // The widgets the rows of the history the feed draws from name: the served history
+    // once ready, and before then the kept rows on screen and the served ones on paper.
+    const targets = (ready ? current : [...current, ...(kept?.shown ?? [])])
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment) => fragment !== null)
       .filter((fragment) => elementById(fragment));
     return {
       ready,
-      printing,
       host: element,
-      current: rows,
+      current,
       initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],
       initialOpen: kept?.open ?? false,

@@ -1,5 +1,4 @@
-// Compiled from element-data.ts by build/typescript.mjs; edit that file.
-/* Leaf's data integration for one element it drives (element-integration.js), which
+/* Compiled from element-data.ts by build/typescript.mjs; edit that file. */ /* Leaf's data integration for one element it drives (element-integration.js), which
    calls initialize before the element's first draw from Leaf, deliver in each pass of
    sets, and connect with the element's presentation region on each arrival. The
    returned disconnect releases that region's data hold.
@@ -48,20 +47,32 @@ import { registry } from "../state/registry.js";
 
 import { projectMarked } from "../records/projection/data.js";
 
+
 export class ElementData {
   #element;
   #stage;
-  #inputs;
+  #inputs
+
+
+
+
+     ;
   // Each property's last supplied snapshot, undefined once its setter threw, and
   // primitive values a later drawing can still name. Object values carry their snapshot
   // through suppliedSnapshot.
-  #sent = new Map();
+  #sent
 
-  constructor(element, stage) {
+
+
+
+
+    = new Map();
+
+  constructor(element         , stage            ) {
     this.#element = element;
     this.#stage = stage;
     const declaration = registry[element.localName];
-    this.#inputs = Object.entries(declaration?.inputs ?? {}).flatMap(
+    this.#inputs = Object.entries                  (declaration?.inputs ?? {}).flatMap(
       ([input, declaration]) =>
         declaration.property
           ? [
@@ -77,7 +88,7 @@ export class ElementData {
     if (this.#inputs.length)
       element.addEventListener("drawn", (event) => {
         // The widget's own event: one sent with no detail names no property (`#drawn`).
-        if (event.target === element) this.#drawn(event.detail ?? {});
+        if (event.target === element) this.#drawn((event               ).detail ?? {});
       });
   }
 
@@ -86,7 +97,7 @@ export class ElementData {
     const declaration = registry[element.localName];
     // Only an authored, unbound data body supplies an initial `value`. A host
     // creating an element without a pre owns its value itself.
-    const body = Object.values(declaration?.inputs ?? {}).find(
+    const body = Object.values                  (declaration?.inputs ?? {}).find(
       (input) => input.property === "value",
     );
     if (
@@ -102,7 +113,7 @@ export class ElementData {
     return awaitsData(this.#element);
   }
 
-  connect(region) {
+  connect(region        ) {
     return registry[this.#element.localName]?.inputs ? joinDataDelivery(region) : null;
   }
 
@@ -111,7 +122,7 @@ export class ElementData {
   // every other input is still read and set, so the caller follows each one's next
   // delivery; the first failure is thrown once all are set.
   deliver() {
-    let failed = null;
+    let failed                            = null;
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
       entry.read ??= dataReader(this.#element, entry.input, this.#stage);
@@ -138,7 +149,7 @@ export class ElementData {
     if (failed) throw failed.error;
   }
 
-  #drawn(detail) {
+  #drawn(detail                         ) {
     const element = this.#element;
     try {
       const named = this.#inputs.filter(({ property }) =>
@@ -171,7 +182,7 @@ export class ElementData {
 
   // A drawing retires only primitives supplied before the value it names: a newer
   // delivery may already have arrived while that drawing was being prepared.
-  #retire(property, value) {
+  #retire(property        , value         ) {
     const primitives = this.#sent.get(property)?.primitives;
     if (!primitives?.has(value)) return undefined;
     for (const earlier of primitives.keys()) {

@@ -1,10 +1,27 @@
+import babelParser from "@babel/eslint-parser";
 import js from "@eslint/js";
 import globals from "globals";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compiledModules } from "./build/typescript.mjs";
 import kernel from "./browser/runtime/kernel-registry.json" with { type: "json" };
 import { PAGE_PAINT_ATTRIBUTE } from "./browser/runtime/base/page-paint.js";
+
+const compiledJs = await compiledModules();
+const sourcePattern = (name) => name.replace(/\.js$/, ".{js,ts}");
+
+/** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
+const unwrap = (node) => {
+  let current = node;
+  while (
+    current?.type === "TSAsExpression" ||
+    current?.type === "TSNonNullExpression" ||
+    current?.type === "TSSatisfiesExpression"
+  )
+    current = current.expression;
+  return current;
+};
 
 const publicRuntimePaths = kernel["$public-modules"].paths.filter((path) =>
   path.startsWith("/runtime/"),
@@ -154,6 +171,45 @@ const browserGlobals = Object.fromEntries(
     "window",
   ].map((name) => [name, "readonly"]),
 );
+// Browser globals intentionally omitted from `browserGlobals` (`open`, `top`, `parent`,
+// `origin`, `name`, `status`, etc.): on `.ts` files, `tsc`'s DOM lib declares them, so
+// `architecture/browser-globals` keeps the guard that `no-undef` holds on `.js` files
+// while skipping TypeScript type-only positions (such as `{ open: boolean }`).
+const DISALLOWED_BROWSER_GLOBALS = new Set(
+  Object.keys(globals.browser).filter((name) => !(name in browserGlobals)),
+);
+const inTypeNode = (node) => {
+  for (let current = node.parent; current; current = current.parent)
+    if (
+      current.type.startsWith("TS") &&
+      current.type !== "TSAsExpression" &&
+      current.type !== "TSNonNullExpression" &&
+      current.type !== "TSSatisfiesExpression"
+    )
+      return true;
+  return false;
+};
+const browserGlobalsRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    return {
+      "Program:exit"(node) {
+        const globalScope = context.sourceCode.getScope(node);
+        for (const ref of globalScope.through) {
+          const { identifier } = ref;
+          if (
+            DISALLOWED_BROWSER_GLOBALS.has(identifier.name) &&
+            !inTypeNode(identifier)
+          )
+            context.report({
+              node: identifier,
+              message: `\`${identifier.name}\` is not in \`browserGlobals\` (eslint.config.mjs): import it or read \`window.${identifier.name}\`.`,
+            });
+        }
+      },
+    };
+  },
+};
 
 const RENDERING_MESSAGE =
   "Use nextRender, nextFrame, cancelRender, or sizeObserver (runtime/lib/frame-pass.js) so the settled reading counts it.";
@@ -337,7 +393,7 @@ const LIBRARY_MESSAGE =
 
 const runtimeRoot = fileURLToPath(new URL("./browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
-  path.relative(runtimeRoot, file).split(path.sep).join("/");
+  path.relative(runtimeRoot, file).split(path.sep).join("/").replace(/\.ts$/, ".js");
 
 // The runtime's import layers, top first (`architecture/import-layers`). A module names
 // only modules of its own layer and of the layers listed after it, whether it imports
@@ -475,7 +531,12 @@ export const importLayersRule = {
     /** @param {any} node */
     const named = (node) => {
       const specifier = source(node.source);
-      if (typeof specifier === "string") check({ node }, specifier);
+      if (typeof specifier === "string")
+        check(
+          { node },
+          specifier,
+          node.importKind === "type" || node.exportKind === "type",
+        );
     };
     return {
       Program(node) {
@@ -492,6 +553,10 @@ export const importLayersRule = {
       ImportExpression: named,
       ExportNamedDeclaration: (node) => node.source && named(node),
       ExportAllDeclaration: named,
+      TSImportType: (node) => {
+        const specifier = source(node.source);
+        if (typeof specifier === "string") check({ node }, specifier, true);
+      },
     };
   },
 };
@@ -509,6 +574,12 @@ const pagePaintAttributeValues = new Map(Object.entries(PAGE_PAINT_ATTRIBUTE));
 // by path from the repository root, the files that may still name a focus event, each
 // with the reason in the config that grants it.
 const repoRoot = path.dirname(fileURLToPath(import.meta.url));
+const repoName = (context) =>
+  path
+    .relative(repoRoot, context.filename ?? context.getFilename())
+    .split(path.sep)
+    .join("/")
+    .replace(/\.ts$/, ".js");
 const CURRENT_LOCATION_MESSAGE =
   "Read the user’s current location from onCurrentLocation (runtime/dom/focus.js): a focusin or focusout listener misses moves inside a shadow tree beneath it and guesses its own cause.";
 const currentLocationListenersRule = {
@@ -517,10 +588,7 @@ const currentLocationListenersRule = {
     schema: [{ type: "object", additionalProperties: { type: "array" } }],
   },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     const allowed = new Set(context.options[0]?.[file] ?? []);
     const named = (node, type) => {
       if (!allowed.has(type))
@@ -584,15 +652,16 @@ const PLACEMENT_MESSAGE =
 const placementsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     const owner = (context.options[0] ?? []).includes(file);
-    const optionsLike = (arg) =>
-      arg.type === "ObjectExpression" ||
-      arg.type === "SpreadElement" ||
-      (arg.type === "Identifier" && /^opt/u.test(arg.name));
+    const optionsLike = (arg) => {
+      const value = unwrap(arg);
+      return (
+        value?.type === "ObjectExpression" ||
+        value?.type === "SpreadElement" ||
+        (value?.type === "Identifier" && /^opt/u.test(value.name))
+      );
+    };
     // CodeMirror's imported state effect asks its view's scroll handler to reveal, and
     // Effect UI's `HtmlCommand.scrollIntoView` asks the Html.Host, Leaf's
     // (readings/effect-root.ts); neither is the browser method. Resolve the binding to an
@@ -600,13 +669,14 @@ const placementsRule = {
     // package's own, so aliases work and a local element merely named EditorView does
     // not gain an exception.
     const vendorReveal = (callee) => {
-      if (callee.object.type !== "Identifier") return false;
+      const receiver = unwrap(callee.object);
+      if (receiver?.type !== "Identifier") return false;
       for (
         let scope = context.sourceCode.getScope(callee);
         scope;
         scope = scope.upper
       ) {
-        const binding = scope.set.get(callee.object.name);
+        const binding = scope.set.get(receiver.name);
         if (!binding) continue;
         return binding.defs.some(
           (definition) =>
@@ -655,6 +725,7 @@ const placementsRule = {
           (parent.type === "CallExpression" && parent.callee === node) ||
           parent.type === "ImportSpecifier" ||
           parent.type === "ExportSpecifier" ||
+          parent.type === "TSTypeQuery" ||
           (parent.type === "FunctionDeclaration" && parent.id === node)
         )
           return;
@@ -674,10 +745,7 @@ const placementsRule = {
 const nativeLayersRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       CallExpression(node) {
@@ -709,20 +777,18 @@ const CURRENT_LOCATION_READ_MESSAGE =
 export const currentLocationReadsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       MemberExpression(node) {
+        const object = unwrap(node.object);
         if (
           !node.computed &&
           node.property.name === "activeElement" &&
           !(
-            node.object.type === "MemberExpression" &&
-            !node.object.computed &&
-            node.object.property.name === "contentDocument"
+            object?.type === "MemberExpression" &&
+            !object.computed &&
+            object.property.name === "contentDocument"
           )
         )
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
@@ -731,14 +797,15 @@ export const currentLocationReadsRule = {
       // node slotted into the scope, where `currentLocationIn(scope)` climbs as rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
+        const first = unwrap(args[0]);
         if (
           callee.type === "MemberExpression" &&
           !callee.computed &&
           callee.property.name === "contains" &&
           args.length === 1 &&
-          args[0].type === "CallExpression" &&
-          args[0].callee.type === "Identifier" &&
-          args[0].callee.name === "focused"
+          first?.type === "CallExpression" &&
+          first.callee.type === "Identifier" &&
+          first.callee.name === "focused"
         )
           context.report({
             node,
@@ -767,10 +834,7 @@ const SELECTOR_METHODS = new Set([
 export const openLayersRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
     return {
       CallExpression(node) {
@@ -819,10 +883,7 @@ export const openLayersRule = {
 export const scrollWritesRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     const assigns = (context.options[0] ?? []).includes(file);
     return {
       AssignmentExpression({ left }) {
@@ -847,7 +908,7 @@ export const scrollWritesRule = {
               ? callee.property.name
               : null;
         if (!["scrollTo", "scroll", "scrollBy"].includes(called)) return;
-        const [options] = args;
+        const options = unwrap(args[0]);
         const unsaid =
           args.length === 2 ||
           (options?.type === "ObjectExpression" &&
@@ -875,10 +936,7 @@ export const scrollWritesRule = {
 const scrollEndsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if (
       !file.startsWith("browser/runtime/") ||
       (context.options[0] ?? []).includes(file)
@@ -945,10 +1003,7 @@ const PLACEMENT = new Set([
 export const movesRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
     const text = (node) => context.sourceCode.getText(node);
     const method = (node) =>
@@ -1000,7 +1055,7 @@ export const movesRule = {
       CallExpression(node) {
         const name = method(node);
         if (name === "insertBefore" || name === "moveBefore") {
-          const [inserted] = node.arguments;
+          const inserted = unwrap(node.arguments[0]);
           if (!(inserted?.type === "CallExpression" && MADE.has(method(inserted))))
             context.report({ node, message: MOVE_MESSAGE });
           return;
@@ -1097,10 +1152,7 @@ const argumentOf = (fn) => {
 export const layerReturnsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
-    const file = path
-      .relative(repoRoot, context.filename ?? context.getFilename())
-      .split(path.sep)
-      .join("/");
+    const file = repoName(context);
     if ((context.options[0] ?? []).includes(file)) return {};
     // Whether the function `node` runs in is a landing: a close's `land` or a function
     // `layerLanding` wraps, and synchronous.
@@ -1254,6 +1306,7 @@ const architecturePlugin = {
     "top-level-await": topLevelAwaitRule,
     "spelled-keys": spelledKeysRule,
     "import-layers": importLayersRule,
+    "browser-globals": browserGlobalsRule,
     "root-state-ownership": {
       meta: { type: "problem", schema: [] },
       create(context) {
@@ -1348,6 +1401,7 @@ const architecturePlugin = {
           return initial ? isPagePaintAttributeRegistry(initial, seen) : false;
         };
         const pagePaintAttributeValue = (node, seen = new Set()) => {
+          node = unwrap(node);
           if (node?.type === "ChainExpression")
             return pagePaintAttributeValue(node.expression, seen);
           if (node?.type === "Identifier") {
@@ -1360,6 +1414,7 @@ const architecturePlugin = {
             : null;
         };
         const isDocument = (node, seen = new Set()) => {
+          node = unwrap(node);
           if (node?.type === "ChainExpression")
             return isDocument(node.expression, seen);
           if (node?.type === "Identifier") {
@@ -1367,14 +1422,16 @@ const architecturePlugin = {
             const initial = initialValue(node, seen);
             return initial ? isDocument(initial, seen) : false;
           }
+          const object = unwrap(node?.object);
           return (
             node?.type === "MemberExpression" &&
             propertyName(node) === "document" &&
-            node.object.type === "Identifier" &&
-            node.object.name === "window"
+            object?.type === "Identifier" &&
+            object.name === "window"
           );
         };
         const isDocumentRoot = (node, seen = new Set()) => {
+          node = unwrap(node);
           if (node?.type === "ChainExpression")
             return isDocumentRoot(node.expression, seen);
           if (node?.type === "Identifier") {
@@ -1388,6 +1445,7 @@ const architecturePlugin = {
           );
         };
         const isRootStyle = (node, seen = new Set()) => {
+          node = unwrap(node);
           if (node?.type === "ChainExpression")
             return isRootStyle(node.expression, seen);
           if (node?.type === "Identifier") {
@@ -1401,6 +1459,7 @@ const architecturePlugin = {
           );
         };
         const isRootFacade = (node, name, seen = new Set()) => {
+          node = unwrap(node);
           if (node?.type === "ChainExpression")
             return isRootFacade(node.expression, name, seen);
           if (node?.type === "Identifier") {
@@ -1564,11 +1623,32 @@ export default [
       ".venv/**",
       "browser/vendor/**",
       "packages/*/vendor/**",
+      "browser/types/**/*.d.ts",
       "evals/ui-review-detection/fixtures/**",
+      ...compiledJs,
     ],
   },
   { linterOptions: { noInlineConfig: true } },
   js.configs.recommended,
+  {
+    files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    languageOptions: {
+      parser: babelParser,
+      parserOptions: {
+        requireConfigFile: false,
+        babelOptions: {
+          presets: ["@babel/preset-typescript"],
+        },
+      },
+    },
+    // Core ESLint scope analysis cannot see TypeScript type bindings or type-only
+    // imports; `tsc` (`browser/types/tsconfig.json`, `strict`, `noUnusedLocals`,
+    // `noUnusedParameters`) enforces both on `.ts` sources.
+    rules: {
+      "no-undef": "off",
+      "no-unused-vars": "off",
+    },
+  },
   {
     rules: {
       "array-callback-return": ["error", { allowImplicit: true }],
@@ -1644,7 +1724,7 @@ export default [
     },
   },
   {
-    files: ["**/*.{js,mjs,cjs}"],
+    files: ["**/*.{js,mjs,cjs}", "browser/**/*.ts", "packages/*/**/*.ts"],
     languageOptions: { ecmaVersion: "latest" },
     rules: publicRuntimeBoundary,
   },
@@ -1806,14 +1886,18 @@ export default [
     },
   },
   {
-    files: ["browser/**/*.js", "packages/*/**/*.js"],
+    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     languageOptions: { globals: browserGlobals },
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      "architecture/browser-globals": "error",
+    },
   },
   {
     // What the kernel build and the website's rebundle compile (`topLevelAwaitRule`).
     files: [
-      "browser/**/*.js",
-      "packages/*/**/*.js",
+      "browser/**/*.{js,ts}",
+      "packages/*/**/*.{js,ts}",
       "examples/**/*.page/widgets/**/*.js",
     ],
     plugins: { architecture: architecturePlugin },
@@ -1824,12 +1908,12 @@ export default [
     // counts, so the layer and its packages reach both through the library's pass
     // (runtime/lib/frame-pass.js), which the reading hears (runtime/base/rendering.js). The
     // packages' block below names the calls a package makes itself.
-    files: ["browser/**/*.js", "packages/*/**/*.js"],
+    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     // Prepaint runs before the module graph, so it cannot call the scheduler.
     ignores: [
-      "browser/runtime/lib/frame-pass.js",
-      "browser/runtime/base/rendering.js",
-      "browser/runtime/prepaint.js",
+      "browser/runtime/lib/frame-pass.{js,ts}",
+      "browser/runtime/base/rendering.{js,ts}",
+      "browser/runtime/prepaint.{js,ts}",
     ],
     rules: {
       "no-restricted-globals": [
@@ -1839,7 +1923,7 @@ export default [
     },
   },
   {
-    files: ["browser/**/*.js", "packages/*/**/*.js"],
+    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/current-location-listeners": [
@@ -1939,11 +2023,11 @@ export default [
   },
   {
     // Kernel widgets use their private owners; package widgets use the public API.
-    files: ["browser/widgets/**/*.js"],
+    files: ["browser/widgets/**/*.{js,ts}"],
     rules: entryBoundary,
   },
   {
-    files: ["browser/runtime/**/*.{js,mjs}"],
+    files: ["browser/runtime/**/*.{js,mjs,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: {
       ...ownerBoundary,
@@ -1954,7 +2038,7 @@ export default [
   {
     // This is the boundary that loads authored/package modules, whose paths are
     // data rather than runtime dependencies. Literal imports still enter the graph.
-    files: ["browser/runtime/records/widget-loader.js"],
+    files: ["browser/runtime/records/widget-loader.{js,ts}"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1964,29 +2048,17 @@ export default [
       ],
     },
   },
-  {
-    // These primitives may use the browser, but importing an application owner
-    // would make every caller acquire that owner's initialization and paint graph.
-    // A vendored algorithm is not an application owner, so a primitive may reuse
-    // one rather than write a second copy of it beside the layer's, with its imports
-    // subject to the same boundary. Nor is another primitive,
-    // whose own imports this same rule holds: `base/rendering.js`, which every rendering
-    // callback is counted through, or `dom/focus.js`, which a primitive that moves the
-    // user's node asks to keep their current location on it. Nor is a module of the
-    // library (lib/), which its own block below keeps clear of every owner.
-    files: runtimePrimitives.map((name) => `browser/runtime/${name}`),
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector:
-            "ImportExpression, ExportAllDeclaration, ExportNamedDeclaration[source]",
-          message: "Runtime primitives import statically and re-export nothing.",
-        },
-      ],
-    },
-  },
-  // The same boundary for each primitive, which names the others by its own path to them.
+  // These primitives may use the browser, but importing an application owner
+  // would make every caller acquire that owner's initialization and paint graph.
+  // A vendored algorithm is not an application owner, so a primitive may reuse
+  // one rather than write a second copy of it beside the layer's, with its imports
+  // subject to the same boundary. Nor is another primitive,
+  // whose own imports this same rule holds: `base/rendering.js`, which every rendering
+  // callback is counted through, or `dom/focus.js`, which a primitive that moves the
+  // user's node asks to keep their current location on it. Nor is a module of the
+  // library (lib/), which its own block below keeps clear of every owner.
+  // Type-only imports erase at compile time and add no runtime edge; `import-layers`
+  // still holds them to their layer. Each primitive names the others by its own path to them.
   ...runtimePrimitives.map((name) => {
     const relative = (to) => {
       const specifier = path.posix.relative(path.posix.dirname(name), to);
@@ -1995,21 +2067,23 @@ export default [
         "\\.",
       );
     };
+    const allowed = `^(?:/vendor/|${relative("lib")}/[^/\\\\%]+$|(?:${runtimePrimitives
+      .map(relative)
+      .join("|")})$)`.replaceAll("/", "\\/");
     return {
-      files: [`browser/runtime/${name}`],
+      files: [`browser/runtime/${sourcePattern(name)}`],
       rules: {
-        "no-restricted-imports": [
+        "no-restricted-syntax": [
           "error",
           {
-            patterns: [
-              {
-                regex: `^(?!/vendor/|${relative("lib")}/[^/\\\\%]+$|(?:${runtimePrimitives
-                  .map(relative)
-                  .join("|")})$)`,
-                message:
-                  "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/) or another primitive may be imported.",
-              },
-            ],
+            selector:
+              "ImportExpression, ExportAllDeclaration, ExportNamedDeclaration[source]",
+            message: "Runtime primitives import statically and re-export nothing.",
+          },
+          {
+            selector: `ImportDeclaration[importKind!="type"]:not([source.value=/${allowed}/])`,
+            message:
+              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/) or another primitive may be imported.",
           },
         ],
       },
@@ -2022,16 +2096,16 @@ export default [
     // statically or lazily. That keeps out the runtime, and with it the kernel registry,
     // which is not in the graph the import graph's check reads. So each module loads in a document
     // Leaf did not compose. A module holds one concern, so none gathers the others'
-    // exports.
-    files: ["browser/runtime/lib/**/*.js"],
+    // exports. Type-only imports erase at compile time and load nothing in the browser.
+    files: ["browser/runtime/lib/**/*.{js,ts}"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        { patterns: [{ regex: `^(?!${librarySpecifier})`, message: LIBRARY_MESSAGE }] },
-      ],
       "no-restricted-syntax": [
         "error",
         ...ownerRuntimeSyntax,
+        {
+          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
+          message: LIBRARY_MESSAGE,
+        },
         {
           selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
           message: LIBRARY_MESSAGE,
@@ -2048,30 +2122,23 @@ export default [
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
     // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
-    // values too.
+    // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
-      "browser/runtime/state/projection/model.js",
-      "browser/runtime/records/projection/state.js",
-      "browser/runtime/state/pending/model.js",
-      "browser/runtime/records/pending/state.js",
-      "browser/runtime/state/thread/model.js",
-      "browser/runtime/records/thread/state.js",
+      "browser/runtime/state/projection/model.{js,ts}",
+      "browser/runtime/records/projection/state.{js,ts}",
+      "browser/runtime/state/pending/model.{js,ts}",
+      "browser/runtime/records/pending/state.{js,ts}",
+      "browser/runtime/state/thread/model.{js,ts}",
+      "browser/runtime/records/thread/state.{js,ts}",
     ],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              regex:
-                "^(?!\\.\\./\\.\\./(?:base/anchor-coordinate|state/semantic-state|lib/rank)\\.js$|\\.\\./(?:kept|kernel-facts|thread/identity)\\.js$|\\./identity\\.js$)",
-              message: "Thread readings depend only on pure record operations.",
-            },
-          ],
-        },
-      ],
       "no-restricted-syntax": [
         "error",
+        {
+          selector:
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+          message: "Thread readings depend only on pure record operations.",
+        },
         {
           selector: "ImportExpression",
           message: "Thread readings declare their record dependencies statically.",
@@ -2097,7 +2164,7 @@ export default [
     // takes a rule's options from the last block matching it, not a merge of every
     // block's, so all of them stand in this one list, and the history owners' block
     // and the packages' block below repeat the others.
-    files: ["browser/**/*.js", "packages/*/**/*.js"],
+    files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     rules: {
       "no-restricted-properties": [
         "error",
@@ -2112,7 +2179,10 @@ export default [
     // page added returns to the place it was left at only because that owner takes the
     // traversal. The prepaint bootstrap runs before any module, and only cleans marks
     // off the address the document arrived at.
-    files: ["browser/runtime/records/history.js", "browser/runtime/bootstrap.js"],
+    files: [
+      "browser/runtime/records/history.{js,ts}",
+      "browser/runtime/bootstrap.{js,ts}",
+    ],
     rules: {
       "no-restricted-properties": ["error", ...RENDERING_PROPERTIES, ...ID_PROPERTIES],
     },
@@ -2131,7 +2201,7 @@ export default [
     // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
     // scroll-writes rule the layer keeps. Each other rule repeats what it keeps of the
     // layer's, since a file takes a rule's options from the last block matching it.
-    files: ["packages/*/**/*.js"],
+    files: ["packages/*/**/*.{js,ts}"],
     rules: {
       "no-restricted-globals": [
         "error",
@@ -2158,6 +2228,8 @@ export default [
     // (`noUnusedParameters`), which count a use in a JSDoc type where this rule
     // doesn't. A callback keeps an argument it must take to reach a later one behind a
     // `_`, so its signature still says what it is handed. Caught errors are left alone.
+    // On `.ts` files, `tsc` (`noUnusedLocals`, `noUnusedParameters`) enforces unused
+    // imports and bindings with full TypeScript scope awareness.
     files: ["**/*.{js,mjs,cjs}"],
     rules: {
       "no-unused-vars": [

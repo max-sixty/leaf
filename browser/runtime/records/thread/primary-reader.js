@@ -1,12 +1,13 @@
-// Compiled from primary-reader.ts by build/typescript.mjs; edit that file.
-/* The page's primary reader of Thread conversations: the one presentation, a
+/* Compiled from primary-reader.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of Thread conversations: the one presentation, a
    package's or the floating panel's, that draws each thread in outlets it names
    (host/application.js, `attachPresentation`). */
 import { aborted } from "../../base/abort.js";
 import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
-import { HOLDS, MessageView, messageReading } from "./messages.js";
+import { HOLDS, authoredSettled, messageReading } from "./messages.js";
+import { MessageAlone } from "./transcript.js";
+import { afterDraw } from "../../readings/effect-root.js";
 import { createReplyView } from "./replies.js";
 import { keeps, keepsHidden } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -28,6 +29,12 @@ import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import { kept } from "../../state/kept.js";
 
+
+
+
+
+
+
 /* A selected primary reader joins the required thread presentation. Packages nominate
    complete conversations or retained fragments; core owns their generated roots,
    editors, exact-version read observation and the single authored widget instances,
@@ -36,8 +43,9 @@ import { kept } from "../../state/kept.js";
    one (thread-card.js, `ThreadView`); its nomination may say where the thread stands
    the parts it draws apart (`ThreadOutlets`), as the floating panel's view stands its
    notice and settlement on its head line and its reply box in the row's field, and
-   whether it draws the words it is about. Its optional `drawn()` runs after its DOM is
-   placed, before asynchronous widget preparation completes, and the thread then reads
+   whether it draws the words it is about. Its optional `drawn()` runs once its DOM is
+   placed and drawn, a microtask after the paint that places it, before asynchronous
+   widget preparation completes, and the thread then reads
    the box its nomination says scrolls it (`ThreadView.settled`). A message part is one
    of its thread's turns (state/thread/model.js, `turns`), the messages a card draws: its root, even
    a reaction, and its spoken messages. A reader whose message parts stand aside from
@@ -63,15 +71,60 @@ import { kept } from "../../state/kept.js";
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The places a nomination names, with what stands in each: the part in its outlet, and
 // a whole thread's parts it draws apart in the places its options name
 // (thread-card.js, `ThreadOutlets`). Every place is held to what an outlet is: inside the
 // owner, connected, and reached through slots where it stands in a shadow tree.
-const placesOf = (item) => {
-  const places = [[item.outlet, (view) => view.node]];
+const placesOf = (item             )                                               => {
+  const places                                               = [
+    [item.outlet, (view) => view.node],
+  ];
   if (item.kind !== "thread") return places;
-  const apart = (part) => (view) =>
-    view.kind === "thread" ? view.apart[part] : view.node;
+  const apart =
+    (part                           )                                    =>
+    (view) =>
+      view.kind === "thread" ? view.apart[part] : view.node;
   const { head, reply } = item.options;
   if (head) places.push([head.news, apart("news")], [head.controls, apart("controls")]);
   if (head?.unread) places.push([head.unread, apart("unread")]);
@@ -79,22 +132,26 @@ const placesOf = (item) => {
   return places;
 };
 // What a part stands in its places: its own box, and a whole thread's boxes apart.
-const boxesOf = (view) =>
+const boxesOf = (view              )            =>
   view.kind === "thread" ? [view.node, ...Object.values(view.apart)] : [view.node];
 // The widgets that messages draw, made again only when the page's widgets change, so a
 // draw that changes none, as a keystroke into a page widget's field, reads none of the
 // page's widgets.
-const threadWidgets = kept((descriptors) =>
+const threadWidgets = kept((descriptors                                 ) =>
   [...descriptors.values()]
     .filter((descriptor) => descriptor.document.kind === "thread")
     .map((descriptor) => descriptor.id),
 );
 export function createPrimaryReader(
-  owner,
-  render,
-  commands,
-  update,
-  { answersAtOnce = false, messagesAside = false, onFailure = () => {} } = {},
+  owner         ,
+  render               ,
+  commands                ,
+  update                        ,
+  {
+    answersAtOnce = false,
+    messagesAside = false,
+    onFailure = () => {},
+  }                                                                               = {},
 ) {
   let active = true;
   // Whether the presentation's own part of the current pass failed: its render, the
@@ -103,11 +160,11 @@ export function createPrimaryReader(
   let failing = false;
   let failed = false;
   let generation = 0;
-  let pending = null;
-  let selected = [];
-  const views = new Map();
-  const destinations = new Map();
-  const nativeMessages = new Set();
+  let pending                         = null;
+  let selected               = [];
+  const views = new Map                      ();
+  const destinations = new Map                        ();
+  const nativeMessages = new Set        ();
   const held = new HeldNews(
     owner,
     (key) => {
@@ -138,11 +195,11 @@ export function createPrimaryReader(
     },
     () => void update().catch(() => {}),
   );
-  let shown = new Map();
+  let shown = new Map                    ();
   // The thread as a whole where the presentation draws one around its parts, as the
   // floating panel's view is a drawing of the thread its messages are drawn in
   // (selectors.js, `wholeThread`): what a keyboard landing on the thread stands on.
-  const drawingOf = (parts) => {
+  const drawingOf = (parts                         ) => {
     const first = parts[0];
     if (!first) return null;
     const whole = wholeThread(first.node);
@@ -151,20 +208,26 @@ export function createPrimaryReader(
   // Each thread's rewrites over the message parts of it this reader draws
   // (`threadRewrites`): its messages in the thread's order, and its reply box. A whole
   // thread keeps its own.
-  const rewrites = new Map();
-  const partsOf = (key, kind) => {
-    const parts = [];
+  const rewrites = new Map                                           ();
+  const partsOf =                                 (
+    key        ,
+    kind   ,
+  )                                       => {
+    const parts                                       = [];
     for (const item of selected) {
       const view = views.get(item.identity);
       if (item.key === key && view && isKind(view, kind)) parts.push(view);
     }
     return parts;
   };
-  const isKind = (view, kind) => view.kind === kind;
+  const isKind =                                 (
+    view              ,
+    kind   ,
+  )                                             => view.kind === kind;
   // The thread's reply box as the parts drawn stand, in a reply part or where the
   // presentation around them declares it. A message part holds none of its own and
   // declares this one as its reply.
-  const replyOf = (key) => {
+  const replyOf = (key        ) => {
     for (const view of destinations.get(key) ?? []) {
       if (view.kind === "message") continue;
       const input = !view.node.hidden && threadPart(view.node, "reply");
@@ -172,7 +235,7 @@ export function createPrimaryReader(
     }
     return null;
   };
-  const rewritesOf = (key) => {
+  const rewritesOf = (key        ) => {
     let rewrite = rewrites.get(key);
     if (!rewrite) {
       rewrite = threadRewrites({
@@ -208,15 +271,15 @@ export function createPrimaryReader(
     return rewrite;
   };
   // The slots each box a part stands reaches its place through, by the box.
-  const slotsOf = new Map();
+  const slotsOf = new Map                            ();
   // Takes a box out of its place, with the slots it stood in.
-  const unplace = (box) => {
+  const unplace = (box         ) => {
     box.remove();
     for (const slot of slotsOf.get(box) ?? []) slot.remove();
     slotsOf.delete(box);
   };
   // Every place the nominations name stands inside the connected owner.
-  const checkPlaces = (items) => {
+  const checkPlaces = (items                        ) => {
     for (const item of items)
       for (const [place] of placesOf(item))
         if (!owner.isConnected || !place.isConnected || !under(place, owner))
@@ -234,7 +297,7 @@ export function createPrimaryReader(
     nativeMessages.clear();
     rewrites.clear();
   };
-  function prepare(collection, cancelled) {
+  function prepare(collection                   , cancelled                  ) {
     const current = ++generation;
     failing = false;
     pending?.abort();
@@ -253,9 +316,9 @@ export function createPrimaryReader(
       phase: collection.phase,
       threads: Object.freeze([...byKey.values()]),
     });
-    const nominations = [];
+    const nominations               = [];
     let accepting = true;
-    const nominate = (request) => {
+    const nominate = (request             ) => {
       const { kind, key, message } = request;
       if (!accepting || abort.signal.aborted)
         throw new Error("Thread nominations belong to their current render callback");
@@ -265,7 +328,7 @@ export function createPrimaryReader(
         throw new Error(`Thread ${key} has no turn ${message}`);
       const identity = JSON.stringify([kind, key, message]);
       // A whole thread draws every part of it.
-      const covers = (a) => a === "thread";
+      const covers = (a                     ) => a === "thread";
       if (
         nominations.some(
           (item) =>
@@ -356,19 +419,19 @@ export function createPrimaryReader(
       throw error;
     }
   }
-  const messageSource = (thread, key) => {
+  const messageSource = (thread              , key        ) => {
     const message = thread.msgs.find((entry) => entry.key === key);
     if (!message) throw new Error(`Thread ${thread.key} has no message ${key}`);
     return message;
   };
-  const messageModel = (thread, key) => {
+  const messageModel = (thread              , key        ) => {
     const message = messageSource(thread, key);
     return messageReading(message, {
       authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
     });
   };
-  async function paint(current, drawn) {
+  async function paint(current        , drawn            ) {
     if (!active || generation !== current) return;
     checkPlaces(selected);
     const wanted = new Set(selected.map((item) => item.identity));
@@ -381,24 +444,24 @@ export function createPrimaryReader(
         views.delete(key);
       }
     destinations.clear();
-    const children = new Map();
-    const place = (parent, node) => {
+    const children = new Map                    ();
+    const place = (parent         , node         ) => {
       const nodes = children.get(parent) ?? [];
       nodes.push(node);
       children.set(parent, nodes);
     };
-    const drawing = [];
+    const drawing                                                                  = [];
     // The boxes this pass places.
-    const placed = new Set();
+    const placed = new Set         ();
     for (const item of selected) {
       const reading = shown.get(item.key);
       if (!reading) throw new Error(`No prepared Thread has key ${item.key}`);
       let view = views.get(item.identity);
       if (!view) {
         if (item.kind === "thread") {
-          const whole = Object.assign(new ThreadView(commands, reading), {
+          const whole            = Object.assign(new ThreadView(commands, reading), {
             kind: "thread",
-          });
+          }                             );
           view = whole;
         } else {
           const node = document.createElement("div");
@@ -408,12 +471,11 @@ export function createPrimaryReader(
           node.dataset.lfRuntime = "";
           generatedElement(node);
           node.dataset.lfOffer = "";
-          const notice = newsNotice();
-          notice.node.classList.add("lf-primary-news");
           if (item.kind === "message") {
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
-            const message = new MessageView({
+            // The part's box holds the message alone, its notice in its head.
+            const alone = new MessageAlone(node, {
               ...commands,
               reaction: {
                 ...commands.reaction,
@@ -421,7 +483,6 @@ export function createPrimaryReader(
               },
               edit: rewritesOf(item.key).edit,
             });
-            node.append(message.node);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -429,23 +490,24 @@ export function createPrimaryReader(
               whole: (part) => part,
               controls: () => null,
             });
-            const part = {
+            const part              = {
               kind: "message",
               node,
-              notice,
-              message,
+              message: alone.handle,
               messageKey: item.message,
               reading: messageModel(item.thread, item.message),
-              // Draws the message again at once, as its rewrite opens or closes, the
-              // thread's notice in its head.
+              news: null,
+              // Draws the message again, as its rewrite opens or closes, the thread's
+              // notice in its head.
               draw() {
-                message.present(this.reading, { headerControls: this.notice.node });
-                message.commit();
+                alone.present(this.reading, this.news);
               },
-              dispose: () => message.retire(),
+              dispose: () => alone.retire(),
             };
             view = part;
           } else {
+            const notice = newsNotice();
+            notice.node.classList.add("lf-primary-news");
             let joined = false;
             // What the box reads, when it holds its sends and how a send lands are the
             // presentation's (replies.js, `createReplyView`), given with its nomination.
@@ -547,13 +609,16 @@ export function createPrimaryReader(
           selected.find((part) => part.key === item.key && part.kind === "message") ??
           selected.find((part) => part.key === item.key);
         const notice = Boolean(news) && first === item;
-        if (notice && news) view.notice.set(news);
-        keepsHidden(view.notice.node, !notice);
         if (view.kind === "message") {
           view.reading = messageModel(item.thread, view.messageKey);
+          view.news = notice ? (news ?? null) : null;
           view.draw();
-        } else if (view.notice.node.parentNode !== view.node)
-          move(view.node, view.notice.node, null);
+        } else {
+          if (notice && news) view.notice.set(news);
+          keepsHidden(view.notice.node, !notice);
+          if (view.notice.node.parentNode !== view.node)
+            move(view.node, view.notice.node, null);
+        }
       }
     }
     // A thread or a reply part standing in the document takes the row being written in
@@ -562,9 +627,13 @@ export function createPrimaryReader(
       if (view.kind === "reply")
         view.reply.claim(() => view.node.isConnected && !view.node.hidden);
       else if (view.kind === "thread") view.claimReply(() => view.node.isConnected);
-    // What the reader drew is now on screen: it becomes the held-news baseline and its
-    // presentation can land it before the next frame. Widget preparation is separate
-    // readiness; waiting for it cannot postpone what these words already drew.
+    // What the reader drew is on screen once its views' draws have committed
+    // (transcript.js): it becomes the held-news baseline and its presentation can land
+    // it before the next frame. Widget preparation is separate readiness; waiting for
+    // it cannot postpone what these words already drew.
+    await new Promise      ((committed) => afterDraw(committed));
+    // The widgets of the messages it drew stand in it, or in the drawing that holds them.
+    await authoredSettled();
     drawn();
     const widgets = threadWidgets(readApplication().document.descriptors).filter((id) =>
       renderedUnder(elementById(id), owner),
@@ -573,7 +642,13 @@ export function createPrimaryReader(
   }
   // A message drawn as no row of its own, as a later reaction or a step of the agent's
   // work, is reached at its thread (focus.js, `threadFocusDestination`).
-  const destination = (key, { message = null, part = null } = {}) => {
+  const destination = (
+    key        ,
+    {
+      message = null,
+      part = null,
+    }                                                 = {},
+  ) => {
     const parts = destinations.get(key) ?? [];
     if (message) {
       const id = shown.get(key)?.source.msgs.find((item) => item.key === message)?.id;
@@ -594,8 +669,9 @@ export function createPrimaryReader(
     release: () => held.release(),
     prepare,
     destination,
-    ownsMessage: (message) => owner.isConnected && nativeMessages.has(message.id),
-    ownsDestination: (node) =>
+    ownsMessage: (message                ) =>
+      owner.isConnected && nativeMessages.has(message.id),
+    ownsDestination: (node         ) =>
       [...views.values()].some((view) =>
         boxesOf(view).some((box) => under(node, box)),
       ) ||

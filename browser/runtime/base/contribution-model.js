@@ -1,10 +1,13 @@
-// Compiled from contribution-model.ts by build/typescript.mjs; edit that file.
-/* Immutable contribution grammar. This module normalizes contributor data and owns
+/* Compiled from contribution-model.ts by build/typescript.mjs; edit that file. */ /* Immutable contribution grammar. This module normalizes contributor data and owns
    ordering and labels without browser dependencies. The browser registry keeps
    command-scope capabilities outside the normalized records. */
 
 import { actionIcon } from "../lib/icon-paths.js";
 import { excerptWords } from "../lib/words.js";
+
+
+
+
 
 const TONES = Object.freeze({ neutral: true, positive: true, negative: true });
 const BEHAVIORS = Object.freeze({ action: true, disclosure: true, status: true });
@@ -18,9 +21,65 @@ const RANK_PRIORITY = Object.freeze({
 });
 const STATE_PRIORITY = Object.freeze({ idle: 3, engaged: 2, busy: 1, failed: 0 });
 
-const entryRecords = new WeakSet();
-export const isContributionEntry = (entry) =>
-  entry !== undefined && entryRecords.has(entry);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const entryRecords                  = new WeakSet();
+export const isContributionEntry = (
+  entry                                            ,
+)                        => entry !== undefined && entryRecords.has(entry);
 
 const ENTRY_OPTION_NAMES = Object.freeze([
   "key",
@@ -110,10 +169,17 @@ const kinds = {
     indication: true,
   },
   activity: { label: "Working", icon: "activity", priority: 4 },
-};
+}                                   ;
 for (const face of Object.values(kinds)) Object.freeze(face);
 
-export const KINDS = Object.freeze(kinds);
+
+
+
+
+
+
+export const KINDS                                                             =
+  Object.freeze(kinds);
 const READING_OPTIONS = new Set([
   "kind",
   "subject",
@@ -124,8 +190,12 @@ const READING_OPTIONS = new Set([
   "readings",
 ]);
 
-const text = (value) => String(value ?? "").trim();
-const unknownOptions = (offered, allowed, kind) => {
+const text = (value         ) => String(value ?? "").trim();
+const unknownOptions = (
+  offered        ,
+  allowed                     ,
+  kind        ,
+) => {
   const unknown = Object.keys(offered).filter((key) => !allowed.has(key));
   if (unknown.length)
     throw new TypeError(
@@ -133,7 +203,10 @@ const unknownOptions = (offered, allowed, kind) => {
     );
 };
 
-const freezeRelation = (relation) => {
+
+
+
+const freezeRelation = (relation                           )                       => {
   if (relation == null) return null;
   const kind = relation.kind;
   if (kind === "entries") {
@@ -159,7 +232,7 @@ const freezeRelation = (relation) => {
   throw new TypeError(`Unknown contribution entry relation: ${String(kind)}`);
 };
 
-export function contributionEntry(offered) {
+export function contributionEntry(offered            ) {
   unknownOptions(offered, ENTRY_OPTIONS, "entry");
   const {
     key,
@@ -238,7 +311,7 @@ export function contributionEntry(offered) {
   return record;
 }
 
-export function normalizeContributionReading(reading, owner) {
+export function normalizeContributionReading(reading                , owner        ) {
   unknownOptions(reading, READING_OPTIONS, "contribution");
   const {
     kind = null,
@@ -308,16 +381,23 @@ export function normalizeContributionReading(reading, owner) {
   });
 }
 
-export const contributionEntryStateRank = (state) => STATE_PRIORITY[state];
-export const contributionState = (offered) => offered.reading.state;
+export const contributionEntryStateRank = (state                   ) =>
+  STATE_PRIORITY[state];
+export const contributionState = (offered                   ) => offered.reading.state;
 
-export function compareContributions(left, right) {
+export function compareContributions(
+  left                   ,
+  right                   ,
+) {
   const state =
     STATE_PRIORITY[left.reading.state] - STATE_PRIORITY[right.reading.state];
   return state || left.key.localeCompare(right.key);
 }
 
-export function compareContributionEntryRecords(left, right) {
+export function compareContributionEntryRecords(
+  left                                                    ,
+  right                                                    ,
+) {
   const state =
     STATE_PRIORITY[left.offered.reading.state] -
     STATE_PRIORITY[right.offered.reading.state];
@@ -331,15 +411,18 @@ export function compareContributionEntryRecords(left, right) {
 // A disclosure's label says it opens with a trailing ellipsis, unless the label already
 // ends in a stop of its own: an ellipsis, or a question's mark, which would read as
 // "?…".
-export const visibleContributionEntryLabel = ({ behavior, label }) =>
+export const visibleContributionEntryLabel = ({
+  behavior,
+  label,
+}                                               ) =>
   behavior !== "disclosure" || /[…?]$/.test(label) ? label : `${label}…`;
 
 // A contribution owns its reading IDs; generated readings have no owner.
-export const contributionItemKey = (item) =>
+export const contributionItemKey = (item                                ) =>
   JSON.stringify([item.owner ?? null, item.id]);
 
 // Spoken names have a listening budget, independent of the space CSS gives the
 // visible label. Only accessibility presentations use this excerpt; inventory and
 // search retain the complete text.
 const SPOKEN_SUBJECT_CAP = 120;
-export const spokenSubject = (value) => excerptWords(value, SPOKEN_SUBJECT_CAP);
+export const spokenSubject = (value        ) => excerptWords(value, SPOKEN_SUBJECT_CAP);

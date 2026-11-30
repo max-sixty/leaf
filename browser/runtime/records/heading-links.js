@@ -1,5 +1,4 @@
-// Compiled from heading-links.ts by build/typescript.mjs; edit that file.
-/* A heading's link: a control at the start of a heading the page gives an address,
+/* Compiled from heading-links.ts by build/typescript.mjs; edit that file. */ /* A heading's link: a control at the start of a heading the page gives an address,
    whose press copies the page's URL ending in that address's fragment, so a reader can
    link to the section they are reading.
 
@@ -62,16 +61,23 @@ import { upFrom } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { inChrome } from "../base/ui-marks.js";
 
-const links = new Map(); // heading → its link, from the first reveal until it leaves
-const owners = new WeakMap(); // control → its heading
-const borrowers = [null, null]; // the link each of the two names is lent to
+
+
+
+
+
+
+
+const links = new Map                      (); // heading → its link, from the first reveal until it leaves
+const owners = new WeakMap                  (); // control → its heading
+const borrowers                                           = [null, null]; // the link each of the two names is lent to
 const LENT = RUNTIME_PAINT_ATTRIBUTE.headingLink;
 
 /** The element `heading`'s link names, or null where it has no address (header). */
-export function headingAddress(heading) {
+export function headingAddress(heading         ) {
   const titled = titledElement(heading);
   let address = null;
-  for (let at = heading; at; at = at.parentElement) {
+  for (let at = heading                  ; at; at = at.parentElement) {
     if (isAddressable(at)) address = at;
     if (at === titled) break;
   }
@@ -79,7 +85,7 @@ export function headingAddress(heading) {
 }
 
 // The page heading `node` stands in, where a link can stand over it.
-function headingAt(node) {
+function headingAt(node                         ) {
   const element = node instanceof Element ? node : node?.parentElement;
   const heading = element?.closest(HEADING);
   return heading && heading.getRootNode() === document && !inChrome(heading)
@@ -89,7 +95,7 @@ function headingAt(node) {
 
 // The heading whose link the user is on: the heading itself or the address it names.
 // A control inside the heading, such as a link, is somewhere else, with its own Enter.
-function headingOn(node) {
+function headingOn(node                         ) {
   if (!(node instanceof Element)) return null;
   if (headingAt(node) === node) return headingAddress(node) ? node : null;
   const title = titlingHeading(node);
@@ -99,7 +105,7 @@ function headingOn(node) {
 }
 
 // The heading whose link holds `node`, as the button a press focuses does.
-function linkHeading(node) {
+function linkHeading(node                         ) {
   for (let at = node; at; at = upFrom(at)) {
     const heading = at instanceof Element && owners.get(at);
     if (heading) return heading;
@@ -107,7 +113,7 @@ function linkHeading(node) {
   return null;
 }
 
-function makeLink(heading) {
+function makeLink(heading         )              {
   const control = copyControl("lf-heading-link", {
     label: "Copy link to section",
     success: "Link copied",
@@ -119,7 +125,7 @@ function makeLink(heading) {
   const link = {
     heading,
     control,
-    shown: new Set(),
+    shown: new Set        (),
     events: new AbortController(),
     stop: () => {},
   };
@@ -156,14 +162,17 @@ function makeLink(heading) {
 // Where the heading's first line of words stands in its box, so the control centers on
 // it. An anchor offers the box's edges and no line in it, and a heading that wraps
 // would otherwise center the control between its lines.
-function firstLine(heading) {
+function firstLine(heading         ) {
   const box = heading.getBoundingClientRect();
   const [line] = contentsRects(heading);
   return line
     ? { top: line.top - box.top, height: line.height }
     : { top: 0, height: box.height };
 }
-function writeLine(control, { top, height }) {
+function writeLine(
+  control             ,
+  { top, height }                                 ,
+) {
   for (const [property, length] of Object.entries({
     "--lf-heading-link-top": top,
     "--lf-heading-link-line": height,
@@ -173,7 +182,7 @@ function writeLine(control, { top, height }) {
 }
 
 // Take a link out once its heading leaves, or loses its address to a revision.
-function retire(link) {
+function retire(link             ) {
   link.stop();
   link.events.abort();
   giveBack(link);
@@ -185,7 +194,7 @@ function retire(link) {
 // its heading already answers to, or none while the link hides, which leaves the
 // control nowhere near the page. Whether the heading has names is read each time the
 // link starts to show, since a stylesheet or another owner can name it in between.
-function place(link) {
+function place(link             ) {
   const { heading, control } = link;
   let name = "";
   if (!link.shown.size) giveBack(link);
@@ -194,7 +203,7 @@ function place(link) {
   else name = nameAnchor(anchorReading(heading));
   if (control.style.positionAnchor !== name) control.style.positionAnchor = name;
 }
-function lend(link) {
+function lend(link             ) {
   let held = borrowers.indexOf(link);
   if (held < 0) {
     held = borrowers.indexOf(null);
@@ -204,7 +213,7 @@ function lend(link) {
   keeps(link.heading, LENT, held + 1);
   return `--lf-heading-link-${held + 1}`;
 }
-function giveBack(link) {
+function giveBack(link             ) {
   const held = borrowers.indexOf(link);
   if (held < 0) return;
   borrowers[held] = null;
@@ -220,7 +229,7 @@ function giveBack(link) {
 
 // Show or hide the heading's link for one reason; it shows while any reason holds.
 // Returns the link, made on first showing, or null where the heading has no address.
-function show(heading, reason, force) {
+function show(heading         , reason        , force         ) {
   let link = links.get(heading);
   if (force && !headingAddress(heading)) {
     if (link) retire(link);
@@ -241,8 +250,8 @@ function show(heading, reason, force) {
 export function watchHeadingLinks() {
   // A live sample's URL is private to the page holding it.
   if (document.documentElement.lfSample) return;
-  let hovered = null;
-  const hover = (heading) => {
+  let hovered                             = null;
+  const hover = (heading                            ) => {
     if (heading === hovered) return;
     if (hovered) show(hovered, "hover", false);
     hovered = heading;
@@ -274,8 +283,8 @@ export function watchHeadingLinks() {
     },
     { capture: true },
   );
-  let current = null;
-  const stand = (heading) => {
+  let current                 = null;
+  const stand = (heading                ) => {
     if (heading === current) return heading ? links.get(heading) : null;
     if (current) show(current, "current", false);
     current = heading;

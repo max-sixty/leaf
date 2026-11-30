@@ -1,5 +1,4 @@
-// Compiled from kernel-facts.ts by build/typescript.mjs; edit that file.
-/* The kernel registry's facts, as the browser reads them.
+/* Compiled from kernel-facts.ts by build/typescript.mjs; edit that file. */ /* The kernel registry's facts, as the browser reads them.
 
    The kernel registry beside this module holds the facts no layer changes. Python
    reads it from the serving Leaf's runtime (`leaf.source.registry.kernel`), and so does the
@@ -43,7 +42,15 @@ export const WIDGET_NAME = new RegExp(`^${kernel.$names.widget}$`);
 // a message it renders and reads by name.
 const { description: _description, ...declaredMarks } = kernel.$marks;
 
-export const marks = declaredMarks;
+
+
+
+
+
+
+
+export const marks                                                                  =
+  declaredMarks;
 
 const kinds = Object.entries(kernel.$events.kinds);
 // The kinds said in a thread, and each widget kind with the side that writes the

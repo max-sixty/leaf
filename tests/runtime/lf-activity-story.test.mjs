@@ -3,7 +3,8 @@
    Leaf behind it. The drawing on a page, held arrivals included, is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
+import { HtmlScene } from "@effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { OpenThread } from "/runtime/widget-services.js";
 import { Activity } from "../../packages/default/widgets/lf-activity.js";
@@ -22,7 +23,6 @@ const row = (id) => ({
 const first = [row("a")];
 const props = {
   ready: true,
-  printing: false,
   current: first,
   host: document.createElement("div"),
   initialRows: first,
@@ -46,7 +46,7 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
   story(
     (s) => {
       s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: false, shown: first });
+      assert.deepEqual(s.model, { open: false, shown: first, printing: null });
     },
     { initialOpen: true },
   ));
@@ -55,7 +55,11 @@ test("a notice announcing held news opens onto it rather than closing", () =>
   story(
     (s) => {
       s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: true, shown: [row("b"), ...first] });
+      assert.deepEqual(s.model, {
+        open: true,
+        shown: [row("b"), ...first],
+        printing: null,
+      });
     },
     { initialOpen: true, current: [row("b"), ...first] },
   ));
@@ -66,3 +70,27 @@ test("a thread's row asks Leaf to open that thread", () =>
       .expectExact(OpenThread.make({ thread: "thread-a", part: "thread" }))
       .resolve(OpenThread, Component.noop);
   }));
+
+test("paper shows the history as served, before it is ready and past held rows", () =>
+  Effect.gen(function* () {
+    const served = [row("b"), ...first];
+    const s = yield* HtmlScene.make(Activity, {
+      ...props,
+      ready: false,
+      current: served,
+    });
+    const rows = Locator.className("lf-activity-row");
+    // On screen, the feed stands as the tab kept it until the history is ready.
+    s.expect(rows).toHaveCount(1);
+    /** Send the browser's word on printing. @param {boolean} on */
+    const paper = (on) => s.mediaQuery("print", on);
+    paper(true);
+    s.expect(rows).toHaveCount(2);
+    s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", false);
+    // Back on screen, the kept rows stand again until the history is ready.
+    paper(false);
+    s.expect(rows).toHaveCount(1);
+    paper(true);
+    s.props({ ...props, current: served });
+    s.expect(rows).toHaveCount(2);
+  }).pipe(Effect.scoped, Effect.runSync));

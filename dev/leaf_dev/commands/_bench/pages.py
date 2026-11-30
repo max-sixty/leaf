@@ -78,6 +78,23 @@ def diff_sections(n: int) -> str:
     )
 
 
+# The patches `seated_sections` holds, each of whose lines seats the threads on it.
+SEATS = 64
+
+
+def seated_sections(_n: int) -> str:
+    """`SEATS` sections, each a heading and a patch of its own (`one_file_patch`), whose
+    lines seat the threads `line_comment` opens on them."""
+    return page(
+        "Seated threads",
+        "".join(
+            f'<section id="s{g}"><h2>Patch {g}</h2>{one_file_patch(f"seat-{g}", g)}'
+            "</section>"
+            for g in range(1, SEATS + 1)
+        ),
+    )
+
+
 def ask_sections(n: int) -> str:
     """`PATCH`, then `n` sections, each an `ask`, so widgets, obligations on the user,
     headings and margin pins all grow with `n`. A comment box opened on a line of the
@@ -164,6 +181,35 @@ def playground_sections(n: int) -> str:
             "<lf-playground-output>Build the card with"
             ' <output for="radius"></output>px corners.</lf-playground-output>'
             "</lf-playground></lf-group></section>"
+            for g in range(1, n + 1)
+        ),
+    )
+
+
+def suggestion_sections(n: int) -> str:
+    """`n` sections, each a heading and a suggestion that rewrites a few words, so each
+    paints the words that moved and offers Accept and Reject in the margin. Odd
+    sections rewrite words inside a paragraph, and even ones a whole paragraph, whose
+    retired slot folds away."""
+
+    def suggestion(g: int) -> str:
+        old, new = "runs the migration every night", "runs the migration once a week"
+        if g % 2:
+            return (
+                f'<p>Step {g} <lf-suggestion id="sug-{g}"><lf-old>{old}</lf-old>'
+                f"<lf-new>{new}</lf-new></lf-suggestion> before the release, with"
+                " enough words for a line or two of reading.</p>"
+            )
+        return (
+            f'<lf-suggestion id="sug-{g}"><lf-old><p>Step {g} {old} before the'
+            f" release.</p></lf-old><lf-new><p>Step {g} {new} before the"
+            " release.</p></lf-new></lf-suggestion>"
+        )
+
+    return page(
+        "Suggestions",
+        "".join(
+            f'<section id="s{g}"><h2>Section {g}</h2>{suggestion(g)}</section>'
             for g in range(1, n + 1)
         ),
     )
@@ -282,6 +328,48 @@ def trace_comparisons(n: int) -> str:
             for i in range(n)
         ),
     )
+
+
+def traces(n: int) -> str:
+    """`TRACES` recordings of one shared journey, each with its timeline, image and
+    saved tree and `n` authored moments, which take each capture in turn: a
+    recording's moments are its rows, labels and steps, so its inputs' costs grow with
+    them. The media they name isn't served, so each image's Viewer stops at its failed
+    load."""
+    record = trace_journey()
+    archive = record["archive"]["sha256"]
+    targets = [
+        f"trace-{archive}-phase-{action['id']}-{phase}"
+        for action in record["actions"]
+        for phase in action["phases"]
+    ] + [
+        f"trace-{archive}-image-{image['id']}"
+        for image in record["images"]
+        if image["kind"] == "frame"
+    ]
+    moments = "".join(
+        f'<lf-trace-bookmark label="Moment {m}" target="{targets[m % len(targets)]}">'
+        "</lf-trace-bookmark>"
+        for m in range(n)
+    )
+    return page(
+        "Recordings",
+        "".join(
+            f'<section id="s{i}"><h2>Recording {i}</h2>'
+            f'<lf-trace id="trace-{i}" source="journey">{moments}</lf-trace></section>'
+            for i in range(TRACES)
+        ),
+    )
+
+
+# How many recordings `traces` holds.
+TRACES = 4
+
+
+def trace_journey() -> dict:
+    """The trace gallery's recording, which `traces` binds."""
+    source = named_source("playwright-trace-gallery").with_suffix(".data.json")
+    return json.loads(source.read_text())["release-journey"]
 
 
 def prose_sections(n: int, track: str = "") -> str:
@@ -503,6 +591,42 @@ def passage_comment(t: int) -> dict:
     }
 
 
+def crowd_comment(t: int) -> dict:
+    """The user's comment `t` on section 1 of `prose_sections`, so every one stands at
+    one margin entry, whose preview lists them."""
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "id": f"q{t}",
+        "text": f"Question {t} on section 1?",
+        "anchor": {"section": "s1"},
+    }
+
+
+# The lines `one_file_patch` leaves as they were, each a datum both sides share.
+CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
+
+
+def line_comment(t: int) -> dict:
+    """The user opening thread `t` on a line of one of `seated_sections`' patches, which
+    the patch seats under that line, each thread on a line of its own."""
+    line = CONTEXT_LINES[t // SEATS % len(CONTEXT_LINES)]
+    return {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "id": f"c{t}",
+        "text": f"A question {t} about this line?",
+        "anchor": {
+            "section": f"seat-{t % SEATS + 1}",
+            "datum": json.dumps(
+                ["steps.py", "both", line, line], separators=(",", ":")
+            ),
+        },
+    }
+
+
 def answer(t: int) -> dict:
     """The agent answering thread `t`."""
     return {
@@ -653,6 +777,11 @@ COLLECTIONS: dict[str, Collection] = {
     "passages": Collection(
         prose_sections, lambda n: [passage_comment(t) for t in range(1, n + 1)]
     ),
+    # Every thread at one place: its margin entry's preview lists them all.
+    "crowd": Collection(
+        lambda _: prose_sections(4),
+        lambda n: [crowd_comment(t) for t in range(1, n + 1)],
+    ),
     "rows": Collection(table_rows),
     # Prose beside a reading map of its sections.
     "contents": Collection(contents_sections),
@@ -675,6 +804,7 @@ COLLECTIONS: dict[str, Collection] = {
     "decks": Collection(decks),
     "file-editors": Collection(file_editor_sections, files=file_editor_files),
     "glosses": Collection(gloss_paragraphs),
+    "suggestions": Collection(suggestion_sections),
     "playgrounds": Collection(playground_sections),
     "atlas": Collection(atlas_sections, data=atlas_data, files=atlas_files),
     "charts": Collection(
@@ -732,6 +862,7 @@ COLLECTIONS: dict[str, Collection] = {
             }
         },
     ),
+    "traces": Collection(traces, data=lambda _: {"journey": trace_journey()}),
     "options": Collection(
         lambda n: page("Options", ask(1, options=n)),
         lambda n: [pick(1, *range(1, n + 1))],
@@ -739,6 +870,10 @@ COLLECTIONS: dict[str, Collection] = {
     "threads": Collection(
         lambda _: prose_sections(64),
         lambda n: [event for t in range(n) for event in (comment(t), answer(t))],
+    ),
+    "seated": Collection(
+        seated_sections,
+        lambda n: [event for t in range(n) for event in (line_comment(t), answer(t))],
     ),
     "messages": Collection(
         lambda _: prose_sections(64),

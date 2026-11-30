@@ -1,5 +1,4 @@
-// Compiled from text-entry.ts by build/typescript.mjs; edit that file.
-/* The platform's own keys at the focused control, shared by core and element scopes:
+/* Compiled from text-entry.ts by build/typescript.mjs; edit that file. */ /* The platform's own keys at the focused control, shared by core and element scopes:
    text entry, a widget's typeahead, a choice's arrow navigation, and native activation. */
 import { controlNavigationKeys, takesLetters } from "../focus.js";
 import { parsed } from "./bindings.js";
@@ -16,13 +15,13 @@ export function EVERYTHING() {
 // with modifiers too, so Shift+Arrow can extend a selection and Mod+Backspace can delete a
 // word without an ancestor widget turning either into its own action. An exact element
 // scope still stands nearer and can specialise Enter for send.
-function CHARACTER(binding) {
+function CHARACTER(binding        ) {
   return [...parsed(binding).key].length === 1;
 }
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
 
-export function TEXT_ENTRY(binding) {
+export function TEXT_ENTRY(binding        ) {
   return CHARACTER(binding) || EDITING.has(parsed(binding).key);
 }
 
@@ -45,19 +44,19 @@ const TYPES_AHEAD = [
   .concat('[role="application"] *')
   .join(", ");
 
-function NAME_CHARACTER(binding) {
+function NAME_CHARACTER(binding        ) {
   const { key, mods } = parsed(binding);
   return /^[\p{L}\p{N}]$/u.test(key) && mods.every((mod) => mod === "Shift");
 }
 
 // The platform's claim at one exact control. Dispatch and accessible shortcut
 // projection use this same reading; context aliases always stand behind it.
-export function nativeClaimAt(control) {
+export function nativeClaimAt(control                ) {
   if (takesLetters(control)) return TEXT_ENTRY;
   const navigation = controlNavigationKeys(control);
   const typesAhead = Boolean(control?.matches(TYPES_AHEAD));
   return navigation.length || typesAhead
-    ? (binding) =>
+    ? (binding        ) =>
         (typesAhead && NAME_CHARACTER(binding)) ||
         navigation.includes(parsed(binding).key)
     : null;
@@ -76,7 +75,7 @@ export function nativeClaimAt(control) {
 // Leaf offers as a button presses as a button does, by the default action
 // role-button-press.js gives it, so it is native activation here too.
 export const LINK = "a[href], area[href]";
-const ACTIVATION = [
+const ACTIVATION                                                    = [
   [LINK, ["Enter"]],
   [
     `button, ${ROLE_BUTTON_OFFER}, details > summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"])`,
@@ -84,7 +83,7 @@ const ACTIVATION = [
   ],
   ['input:is([type="checkbox"], [type="radio"])', [" "]],
 ];
-export function nativeActivationAt(control) {
+export function nativeActivationAt(control                ) {
   const presses = ACTIVATION.find(([selector]) => control?.matches(selector))?.[1];
-  return presses ? (binding) => presses.includes(binding) : null;
+  return presses ? (binding        ) => presses.includes(binding) : null;
 }

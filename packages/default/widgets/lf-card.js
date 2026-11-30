@@ -1,5 +1,4 @@
-// Compiled from lf-card.ts by build/typescript.mjs; edit that file.
-/* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
+/* Compiled from lf-card.ts by build/typescript.mjs; edit that file. */ /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
    where a phone shows them, the buttons that move it to another column. The card's
    words are the author's and stay where the author wrote them. The card draws on both
    sides of them, so in a shadow root of its own (browser/AGENTS.md, "Renderers"): the
@@ -10,9 +9,8 @@
    and records nothing itself.
 
    The grip is a symbol (controls.js) whose keys are the board's: the face carries the
-   grip's rows, which read the board as it stands when a key is pressed, and the card's
-   view states them on the grip with `Keys`, the one node they belong to (lf-board.js,
-   "Keys"). A press of the grip or of a destination button, which names its column
+   grip's rows, available as the board's drawing says, and the card's view states them
+   on the grip with `Keys`, the one node they belong to (lf-board.js, "Keys"). A press of the grip or of a destination button, which names its column
    (`data-lf-board-target`), is the board's to hear.
 
    A card whose `shows` names another widget is a view of the pick that widget holds as
@@ -43,7 +41,7 @@ export const CardFace = Schema.Struct({
   column: Schema.String,
   movable: Schema.Boolean,
   held: Schema.Boolean,
-  // The grip's command rows, which the board makes once for each card.
+  // The grip's command rows, available as the board's drawing says (lf-board.js).
   rows: Schema.Any,
   destinations: Schema.Array(
     Schema.Struct({
@@ -54,21 +52,23 @@ export const CardFace = Schema.Struct({
   ),
 });
 
+
 // The id each card's `shows` held as Leaf first set its `choice` (the header).
-const owners = new WeakMap();
+const owners = new WeakMap                        ();
 
 /** The id of the widget whose `choice` `card` shows, or null. */
-export const ownerOf = (card) =>
+export const ownerOf = (card         ) =>
   owners.has(card) ? (owners.get(card) ?? null) : card.getAttribute("shows") || null;
 
 /** The card whose root holds `control`, one of the controls a card draws, or null. */
-export const cardHolding = (control) => {
+export const cardHolding = (control         ) => {
   const host = shadowHost(control.getRootNode());
-  return host?.localName === "lf-card" ? host : null;
+  return host?.localName === "lf-card" ? (host               ) : null;
 };
 
 /** The grip `card` draws, once its board has given it a face. */
-export const gripOf = (card) => card.shadowRoot?.querySelector(".lf-grip") ?? null;
+export const gripOf = (card         ) =>
+  card.shadowRoot?.querySelector             (".lf-grip") ?? null;
 
 // The grip says the drag, as its description and under its name in its preview; the
 // keys that grab it are its rows' own, its activation, which a control's preview leaves
@@ -85,9 +85,9 @@ const heldPreview = () => false;
 const Says = Mount.make(
   "Says",
   { args: { choice: Schema.Unknown, held: Schema.Boolean } },
-  (root, _args, changes) => {
+  (root             , _args, changes) => {
     const card = cardHolding(root);
-    let said = null;
+    let said                                            = null;
     return Stream.runForEach(changes, (args) =>
       Effect.sync(() => {
         if (!card) return;

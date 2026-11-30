@@ -22,7 +22,7 @@
    still decides when a passive settlement may move the reader. */
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { html, render } from "/vendor/lit.js";
+import { keepsText } from "../../lib/keeps.js";
 import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import {
@@ -69,6 +69,10 @@ let activeBatch: SeatBatch | null = null;
 class ResolvedThreads {
   node = document.createElement("details");
   summary = document.createElement("summary");
+  // The words after the summary's fixed "Resolved · ", each written only as it changes,
+  // so a selection in the rest of the line outlives an update.
+  #count = new Text();
+  #names = new Text();
 
   constructor(opened: () => void) {
     this.node.className = "lf-resolved-threads lf-ui";
@@ -76,6 +80,7 @@ class ResolvedThreads {
     generatedElement(this.node);
     this.node.dataset.lfOffer = "";
     this.summary.className = "lf-resolved-summary lf-disclosure-marker";
+    this.summary.append("Resolved · ", this.#count, this.#names);
     // Native disclosure opens at the attribute checkpoint, before paint.
     new MutationObserver(() => {
       if (this.node.open) opened();
@@ -87,7 +92,8 @@ class ResolvedThreads {
     // of names would read as two marks in a row.
     const names = threads.map((thread) => thread.name.replace(/\.$/, "")).join(", ");
     const count = threads.length > 1 ? `${threads.length} · ` : "";
-    render(html`Resolved · ${count}${names}`, this.summary);
+    keepsText(this.#count, count);
+    keepsText(this.#names, names);
     setChildren(this.node, [this.summary, ...nodes]);
   }
 }
@@ -284,36 +290,42 @@ class ThreadSeat {
     // on that went, as its last thread reopened, hands them to that thread.
     const own = added.filter(({ messages }) => messages[0]?.author === "user");
     const start = own.length === 1 ? own[0] : added.length === 1 ? added[0] : null;
-    const started = drawn.find(({ descriptor }) => descriptor === start)?.view.node;
-    restoreFocus?.(
-      started && (() => this.#commands.reply.landSent(started)),
-      ...gathered,
-    );
-    // A thread the user was in that settling folded into the closed disclosure leaves
-    // them on its summary, whether the move kept them on the hidden thread or dropped
-    // them to the body, and the gesture's landing follows them there (`passOn`). One
-    // reopened out of it keeps them, as its card hands their place across its own
-    // render.
-    const now = focused();
-    const foldedThread =
-      fold &&
-      stoodIn &&
-      (fold.node.contains(stoodIn.node) ||
-        [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
-        ? stoodIn
-        : null;
-    if (
-      fold &&
-      foldedThread &&
-      !fold.node.open &&
-      (!now ||
-        now === document.body ||
-        currentLocationIn(foldedThread.node) ||
-        (currentLocationIn(fold.node) && now !== fold.summary))
-    ) {
-      focusDestination(fold.summary, "return");
-      passOn(foldedThread.node, fold.summary);
-    }
+    const started = drawn.find(({ descriptor }) => descriptor === start)?.view;
+    // The landing on the thread the send started measures that thread, so it waits for
+    // the draw of its messages to commit (thread-card.js, `afterCommit`).
+    const land = () => {
+      restoreFocus?.(
+        started && (() => this.#commands.reply.landSent(started.node)),
+        ...gathered,
+      );
+      // A thread the user was in that settling folded into the closed disclosure leaves
+      // them on its summary, whether the move kept them on the hidden thread or dropped
+      // them to the body, and the gesture's landing follows them there (`passOn`). One
+      // reopened out of it keeps them, as its card hands their place across its own
+      // render.
+      const now = focused();
+      const foldedThread =
+        fold &&
+        stoodIn &&
+        (fold.node.contains(stoodIn.node) ||
+          [...this.#folding.values()].some(({ node }) => node === stoodIn.node))
+          ? stoodIn
+          : null;
+      if (
+        fold &&
+        foldedThread &&
+        !fold.node.open &&
+        (!now ||
+          now === document.body ||
+          currentLocationIn(foldedThread.node) ||
+          (currentLocationIn(fold.node) && now !== fold.summary))
+      ) {
+        focusDestination(fold.summary, "return");
+        passOn(foldedThread.node, fold.summary);
+      }
+    };
+    if (started) started.afterCommit(land);
+    else land();
     if (!batch) this.commit();
     return drawn;
   }

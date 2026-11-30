@@ -1,5 +1,4 @@
-// Compiled from preview.ts by build/typescript.mjs; edit that file.
-/* Pointing reads; pressing acts (browser/AGENTS.md, "Pointing reads; pressing acts"):
+/* Compiled from preview.ts by build/typescript.mjs; edit that file. */ /* Pointing reads; pressing acts (browser/AGENTS.md, "Pointing reads; pressing acts"):
    the one owner of what a mark, control or value says before a press acts on it.
 
    Anything may preview, and the innermost under the pointer, the focus or the finger
@@ -30,7 +29,7 @@
      for each new presentation of the document while the preview stands, so the words
      follow the page, a thread's turn or a link's place, redrawn in place with no fade
      and left as they are where they come back the same: `{name, keys, detail, list,
-     at, about, excerpt, unseen}`, every field optional (module-previews.md). On a control its
+     at, about, excerpt}`, every field optional (module-previews.md). On a control its
      lines stand under the control's own name and keys, and its name replaces the
      accessible name where that says more than the face should; `keys` are presses the
      control's own chips leave out, as a grip's activation keys or the keys of a Go-to
@@ -40,8 +39,7 @@
      inside it, as a chart's point, which the preview stands above; `about` is what it
      is about, which it leaves in view as it does the box it stands by, as a margin
      entry's passage or a time's message; `excerpt` asks
-     for the face's room for a block of the page; `unseen` keeps the face from sight
-     for an element that draws what it shows itself; and `list` is items under the lines,
+     for the face's room for a block of the page; and `list` is items under the lines,
      `{items, more}`, as the threads standing at one place, of which the face shows as
      many as the room it is held to holds, and under them the words `more(count)` gives
      for the rest, as "and 26 more threads" (`fit`), where another preview's last line
@@ -95,10 +93,22 @@
    words Leaf itself says keep their italic (base/voice.js), as they do on every seat. A
    preview that quotes a block of the page, as a link's place does, takes the face's
    excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider.
-   An element that draws its preview itself, as the dial hangs each depth's page under
-   its button, declares it `unseen` (`data-lf-face="unseen"`): the face stands and ends
-   as any other, Escape's first step and a screen reader's words on focus, and nobody
-   sees it.
+   A widget that draws its previews itself, as the dial hangs each depth's page under
+   its button, says so in its tag's declaration (`draws-preview`), and every preview
+   read inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and
+   ends as any other, Escape's first step and a screen reader's words on focus, and
+   nobody sees it.
+
+   One Effect UI component draws the face (annotations/preview-face.js, `PreviewFace`),
+   mounted into the hint for the page's life (readings/effect-root.ts, `mountChrome`), or
+   until it fails to draw (`mountFace`). This module is its owner: it reads each reading
+   and gives it to the face as a prop, then measures what the face drew to decide where
+   it stands and how much of it the room holds (`fit`), which it gives the face as a prop
+   too. Whether the user can see what a reading stands by reads no face, so it is decided
+   as the reading shows; the side it stands on is decided once the face's draw has
+   committed (`standDrawn`), a microtask later in the same task, before the next frame.
+   So a finger's hold on a target no side has room for, which a long press shows nothing
+   for, keeps the platform's long-press menu shut, where it opened before the port.
 
    One preview stands at a time, in one element: a hint popover (`popover="hint"`), in
    the top layer, so it stands over an open popover around its target, and a hint
@@ -178,12 +188,14 @@
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
      target it reaches next waits its own `DWELL`, a neighbour in a row of controls
-     included. A target inside the element the standing preview declares it stands by
-     (`at`), as each of the dial's depths stands its preview by the dial, reads at
-     once and redraws the preview where it stands, so the reading changes under a face
-     that holds still. What an element draws for the pointer at once, as a chart's
-     ring on its point, it draws from the pointer's own events, and this preview joins
-     it after the dwell. A pointer that leaves its target for nothing, as on its way
+     included. Inside a widget that draws its previews itself (`draws-preview`), a
+     preview shows once the pointer has rested `SETTLE` since its last move, so a
+     pointer still crossing the widget shows nothing. A target inside the element the
+     standing preview declares it stands by (`at`), as each of the dial's depths stands
+     its preview by the dial, reads at once and redraws the preview where it stands, so
+     the reading changes under a face that holds still. What an element draws for the
+     pointer at once, as a chart's ring on its point, it draws from the pointer's own
+     events, and this preview joins it after the dwell. A pointer that leaves its target for nothing, as on its way
      onto the preview, puts the preview away after `LINGER`. A press hides it, and so
      does any key but Escape, as the platform's tooltip goes, while the key does its
      own work; the target then stays quiet until the pointer comes back to it. A
@@ -274,8 +286,19 @@
    see beside a key they hadn't reached for. Each target waits its own dwell, the next
    along a row included, as the user asked: showing the next at once after one had
    shown, as the platforms' tooltips do, named every control in a thread card's header
-   the pointer crossed on its way to the one it wanted. Leaving for nothing keeps the
-   preview `LINGER`, 200 ms, long enough to cross onto it.
+   the pointer crossed on its way to the one it wanted. A widget's own drawing waits
+   `SETTLE`, 80 ms of rest counted from the pointer's last move, as a hover-intent menu
+   counts it, since the user asked that what is part of an element, as the dial's
+   sheets are, answer the pointer at once. Counted from the pointer's arrival, as
+   `DWELL` is, it hung the dial's sheets under a pointer still crossing one of its
+   depths. What stands around the widget is read after the same rest, as the search
+   outward from any target reads it, unless the widget's `lfPreview` says `false` there,
+   as the dial's does between its depths: a second wait for it, to the end of `DWELL`,
+   kept a deadline of its own and read the widget again where its reading had nowhere
+   to stand, and ending every route's search at the widget took an enclosing element's
+   words from focus inside it. The widget declares it on its tag, which this module
+   reads without running the widget.
+   Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
    A finger's is the platform's long press, since a press let go sooner is a
    tap, which presses: Android's, as the user set it, and 500 ms where WebKit says
    nothing, UIKit's default for a long press. A preview says its words whole, wrapping
@@ -323,13 +346,19 @@
    could do, where the window's edge serves; placing it afresh at each new aim inside
    its element, which flipped a chart's preview between above and below its points
    four times in one sweep along a chart at the window's top; reading each target's
-   declaration as the pointer arrives, to show an `unseen` one at once, which ran every
-   widget's `lfPreview` for a pointer only passing over and replaced the reading a
-   chart's focus held, so the pointer crossing a focused chart took its ring away; and
+   declaration as the pointer arrives, to show at once one its widget draws, which ran
+   every widget's `lfPreview` for a pointer only passing over and replaced the reading a
+   chart's focus held, so the pointer crossing a focused chart took its ring away; the
+   dial drawing its sheets from the pointer's own events, beside this module's preview,
+   which left a second way to open and close them that Escape and a key typed into a
+   field during the dwell didn't reach, and showed them to a pointer only crossing; and
    keeping its top
    corner for a new aim, which held a three-line reading above a point to the one line
    between that corner and the point. */
-import { html, nothing, render } from "/vendor/lit.js";
+import { Equal } from "/vendor/effect-ui.js";
+import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { countOf, PreviewFace, whole } from "./preview-face.js";
+
 import {
   carryChromeStyles,
   closeNativeLayer,
@@ -344,12 +373,14 @@ import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";
 import { offlineInteractive } from "../state/context.js";
+import { declarationFor } from "../state/registry.js";
 import { watchPresentation, whenDocumentPresented } from "../state/semantic-state.js";
 import { plainPress } from "../lib/keys.js";
 import { labelWords } from "../lib/words.js";
 import {
   isElement,
   isHTML,
+  isNativeLayer,
   labelledBy,
   overIn,
   renderedParent,
@@ -383,7 +414,63 @@ import { linkPreview } from "./place-preview.js";
 import { markRoom } from "../readings/mark-room.js";
 import { anchorBox } from "../dom/css-anchors.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const DWELL = 500;
+const SETTLE = 80;
 const LINGER = 200;
 const HOLD = 500;
 // Whether the engine says nothing as a touch press grows long: WebKit, which alone
@@ -391,7 +478,7 @@ const HOLD = 500;
 const holdsUntold = () => "GestureEvent" in window;
 // The timers above, for a reader outside the page that runs the page's clock past one
 // (check-api.js).
-export const PREVIEW_TIMERS = Object.freeze({ DWELL, LINGER, HOLD });
+export const PREVIEW_TIMERS = Object.freeze({ DWELL, SETTLE, LINGER, HOLD });
 
 // The one element every preview draws in.
 const tip = document.createElement("div");
@@ -399,12 +486,11 @@ tip.className = "lf-ui lf-preview";
 tip.id = "lf-preview";
 tip.setAttribute("popover", "hint");
 tip.setAttribute("role", "tooltip");
-// What it shows, which fades in inside the box the browser places: an anchored box that
-// fades is placed again in every frame of the fade, as Chromium 156 lays out the page's
-// root for it, a cost that grows with the page.
-const body = document.createElement("div");
-body.className = "lf-preview-face";
-tip.append(body);
+// What it shows, the face (`PreviewFace`), which fades in inside the box the browser
+// places: an anchored box that fades is placed again in every frame of the fade, as
+// Chromium 156 lays out the page's root for it, a cost that grows with the page. Its
+// root, the face's own box, is the one the face's last mount drew (`mountFace`).
+let body              = tip;
 // The chrome's own box the preview stands in, wherever it stands, a modal dialog of the
 // page's included, so the chrome's sheet dresses it and the margin's observer hears none
 // of its writes (margin-layout.js, `SURFACES`). It takes no box of its own in the
@@ -416,25 +502,80 @@ const mark = document.createElement("span");
 mark.hidden = true;
 stage.append(mark, tip);
 // The chrome the preview stands in when no modal dialog does.
-let home = null;
+let home                 = null;
 
-// The one face: the name with each press as key chips, then each line of detail.
-const chip = (step) => html`<kbd class="lf-key-badge">${step}</kbd>`;
-const chips = (steps) => html`<span class="lf-preview-keys">${steps.map(chip)}</span>`;
-const detailLine = (line) => html`<span class="lf-preview-detail">${line}</span>`;
-const item = (line) =>
-  html`<span class="lf-preview-detail lf-preview-item">${line}</span>`;
-const face = ({ name, keys, detail, list }) => [
-  name || keys.length
-    ? html`<span class="lf-preview-name"
-        ><span class="lf-preview-word">${name}</span>${keys.map(chips)}</span
-      >`
-    : nothing,
-  ...detail.map(detailLine),
-  ...(list
-    ? [...list.items.map(item), html`<span class="lf-preview-more"></span>`]
-    : []),
-];
+// The face's root and what closes it, which stand for the page's life
+// (`mountPreviews`), and what it draws now, which the owner gives it as each reading
+// shows and as each fit holds it to its room. It draws on Effect UI's flush, a microtask
+// later and before the next frame, so what reads the drawn face waits for that draw
+// (`afterDraw`). Each reading and fit compares as itself, since comparing them by value
+// would walk the elements a reading holds, and a reading is new each time it is read.
+let face
+
+         = null;
+let held      = whole(null);
+// The reading the face was last given.
+let drawn                 = null;
+function drawFace(reading         , holding     ) {
+  held = holding;
+  if (failed && failed.reading === reading) return;
+  const props = {
+    reading: Equal.byReferenceUnsafe(reading),
+    fit: Equal.byReferenceUnsafe(holding),
+  };
+  drawn = reading;
+  if (failed) mountFace(props);
+  else face?.root.setProps(props);
+}
+// A face that fails to draw, as one a package's word breaks, is reported and puts its
+// preview away, unless another reading has taken that preview's place since, and the
+// next reading mounts a face of its own, so one faulty declaration takes no later
+// preview with it. The reading that failed stands nowhere and isn't drawn again
+// (`standDrawn`). The failed face ends in the hint, unseen.
+let failed                                     = null;
+function mountFace(props                  ) {
+  face?.close();
+  failed = null;
+  face = mountChrome(PreviewFace, props, tip, {
+    onFailure: () => {
+      failed = { reading: drawn };
+      const record = shown;
+      queueMicrotask(() => {
+        if (shown === record) hide();
+      });
+    },
+  });
+  body = tip.querySelector             (":scope > .lf-preview-face") ?? tip;
+}
+// Each reading is drawn held as the last was, so words that come back the same draw
+// nothing new, as on a preview shown again for what it last showed, and the fit that
+// follows changes only what the new words change. The fit measures the face's lines
+// whatever it is held to (`faceLines`).
+const heldFit = (reading         ) => {
+  const blocks =
+    (reading.name || reading.keys.length ? 1 : 0) +
+    reading.detail.length +
+    (reading.list?.items.length ?? 0);
+  return fitted(reading, blocks, held.kept, held.clamp, held.cut);
+};
+// The fit that keeps `kept` of a reading's `blocks`, and its list's count for the rest.
+function fitted(
+  reading         ,
+  blocks        ,
+  kept        ,
+  clamp              ,
+  cut               ,
+)      {
+  const hidden = Math.max(0, blocks - kept);
+  const { list } = reading;
+  return {
+    kept,
+    clamp,
+    cut,
+    more: list ? countOf(list, Math.min(hidden || Infinity, list.items.length)) : null,
+    counts: hidden > 0,
+  };
+}
 
 // A preview longer than the room it stands in shows the lines that fit: the block the room
 // ends in keeps the lines the browser wraps it to that fit there, its last ending in an
@@ -448,50 +589,33 @@ const face = ({ name, keys, detail, list }) => [
 // count, at the foot in their place, says how many more there are in the words its
 // declaration gives. No preview scrolls: what pressing its target opens says the rest.
 // The room alone decides it, measured from the face's top, never from where a past fit
-// left the face's foot, and each place is written once, with its final value, so the
-// lines a past fit clamped are read as they lay out whole.
-function fit(reading, room) {
+// left the face's foot, and the lines a past fit clamped are read as they lay out whole
+// (`faceLines`). The fit is the face's to draw (`PreviewFace`).
+function fit(reading         , room        ) {
   const { blocks, counted } = faceLines(reading);
-  const more = body.querySelector(":scope > .lf-preview-more");
   const { list } = reading;
-  const was = clampedNow();
   // Where the room it is held to ends for its lines, measured from its top, a list's
   // count under them.
   const end = wholeHeight() > room ? room - counted : Infinity;
   const over = blocks.findIndex((at) => at.top + at.lines * at.line > end);
   // The block the room ends in, cut by line where it holds words, not a list's item.
-  let clamp = null;
+  let clamp               = null;
   const block = blocks[over];
   if (block && !block.item) {
     let fits = 0;
     while (fits < block.lines && block.top + (fits + 1) * block.line <= end) fits += 1;
     if (fits < block.lines && (fits >= 1 || over === 0))
-      clamp = { el: block.el, lines: Math.max(1, fits) };
+      clamp = { at: over, lines: Math.max(1, fits) };
   }
   const kept = over < 0 ? blocks.length : clamp ? over + 1 : Math.max(1, over);
   // The room ends between two blocks: the last kept says there is more.
   const last = blocks[kept - 1];
-  const cut = !list && !clamp && kept < blocks.length && last ? last.el : null;
-  if (cut && last) clamp = { el: cut, lines: last.lines };
-  if (was && was !== clamp?.el) {
-    keeps(was, "data-lf-clamp", null);
-    was.style.removeProperty("--lf-preview-lines");
-  }
-  if (clamp) {
-    keeps(clamp.el, "data-lf-clamp", "");
-    clamp.el.style.setProperty("--lf-preview-lines", String(clamp.lines));
-  }
-  blocks.forEach(({ block: line, el }, at) => {
-    line.style.visibility = at < kept ? "" : "hidden";
-    keeps(el, "data-lf-cut", el === cut ? "" : null);
-  });
-  if (!list || !more) return;
-  const hidden = blocks.length - kept;
-  if (hidden) render(list.more(Math.min(hidden, list.items.length)), more);
-  more.style.visibility = hidden ? "" : "hidden";
+  const cut = !list && !clamp && kept < blocks.length && last ? kept - 1 : null;
+  if (cut !== null && last) clamp = { at: cut, lines: last.lines };
+  drawFace(reading, fitted(reading, blocks.length, kept, clamp, cut));
 }
 // The block a past fit clamped to the lines that fit, if any.
-const clampedNow = () => body.querySelector("[data-lf-clamp]");
+const clampedNow = () => body.querySelector             ("[data-lf-clamp]");
 // The face's whole height, laid out unclamped and unheld, whatever room it was last held
 // to: its drawn height where it is whole, which is fractional where scrollHeight rounds,
 // and what a past fit's clamp holds back added in.
@@ -512,20 +636,34 @@ function wholeHeight() {
 // clamp was given: the block may since hold another reading's words, which the face
 // draws into the same elements, and a clamp holds back nothing of a part the browser
 // lays out as a grid, such as a table's, so its box stands whole.
-function faceLines(reading) {
+function faceLines(reading         )
+
+
+
+
+
+
+
+
+
+
+
+  {
   const faceTop = body.getBoundingClientRect().top;
   const padEnd = parseFloat(getComputedStyle(body).paddingBlockEnd);
-  const more = body.querySelector(":scope > .lf-preview-more");
-  // The count line measures before it says anything, its first words those for all the
-  // items, the longest it can say.
-  if (reading.list && more && !more.textContent)
-    render(reading.list.more(reading.list.items.length), more);
+  // The count line, which a reading drawn whole says for all the items (`whole`).
+  const more = body.querySelector             (":scope > .lf-preview-more");
   const counted = reading.list && more ? more.getBoundingClientRect().height : padEnd;
   let held = 0;
-  const blocks = [
-    ...body.querySelectorAll(":scope > .lf-preview-name, :scope > .lf-preview-detail"),
-  ].map((block) => {
-    const el = block.querySelector(":scope > .lf-preview-word") ?? block;
+  const blocks = (
+    [
+      ...body.querySelectorAll(
+        ":scope > .lf-preview-name, :scope > .lf-preview-detail",
+      ),
+    ]
+  ).map((block) => {
+    const el = (block.querySelector(":scope > .lf-preview-word") ??
+      block)               ;
     const box = el.getBoundingClientRect();
     const shown = Math.max(
       1,
@@ -544,7 +682,7 @@ function faceLines(reading) {
       lines,
     };
   });
-  const bottoms = [];
+  const bottoms           = [];
   for (const { top, line, lines } of blocks)
     for (let n = 1; n <= lines; n += 1) bottoms.push(top + n * line);
   const rooms = bottoms.map((bottom, at) =>
@@ -568,36 +706,36 @@ const PROXY = `.${actionClass("proxy")}`;
 
 // Whether the browser shows its own tooltip over the innermost node of `path`: the
 // nearest element along it with a title says, and an empty one says none.
-function tooltipped(path) {
+function tooltipped(path                       ) {
   for (const node of path)
     if (isElement(node) && node.hasAttribute("title")) return Boolean(titleOf(node));
   return false;
 }
 
 // The words of `text` alone, as one reads them, punctuation and case aside.
-const wordsOf = (text) =>
+const wordsOf = (text        ) =>
   text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 // What `text` draws, its spaces aside, as a face of marks with no words is read.
-const marksOf = (text) => text.replace(/\s+/gu, "");
+const marksOf = (text        ) => text.replace(/\s+/gu, "");
 // The elements labelling a form control: its `<label>`s, and what `aria-labelledby`
 // names, as a playground's words beside its range do.
-function labelsOf(control) {
-  const { labels } = control;
+function labelsOf(control         )            {
+  const { labels } = control                                                    ;
   return [...(labels ?? []), ...labelledBy(control)];
 }
 // The text of the labels naming a form control, less the control's own where a label
 // holds it, as a select's options: its name, whether or not the label shows, and no more
 // than a face's worth (`FACE`).
-function labelText(control) {
+function labelText(control         ) {
   const runs = [];
   let room = FACE;
   for (const label of labelsOf(control)) {
     const walker = faceWalker(label, control);
     for (let node = walker.nextNode(); node && room > 0; node = walker.nextNode()) {
-      const text = node.data;
+      const text = (node        ).data;
       room -= 1 + text.trim().length;
       runs.push(text);
     }
@@ -613,20 +751,28 @@ const FACE = 300;
 // over `skip` and a select's or datalist's options without entering them, so they cost
 // no room: the control's words aren't its label's, and a list shows only its chosen
 // option (`controlFace`), however many it holds.
-const faceWalker = (root, skip) =>
+const faceWalker = (root         , skip                ) =>
   document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (node) =>
       node instanceof Text
         ? NodeFilter.FILTER_ACCEPT
-        : node === skip || node.matches("select, datalist")
+        : node === skip || (node           ).matches("select, datalist")
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_SKIP,
   });
 // Whether a listener hears the text `parent` holds as part of `root`'s name: the browser
 // draws it, and nothing inside `root` hides it with `aria-hidden`, as a menu row's key
 // chip is hidden.
-const heardIn = (parent, root) =>
+const heardIn = (parent                , root         ) =>
   Boolean(parent && drawsText(parent) && !overIn(parent, '[aria-hidden="true"]', root));
+
+
+
+
+
+
+
+
 
 // What `root` shows the user whole, less any part inside `skip`, or null where it holds
 // more than a face. A run of its text counts where the browser draws it (`drawsText`) and
@@ -639,10 +785,10 @@ const heardIn = (parent, root) =>
 // that some of those are words a listener hears (`heardIn`). `quiet` is the quiet words
 // a listener hears in `root` (`.lf-quiet`, records/declared-words.js), which the screen never
 // shows, so they aren't cut. `chips` are the key chips it shows, in order.
-function faceOf(root, skip = null) {
+function faceOf(root         , skip                 = null)              {
   const walker = faceWalker(root, skip);
   const range = document.createRange();
-  const clips = new Map();
+  const clips            = new Map();
   const runs = [];
   const quiet = [];
   const chips = [];
@@ -650,7 +796,7 @@ function faceOf(root, skip = null) {
   let cut = false;
   let room = FACE;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node;
+    const text = node        ;
     room -= 1 + text.data.trim().length;
     if (room < 0) return null;
     if (!/\S/.test(text.data)) continue;
@@ -698,7 +844,7 @@ function faceOf(root, skip = null) {
 // shows the option chosen, not the rest. Its chips are its own and the keys the command
 // hints label it with, as Done's digit or a playground's commit's `1`. The words it cuts
 // and its quiet words are its own, the words a name from its content holds.
-function controlFace(control) {
+function controlFace(control         )              {
   const chosen =
     control instanceof HTMLSelectElement
       ? (control.selectedOptions[0]?.textContent ?? "")
@@ -720,7 +866,7 @@ function controlFace(control) {
     ...labelsOf(control).flatMap((label) => faceOf(label, control) ?? []),
     own,
   ];
-  const all = (read) =>
+  const all = (read                    ) =>
     faces
       .map((face) => face[read])
       .filter(Boolean)
@@ -737,7 +883,7 @@ function controlFace(control) {
 }
 // Whether `face` shows `line` whole, read apart or together. A line of marks with no
 // words, as a reaction's emoji, it shows where it draws those marks and nothing else.
-const shows = (face, line) =>
+const shows = (face      , line              ) =>
   typeof line === "string" &&
   (/\p{L}/u.test(line)
     ? [face.words, face.joined].some((words) =>
@@ -749,7 +895,7 @@ const shows = (face, line) =>
 // symbol's short word under its longer label. A count alone, as a folded list's "1"
 // beside its mark, names nothing; a name of marks alone, as a reaction's emoji, the
 // face says where it draws just those marks (`shows`).
-const faceSays = (face, name) =>
+const faceSays = (face      , name        ) =>
   (/\p{L}/u.test(face.words) &&
     (shows(face, name) ||
       (!face.partial &&
@@ -758,7 +904,7 @@ const faceSays = (face, name) =>
         )))) ||
   (!wordsOf(name) && shows(face, name));
 // A control's name as its markup gives it, short of its content.
-function markupName(control) {
+function markupName(control         ) {
   const label = control.getAttribute("aria-label")?.trim();
   if (label) return label;
   const by = labelledBy(control);
@@ -772,25 +918,25 @@ function markupName(control) {
 // The name a control's content gives it, as a screen reader reads it: the words the
 // browser draws, each box's apart and a word its inline markup splits whole, less what
 // `aria-hidden` hides, as a menu row's key chip.
-function contentName(control) {
+function contentName(control         ) {
   const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
   let name = "";
-  let last = null;
+  let last                 = null;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || !heardIn(parent, control)) continue;
     if (last && apart(last, parent, control)) name += " ";
-    name += node.data;
+    name += (node        ).data;
     last = parent;
   }
   return labelWords(name);
 }
 // Whether a box's edge falls between text in `a` and text in `b`, both inside `root`: an
 // element on either's way up to the one holding both lays out as a box of its own.
-function apart(a, b, root) {
-  const boxed = (from, other) => {
+function apart(a         , b         , root         ) {
+  const boxed = (from         , other         ) => {
     for (
-      let el = from;
+      let el = from                  ;
       el && el !== root && !el.contains(other);
       el = el.parentElement
     ) {
@@ -804,7 +950,7 @@ function apart(a, b, root) {
 
 // What `node` declares, read once as its preview shows on `route`. A declaration that
 // throws is a package's bug, reported where its author will see it, and says nothing.
-function declaration(node, route) {
+function declaration(node         , route       )           {
   const declared = node.lfPreview;
   if (typeof declared !== "function") return null;
   try {
@@ -817,25 +963,30 @@ function declaration(node, route) {
 
 // Whether the search stops at `node` to read it: it declares a preview, carries a
 // `title`, or is a control.
-const mayPreview = (node) =>
+const mayPreview = (node         ) =>
   typeof node.lfPreview === "function" ||
   Boolean(titleOf(node)) ||
   (node.matches(CONTROL) && !typesText(node));
 
 /** Read `declared` into the face's lines: the name first, then each line of detail, each
  * said once, with the presses that reach `control`. */
-function lines(declared, own) {
+function lines(
+  declared                ,
+  own                                                                 ,
+)                 {
   const keys = advertisesKeys()
     ? [
         ...new Map(
           [
             ...(declared?.keys ?? []).map((press) => press.map(spell)),
             ...(own.keys ?? []),
-          ].map((steps) => [steps.join(" "), steps]),
+          ]
+            .filter((steps) => steps.length)
+            .map((steps) => [steps.join(" "), steps]),
         ).values(),
       ]
     : [];
-  const said = [];
+  const said          = [];
   for (const line of [
     declared?.name ?? own.name,
     ...(declared?.detail ?? []),
@@ -852,7 +1003,6 @@ function lines(declared, own) {
     at: declared?.at ?? null,
     about: declared?.about ?? null,
     excerpt: Boolean(declared?.excerpt),
-    unseen: Boolean(declared?.unseen),
     list,
     restates: false,
     declared,
@@ -865,7 +1015,7 @@ function lines(declared, own) {
 // all its face leaves unsaid, and the keys that press it; a declaration and a `title`
 // add their lines under them. Its `aria-description` is a screen reader's, which often
 // names what its face shows, as a diff row's names its path, so a preview leaves it out.
-function readingOf(node, route) {
+function readingOf(node         , route       )                         {
   if (node.getAttribute("aria-expanded") === "true" || node.matches(PROXY)) return null;
   // A link into the page declares the place it opens, as its own declaration would.
   const declared = declaration(node, route) ?? linkPreview(node);
@@ -907,7 +1057,7 @@ function readingOf(node, route) {
 // ellipsis, aren't among those it shows, so a line holding them stays, since the preview
 // is then where the rest is read. A reading standing by a part of its target (`at`), as a
 // chart's point, is about that part, so the face's other words don't speak for it.
-function beyondFace(reading, read) {
+function beyondFace(reading                , read                   )                 {
   if (!reading || reading.at || reading.list) return reading;
   const face = read();
   if (!face) return reading;
@@ -922,7 +1072,7 @@ function beyondFace(reading, read) {
     : { ...reading, detail, keys };
 }
 // The innermost node along `path` the search stops at, read as its preview shows.
-function candidate(path) {
+function candidate(path                       )                 {
   for (const node of path) {
     if (!isElement(node)) continue;
     if (node === tip) return null;
@@ -930,12 +1080,26 @@ function candidate(path) {
   }
   return null;
 }
-function* climb(node) {
-  for (let at = node; at; at = renderedParent(at)) yield at;
+function* climb(node         ) {
+  for (let at = node                  ; at; at = renderedParent(at)) yield at;
+}
+// The widget `target` stands in where that widget draws its previews itself, as the
+// nearest widget's declaration around it says (`draws-preview`), read without running
+// the widget, so a pointer only passing over runs none of its code.
+function previewDrawer(target        ) {
+  if (!isElement(target)) return null;
+  for (const at of climb(target)) {
+    const declared = declarationFor(at);
+    if (declared) return declared["draws-preview"] ? at : null;
+  }
+  return null;
 }
 // What previews from `node` outward on `route`, and where it stands.
-function readOutward(node, route) {
-  for (let at = node; at; at = renderedParent(at)) {
+function readOutward(
+  node         ,
+  route       ,
+)                                               {
+  for (let at = node                  ; at; at = renderedParent(at)) {
     if (at === tip) return null;
     if (!mayPreview(at)) continue;
     const reading = readingOf(at, route);
@@ -945,7 +1109,7 @@ function readOutward(node, route) {
   return null;
 }
 
-let shown = null;
+let shown               = null;
 // Whether a preview stands for Escape to put away, its first step (the `preview` scope).
 // The page holds a close watcher while Escape has a step to take, read in the repaint
 // frame (dom/keyboard/close-requests.js), and a preview comes and goes between frames, so
@@ -961,37 +1125,44 @@ function stepMoved() {
   paintCloseRequests();
 }
 
+
+
+
+
+
 // What a hovering pointer rests on, in two layers, each kept until whoever said it says
 // otherwise: the element `pointerover` found that previews itself (`over`), and the
 // range a range's owner says it rests on, with what pointing at it reads and where the
 // pointer was (`ranged`, `pointRange`). Which of them the pointer reads is the one rule
 // every route that reads a point follows (`readingAt`), so the pointer leaving a link
 // for the passage's words around it is on the passage again with nothing told anew.
-let over = null;
-let ranged = null;
+let over                 = null;
+let ranged                = null;
 // The target under a hovering pointer, the read its range's owner gave, and the dwell
 // before its preview.
-let pointing = null;
-let pointingRead = null;
-let pointingAt;
-let dwell;
-// The target the dwell counts for, until it ends or stops (`stopDwell`).
-let dwelling = null;
+let pointing                = null;
+let pointingRead              = null;
+let pointingAt                                      ;
+let dwell                                           ;
+// The target the dwell counts for, until it ends or stops (`stopDwell`), and whether it
+// waits for the pointer's rest (`dwellOn`).
+let dwelling                = null;
+let settling = false;
 function stopDwell() {
   clearTimeout(dwell);
   dwelling = null;
 }
 // The target under the pointer whose wait is over, so a new aim inside it shows at once
 // (`changed`).
-let rested = null;
+let rested                = null;
 // The wait before a pointer's preview goes once the pointer has left its target.
-let leaving;
+let leaving                                           ;
 // The target whose preview a press, a key or Escape put away, quiet until the user aims
 // again: the pointer reaches a target, focus arrives or a keyboard walk lands, or a
 // finger holds. What a widget declares again, as it redraws with the same reading,
 // is no aim of the user's.
-let quiet = null;
-let hold = null;
+let quiet                = null;
+let hold              = null;
 // A reading whose subject the user can't see, as a point scrolled out of a box, a
 // control under a header stuck over its box, or a target out of view as it was aimed
 // at, ends where a pointer or a finger read it: the gesture that aimed is over once its
@@ -1006,15 +1177,15 @@ let hold = null;
 const coming = new IntersectionObserver((entries) => {
   if (shown?.away && entries.some((entry) => entry.isIntersecting)) decide(false);
 });
-let awaited = null;
-function awaitView(el) {
+let awaited                 = null;
+function awaitView(el                ) {
   if (el === awaited) return;
   if (awaited) coming.unobserve(awaited);
   awaited = el;
   if (el) coming.observe(el);
 }
 // End `record`'s reading, or suspend focus's, and say it stands nowhere.
-function away(record) {
+function away(record       ) {
   if (record.route !== "focus") {
     hide();
     return false;
@@ -1031,17 +1202,31 @@ let spent = false;
 // Where the pointer last stood, which tells a target the user moved onto from one
 // that arrived under a still pointer.
 let rest = { x: NaN, y: NaN };
+// The pointer standing where `event` says, and whether it moved there. A mouse's or a
+// pen's move starts again a wait for its rest (`settling`), once whichever of
+// `pointerover` and `pointermove` hears the move first.
+function moveTo(event              ) {
+  const moved = event.clientX !== rest.x || event.clientY !== rest.y;
+  rest = { x: event.clientX, y: event.clientY };
+  if (moved && settling && dwelling && event.pointerType !== "touch")
+    dwellOn(dwelling, true);
+  return moved;
+}
 // Whether the pointer the user last moved or pressed is a finger, which reads a range
 // only while it holds a press (`pointRange`).
 let finger = false;
 // The innermost node under a mouse pointer, which says whether a changed preview is the
 // pointer's to read.
-let beneath = null;
+let beneath              = null;
 // Whether the pointer rides a preview that lets it through (`ride`).
 let riding = false;
 
 // What `from` previews on `route`, a range's through the read its owner gave.
-function readFrom(from, route, read) {
+function readFrom(
+  from        ,
+  route       ,
+  read             ,
+)                                                               {
   if (!(from instanceof Range)) {
     const outward = from.isConnected ? readOutward(from, route) : null;
     return outward && { ...outward, holder: outward.target };
@@ -1057,17 +1242,25 @@ function readFrom(from, route, read) {
   return holder && reading ? { target: from, holder, reading } : null;
 }
 
-// Show what `from` previews on `route`, and say whether one shows. It reads first, and
-// only a new reading replaces the standing preview: an aim at what says nothing there,
-// as empty space inside a chart, leaves it standing, as plain text does, and a preview
-// shown `again` for what it stands for goes once that says nothing. Shown `again`, it
-// draws what its target says now where it stands, with no fade, as a new `aim` inside
-// it where that is what changed; so does the same route's next reading where it stands
-// by the element the standing one stands by (`standsBy`). A focus reading whose subject
-// can't be seen is suspended (`away`) and shows nothing yet, and any other ends. A hold
-// that shows a reading has read, whichever way the reading came, so its release presses
-// nothing.
-function show(from, route, read = null, at, again = false, aim = false) {
+// Show what `from` previews on `route`, and say whether one shows, as far as can be told
+// before the face draws it. It reads first, and only a new reading replaces the standing
+// preview: an aim at what says nothing there, as empty space inside a chart, leaves it
+// standing, as plain text does, and a preview shown `again` for what it stands for goes
+// once that says nothing. Shown `again`, it draws what its target says now where it
+// stands, with no fade, as a new `aim` inside it where that is what changed; so does the
+// same route's next reading where it stands by the element the standing one stands by
+// (`standsBy`). A focus reading whose subject can't be seen is suspended (`away`) and
+// shows nothing yet, and any other ends, at once or, where no side has room for it,
+// once the face has drawn it (`standDrawn`). A hold that shows a reading has read,
+// whichever way the reading came, so its release presses nothing.
+function show(
+  from        ,
+  route       ,
+  read              = null,
+  at                           ,
+  again          = false,
+  aim          = false,
+) {
   if (!again && shown?.from === from && shown.route === route) return !shown.away;
   const found = readFrom(from, route, read);
   // The same route's next reading that stands by the element the standing one stands
@@ -1095,8 +1288,8 @@ function show(from, route, read = null, at, again = false, aim = false) {
   } else hide();
   const { target, holder, reading } = found;
   keeps(tip, "data-lf-fade", fades ? "" : null);
-  render(face(reading), body);
-  const record = {
+  drawFace(reading, heldFit(reading));
+  const record        = {
     from,
     target,
     holder,
@@ -1116,7 +1309,7 @@ function show(from, route, read = null, at, again = false, aim = false) {
   keeps(
     tip,
     "data-lf-face",
-    reading.unseen ? "unseen" : reading.excerpt ? "excerpt" : null,
+    previewDrawer(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
   );
   keeps(tip, "data-lf-list", reading.list ? "" : null);
   // A hold whose place the next reading takes leaves its holder as `hide` would.
@@ -1143,18 +1336,38 @@ function show(from, route, read = null, at, again = false, aim = false) {
       on.ariaDescribedByElements = [...(on.ariaDescribedByElements ?? []), tip];
     }
   }
-  // Described first, so a reading that stands nowhere and ends puts that back too.
-  const stands = stand(record, reading, Boolean(standing), aim);
-  if (stands && route === "hold" && hold) hold.read = true;
-  return stands;
+  // Described first, so a reading that stands nowhere and ends puts that back too. One
+  // whose subject can't be seen stands nowhere at once, since that reads no face.
+  if (!seenAnchor(record, reading)) return away(record);
+  standDrawn(record, Boolean(standing), aim);
+  return true;
+}
+// Stand `record` once the face has drawn its reading, which `stand` measures, unless
+// another reading has taken its place meanwhile or the face failed to draw it. A hold
+// whose reading stands has read.
+function standDrawn(record       , standing         , aim          = false) {
+  const { reading } = record;
+  afterDraw(() => {
+    if (shown !== record || record.reading !== reading || failed?.reading === reading)
+      return;
+    if (stand(record, reading, standing, aim) && record.route === "hold" && hold)
+      hold.read = true;
+  });
 }
 // The element a reading of an element stands by: the one it declares (`at`), or the
 // element that declares it, also where it declares a box inside itself. Readings that
 // stand by one element are one preview to the eye, as each of a widget's controls
 // standing its preview by the widget, or one element's next reading, so the next takes
 // the standing one's place with no fade. A range's stands by its own line.
-const standsBy = ({ target, holder, reading }) =>
-  target instanceof Range ? null : isElement(reading.at) ? reading.at : holder;
+const standsBy = ({
+  target,
+  holder,
+  reading,
+}
+
+
+
+ ) => (target instanceof Range ? null : isElement(reading.at) ? reading.at : holder);
 
 // Where a preview stands (`stand`), decided here, from the box the browser will draw,
 // and drawn by the browser from that decision alone, with no fallback of its own. Its
@@ -1185,11 +1398,11 @@ const REACH = 23;
 
 // The nearest HTML element with a box of its own at or around `el`: a `display:
 // contents` element's first shown part, and a shape in a drawing's HTML host.
-function boxed(el) {
-  for (let at = el; at; at = renderedParent(at)) {
+function boxed(el         )                     {
+  for (let at = el                  ; at; at = renderedParent(at)) {
     if (!isHTML(at)) continue;
     const [part] = shownParts(at);
-    if (isHTML(part)) return part;
+    if (isHTML(part)) return part               ;
   }
   return null;
 }
@@ -1197,7 +1410,7 @@ function boxed(el) {
 // A declared box as offsets inside the element the preview stands by, taken as each
 // reading is, since a widget may change one box in place, and carried by that element
 // from then on, so a decision made again as the page moves reads it where it stands.
-function takeWithin(record) {
+function takeWithin(record       ) {
   const declared = record.reading.at;
   const source = declared && !isElement(declared) ? boxed(record.holder) : null;
   if (!declared || isElement(declared) || !source) {
@@ -1216,7 +1429,10 @@ function takeWithin(record) {
 // coordinates; for an element, the box it shows as (dom/geometry.js, `shownBox`), every
 // part of an element drawn through `display: contents` included, and the element,
 // whose marks the preview stands clear of too (`stand`).
-function anchorOf(record, reading) {
+function anchorOf(
+  record       ,
+  reading         ,
+)                                                              {
   const { target, holder, at } = record;
   if (target instanceof Range) {
     const lines = [...target.getClientRects()];
@@ -1252,12 +1468,28 @@ function anchorOf(record, reading) {
   if (!source) return null;
   return { source, box: shownBox(el), subject: el };
 }
+// What the preview stands by where the user can see it, else null, followed as the page
+// moves either way (`follow`). What it stands for shows, or it stands nowhere: its own
+// box, a range's line or a declared point, less every box that clips it, the window's
+// included, and, for a box inside the element it stands by, that element's too. The
+// platform hides a preview whose anchor element is clipped away (`position-visibility`,
+// chrome.css), but a chart's point scrolls out of a box while the chart still shows
+// around it. None of it reads the face, so it is known before the face draws a reading
+// (`show`).
+function seenAnchor(record       , reading         ) {
+  const anchor = anchorOf(record, reading);
+  if (!anchor) return null;
+  follow(anchor.source);
+  const point = Boolean(reading.at) && !isElement(reading.at);
+  const clips = record.target instanceof Range || point ? clippedContents : clippedRect;
+  return clips(anchor.box, anchor.source, new Map()) ? anchor : null;
+}
 
 // The source the preview was last shown with, where it stood then, what it said, and
 // which side of its stage's mark it stands on. Held weakly, since it outlives the
 // preview and a revision may remove it.
-let anchored = null;
-let seated = null;
+let anchored                          = null;
+let seated                 = null;
 let said = "";
 let beforeMark = false;
 // Stand the stage in the topmost modal dialog while one stands, else in the chrome, and
@@ -1277,9 +1509,11 @@ function seat() {
 // popover itself changed since, as its words (notes/browser-support.md). Any insertion
 // lays it out again, so a new source that comes with the same words moves it to the
 // other side of its mark, a change the page's watch of its writes reads as one.
-function open(source, standing, moved) {
+function open(source             , standing         , moved         ) {
   const last = anchored?.deref();
-  if (standing && source === last && !moved) return;
+  // A reading that took a standing one's place before the face drew that one finds the
+  // preview not yet open.
+  if (standing && source === last && !moved && isNativeLayer(tip)) return;
   if (standing) closeNativeLayer(tip);
   if (!moved && source !== last && tip.textContent === said) {
     beforeMark = !beforeMark;
@@ -1297,9 +1531,9 @@ function open(source, standing, moved) {
 // it was placed at, so it moves nothing. A scroll of a box holding it decides its place
 // again (`replace`), heard at the document and at each shadow root around it, since a
 // scroll inside a shadow tree is heard no further than its root.
-let followed = null;
-let followedSize = null;
-let followedRoots = [];
+let followed                 = null;
+let followedSize                                           = null;
+let followedRoots               = [];
 const following = sizeObserver(
   (entries) => {
     const entry = entries.at(-1);
@@ -1312,7 +1546,7 @@ const following = sizeObserver(
   // A preview comes and goes for as long as the page plays.
   { counted: false },
 );
-function follow(source) {
+function follow(source                ) {
   if (source === followed) return;
   if (followed) following.unobserve(followed);
   for (const root of followedRoots) root.removeEventListener("scroll", scrolled, true);
@@ -1330,7 +1564,7 @@ function follow(source) {
     followedRoots.push(root);
   }
 }
-function scrolled(event) {
+function scrolled(event       ) {
   const box = event.target;
   if (
     followed &&
@@ -1344,7 +1578,7 @@ function scrolled(event) {
 // stands by, and else its place alone, as a scroll's or the visible viewport's.
 let deciding = 0;
 let rereading = false;
-function decide(reread) {
+function decide(reread         ) {
   if (!shown) return;
   rereading ||= reread;
   if (deciding) return;
@@ -1361,40 +1595,50 @@ function decide(reread) {
   });
 }
 
+
+
+
+
+
+
+
 // The element the standing preview stands by, the side it stands on, the edge across it
 // stands by, left or right, and its top corner on that edge as offsets from the box it
 // stands by, which the next decision standing by that element tries first, whichever
 // target's reading it draws. What stands around it is tested afresh every time, since
 // the page may have changed there whatever the target did.
-let placed = null;
+let placed
+
+
+
+
+         = null;
 
 // Stand the preview by its anchor, and say whether it stands: the one decision of where
 // it stands, made again for the target it already stands for (`standing`), which tries
 // the place it stands at now first, or its side by the new box for a new `aim` inside
 // it, and afresh for a new target. Where it can stand nowhere, its reading ends, or,
 // focus's, is suspended (`away`) until a decision finds it a place.
-function stand(record, reading, standing, aim = false) {
+function stand(
+  record       ,
+  reading         ,
+  standing         ,
+  aim          = false,
+) {
   const moved = seat();
-  const anchor = anchorOf(record, reading);
+  const anchor = seenAnchor(record, reading);
   if (!anchor) return away(record);
   const { source, box, subject } = anchor;
-  follow(source);
   const { target, holder, route } = record;
   const declared = reading.at;
   const point = Boolean(declared) && !isElement(declared);
-  // What it stands for shows, or it stands nowhere: its own box, a range's line or a
-  // declared point, less every box that clips it, the window's included, and, for a box
-  // inside the element it stands by, that element's too. The platform hides a preview
-  // whose anchor element is clipped away (`position-visibility`, chrome.css), but a
-  // chart's point scrolls out of a box while the chart still shows around it.
-  const clips = target instanceof Range || point ? clippedContents : clippedRect;
-  if (!clips(box, source, new Map())) return away(record);
   // What it keeps clear of: the box, as far out as the marks round it reach, and
   // its gap past that.
   const gap =
     target instanceof Range ? GAP.line : route === "hold" ? GAP.hold : GAP.box;
   const marks = subject ? markRoom(subject, box, gap) : null;
-  const past = (side) => Math.max(0, marks?.[side] ?? 0) + gap;
+  const past = (side                                     ) =>
+    Math.max(0, marks?.[side] ?? 0) + gap;
   const clear = {
     top: box.top - past("top"),
     right: box.right + past("right"),
@@ -1422,11 +1666,11 @@ function stand(record, reading, standing, aim = false) {
   const about = reading.about?.isConnected
     ? reading.about.getBoundingClientRect()
     : null;
-  const inside = (at) =>
+  const inside = (at           ) =>
     at.box.left >= room.left - 0.5 &&
     at.box.right <= room.right + 0.5 &&
     at.box.top >= room.top - 0.5;
-  const rowRoom = (y) =>
+  const rowRoom = (y                ) =>
     y === "below"
       ? room.bottom - clear.bottom
       : y === "above"
@@ -1436,8 +1680,9 @@ function stand(record, reading, standing, aim = false) {
   // across the box, so the same side builds the same place from the same geometry.
   // Centred, it stands as near the window's middle as it can while it still stands across
   // its target, so it never reads as standing for something else far off.
-  const slid = (left) => Math.min(Math.max(left, room.left), room.right - width);
-  const leftOf = (x) =>
+  const slid = (left        ) =>
+    Math.min(Math.max(left, room.left), room.right - width);
+  const leftOf = (x                ) =>
     x === "left"
       ? slid(box.left)
       : x === "right"
@@ -1453,7 +1698,13 @@ function stand(record, reading, standing, aim = false) {
   // A place on a side, from the edge it grows from: the top where it stands below or
   // level with the box, which its words grow down from, and the bottom above it, which
   // they grow up from; its box is as much of the preview as the window holds there.
-  const placeAt = (y, x, from, space, left) => {
+  const placeAt = (
+    y                ,
+    x                ,
+    from        ,
+    space        ,
+    left        ,
+  )            => {
     const tall = Math.min(height, Math.max(space, 0));
     const top = y === "above" ? from - tall : from;
     return {
@@ -1464,7 +1715,7 @@ function stand(record, reading, standing, aim = false) {
       box: { left, top, right: left + width, bottom: top + tall },
     };
   };
-  const placement = (y, x) =>
+  const placement = (y                , x                ) =>
     placeAt(
       y,
       x,
@@ -1472,7 +1723,9 @@ function stand(record, reading, standing, aim = false) {
       rowRoom(y),
       leftOf(x),
     );
-  const [start, end] = rtl ? ["right", "left"] : ["left", "right"];
+  const [start, end] = rtl
+    ? (["right", "left"]         )
+    : (["left", "right"]         );
   // Where it stands now: its top corner on the edge it stands by at the same offsets
   // from the box it stands by, so words that grow keep its first line still. A new aim
   // keeps its side by the new box instead, standing by the edge that side stands by, its
@@ -1492,24 +1745,28 @@ function stand(record, reading, standing, aim = false) {
             ? box.right - was.corner.x - width
             : box.left + was.corner.x,
         );
-  const rows = route === "hold" || point ? ["above", "below"] : ["below", "above"];
-  const placements = rows.flatMap((y) => [placement(y, start), placement(y, end)]);
+  const rows                   =
+    route === "hold" || point ? ["above", "below"] : ["below", "above"];
+  const placements              = rows.flatMap((y) => [
+    placement(y, start),
+    placement(y, end),
+  ]);
   if (!(target instanceof Range)) {
     const toward =
       box.left + box.right > room.left + room.right
-        ? ["after", "before"]
-        : ["before", "after"];
+        ? (["after", "before"]         )
+        : (["before", "after"]         );
     placements.push(...toward.map((x) => placement("top", x)));
   }
   placements.push(...rows.map((y) => placement(y, "center")));
   const { rooms } = faceLines(reading);
   const least = Math.min(...rooms, height);
   // How many whole lines a room holds.
-  const linesIn = (space) =>
+  const linesIn = (space        ) =>
     rooms.reduce((most, need, at) => (need <= space ? at + 1 : most), 0);
   // The room a place holds clear of every other control and of what it is about. A
   // finger's hand hides what lies below the touch, so below it holds none.
-  const clearHeight = (at) => {
+  const clearHeight = (at           ) => {
     if (route === "hold" && at.y === "below") return 0;
     const reach = atLayoutPrecision(
       Math.max(0, Math.min(height, at.room, towardSubject(at))),
@@ -1525,7 +1782,7 @@ function stand(record, reading, standing, aim = false) {
         : clearRoom(at, reach, holder, holder.getBoundingClientRect(), null);
     return Math.min(reach, atLayoutPrecision(room));
   };
-  let chosen = null;
+  let chosen                   = null;
   let held = 0;
   // Where it stands now stays while its clear room holds a whole line, held to that
   // room, so words that grow never move it nor cover anything. A new aim's side stays
@@ -1556,8 +1813,11 @@ function stand(record, reading, standing, aim = false) {
   // and where even that holds none, nothing shows.
   let covering = false;
   if (!chosen) {
-    const roomiest = (among) =>
-      among.reduce((most, at) => (!most || at.room > most.room ? at : most), null);
+    const roomiest = (among             ) =>
+      among.reduce(
+        (most, at) => (!most || at.room > most.room ? at : most),
+        null                    ,
+      );
     const sides = placements.filter(inside);
     const seen = sides.filter((at) => !(route === "hold" && at.y === "below"));
     chosen = roomiest(seen.length ? seen : sides);
@@ -1612,12 +1872,12 @@ function stand(record, reading, standing, aim = false) {
   return true;
 
   // How far a place may grow from its edge before it meets what it is about.
-  function towardSubject(at) {
+  function towardSubject(at           ) {
     let until = Infinity;
     for (const [subject, clearing] of [
       [clear, 0],
       [about, 0],
-    ]) {
+    ]         ) {
       if (!subject || subject.left >= at.box.right || at.box.left >= subject.right)
         continue;
       if (at.y === "above") {
@@ -1647,10 +1907,16 @@ function stand(record, reading, standing, aim = false) {
 // mark on its own line (`line`), across its leading (dom/geometry.js, `lined`) and its whole
 // width, goes untested, since there the mark is the preview's own or one beside it; a
 // control there, as a button in a deep leading just below the words, is still tested.
-function clearRoom(at, reach, holder, own, line) {
+function clearRoom(
+  at           ,
+  reach        ,
+  holder         ,
+  own            ,
+  line            ,
+) {
   const around = new Set(climb(holder));
   // The boxes around `holder` a press acts on (`targetAt`).
-  const taking = new Set();
+  const taking = new Set         ();
   for (let up = renderedParent(holder); up; up = renderedParent(up)) {
     const takes = aimableAt(up);
     if (!takes) break;
@@ -1676,7 +1942,7 @@ function clearRoom(at, reach, holder, own, line) {
   return Infinity;
 }
 // The points `REACH` apart from just inside `from` to just inside `to`.
-function steps(from, to) {
+function steps(from        , to        ) {
   const count = Math.max(1, Math.ceil((to - from - 2) / REACH));
   return Array.from(
     { length: count + 1 },
@@ -1692,16 +1958,16 @@ function steps(from, to) {
 // and whatever previews, which a pointer reads. It is wider than what takes the
 // pointer (`aimableAt`), since a press must still reach a region the pointer only reads.
 const EMBEDS = "iframe, embed, object";
-function keepsAccess(el) {
+function keepsAccess(el         ) {
   if (el.matches(WORKS) || el.matches(EMBEDS) || mayPreview(el)) return true;
-  if ("tabIndex" in el && el.tabIndex >= 0) return true;
+  if ("tabIndex" in el && (el               ).tabIndex >= 0) return true;
   if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
     return false;
   const { overflowX, overflowY } = getComputedStyle(el);
   return userScrollport(overflowX) || userScrollport(overflowY);
 }
 // What a point of the page finds beneath the preview, through every shadow tree there.
-function hitAt(x, y) {
+function hitAt(x        , y        ) {
   let hit = document.elementsFromPoint(x, y).find((el) => !tip.contains(el)) ?? null;
   for (
     let inner = hit?.shadowRoot?.elementFromPoint(x, y);
@@ -1712,12 +1978,13 @@ function hitAt(x, y) {
   return hit;
 }
 
+
 // A range a press acts on, as a thread's passage mark is, has no element of its own for
 // a hit test to find, so its owner says where one lies under a point of the page: the
 // box of its line there, or null. `under` is the page's element at the point, beneath
 // the preview.
-const rangeOwners = new Set();
-export function declareRanges(at) {
+const rangeOwners = new Set          ();
+export function declareRanges(at          ) {
   rangeOwners.add(at);
   return () => void rangeOwners.delete(at);
 }
@@ -1734,7 +2001,14 @@ export function declareRanges(at) {
 // box around it that takes the pointer, so inside `lf-toc`, drawn across the
 // column, no side holds a line and a row's preview stands over the next row.
 /** @param marks whether to ask the ranges' owners */
-function targetAt(x, y, holder, around, taking, marks) {
+function targetAt(
+  x        ,
+  y        ,
+  holder         ,
+  around              ,
+  taking              ,
+  marks         ,
+)             {
   const hit = hitAt(x, y);
   if (!hit) return null;
   for (const at of climb(hit)) {
@@ -1778,7 +2052,7 @@ function hide() {
 // The element whose preview `record` read hears that it ended (`PREVIEW_ENDED`), with
 // what it declared for that reading, as a chart that drew a mark for the point it read
 // takes the mark off. A range's owner knows its own.
-function ended(record) {
+function ended(record       ) {
   if (isElement(record.target))
     record.target.dispatchEvent(
       new CustomEvent(PREVIEW_ENDED, { detail: { declared: record.reading.declared } }),
@@ -1794,7 +2068,12 @@ function ended(record) {
 // nothing, as on its way onto the preview, puts the preview away only after `LINGER`,
 // which its reaching the preview or the target cancels; one that reaches another
 // target puts it away then.
-function point(target, read = null, at, again = false) {
+function point(
+  target               ,
+  read              = null,
+  at                           ,
+  again          = false,
+) {
   riding = false;
   if (sameTarget(target, pointing)) return;
   clearTimeout(leaving);
@@ -1831,14 +2110,25 @@ function point(target, read = null, at, again = false) {
     if (!show(target, "pointer", read, at) && shown === left) hide();
   } else {
     if (left) hide();
-    dwelling = target;
-    dwell = setTimeout(() => {
+    dwellOn(target, previewDrawer(target) !== null);
+  }
+}
+// Wait for the pointer on `target`, then show what it previews: `DWELL` from the
+// pointer's arrival, or, inside a widget that draws its previews itself, `SETTLE` from
+// the pointer's last move (`settles`, a wait each move starts again, `moveTo`).
+function dwellOn(target        , settles         ) {
+  clearTimeout(dwell);
+  dwelling = target;
+  settling = settles;
+  dwell = setTimeout(
+    () => {
       dwelling = null;
       if (pointing !== target) return;
       rested = target;
       show(target, "pointer", pointingRead, pointingAt);
-    }, DWELL);
-  }
+    },
+    settles ? SETTLE : DWELL,
+  );
 }
 
 // Whether the pointer is on the pointer's preview, the one answer for an element's
@@ -1856,7 +2146,7 @@ function point(target, read = null, at, again = false) {
 // words, keeps it, and one that reaches a field beneath it takes the field.
 const inTip = () => holds(tip.getBoundingClientRect(), rest.x, rest.y);
 /** @param node the innermost node under the pointer */
-function onPreview(node = beneath) {
+function onPreview(node              = beneath) {
   if (shown?.route !== "pointer") return false;
   if (under(node, tip)) return true;
   return (
@@ -1868,7 +2158,7 @@ function onPreview(node = beneath) {
 }
 // Whether the pointer is on what a preview is about, by its own boxes rather than the
 // element holding it: a range's lines, a declared point's box, or the element's.
-function onSubject(record) {
+function onSubject(record       ) {
   const boxes =
     record.target instanceof Range
       ? [...record.target.getClientRects()]
@@ -1877,7 +2167,7 @@ function onSubject(record) {
 }
 function ride() {
   clearTimeout(leaving);
-  pointing = shown.from;
+  pointing = (shown         ).from;
   riding = true;
 }
 
@@ -1889,16 +2179,17 @@ function quieten() {
   hide();
 }
 
-const sameRange = (a, b) =>
+const sameRange = (a       , b               ) =>
   b instanceof Range &&
   a.startContainer === b.startContainer &&
   a.startOffset === b.startOffset &&
   a.endContainer === b.endContainer &&
   a.endOffset === b.endOffset;
-const sameTarget = (a, b) => a === b || (a instanceof Range && sameRange(a, b));
+const sameTarget = (a               , b               ) =>
+  a === b || (a instanceof Range && sameRange(a, b));
 
 // The pointer's target, from what each layer says it rests on (`over`, `ranged`).
-function aimed() {
+function aimed()                {
   return readingAt(beneath, over, ranged?.range ?? null);
 }
 // What a pointer or a held finger at `node` reads: the range a range's owner says is
@@ -1908,9 +2199,12 @@ function aimed() {
 // titled button shows only its title, and a thread's words in code or a draft preview
 // nothing, their thread reached by its margin entry, `t` and its Threads row. Focus
 // rests on an element and reads it, never a range.
-const readingAt = (node, element, range) =>
-  range && !aimableAt(node) ? range : element;
-const heldTarget = (held) => readingAt(held.node, held.element, held.range);
+const readingAt = (
+  node             ,
+  element                ,
+  range              ,
+)                => (range && !aimableAt(node) ? range : element);
+const heldTarget = (held      ) => readingAt(held.node, held.element, held.range);
 function aim() {
   const target = aimed();
   if (target instanceof Range) point(target, ranged?.read ?? null, ranged?.at);
@@ -1928,7 +2222,11 @@ function aim() {
  * the one answer to whether it is on a preview (`onPreview`), as one on an element's
  * preview keeps the element (WCAG 1.4.13, "Hoverable"). A finger holding a press holds the range it rests on
  * (`holdRange`); one that only moved reads none. */
-export function pointRange(range, read, at) {
+export function pointRange(
+  range              ,
+  read       ,
+  at                           ,
+) {
   if (hold) holdRange(hold, range, read, at);
   else if (finger) return;
   else if (!range) {
@@ -1956,7 +2254,12 @@ export function pointRange(range, read, at) {
 // A finger's hold rests on a range or on none, beside the element it found, and reads
 // whichever the pointer's rule takes (`readingAt`); once the hold is armed, it shows
 // that. The same range again keeps its place and takes its owner's latest words.
-function holdRange(held, range, read, at) {
+function holdRange(
+  held      ,
+  range              ,
+  read                  ,
+  at                           ,
+) {
   if (range ? sameRange(range, held.range) : !held.range) {
     if (range && read) held.says = read;
     return;
@@ -1967,11 +2270,10 @@ function holdRange(held, range, read, at) {
   if (held.armed) showHeld(held);
 }
 // The hold's reading, shown where it says something, put away where it says nothing.
-function showHeld(held) {
+function showHeld(held      ) {
   const target = heldTarget(held);
   const says = target instanceof Range ? held.says : null;
-  if (target && show(target, "hold", says, held.at)) held.read = true;
-  else hide();
+  if (!target || !show(target, "hold", says, held.at)) hide();
 }
 
 // What `node` previews changed (`lf-preview`): a preview standing for it reads it
@@ -1987,8 +2289,9 @@ function showHeld(held) {
 // What changed is the element that supplied the reading, its owner, which may stand
 // around what the route aims at, as a widget declares for the control in it that holds
 // focus.
-function changed(node, aim) {
-  const within = (at) => isElement(at) && renderedUnder(at, node);
+function changed(node         , aim         ) {
+  const within = (at                           ) =>
+    isElement(at) && renderedUnder(at, node);
   if (aim && within(quiet)) quiet = null;
   if (shown && (shown.target === node || shown.from === node)) {
     show(shown.from, shown.route, shown.read, shown.at, true, aim);
@@ -2029,7 +2332,7 @@ function here() {
 // or one the focus is drawn inside, as Tab's and `K`'s at focus are, and as `K`'s at a
 // caret in a focused message's words is. A reading at the caret of something inside
 // what focus is on, as of an age in a focused row, isn't.
-const readsFocus = (record) =>
+const readsFocus = (record       ) =>
   record.route === "focus" &&
   isElement(record.target) &&
   renderedUnder(focused(), record.target);
@@ -2037,7 +2340,7 @@ const readsFocus = (record) =>
 // Focus the user moved to `node` shows its preview once the task that moved it has
 // done, which may be opening a popover the platform lets no other open inside, where
 // the browser shows that focus, and not where they put this preview away.
-const showFocus = (node) =>
+const showFocus = (node         ) =>
   queueMicrotask(() => {
     if (focused() !== node || !node.matches(":focus-visible")) return;
     if (shown?.from !== node) show(node, "focus");
@@ -2058,17 +2361,19 @@ function refresh() {
   if (!found) return hide();
   if (found.target !== record.target)
     return void show(record.from, record.route, record.read, record.at, true);
-  render(face(found.reading), body);
+  drawFace(found.reading, heldFit(found.reading));
   record.reading = found.reading;
   takeWithin(record);
-  stand(record, found.reading, true);
+  standDrawn(record, true);
 }
 let refreshing = false;
 
-export function mountPreviews(chrome) {
+export function mountPreviews(chrome             ) {
   home = chrome;
   chrome.append(stage);
   seated = chrome;
+  // The face stands for the page's life, drawn empty until a preview shows.
+  mountFace({ reading: null, fit: held });
   // Once for each new presentation, a revision's included, after it has painted, and
   // never for a pointer's move.
   const presented = () => {
@@ -2091,25 +2396,24 @@ export function mountPreviews(chrome) {
     PREVIEW,
     (event) => {
       const [node] = event.composedPath();
-      if (isElement(node)) changed(node, Boolean(event.detail?.aim));
+      if (isElement(node)) changed(node, Boolean((event               ).detail?.aim));
     },
     { capture: true },
   );
   // The platform hides a hint as another popover opens over it, or as a press lands
   // elsewhere, and the record goes with it; a suspended reading's own close keeps it.
   tip.addEventListener("toggle", (event) => {
-    if (event.newState === "closed" && shown && !shown.away) hide();
+    if ((event               ).newState === "closed" && shown && !shown.away) hide();
   });
   // The pointer reaching a new node. The platform tells the document of a move between
   // two nodes of one shadow tree by no `pointerover` (the event, retargeted to the host
   // as both its target and its related target, stops at the shadow root), so a move
   // onto a node other than the one last heard of is that arrival too.
-  const arrived = (event) => {
+  const arrived = (event              ) => {
     if (event.pointerType === "touch") return;
     const path = event.composedPath();
     beneath = isElement(path[0]) ? path[0] : null;
-    const still = event.clientX === rest.x && event.clientY === rest.y;
-    rest = { x: event.clientX, y: event.clientY };
+    const still = !moveTo(event);
     // Where the browser shows a title's tooltip, the pointer reads nothing more.
     over = tooltipped(path) ? null : candidate(path);
     // The pointer on a preview keeps it, as on its target (WCAG 1.4.13, "Hoverable").
@@ -2135,7 +2439,7 @@ export function mountPreviews(chrome) {
     "pointermove",
     (event) => {
       if (event.composedPath()[0] !== beneath) arrived(event);
-      rest = { x: event.clientX, y: event.clientY };
+      moveTo(event);
       finger = event.pointerType === "touch";
       // On or off a preview that lets the pointer through is the pointer's place, so it
       // is judged at every move: a pointer sliding into the preview over the element it
@@ -2207,7 +2511,14 @@ export function mountPreviews(chrome) {
         run: () => {
           const on = here();
           quiet = null;
-          if (!on || !show(on, "focus")) notice("Nothing here has a preview");
+          const none = () => void notice("Nothing here has a preview");
+          if (!on || !show(on, "focus")) return none();
+          // A reading no side has room for stands nowhere too, which is decided once the
+          // face has drawn it.
+          const record = shown;
+          afterDraw(() => {
+            if (record && shown === record && record.away) none();
+          });
         },
       },
     ],
@@ -2249,7 +2560,7 @@ export function mountPreviews(chrome) {
         origin.releasePointerCapture(event.pointerId);
       // Where no element previews, the hold waits for a range's owner to say what the
       // finger rests on (`holdRange`), which it says as the press arrives.
-      const held = {
+      const held       = {
         pointerId: event.pointerId,
         node: origin instanceof Node ? origin : null,
         parent: found?.parentElement ?? null,
@@ -2332,7 +2643,7 @@ export function mountPreviews(chrome) {
 // Once the browser calls the press long, or held for `HOLD` where it says nothing, the
 // finger reads, wherever it is now: one that slid onto the gap beside a neighbour reads
 // the next it reaches.
-function arm(held) {
+function arm(held      ) {
   if (hold !== held || held.armed) return;
   clearTimeout(held.timer);
   held.armed = true;

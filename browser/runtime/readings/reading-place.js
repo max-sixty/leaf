@@ -1,5 +1,4 @@
-// Compiled from reading-place.ts by build/typescript.mjs; edit that file.
-/* The user's place in a scroller, written down as a landmark rather than an offset.
+/* Compiled from reading-place.ts by build/typescript.mjs; edit that file. */ /* The user's place in a scroller, written down as a landmark rather than an offset.
  *
  * A place names what stands at the scroller's landing edge. Where the edge cuts a
  * drawing (a replaced element such as an image or an svg, or a widget's custom
@@ -146,13 +145,40 @@ import { pointerAt } from "../base/pointer.js";
 import { keptEach } from "../state/kept.js";
 import { objectIds } from "../base/ids.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A live focused place belongs to this DOM, not a serialized history record. Its
 // symbol keeps that node out of JSON; the ordinary passage reading remains the
 // fallback when a replacement or a later gesture has given focus elsewhere. The node
 // and its reading surface are held weakly: a place outlives the revision that removes
 // them until the reader next records one.
 const FOCUSED_PLACE = Symbol("live focused place");
-const focusedPlace = (reading) => {
+const focusedPlace = (reading                                 ) => {
   const place = reading?.[FOCUSED_PLACE];
   const node = place?.node.deref();
   return place &&
@@ -172,7 +198,7 @@ const READ_BOX = Symbol("box that read the offset");
 // to this DOM. A revision that keeps the node keeps the place; one that replaces it
 // leaves its section to stand for it.
 const DRAWN_PLACE = Symbol("live drawn place");
-const drawnPlace = (reading) => {
+const drawnPlace = (reading                                 ) => {
   const place = reading?.[DRAWN_PLACE];
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
@@ -192,11 +218,11 @@ const QUOTABLE = 24;
 // is far from the window (`content-visibility: auto`) shows its words as it nears it, so
 // it may. A part the page skips, as in a closed tab, is asked nothing more: asking its box
 // or its style has the browser style everything it holds.
-const showsWords = (part) =>
+const showsWords = (part         ) =>
   part.checkVisibility() || [...part.children].some((child) => child.checkVisibility());
 // Whether it may show words in the window now: drawn (`drawn`), or with a drawn child,
 // and with a box that reaches the window, or none of its own.
-export const mayShow = (part) => {
+export const mayShow = (part         ) => {
   if (!drawn(part) && ![...part.children].some(drawn)) return false;
   const { top, right, bottom, left, width, height } = part.getBoundingClientRect();
   return (
@@ -210,7 +236,7 @@ export const mayShow = (part) => {
 // The browser can bound a block's text in one Range read, including positioned
 // children outside its own box. A Range cannot cross shadow roots or read skipped
 // contents without forcing their layout; those blocks keep the per-segment reading.
-const textEnvelope = (block, segments, range) => {
+const textEnvelope = (block         , segments           , range       ) => {
   if (
     !segments.every(({ node }) => block.contains(node)) ||
     [...block.querySelectorAll("*")].some(skipped)
@@ -247,12 +273,29 @@ const textEnvelope = (block, segments, range) => {
 // it until a change lays the page out again. Any widget's notice lays out every frame
 // again.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // The layout, the runs shown and their blocks hold the page's nodes, so they are kept with
 // the page's reading (passages.js, `readsDocument`) and go with it: a revision that
 // removes a block leaves none of them holding it.
-const keptWithPage = keptEach((page) => {
+const keptWithPage = keptEach((page         ) => {
   readsDocument(page);
-  return { frames: new WeakMap(), shown: null, index: null };
+  return { frames: new WeakMap(), shown: null, index: null }        ;
 });
 const kept = () => keptWithPage(pageDocument());
 const idOf = objectIds();
@@ -260,7 +303,10 @@ const idOf = objectIds();
 // outside): `sticky` in the block it moves within, `flow` where it scrolls what it holds
 // or may skip it, as a disclosure or a box with `content-visibility` does (`skipper`);
 // null where it frames nothing.
-function framing(element, style) {
+function framing(
+  element         ,
+  style                     ,
+)                           {
   if (style.position === "sticky") return "sticky";
   return scrollsBy(style) ||
     style.contentVisibility !== "visible" ||
@@ -270,12 +316,15 @@ function framing(element, style) {
 }
 // Whether a frame skips what it holds now: a disclosure while it is closed, or a box
 // skipping its first run.
-const skipping = (box, first) =>
+const skipping = (box         , first                            ) =>
   isHTML(box, "details") ? !box.open : Boolean(first && skipper(first) === box);
 // Where a frame puts the origin of what it holds, in the window's coordinates: where its
 // box stands, less what it has scrolled, as far as one scrolled pixel moves its contents
 // in the window (`scrollAxes`).
-function originOf(box, axes) {
+function originOf(
+  box         ,
+  axes                               ,
+)                           {
   if (box === pageScroller) return { x: -scrollX, y: -scrollY };
   const { left, top } = box.getBoundingClientRect();
   return {
@@ -287,11 +336,14 @@ function originOf(box, axes) {
 // its words reads, or failing that each word's; and whether that band is the block's own
 // box (`byBox`), so a later reading can check the run by that box alone rather than by
 // each of its words, which for a long text document's block is every line.
-function envelope({ block, segments }, range) {
+function envelope(
+  { block, segments }          ,
+  range       ,
+)                                     {
   if (!block) return null;
   const own = block.getBoundingClientRect();
   const words = textEnvelope(block, segments, range) ?? wordsBox(segments, range);
-  const drawn = [];
+  const drawn        = [];
   for (const rect of [own, words])
     if (rect && (rect.width || rect.height)) drawn.push(rect);
   const reached = union(drawn);
@@ -304,18 +356,22 @@ function envelope({ block, segments }, range) {
     Math.abs(right - own.right) <= 1;
   return { top, bottom, left, right, byBox };
 }
-const wordsBox = (segments, range) =>
+const wordsBox = (segments           , range       ) =>
   union([...drawnSegments(segments, range)].flatMap((one) => one?.[1] ?? []));
 // Each segment with the boxes its words are drawn in, or null for one the browser draws
 // none of: in a parent that draws no text (dom/geometry.js, `drawsText`), and every later one
 // inside the box skipping it, which passes unasked, since asking for a box inside skipped
 // content lays it out. `drawn` keeps each parent's answer across the calls sharing it.
-function* drawnSegments(segments, range, drawn = new Map()) {
+function* drawnSegments(
+  segments           ,
+  range       ,
+  drawn                               = new Map(),
+)                                         {
   // Whether a null already stands for the segments since the last drawn one, so a long
   // run of skipped lines yields once.
   let broken = false;
   for (let at = 0; at < segments.length; at++) {
-    const segment = segments[at];
+    const segment = segments[at]           ;
     const { node, start, end } = segment;
     let rects = null;
     const parent = renderedParent(node);
@@ -344,8 +400,8 @@ function* drawnSegments(segments, range, drawn = new Map()) {
 // holding it, as a slot draws what is assigned to it, can stand among those it holds.
 // The search may stop at it, and `drawnSegments` asks it its own question, or step over
 // it, which gives it the same answer: whatever a skipped box draws is undrawn too.
-function lastHeld(segments, at, box) {
-  const holds = (i) => box.contains(segments[i].node);
+function lastHeld(segments                    , at        , box         ) {
+  const holds = (i        ) => box.contains((segments[i]           ).node);
   let low = at;
   let step = 1;
   for (; low + step < segments.length && holds(low + step); step *= 2) low += step;
@@ -369,7 +425,7 @@ function lastHeld(segments, at, box) {
 // reading that can't show any (`showsWords`) is not read, so a place costs the documents
 // drawn, not those in closed tabs. Whether a part reaches the window is left to the
 // layout, so a part scrolling into view reads no run again.
-function shownRuns() {
+function shownRuns()            {
   const parts = readingParts().filter(showsWords);
   const key = parts.map(idOf).join(" ");
   const keeping = kept();
@@ -382,15 +438,15 @@ function shownRuns() {
 // The blocks of those runs, every element holding one (`holdsBlocks`), and every element
 // holding one or a part of the page's reading (`holding`), read once for each reading of
 // the page and parts shown, so a question about one node asks no list of the page.
-function blockIndex() {
+function blockIndex()             {
   const { runs, key } = shownRuns();
   const keeping = kept();
   if (keeping.index?.key === key) return keeping.index;
-  const blocks = new Set();
-  const holdsBlocks = new WeakSet();
-  const holding = new WeakSet();
-  const hold = (element, ...sets) => {
-    for (let at = element; at; at = composedParentNode(at)) {
+  const blocks = new Set         ();
+  const holdsBlocks = new WeakSet         ();
+  const holding = new WeakSet         ();
+  const hold = (element         , ...sets                    ) => {
+    for (let at = element               ; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const held = at;
       if (sets.every((set) => set.has(held))) return;
@@ -409,17 +465,21 @@ function blockIndex() {
 // reading order, laying out again each frame that no longer stands. A box scrolling in
 // the page shows only what stands across its band; the page's reading takes in what
 // stands beside the window too, as `blocksOnScreen` asks only how far down it is.
-function runsIn(box, band, range) {
+function runsIn(
+  box         ,
+  band                                                                    ,
+  range       ,
+) {
   const { key, runs } = shownRuns();
   let frame = kept().frames.get(box);
   if (frame?.source !== key) {
-    const members = [];
+    const members           = [];
     runs.forEach((run, order) => {
       if (run.block && under(run.block, box)) members.push({ run, order });
     });
     kept().frames.set(box, (frame = { source: key, members, layout: null }));
   }
-  const found = [];
+  const found           = [];
   const page = [key, layoutsChanged(), innerWidth, innerHeight].join(" ");
   const across = {
     top: band.top,
@@ -430,7 +490,14 @@ function runsIn(box, band, range) {
   readFrame(box, frame, page, across, range, found);
   return found.sort((a, b) => a.order - b.order).map(({ run }) => run);
 }
-function readFrame(box, frame, page, band, range, found) {
+function readFrame(
+  box         ,
+  frame       ,
+  page        ,
+  band      ,
+  range       ,
+  found          ,
+) {
   const axes = scrollAxes(box);
   const first = frame.members[0]?.run.block;
   const key = [
@@ -459,12 +526,12 @@ function readFrame(box, frame, page, band, range, found) {
       if ((reach[middle] ?? -Infinity) > top) high = middle;
       else low = middle + 1;
     }
-    const inBand = [];
+    const inBand          = [];
     let at = low;
     for (let one = laid[at]; one && one.top < bottom; one = laid[++at])
       if (one.bottom > top && one.right > left && one.left < right) inBand.push(one);
     const past = laid[at];
-    const stands = (one) => {
+    const stands = (one       ) => {
       if ("frame" in one) return standsAt(one, one.at.getBoundingClientRect());
       const { block } = one.member.run;
       if (block === box) return true;
@@ -473,7 +540,10 @@ function readFrame(box, frame, page, band, range, found) {
         ? standsAt(one, block.getBoundingClientRect())
         : standsAt(one, envelope(one.member.run, range));
     };
-    const standsAt = (one, now) => {
+    const standsAt = (
+      one       ,
+      now                                                       ,
+    ) => {
       return (
         now !== null &&
         Math.abs(now.top - origin.y - one.top) <= 1 &&
@@ -495,7 +565,13 @@ function readFrame(box, frame, page, band, range, found) {
 // stands in its own box, so its band is cut to that box, which a glide of the box around
 // it carries with what it holds. The box a reading reads scrolls what it holds against its
 // own box, so its band is the reading's.
-function readInner(box, page, band, range, found) {
+function readInner(
+  box         ,
+  page        ,
+  band      ,
+  range       ,
+  found          ,
+) {
   const frame = kept().frames.get(box);
   if (!frame) return;
   if (scrollsBy(getComputedStyle(box))) {
@@ -513,14 +589,20 @@ function readInner(box, page, band, range, found) {
 // Lays out the runs a frame holds, each run outside the frames inside it as an entry of
 // its own, and each such frame as one entry, or among those every reading descends into,
 // with the runs it holds left for it to lay out where a reading reaches it.
-function layOut(box, frame, key, origin, range) {
-  const kinds = new Map();
-  const holders = new Map();
-  const placed = new Set();
+function layOut(
+  box         ,
+  frame       ,
+  key        ,
+  origin                          ,
+  range       ,
+)         {
+  const kinds = new Map                                     ();
+  const holders = new Map                  ();
+  const placed = new Set         ();
   // The frame `node` stands in inside `box`: the outermost box between them, climbing by
   // what places each (`placedBy`), that frames what it holds or that a box outside `box`
   // places; `box` itself where none does.
-  const frameOf = (node) => {
+  const frameOf = (node         )          => {
     if (node === box) return box;
     let holder = holders.get(node);
     if (holder === undefined) {
@@ -539,14 +621,24 @@ function layOut(box, frame, key, origin, range) {
     }
     return holder;
   };
-  const span = ({ top, bottom, left, right }) => ({
+  const span = ({
+    top,
+    bottom,
+    left,
+    right,
+  }
+
+
+
+
+   )       => ({
     top: top - origin.y,
     bottom: bottom - origin.y,
     left: left - origin.x,
     right: right - origin.x,
   });
-  const laid = [];
-  const inner = new Map();
+  const laid          = [];
+  const inner = new Map                   ();
   for (const member of frame.members) {
     const { block } = member.run;
     if (!block || inChrome(block)) continue;
@@ -576,7 +668,7 @@ function layOut(box, frame, key, origin, range) {
     const at = envelope(member.run, range);
     if (at) laid.push({ member, ...span(at), byBox: at.byBox });
   }
-  const held = [];
+  const held            = [];
   for (const [holder, members] of inner) {
     kept().frames.set(holder, { source: frame.source, members, layout: null });
     const at = placed.has(holder)
@@ -591,14 +683,18 @@ function layOut(box, frame, key, origin, range) {
     }
   }
   laid.sort((a, b) => a.top - b.top);
-  const reach = [];
+  const reach           = [];
   for (const { bottom } of laid)
     reach.push(Math.max(reach.at(-1) ?? -Infinity, bottom));
   return { key, laid, reach, held };
 }
 // Each block's drawn words, with the union of their boxes, of the blocks under `inside`
 // where one is given, from the runs `box` showed in `band` (`runsIn`).
-function* renderedBlocks(box, inside, band) {
+function* renderedBlocks(
+  box         ,
+  inside                ,
+  band                                                                    ,
+)                                            {
   // A datum can split its parent's words. Keep the parent's later continuation after
   // that datum, rather than collecting both sides under the parent's first occurrence.
   const drawn = new Map();
@@ -608,9 +704,9 @@ function* renderedBlocks(box, inside, band) {
     if (!block || (inside && !under(block, inside))) continue;
     // Skipped content stays unmeasured: asking for a box inside it lays it out.
     if (inChrome(block) || skipped(block)) continue;
-    const boxes = [];
-    const runs = [];
-    let run = null;
+    const boxes            = [];
+    const runs             = [];
+    let run                  = null;
     for (const one of drawnSegments(segments, range, drawn)) {
       if (!one) {
         run = null;
@@ -629,7 +725,7 @@ function* renderedBlocks(box, inside, band) {
 }
 
 // The page block a node stands in, among those the user may see.
-function passageBlock(node) {
+function passageBlock(node      ) {
   const { blocks } = blockIndex();
   for (
     let at = node instanceof Element ? node : node.parentElement;
@@ -643,7 +739,7 @@ function passageBlock(node) {
 // What the reader can see of a region, or with none given of the page: null where they
 // see none of it. A flowing region is read through the part of the window the page
 // shows: a line hidden under the chrome is not where the user is.
-function readingBounds(region) {
+function readingBounds(region                                  ) {
   const shown = region ? shownRegionBounds(region) : shownWindow();
   if (!shown) return null;
   return region && effectiveScroller(region) === pageScroller
@@ -658,11 +754,11 @@ function readingBounds(region) {
 // landed (user-place.js, `focusPlace`). A region a glide around it carries is read
 // where its bounds stand now.
 export function* blocksOnScreen(
-  region = null,
-  inside = null,
-  band = null,
-  ahead = false,
-) {
+  region                       = null,
+  inside                 = null,
+  band                                     = null,
+  ahead          = false,
+)                                             {
   const bounds = readingBounds(region);
   if (!bounds) return;
   const travel = ahead
@@ -694,12 +790,15 @@ export function* blocksOnScreen(
 // it is never the block the reader is on (dom/geometry.js, `stuckBox`). Where every block
 // on screen reads as stuck, as in an app shell fixed over the window that scrolls its
 // own content, the first stands.
-export function readingBlock(region = null, within = region?.body) {
+export function readingBlock(
+  region                       = null,
+  within                      = region?.body,
+) {
   const bounds = readingBounds(region);
   const body = region?.body ?? pageDocument();
   const column = bounds ? readerColumn(bounds, body) : null;
-  let first = null;
-  let unstuck = null;
+  let first                 = null;
+  let unstuck                 = null;
   for (const [block, rect] of blocksOnScreen(region, within ?? null, null, true)) {
     first ??= block;
     if (stuckBox(block, region?.body ?? null)) continue;
@@ -717,7 +816,7 @@ export function readingBlock(region = null, within = region?.body) {
 // was reading for the top of the page. With `bodies`, a region on screen that shows no
 // text block (a figure, a widget) answers with its own body, so a landing there keeps
 // the user in that region rather than on the document's body, which names the page.
-function pageReading({ bodies }) {
+function pageReading({ bodies }                     ) {
   for (
     let region = pageReadingRegion();
     region;
@@ -745,8 +844,8 @@ const shownAtLine = () => {
 };
 // The last block the page draws: the deepest of its last children that draw a box, past
 // Leaf's chrome and what the page doesn't show, as a tab not chosen.
-function lastDrawn(body) {
-  let last = null;
+function lastDrawn(body         ) {
+  let last                 = null;
   for (let at = body.lastElementChild; at;) {
     if (!inChrome(at) && at.checkVisibility() && at.getBoundingClientRect().height) {
       last = at;
@@ -767,7 +866,7 @@ export const pageReadingBlock = () => pageReading({ bodies: false });
 // height or more above or below it is off screen however the glides under way move the
 // region holding both. Such a node is judged by its box alone, without measuring what
 // clips it, since a walk asks this of every stop the page holds.
-export function seenWhereRead(block) {
+export function seenWhereRead(block         )                             {
   const region = readingRegionFor(block) ?? null;
   const box = region?.body ?? null;
   const stuck = Boolean(stuckBox(block, box));
@@ -776,7 +875,7 @@ export function seenWhereRead(block) {
   const reader = bounds ? readerColumn(bounds, body) : null;
   const read = shownBox(block);
   const column = reader !== null && spans(block, read, reader) ? reader : null;
-  const afar = (shown) =>
+  const afar = (shown         ) =>
     (shown.width > 0 || shown.height > 0) &&
     (shown.bottom <= read.top - innerHeight || shown.top >= read.bottom + innerHeight);
   return (node) => {
@@ -798,8 +897,8 @@ export function seenWhereRead(block) {
 // still says which, even of a slide that is only a chart. An id a script or a shadow
 // tree repeats is listed once, since the record refuses a repeated id.
 export function sectionsInView() {
-  const sections = new Set();
-  const add = (node) => {
+  const sections = new Set         ();
+  const add = (node         ) => {
     const section = closestAcross(node, ADDRESSABLE);
     if (section) sections.add(section);
   };
@@ -822,7 +921,7 @@ export function sectionsInView() {
 // way leave it: its first block on screen, or, for a node inside a block, that block.
 // Only failing that is it what they are reading, read where the glides leave them too,
 // so Tab pressed as `g g` carries a control away carries on from the page's top.
-export function landingPlace(from = null) {
+export function landingPlace(from                 = null) {
   if (from && from !== document.body && !inChrome(from)) {
     const own = blockIndex().holdsBlocks.has(from) ? from : blockAt(from);
     const region = readingRegionFor(from) ?? null;
@@ -837,7 +936,7 @@ export function landingPlace(from = null) {
 // Where across the box the reader works: their pointer, where it last named their place
 // over what they see of the box, else the focus they stand on in it, else null, which
 // leaves every column to count.
-function readerColumn(bounds, body) {
+function readerColumn(bounds     , body         ) {
   if (recentPlaceInput() === "pointer") {
     const { x, y } = pointerAt();
     return x >= bounds.left &&
@@ -854,7 +953,7 @@ function readerColumn(bounds, body) {
 }
 // Whether a block stands across `column`: its own box where it draws one, else the box
 // its words make.
-const spans = (block, rect, column) => {
+const spans = (block         , rect     , column        ) => {
   const own = block.getBoundingClientRect();
   const across = own.width ? own : rect;
   return column >= across.left && column <= across.right;
@@ -865,13 +964,13 @@ const spans = (block, rect, column) => {
 // found by halving. A heading is read `whole`: any of it below the edge names it from
 // its first word, since a heading identifies the place as a whole, and a coordinate
 // that hides its opening words is no heading landmark.
-function lineAt(run, edge, range, whole) {
-  const boxes = (node, start, end) => {
+function lineAt(run           , edge        , range       , whole         ) {
+  const boxes = (node      , start        , end        ) => {
     range.setStart(node, start);
     range.setEnd(node, end);
     return [...range.getClientRects()].filter((rect) => rect.width && rect.height);
   };
-  const reaches = (rect) =>
+  const reaches = (rect                     ) =>
     rect !== undefined && (whole ? rect.bottom : (rect.top + rect.bottom) / 2) >= edge;
   for (const [at, segment] of run.entries()) {
     const { node, start, end } = segment;
@@ -894,13 +993,13 @@ function lineAt(run, edge, range, whole) {
 // A line's words as a comment's capture quotes a passage: at most LANDMARK_CAP
 // characters from its first, with the context that names this occurrence among the
 // page's words, and the range they span. Null where no context can.
-function lineAnchor(segments) {
+function lineAnchor(segments           ) {
   const { text, units } = readingFrom(segments);
   if (!text) return null;
   const from = units[0]?.start;
   const to = units[Math.min(units.length, LANDMARK_CAP) - 1]?.end;
   if (!from || !to) return null;
-  const quoted = [];
+  const quoted            = [];
   for (const segment of segments) {
     if (!quoted.length && segment.node !== from.node) continue;
     const start = quoted.length ? segment.start : from.offset;
@@ -921,7 +1020,7 @@ function lineAnchor(segments) {
 // scrolling box is no reading region of its own, its words move with its scroll as well
 // as the page's, so they name no place in `box`. The box itself stands between nothing,
 // so its own words, as a bounded region's body draws them, scroll with it alone.
-function scrollsAlone(node, box) {
+function scrollsAlone(node      , box         ) {
   let alone = null;
   for (
     let at = node === box ? null : renderedParent(node);
@@ -945,9 +1044,9 @@ function scrollsAlone(node, box) {
 // block, so a chart is its host rather than a mark it drew, and a picture whose caption
 // is a block of its own is the picture. A part of the page's reading holds words wherever
 // it stands, shown or not, so a box holding one holds text.
-function drawnAt(body, box, x, edge) {
+function drawnAt(body         , box         , x        , edge        ) {
   const { holding } = blockIndex();
-  const holdsText = (element) => holding.has(element);
+  const holdsText = (element         ) => holding.has(element);
   for (const hit of document.elementsFromPoint(x, edge + 1)) {
     if (inChrome(hit) || inUi(hit)) continue;
     if (hit === body || !under(hit, body) || effectiveScroller(hit) !== box)
@@ -973,7 +1072,7 @@ function drawnAt(body, box, x, edge) {
   }
   return null;
 }
-export function capturePlace(region = null) {
+export function capturePlace(region                       = null)                      {
   const box = region ? effectiveScroller(region) : pageScroller;
   // Places are measured from the top of the box's landing band, below whatever covers
   // its top edge (the window's head room), so a region handed from the page to its own body
@@ -983,11 +1082,11 @@ export function capturePlace(region = null) {
   const band = landingBand(box);
   if (!band) return null;
   const boxTop = band.top + aimedTop(box) - box.scrollTop;
-  const landmarkTop = (top, block, blockTop = top) =>
+  const landmarkTop = (top        , block         , blockTop         = top) =>
     block.matches(HEADING) ? top + Math.max(0, -blockTop) : top;
   // The raw offset, with the width that wrapped the box's contents and the revision
   // that drew the document when it was read.
-  let view = {
+  let view               = {
     y: box.scrollTop,
     scroller: scrollerIdentity(box),
     width: box.clientWidth,
@@ -1030,7 +1129,7 @@ export function capturePlace(region = null) {
   // is not. A stuck box rides along with every scroll, so its words say nothing about
   // where in the box the reader is (dom/geometry.js, `stuckBox`).
   const range = document.createRange();
-  const lineOf = (block, rect, runs) => {
+  const lineOf = (block         , rect         , runs             ) => {
     for (const run of runs) {
       // A run shorter than a quotable line, a nav's label or a list of names, is
       // apparatus beside the reading rather than a place in it.
@@ -1044,8 +1143,8 @@ export function capturePlace(region = null) {
     }
     return null;
   };
-  let sectioned = null;
-  let line = null;
+  let sectioned                                                             = null;
+  let line                            = null;
   for (const [block, rect, runs] of blocksOnScreen(region)) {
     if (stuckBox(block, box) || scrollsAlone(block, box)) continue;
     const section = closestAcross(block, ADDRESSABLE);
@@ -1126,7 +1225,7 @@ export function capturePlace(region = null) {
 }
 
 // The quote's words where the page draws every one of them, else none.
-const drawnQuote = (view) => {
+const drawnQuote = (view              ) => {
   const segments = targetSegments(
     view.quote ? resolveAnchor({ ...view, quote: view.quote }) : null,
   );
@@ -1136,7 +1235,7 @@ const drawnQuote = (view) => {
 // destination, the drawing the edge cut, the passage's drawn words, or the drawn
 // section. `node` names it and `top` reads where the point it keeps stands. Null where the place has no landmark the page draws, so
 // only its own scroller's offset can take it.
-function landmarkOf(view) {
+function landmarkOf(view              ) {
   const live = focusedPlace(view);
   if (live) return { node: live, top: () => shownBox(live).top };
   const drawn = drawnPlace(view);
@@ -1154,9 +1253,9 @@ function landmarkOf(view) {
     ? { node: section, top: () => shownBox(section).top }
     : null;
 }
-export const placeNode = (view) => landmarkOf(view)?.node ?? null;
+export const placeNode = (view              ) => landmarkOf(view)?.node ?? null;
 // How far below its box's landing edge a place's landmark stands now, or null.
-export function placeOffset(view, region = null) {
+export function placeOffset(view              , region                       = null) {
   const landmark = landmarkOf(view);
   const box = region ? effectiveScroller(region) : pageScroller;
   const band = landingBand(box);
@@ -1166,7 +1265,7 @@ export function placeOffset(view, region = null) {
 // A restore jumps rather than glides: a page is free to set scroll-behavior: smooth, and
 // animating from the replacement's raw position is worse than the jump it replaces.
 // Moving to a mark the user asked for is the other case, and says so.
-export const hasLandmark = (reading) =>
+export const hasLandmark = (reading                                 ) =>
   Boolean(
     focusedPlace(reading) ||
     drawnPlace(reading) ||
@@ -1174,7 +1273,7 @@ export const hasLandmark = (reading) =>
     reading?.quote ||
     reading?.section,
   );
-const sameScroller = (reading, scroller) =>
+const sameScroller = (reading              , scroller         ) =>
   reading.scroller !== undefined && reading.scroller === scrollerIdentity(scroller);
 // A raw offset names the same content only in the box that read it, at the width it
 // read it, in the revision that drew it: a box rewrapped to another width, or showing
@@ -1182,17 +1281,21 @@ const sameScroller = (reading, scroller) =>
 // browser's own anchoring does better than the old offset. Leaf's interface shows the
 // log, which a revision does not redraw, so a box of it that replaced the one that read
 // the offset, as a reloaded document's does, has nothing else to keep the reader's place.
-export const rawOffsetFits = (reading, scroller) =>
+export const rawOffsetFits = (reading              , scroller         ) =>
   sameScroller(reading, scroller) &&
   reading.width === scroller.clientWidth &&
   (reading.revision === runtime.currentRevision ||
     (inUi(scroller) && reading[READ_BOX]?.deref() !== scroller));
-function scrollerIdentity(scroller) {
+function scrollerIdentity(scroller         ) {
   if (scroller === pageScroller) return "$page";
   return readingRegionOfBody(scroller)?.id;
 }
 
-export function restorePlace(view, region = null, currentIntent = retainUserIntent()) {
+export function restorePlace(
+  view                                 ,
+  region                       = null,
+  currentIntent             = retainUserIntent(),
+) {
   if (!view || !currentIntent()) return;
   const box = region ? effectiveScroller(region) : pageScroller;
   const body = region?.body ?? pageDocument();

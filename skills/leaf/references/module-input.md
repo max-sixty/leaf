@@ -109,7 +109,8 @@ actual binding that invoked it, including when the command reference selects a r
 A row a view draws with `Keys` names its press as data, since the view holds no node
 to close over: `message` is a message of the component's own, which a press sends to
 the instance whose view drew the row, as a click's message reaches it; a `control` may
-be a selector, naming the first element at or under the node `Keys` stands on; and
+be a selector, naming the first element at or under the node `Keys` stands on, which
+stays the control while it stands there and matches; and
 `when` may be the boolean the Model gives. A row declares at most one of `run`,
 `runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
 one that names a `control` is pressed by a click on it. `control` is the visible
@@ -444,9 +445,9 @@ type no smaller than `--lf-entry-floor`, so a widget that shows words and then o
 field on them sets those words' `font-size` to `max(var(--lf-entry-floor), 1em)`, and
 the two sizes agree.
 
-Wire the box with `wireInput(box, options)`. Enter sends on a physical keyboard,
-Shift+Enter writes a newline, and Mod+Enter sends anywhere; on a touch screen the
-visible control sends. A box for one line, such as a name, carries the boolean
+Wire the box with `wireInput(box, options)` once it is in its container, even one not
+yet on the page. Enter sends on a physical keyboard, Shift+Enter writes a newline, and
+Mod+Enter sends anywhere; on a touch screen the visible control sends. A box for one line, such as a name, carries the boolean
 attribute `one-line` before it is wired: Enter then sends from every keyboard, a
 phone's included, Shift+Enter writes nothing, and a pasted line break becomes a space.
 The options are `sendClass`, placement classes for the generated send control (default
@@ -457,7 +458,8 @@ before wiring it.
 
 `wireInput` returns `sync`, which reads or sets the whole draft, a pasted image
 included: `sync.value()` reads it, `sync.load(value)` replaces it, and `sync()` repaints
-after the box's state changes. `sync.button` is the generated send control.
+after the box's state changes. `sync.button()` returns the send control as drawn now,
+or null.
 
 `wireInput` stands the box in a frame, `.lf-compose-field`, with its send control and,
 while a send is refused, the reason, `.lf-compose-error`. The box's hint is

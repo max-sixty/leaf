@@ -1,5 +1,4 @@
-// Compiled from chart-drawing.ts by build/typescript.mjs; edit that file.
-/* The chart's Plot drawing and the geometry it presents to Leaf. Point rings are
+/* Compiled from chart-drawing.ts by build/typescript.mjs; edit that file. */ /* The chart's Plot drawing and the geometry it presents to Leaf. Point rings are
  * SVG marks in Plot's viewport, so they inherit its transform, clipping and paint
  * order. Effect UI has no portal into this externally built SVG. The chart's Mount
  * places the drawing and applies the component's selection to these marks. */
@@ -14,30 +13,39 @@ import {
   shapeOf,
 } from "./chart-points.js";
 
+
 const SVG = "http://www.w3.org/2000/svg";
 export const POINT = "point:";
 
-export const pointKey = (point) => point && { series: point.series, n: point.n };
 
-export const pointWords = (point) => {
+
+export const pointKey = (point              )                  =>
+  point && { series: point.series, n: point.n };
+
+export const pointWords = (point       ) => {
   const { name, detail } = sayPoint(point);
   return [name, ...detail].filter(Boolean).join(", ");
 };
 
-const ringRound = (mark, point) => {
+const ringRound = (mark                  , point       ) => {
   keeps(mark, "cx", String(point.x));
   keeps(mark, "cy", String(point.y));
 };
 
 /* The body as a function of Plot and the width, which returns the chart's options. The
  * newline before the closing parenthesis ends a trailing line comment. */
-export const compile = (source) =>
+export const compile = (source        )           =>
   new Function("Plot", "width", `"use strict";\nreturn (\n${source}\n);`);
 
 /* The options one drawing is made from, made afresh for each so that no mark Plot has
  * already rendered is handed to it a second time. */
-function drawOptions(body, Plot, width, height) {
-  const spec = body(Plot, width);
+function drawOptions(
+  body          ,
+  Plot                    ,
+  width        ,
+  height        ,
+) {
+  const spec              = body(Plot, width);
   // Plot's own examples end in Plot.plot(...), which returns the drawing rather than
   // its options, at a width the body chose.
   if (spec instanceof Node)
@@ -61,7 +69,7 @@ function drawOptions(body, Plot, width, height) {
  * and all the page hears is the browser's "Trailing garbage" about a transform, logged
  * from Plot's bundle. The chart names the mark and the option instead. */
 const OFFSETS = ["dx", "dy", "marginTop", "marginRight", "marginBottom", "marginLeft"];
-function offsetsAreNumbers(marks, place = "marks") {
+function offsetsAreNumbers(marks         , place = "marks") {
   if (!Array.isArray(marks)) return;
   marks.forEach((mark, index) => {
     const at = `${place}[${index}]`;
@@ -75,11 +83,13 @@ function offsetsAreNumbers(marks, place = "marks") {
   });
 }
 
-function drawPlot(bundle, body, width, height) {
+
+
+function drawPlot(bundle            , body          , width        , height        ) {
   const { Plot } = bundle;
   const options = drawOptions(body, Plot, width, Math.max(1, height));
   const points = readPoints(bundle, options.marks);
-  let built = Plot.plot({
+  let built                              = Plot.plot({
     ...options,
     marks: [options.marks, points.marks],
   });
@@ -152,30 +162,30 @@ function drawPlot(bundle, body, width, height) {
 }
 
 export class ChartDrawing {
-  #found = new Map();
-  nodes;
-  plotHeight;
+           #found = new Map                                             ();
+           nodes         ;
+           plotHeight        ;
 
-  constructor(bundle, body, width, height) {
+  constructor(bundle            , body          , width        , height        ) {
     this.nodes = drawPlot(bundle, body, width, height);
     this.plotHeight = Math.max(1, height);
   }
 
-  get reading() {
+  get reading()          {
     return this.nodes.reading;
   }
 
-  point(key) {
+  point(key                 ) {
     return key ? (this.reading.series[key.series]?.[key.n] ?? null) : null;
   }
 
-  datum(id) {
+  datum(id        ) {
     return id.startsWith(POINT)
       ? datumPoint(this.reading, id.slice(POINT.length))
       : null;
   }
 
-  hit(x, y) {
+  hit(x        , y        ) {
     const screen = this.nodes.svg.getScreenCTM();
     if (!screen) return null;
     const at = new DOMPoint(x, y).matrixTransform(screen.inverse());
@@ -184,7 +194,7 @@ export class ChartDrawing {
 
   // Find only the marks a comment or a series' endpoints need. Plot may have
   // replaced a shape using a render transform since the last ask.
-  part(id, locate) {
+  part(id        , locate                    ) {
     let found = this.#found.get(id);
     if (
       found &&
@@ -207,7 +217,7 @@ export class ChartDrawing {
     return found?.part ?? null;
   }
 
-  partAt(point) {
+  partAt(point       ) {
     return {
       id: POINT + datumOf(point),
       element: shapeOf(this.reading, point) ?? this.nodes.aim,
@@ -215,7 +225,7 @@ export class ChartDrawing {
     };
   }
 
-  #mark(point) {
+  #mark(point       ) {
     const mark = document.createElementNS(SVG, "circle");
     mark.setAttribute("r", "7");
     ringRound(mark, point);
@@ -223,7 +233,7 @@ export class ChartDrawing {
     return mark;
   }
 
-  present(at, away) {
+  present(at              , away              ) {
     const { ring, rule, aim } = this.nodes;
     keeps(ring, "display", at ? null : "none");
     if (at) {

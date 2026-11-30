@@ -1,5 +1,4 @@
-// Compiled from application.ts by build/typescript.mjs; edit that file.
-/* Fixed composition root for browser state, optimistic work, and presentation.
+/* Compiled from application.ts by build/typescript.mjs; edit that file. */ /* Fixed composition root for browser state, optimistic work, and presentation.
 
    Importing this module is inert. leaf.js supplies the concrete feature views once and
    mounts the application before widget upgrade; exported functions are stable closures
@@ -65,23 +64,142 @@ import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
 import { raiseError } from "../transport/errors.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** What host hands the factory of the margin overlay
  * (annotations/annotation-overlay/margin-projection.js, `createMarginProjection`). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** The application's routes under Leaf's widget services (host/mounted.js). */
+
+
+
+
+
+
+
+
+
+
 
 const commandDispatch = createCommandDispatch();
 
-let application = null;
+let application                                              = null;
 const app = () => {
   if (!application) throw new Error("Leaf application has not been mounted");
   return application;
 };
 
-export function mountApplication(dependencies) {
+export function mountApplication                               (
+  dependencies                                  ,
+) {
   if (application) throw new Error("Leaf application mounted twice");
   const mounted = createApplication(dependencies);
   application = mounted;
@@ -104,7 +222,9 @@ export function mountApplication(dependencies) {
   return mounted;
 }
 
-function createApplication(dependencies) {
+function createApplication                               (
+  dependencies                                  ,
+) {
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
   setPresentationFailureReporter(reportCarried);
   const { ledger } = commandDispatch;
@@ -115,15 +235,16 @@ function createApplication(dependencies) {
     fabAnchorAt: dependencies.activeActionAnchor,
     targetPickerOpen: dependencies.targetPickerOpen,
   });
-  let threadPresenter;
-  let stateApplication;
+  let threadPresenter                                             ;
+  let stateApplication                                                       ;
   let queuedInvalidation = false;
 
   const stateApplying = () => stateApplication?.isApplying() ?? false;
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
-  const openPageThread = (...args) => threadDestinations.openPageThread(...args);
+  const openPageThread                                       = (...args) =>
+    threadDestinations.openPageThread(...args);
 
   // Retire the entries the ledger's lifecycle says wait only for release, once every
   // region that draws them has committed the reading that no longer does.
@@ -159,7 +280,7 @@ function createApplication(dependencies) {
     return true;
   };
 
-  const releasePendingSafely = (context) => {
+  const releasePendingSafely = (context        ) => {
     void releasePending().catch((error) => reportCarried(error, context));
   };
 
@@ -184,7 +305,7 @@ function createApplication(dependencies) {
   // A widget's drawn marks reach it through `projectMarked` (element-data.js).
   createDataProjection({ invalidateDom });
 
-  let delivery;
+  let delivery                                   ;
   const presentThread = () => threadPresenter.present();
   // A mechanical repaint — a draft, a hover, a narrowing — owes only the threads.
   // The presentation coordinator has already reported any paint that failed, once, for
@@ -192,7 +313,7 @@ function createApplication(dependencies) {
   // same fault a second time.
   const refreshThread = () => presentThread().catch(() => undefined);
 
-  function afterEnqueue(entry) {
+  function afterEnqueue(entry                ) {
     // Enqueue has already published and claimed its presentation, whose coordinator
     // reports any failed paint. The entry's answer describes the server's durable
     // decision, so a local announcement failure is reported here rather
@@ -241,7 +362,7 @@ function createApplication(dependencies) {
 
   // The one bookkeeping door (delivery.js): the page draws the versions read as it
   // sends them, and they stand read or unread again by whatever the answer says.
-  const markRead = async (messages) => {
+  const markRead = async (messages                  ) => {
     applicationState.markRead(messages);
     try {
       return await deliverBookkeeping({ kind: "read", messages }, receiveState);
@@ -272,7 +393,7 @@ function createApplication(dependencies) {
   // starts as a send from Leaf's own comment box does
   // (annotations/composing/selection.js): once the thread presentation draws it, with
   // the page left where it stands, and only while the user hasn't moved on.
-  const startThread = (command) => {
+  const startThread = (command               ) => {
     const intent = retainUserIntent();
     const started = threadActions.create(command);
     if (started)
@@ -354,13 +475,13 @@ function createApplication(dependencies) {
   // age of a message in a card a gesture just opened, so it follows its own reads until
   // the presenter's next paint reads them all again, or until its caller stops it, and
   // a change to one, such as the clock, repaints through the presenter.
-  const following = new Set();
+  const following                  = new Set();
   const forget = () => {
     for (const stop of following) stop();
   };
-  const follow = (draw) => {
+  const follow =    (draw         )                                 => {
     let first = true;
-    let drawn;
+    let drawn               ;
     const stopEffect = effect(() => {
       if (first) {
         first = false;
@@ -374,7 +495,7 @@ function createApplication(dependencies) {
       stopEffect();
     };
     following.add(stop);
-    return { drawn: drawn, stop };
+    return { drawn: drawn     , stop };
   };
   const renderAnnotations = () => {
     forget();
@@ -390,7 +511,7 @@ function createApplication(dependencies) {
   // ages the margin shows are followed with the rest of what this paint reads, so a
   // commit that moves one and the clock repaint them by the same proof.
   const annotationInputs = readPart(annotationSelection);
-  let marginPresentation = null;
+  let marginPresentation                                                 = null;
   const mountAnnotations = () => {
     const presentation = applicationPresenter({
       region: "annotations",
@@ -478,7 +599,7 @@ function createApplication(dependencies) {
     marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
     read,
   });
-  const accountPending = (events) => {
+  const accountPending = (events                                      ) => {
     ledger.present(events);
     releasePendingSafely("receipt presentation");
   };
@@ -497,7 +618,7 @@ function createApplication(dependencies) {
     queuedInvalidation = false;
     return invalidateDom();
   };
-  const receiveState = (state) =>
+  const receiveState = (state                                                   ) =>
     installedState
       .receiveState(state)
       // External wakes read the latest semantic root, including local gestures made
@@ -513,7 +634,7 @@ function createApplication(dependencies) {
         await receiveState(state).catch((error) =>
           reportCarried(error, "state in refused event response"),
         );
-      let dependents = [];
+      let dependents                                   = [];
       await installedState.runSerialized(async () => {
         dependents = ledger.refuse(entry);
         const prepared = invalidateDom();
@@ -558,7 +679,12 @@ function createApplication(dependencies) {
   // The widgets whose element has `threadOutlets` (records/thread/surfaces.js), registered
   // for as long as they stand.
   const watchThreadSurfaces = () => watchSurfaces(threadSurfaceCommands);
-  const placePageThreads = (owner, render) => {
+  const placePageThreads
+
+
+
+
+                                               = (owner, render) => {
     requirePageAnnotations();
     return registerPageConsumer(owner, render, threadSurfaceCommands);
   };
@@ -574,9 +700,14 @@ function createApplication(dependencies) {
   // A presentation that makes room for the agent's answer to the user's last turn
   // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
-    owner,
-    { render, reveal, answersAtOnce = false, messagesAside = false },
-    onFailure = undefined,
+    owner         ,
+    {
+      render,
+      reveal,
+      answersAtOnce = false,
+      messagesAside = false,
+    }                                                ,
+    onFailure                           = undefined,
   ) => {
     const reader = createPrimaryReader(
       owner,
@@ -602,14 +733,15 @@ function createApplication(dependencies) {
       },
     };
   };
-  let yielding = null;
-  let authored = null;
+  let yielding                                                                    =
+    null;
+  let authored                           = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
       yielding.attached = attachPresentation(yielding.owner, yielding.spec);
   };
   // A package's reader takes the place from the chrome's.
-  const takePlace = (entry) => {
+  const takePlace = (entry                   ) => {
     const previous = yielding;
     const displaced = previous?.attached;
     const handOff = previous?.attached ? previous.spec.yielded() : null;
@@ -638,14 +770,18 @@ function createApplication(dependencies) {
   // the place, and the thread open in the panel, back. It gives way on the next frame,
   // once the failed pass has rejected the `update` that asked for it, unless a later
   // pass of its own has painted by then.
-  const fallBack = (entry) => {
+  const fallBack = (entry                   ) => {
     if (authored !== entry || !entry.attached?.reader.failed) return;
     entry.attached.detach();
     entry.attached = null;
     restoreYielding();
   };
-  const presentThreads = (owner, spec, install) => {
-    const entry = { owner, spec, attached: null };
+  const presentThreads =                             (
+    owner         ,
+    spec   ,
+    install                                       ,
+  ) => {
+    const entry                       = { owner, spec, attached: null };
     install(entry);
     let active = true;
     return Object.freeze({
@@ -662,7 +798,7 @@ function createApplication(dependencies) {
         active = false;
         entry.attached?.detach();
         entry.attached = null;
-        const yieldingEntry = yielding;
+        const yieldingEntry                           = yielding;
         if (yieldingEntry === entry) yielding = null;
         if (authored === entry) {
           authored = null;
@@ -684,8 +820,9 @@ function createApplication(dependencies) {
     threadDestinations,
     read,
     mountRead: read.mount,
-    registerThreadPresentation: (owner, spec) => presentThreads(owner, spec, takePlace),
-    registerChromeThreadPresentation: (owner, spec) =>
+    registerThreadPresentation: (owner         , spec                  ) =>
+      presentThreads(owner, spec, takePlace),
+    registerChromeThreadPresentation: (owner         , spec              ) =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
@@ -714,7 +851,7 @@ function createApplication(dependencies) {
     // Goes to an obligation by its id, which is also its row's on an On list: an
     // update's or a to-do's at its row's arrival, a question asked in words at its
     // message, and any other where the walk would.
-    openObligation(id) {
+    openObligation(id        ) {
       const item = readObligations().byId.get(id);
       if (!item) return Promise.resolve(false);
       if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
@@ -728,21 +865,31 @@ function createApplication(dependencies) {
       return dependencies.goToObligation(item);
     },
     // The On Me walk within one region (panel/queue-walk.js), the walk an `lf-tally` steps.
-    nextObligation: (options) => dependencies.nextObligationWithin(options),
+    nextObligation: (
+      options                                                                ,
+    ) => dependencies.nextObligationWithin(options),
     startFeed: feed.startFeed,
     wireInput: dependencies.wireInput,
   };
   return mounted;
 }
 
-export const dispatchWidget = commandDispatch.dispatchWidget;
+export const dispatchWidget
+
+                    = commandDispatch.dispatchWidget;
 // A widget can draw before the application mounts, as one a page's own script defines
 // does. No document-wide presenter exists yet then, and each presents the document as
 // it stands when the mount registers it, so the request has nothing to reach.
-export const invalidateDom = () =>
+export const invalidateDom
+
+                   = () =>
   application ? application.invalidateDom() : Promise.resolve();
 export const post = commandDispatch.post;
-export const placePageThreads = (...args) => app().placePageThreads(...args);
-export const registerThreadPresentation = (...args) =>
+export const placePageThreads
+
+                      = (...args) => app().placePageThreads(...args);
+export const registerThreadPresentation
+
+                                = (...args) =>
   app().registerThreadPresentation(...args);
-export const wireInput = (...args) => app().wireInput(...args);
+export const wireInput            = (...args) => app().wireInput(...args);

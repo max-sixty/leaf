@@ -66,12 +66,12 @@ tells the widget of a change, so the current choice is in the component's Model,
 disclosure's fold, stays in the browser, and Leaf keeps it (below).
 
 A native `<details>` a widget draws holds its own fold, and Leaf keeps that fold for the
-tab where the view gives the disclosure `data-lf-open-key` as it creates it. The key is
-nonempty and used by no other value in this tab's store, such as the widget's id joined
-to the part the disclosure folds, and the view gives the same key whenever it draws that
-fold again. Leaf reads the key once, as it first sees the disclosure. Leave the key out
-where nothing makes it unique, as for a widget with no id. Page markup refuses the
-attribute: it is for disclosures a widget draws.
+tab where the view gives the disclosure `data-lf-open-key` as it creates it. The key
+is nonempty and names the fold among the disclosures the widget draws, such as the part
+it folds, and the view gives the same key whenever it draws that fold again. Leaf keeps
+it under the element of the widget that drew it, apart from the choices `KeepInTab`
+keeps, so it keeps nothing for a widget with no `id`. Leaf reads the key once, as it first sees the disclosure. Page markup refuses
+the attribute: it is for disclosures a widget draws.
 
 Leaf keeps the fold of a disclosure drawn as Leaf starts its widgets or later, which is
 every disclosure a widget draws, and restores it before the disclosure first paints,
@@ -281,7 +281,7 @@ object `drawn` names, so the Mount compares that object as itself: a `Schema.Any
 as above, does, while a Schema of the value's fields compares field by field, hears
 nothing of a new delivery holding the same data, and leaves the rows marked with the
 earlier one's revision, unless it compares by identity
-(`Schema.overrideToEquivalence(() => (a, b) => a === b)`). Equal primitive values
+(`Schema.overrideToEquivalence(Equivalence.strictEqual)`). Equal primitive values
 share a revision. Where the words come later than the draw, as from a renderer a
 Mount awaits, the marks follow the words: the Mount prepares the words, then sends a
 message naming the value they show, or no value where they failed to draw; the draw that message starts writes the marks
@@ -292,15 +292,19 @@ and the marks mean nothing.
 
 ### Asynchronous reads
 
-A value the view draws that an asynchronous read gives is an Effect UI query, named in
-`queries` and drawn from `h.queries`. Its args hold all the result depends on, such as
-the text to highlight, or a file's revision beside its path, since a query answers equal
-args from its cache. Effect UI drops a read that newer args replace and keeps the last
-success while they load, so the Model holds no request number, stale check or copy of
-the result, only what the user did with it, such as a draft and its base. While the
-result is `waiting`, the view issues `HoldPresentation` from `/runtime/effect-widget.js`
-on a node it draws, which holds the page's presentation from before that draw commits
-until a draw removes the node:
+A read whose result the widget follows for its current inputs is an Effect UI query,
+named in `queries` and drawn from `h.queries`. Its args hold every input the result is
+made from, such as the text to highlight and its language, since Effect UI answers
+equal args from its cache. The Model holds no request number or copy of the result,
+only what the user did. While new args load, the result keeps the last success with
+`waiting` set, so a view that would mislead by drawing it checks `waiting`.
+
+A read that must complete as a step of an operation on the user's own work is a
+Command, as the file editor's `ReadFile` is ("Editing a bound file"), and `update`
+applies its answer to the Model as it stands when the answer arrives.
+
+While a query's result is `waiting`, the view holds the page's presentation with
+`HoldPresentation` from `/runtime/effect-widget.js`, on a node it draws:
 
 ```js
 import {
@@ -316,7 +320,6 @@ import { defineWidget, HoldPresentation } from "/runtime/effect-widget.js";
 class Highlight extends Query.Service()("lf-snippet/Highlight", {
   args: { source: Schema.String },
   success: Schema.Array(Schema.String),
-  error: Schema.String,
   staleTime: "1 hour",
 }) {}
 
@@ -336,13 +339,14 @@ const Snippet = Html.component({
     const pre = lines.waiting
       ? h.pre.onMount(HoldPresentation({ host: h.props.host }))
       : h.pre;
-    const shown = AsyncResult.isSuccess(lines) ? lines.value : [h.props.source];
+    const shown =
+      AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
     return pre.children(...shown.map((line) => h.span.children(line)));
   },
 });
 
 const highlighted = Highlight.toLayer(({ source }) =>
-  Effect.tryPromise({ try: () => highlight(source), catch: () => "unhighlighted" }),
+  Effect.promise(() => highlight(source)),
 );
 defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
   inputs: (element) => ({
@@ -352,10 +356,9 @@ defineWidget("lf-snippet", Component.provide(Snippet, highlighted), {
 });
 ```
 
-Words that carry data marks name the delivery whose words are on screen ("Marking drawn
-data"), which a success kept while newer args load can't name, so they take that
-section's form, which keeps the earlier words, and the reader's place, until the new
-ones are ready.
+Words that carry data marks take the form "Marking drawn data" gives, which keeps the
+earlier words until the new ones are ready, since a success kept while newer args load
+names no delivery.
 
 ### Time readings
 

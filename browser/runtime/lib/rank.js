@@ -1,5 +1,4 @@
-// Compiled from rank.ts by build/typescript.mjs; edit that file.
-/* Rank keys: where a unit stands among its container's siblings, as a coordinate of its
+/* Compiled from rank.ts by build/typescript.mjs; edit that file. */ /* Rank keys: where a unit stands among its container's siblings, as a coordinate of its
    own. Nothing here reads the page: each function takes the state it works on.
 
    A position record carries a rank rather than an index. A rank is a base-36 fraction
@@ -26,45 +25,46 @@
 const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 /** The rank of the unit at `index` in its authored container. */
-export const authoredRank = (index) =>
+export const authoredRank = (index        ) =>
   "z".repeat(Math.floor(index / 35)) + DIGITS.charAt((index % 35) + 1);
 
 /** The order a container lists its units in: by rank, ties by id.
  * @param ranks each unit's rank by id */
-export const byRank = (ranks) => (a, b) => {
-  const left = ranks[a];
-  const right = ranks[b];
-  if (left !== undefined && right !== undefined && left !== right)
-    return left < right ? -1 : 1;
-  return a < b ? -1 : a > b ? 1 : 0;
-};
+export const byRank =
+  (ranks                                  ) => (a        , b        ) => {
+    const left = ranks[a];
+    const right = ranks[b];
+    if (left !== undefined && right !== undefined && left !== right)
+      return left < right ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  };
 
 // A key strictly between `before` ("" is the start) and `after` (null is the end).
 // Equal bounds have nothing between them, so the key ties and ids decide. An open end
 // steps one digit past its neighbour rather than halving the gap, so a column that only
 // ever grows at one end gains a character per 35 drops rather than per 5; an empty
 // container starts in the middle.
-function rankBetween(before, after) {
+function rankBetween(before        , after               )         {
   if (after === null) return before ? rankAfter(before) : "i";
   if (!before) return rankBefore(after);
   if (before >= after) return before;
   return midpoint(before, after);
 }
 
-function rankAfter(key) {
+function rankAfter(key        )         {
   const digit = DIGITS.indexOf(key.charAt(0));
   if (digit < DIGITS.length - 1) return DIGITS.charAt(digit + 1);
   return "z" + (key.length > 1 ? rankAfter(key.slice(1)) : "1");
 }
 
-function rankBefore(key) {
+function rankBefore(key        )         {
   if (key.length > 1 && key.charAt(0) !== "0") return key.charAt(0);
   const digit = DIGITS.indexOf(key.charAt(0));
   if (digit > 1) return DIGITS.charAt(digit - 1);
   return "0" + (key.length > 1 ? rankBefore(key.slice(1)) : "z");
 }
 
-function midpoint(before, after) {
+function midpoint(before        , after               )         {
   if (after !== null) {
     let n = 0;
     while ((before[n] ?? "0") === after[n]) n += 1;
@@ -81,7 +81,18 @@ function midpoint(before, after) {
  * lists in `container`, and keeps it there however other units move: a widget's own
  * reading of where a gesture dropped it. `value` maps each container's id to its
  * units' ids in order, and `ranks` gives each unit's rank. */
-export function rankAt({ value, ranks }, container, index, unit) {
+export function rankAt(
+  {
+    value,
+    ranks,
+  }
+
+
+   ,
+  container        ,
+  index        ,
+  unit        ,
+) {
   const members = value[container];
   if (!members) throw new Error(`Unknown position container ${container}`);
   const others = members.filter((id) => id !== unit);

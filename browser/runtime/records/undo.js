@@ -1,5 +1,4 @@
-// Compiled from undo.ts by build/typescript.mjs; edit that file.
-/* Undo: the ⌘Z walk and the one door every withdrawal goes through.
+/* Compiled from undo.ts by build/typescript.mjs; edit that file. */ /* Undo: the ⌘Z walk and the one door every withdrawal goes through.
 
    The server's view of the shown revision lists, newest first, the user's gestures this
    document can take back (`served_state/document.py`); nothing here judges an entry
@@ -178,12 +177,69 @@ import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
 import { signal } from "/vendor/signals-core.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /** The fields a withdrawal reads, shared by an admitted event and a locally drawn gesture. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const WAIT = "Wait for the current change to finish before undoing";
 
 // A widget as the chrome names it on this page, else the word for its kind.
-function widgetNamed(id) {
+function widgetNamed(id                           ) {
   const element = elementById(id);
   if (!element) return "a widget";
   const label = addressableLabel(element);
@@ -193,7 +249,10 @@ function widgetNamed(id) {
 // What an action did, from the server's reading of it in its own document. The verbs
 // are core's: a widget's own verb, such as `move` or `edit`, may read as a noun, so a
 // verb with no record form core knows is quoted as what was recorded.
-function actionWords(event, gesture) {
+function actionWords(
+  event                                 ,
+  gesture                     ,
+) {
   const widget = widgetNamed(event.widget);
   switch (gesture?.form) {
     case "choice":
@@ -220,14 +279,18 @@ function actionWords(event, gesture) {
 }
 
 // Where a reaction stands, as Threads names its anchor.
-function reactionPlace(event) {
+function reactionPlace(event
+
+
+
+ ) {
   if (event.kind === "reply") return "the reply";
   if (!event.anchor) return "the page";
   return anchorLabel(event.anchor, event.about);
 }
 
 // What a gesture did, in the words the page holds for it now.
-function gestureWords(event, gesture) {
+function gestureWords(event           , gesture                     ) {
   if (event.emoji) return `${event.emoji} reaction on ${reactionPlace(event)}`;
   switch (event.kind) {
     case "resolve":
@@ -259,7 +322,7 @@ function gestureWords(event, gesture) {
 // doesn't show it. Taking a comment back removes its thread unless an answer stands on
 // it, which only the server's reading says, so its place is its passage, never the
 // thread.
-function placeOf(event) {
+function placeOf(event           )                   {
   const message =
     event.kind === "edit"
       ? event.message
@@ -290,7 +353,9 @@ function placeOf(event) {
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
 // Null for a deletion, whose words come back on the message, and every other gesture
 // that wrote none.
-function writtenIn(event) {
+function writtenIn(
+  event           ,
+)                                                                                {
   const text = event.text ?? "";
   switch (event.kind) {
     case "comment": {
@@ -319,7 +384,7 @@ function writtenIn(event) {
 
 // Whether the user sees any of a destination (an element or a Range) where the glides
 // under way leave it, past whatever covers it where it comes to rest.
-const seen = (where) => {
+const seen = (where                                    ) => {
   const holder = where && placeHolder(where);
   return Boolean(where && holder && seenLanded(holder, placeBox(where), true));
 };
@@ -334,9 +399,17 @@ export function createUndo({
   threadPlace,
   arrive,
   resumeDraft,
-}) {
+}
+
+
+
+
+
+
+
+ ) {
   // The edit this page last discarded, while it can be taken back (`keepDiscard`).
-  const discard = signal(null);
+  const discard = signal                (null);
   // The attempts of the gestures on their way to the log, less those it refused.
   const sending = () =>
     readApplication().unresolved.flatMap((entry) =>
@@ -357,8 +430,8 @@ export function createUndo({
   }
   // Kept while its gesture can still be taken back.
 
-  const gestures = new Map();
-  function retainGesture(attempt, facts) {
+  const gestures = new Map                      ();
+  function retainGesture(attempt        , facts              ) {
     const live = takeable();
     if (live)
       for (const kept of gestures.keys()) if (!live.has(kept)) gestures.delete(kept);
@@ -367,7 +440,7 @@ export function createUndo({
   // What a discard was an edit of: a rewrite's message by its words, as taking a
   // rewrite back says it, else the element its box stood in, as an action's undo names
   // its widget.
-  const editOf = ({ message: id, widget }) => {
+  const editOf = ({ message: id, widget }         ) => {
     if (id === null) return widgetNamed(widget);
     const message = threadNamed(id)?.msgs.find((one) => one.id === id);
     return message ? quoted(messageWords(message), 48) : "a message";
@@ -375,7 +448,7 @@ export function createUndo({
   // What taking `event` back takes: by the name its gesture was acknowledged by where
   // this page made it, else in the words the page holds for it now; a discard by the
   // words taking it back gives back.
-  const said = (event) => {
+  const said = (event                     ) => {
     if (event.kind === "discard") return `discarded an edit of ${editOf(event)}`;
     // By attempt as well, since an action still in the ledger goes by its pending id.
     const gesture = runtime.undo.find(
@@ -389,7 +462,8 @@ export function createUndo({
     );
   };
   // ...and how long ago it was made, as one clause (the header).
-  const takes = (event) => [said(event), ago(event.ts)].filter(Boolean).join(" ");
+  const takes = (event                     ) =>
+    [said(event), ago(event.ts)].filter(Boolean).join(" ");
 
   // The gesture ⌘Z would take on the list the page holds now.
   const head = () => {
@@ -421,7 +495,8 @@ export function createUndo({
     const { view } = readApplication().effective;
     if (!held || !view) return null;
     const { seq, attempts } = held.before;
-    const newer = (attempt) => attempt === undefined || !attempts.has(attempt);
+    const newer = (attempt                    ) =>
+      attempt === undefined || !attempts.has(attempt);
     return view.undo.some(({ event }) => event.seq > seq && newer(event.attempt)) ||
       sending().some(newer)
       ? null
@@ -439,7 +514,7 @@ export function createUndo({
   // the page can honestly offer, whether or not its own POST has answered, and only
   // an action's withdrawal can name its target before the log does, so a message
   // the log has not taken waits for its answer.
-  function withdrawable(event) {
+  function withdrawable(event           ) {
     if (event.kind !== "action" && String(event.id).startsWith(PENDING)) return false;
     return !applicationState
       .unpresented()
@@ -453,7 +528,7 @@ export function createUndo({
 
   // The one withdrawal door. Returns null when the page refuses the withdrawal now,
   // otherwise the delivery, which yields the admitted undo or null.
-  function withdraw(event) {
+  function withdraw(event           ) {
     if (!withdrawable(event)) {
       raiseError(WAIT);
       return null;
@@ -479,20 +554,20 @@ export function createUndo({
   }
 
   // The page's own drawings of a thread: in the panel, on a seat or beside its passage.
-  const drawingsOf = (id) => [
+  const drawingsOf = (id        ) => [
     ...[...document.querySelectorAll(THREAD)].filter(
       (node) => drawnThreadId(node) === id,
     ),
     surfaceFocusTarget(id, { part: "thread" }),
   ];
-  const inView = (place) =>
+  const inView = (place           ) =>
     [
       ...(place.thread ? [threadPlace(place.thread), ...drawingsOf(place.thread)] : []),
       ...place.nodes,
     ].some(seen);
 
   // Whether `event`'s place stands out of view, so taking it back travels there.
-  function outOfView(event) {
+  function outOfView(event           ) {
     const place = placeOf(event);
     return place !== null && !inView(place);
   }
@@ -503,7 +578,11 @@ export function createUndo({
   // widget's seat, the route doesn't travel, and `travel` is the route's too. A return
   // adds no Back step (records/history.js), whether an undo or the log refusing a
   // settlement asked for it.
-  function returnToThread(id, intent, { travel = true } = {}) {
+  function returnToThread(
+    id        ,
+    intent            ,
+    { travel = true }                       = {},
+  ) {
     const drawn = drawingsOf(id).some((node) => node && !inChrome(node) && seen(node));
     return openThread(id, {
       part: "thread",
@@ -514,13 +593,13 @@ export function createUndo({
   }
 
   // Whether this page made the settlement `event` is.
-  const settledHere = (event) =>
+  const settledHere = (event           ) =>
     Boolean(event.attempt && gestures.get(event.attempt)?.settled);
 
   // Go to what the gesture changed, under the intent of the press that asked for it,
   // travelling there where `travel` says the place stood out of view. Neither route
   // adds a Back step, and an element is arrived at where it stands (the header).
-  function show(event, intent, travel = true) {
+  function show(event           , intent            , travel          = true) {
     const place = placeOf(event);
     if (place?.message)
       return openThread(place.message, {
@@ -555,7 +634,7 @@ export function createUndo({
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the
   // nodes at its place still drawn, else the thread a message it took away was in.
-  function tint(event) {
+  function tint(event           ) {
     const place = placeOf(event);
     if (!place) return;
     const drawn = place.nodes.filter((node) => node?.isConnected);
@@ -580,7 +659,7 @@ export function createUndo({
   // are read before the withdrawal, which takes the settlement's mark with it. What it
   // changed is tinted once the user is there. Only a place out of view is travelled to;
   // a thread in view opens where the user stands.
-  function walkTo(event) {
+  function walkTo(event           ) {
     const settled = settledHere(event);
     const away = outOfView(event);
     const travels = settled || away;
@@ -599,7 +678,7 @@ export function createUndo({
   // (records/drafts.js, `giveBackWords`), and the user is put in their box where Resume writing
   // opens it, which is tinted once they stand in it. The box is the discard's place, so
   // the route travels where it stood out of view, as for any undo.
-  async function takeDiscard(held) {
+  async function takeDiscard(held         ) {
     const intent = retainUserIntent();
     const taken = takes(held);
     discard.value = null;
@@ -626,7 +705,7 @@ export function createUndo({
   // or its withdrawal by any route, takes the notice away. The user chose dropping the
   // press over keeping one that took back its own gesture while the ⌘Z it showed took
   // the newer one: a press showing ⌘Z does what ⌘Z does.
-  const offerUndo = (attempt) => ({
+  const offerUndo = (attempt        )              => ({
     action: "undo",
     get command() {
       return next()?.attempt === attempt ? "history.undo" : null;
@@ -636,7 +715,7 @@ export function createUndo({
 
   // A box's Discard or Escape is a gesture of the user's (the header), kept until
   // another takes its place or the document reloads.
-  function keepDiscard({ at, ...discarded }) {
+  function keepDiscard({ at, ...discarded }           ) {
     const attempt = randomId();
     // What it was an edit of, read while its box stands: a rewrite's message, else the
     // element a press on the box aims at.
@@ -708,7 +787,7 @@ export function createUndo({
         ? held.kind === "discard" || withdrawable(held)
         : !unaccountedGesture() && Boolean(undoable());
     },
-    run: (...args) => undoLast(...args),
+    run: (...args                             ) => undoLast(...args),
   });
 
   return {

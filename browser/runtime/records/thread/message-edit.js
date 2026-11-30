@@ -1,5 +1,4 @@
-// Compiled from message-edit.ts by build/typescript.mjs; edit that file.
-/* The user rewriting a message of their own, where the message stands.
+/* Compiled from message-edit.ts by build/typescript.mjs; edit that file. */ /* The user rewriting a message of their own, where the message stands.
 
    A message the user wrote with words is theirs to rewrite (`editable`), and the rewrite
    is a turn the agent answers (events.md, `edit`). Two facts make up a rewrite, each
@@ -132,16 +131,40 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
 import { signal } from "/vendor/signals-core.js";
+import { afterDraw } from "../../readings/effect-root.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // What a message's view answers by opening its rewrite, as a press on its Edit control.
 export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 // message id -> {view, thread}: the view drawing its editor, null once that view is
 // gone, and the key of its thread.
-const open = new Map();
+const open                                                              = new Map();
 // Rewrites whose words are on their way to the log: neither open nor kept.
-const sending = new Set();
+const sending = new Set        ();
 // Moves each time any reader draws a message (`messageDrawn`, called by
-// MessageView.present). Which of the user's messages can be rewritten is read off the
+// MessageHandle.present). Which of the user's messages can be rewritten is read off the
 // views a reader drew, so the reply box's ↑ row reads this to be reflected again
 // whenever a draw may have changed that (dom/keyboard/scopes.js), whichever reader drew.
 const drawn = signal(0);
@@ -151,7 +174,7 @@ export const messageDrawn = () => {
 
 // Whether `view` draws the editor for message `id`: the view holding it, or the first to
 // ask once no view does.
-export function holdsMessageEdit(id, view) {
+export function holdsMessageEdit(id        , view               ) {
   const holder = open.get(id);
   if (!holder) return false;
   if (holder.view !== null && holder.view !== view) return false;
@@ -160,7 +183,7 @@ export function holdsMessageEdit(id, view) {
 }
 
 // The view drawing `id`'s editor is gone; the next view of the message takes it.
-export function releaseMessageEdit(id, view) {
+export function releaseMessageEdit(id        , view               ) {
   const holder = open.get(id);
   if (holder?.view === view) holder.view = null;
 }
@@ -169,7 +192,7 @@ export function releaseMessageEdit(id, view) {
 // elsewhere, in another reader of the thread, draws the message as it stands again, so
 // one editor shows it; and one rewrite stands open in a thread unless the user changed
 // its words, so another left as its message says it closes, whichever reader holds it.
-function openMessageEdit(id, view, thread) {
+function openMessageEdit(id        , view               , thread        ) {
   for (const [other, holder] of [...open]) {
     if (other === id || holder.thread !== thread) continue;
     // One no view draws any longer closes as an editor would: words the user left as
@@ -183,23 +206,41 @@ function openMessageEdit(id, view, thread) {
 }
 
 // Whether a rewrite of `id` holds words no editor shows: a reload's or a refusal's.
-export const keptRewrite = (id) =>
+export const keptRewrite = (id        ) =>
   !open.has(id) && !sending.has(id) && draftHasContent(rewriteContext(id));
 
 // Call `changed` on news of the words of a rewrite of `id`, from this tab or another.
 // Returns the unsubscribe.
-export const watchRewrite = (id, changed) => watchDraft(rewriteContext(id), changed);
+export const watchRewrite = (id        , changed            ) =>
+  watchDraft(rewriteContext(id), changed);
+
+// The requests from outside a thread to open a rewrite (`openMessageEditIn`), by the
+// message's id, each waiting for the rewrite's editor to take the user (`enter`).
+const entering                                                       = new Map();
+
+/** No rewrite of message `id` opens for the request waiting on one, as where the reading
+ *  its drawing holds by then no longer lets the user rewrite it, which answers none. */
+export function noRewrite(id        ) {
+  entering.get(id)?.(null);
+  entering.delete(id);
+}
 
 // Open the rewrite of message `id` where `thread`, a drawn thread, shows it, and answer
-// the box its words are in: none where the thread does not draw that message as one the
-// user may rewrite.
-export function openMessageEditIn(thread, id) {
+// the box its words are in once its editor has taken the user: none where the thread
+// does not draw that message as one the user may rewrite, whose element leaves the
+// request uncancelled (records/thread/transcript.js), and none for a request a newer
+// one for the same message replaced.
+export function openMessageEditIn(thread                , id        ) {
   const message = thread?.querySelector(messageWithId(id));
-  message?.dispatchEvent(new CustomEvent(OPEN_MESSAGE_EDIT));
-  return (
-    message?.querySelector(`:scope > .lf-msg-body > .lf-msg-editor ${TEXT_FIELD}`) ??
-    null
-  );
+  return new Promise                        ((entered) => {
+    entering.get(id)?.(null);
+    entering.set(id, entered);
+    const request = new CustomEvent(OPEN_MESSAGE_EDIT, { cancelable: true });
+    if (!message || message.dispatchEvent(request)) {
+      entering.delete(id);
+      entered(null);
+    }
+  });
 }
 
 /** One thread's rewrites as a reader draws them, whatever shape it lays the thread out
@@ -207,7 +248,7 @@ export function openMessageEditIn(thread, id) {
  * view of a message in the thread takes `edit`, as its commands' `edit`; the reader's
  * reply box takes `editLast`, its ↑ route.
  *
- * `views` answers the reader's MessageViews of the thread in its order;
+ * `views` answers the reader's MessageHandles of the thread in its order;
  * `paint(node)` draws the view at `node` again at once;
  * `box` answers the thread's reply box, or null where the reader shows none; `home(node)`
  * answers the drawn thread around message `node`, which the user is on once the
@@ -222,26 +263,40 @@ export function threadRewrites({
   opening = () => {},
   landInThread,
   landSent,
-}) {
+}
+
+
+
+
+
+
+
+ ) {
   // The view of the user's latest words the reader draws, or the latest before message
   // `before`, which ↑ opens: from the empty reply box, or from the start of a rewrite
   // already open. A message with no words, such as a bare drawing, is passed over; none
   // while the words found cannot be rewritten, such as a message still sending, rather
   // than older words.
-  const lastEditable = (before = null) => {
+  const lastEditable = (before                = null) => {
     const drawn = views();
     const end =
       before === null
         ? drawn.length
         : drawn.findIndex(({ model }) => model?.id === before);
-    const view = drawn.slice(0, Math.max(end, 0)).findLast((view) => {
-      const model = view.model;
-      return (
-        model?.author === "user" &&
-        model.body.kind !== "reaction" &&
-        Boolean(model.body.text)
+    const view = drawn
+      .slice(0, Math.max(end, 0))
+      .findLast(
+        (
+          view,
+        )                                                                         => {
+          const model = view.model;
+          return (
+            model?.author === "user" &&
+            model.body.kind !== "reaction" &&
+            Boolean(model.body.text)
+          );
+        },
       );
-    });
     return view?.model.editable ? view : null;
   };
   return {
@@ -250,21 +305,25 @@ export function threadRewrites({
       // The rung above a rewrite Escape or Discard takes back is the thread's reply box,
       // where ↑ came from, while it is in view; a thread showing none, as a resolved
       // one, or one whose box is off screen, hands the user on as a send does.
-      land: (message) => {
+      land: (message         ) => {
         const input = box();
         if (input && seenRect(input, new Map())) landInThread(input);
         else landSent(home(message));
       },
       // A save lands on the thread, as every send does.
-      saved: (message) => landSent(home(message)),
-      previous: (id) => lastEditable(id),
+      saved: (message         ) => landSent(home(message)),
+      previous: (id        ) => lastEditable(id),
       // A rewrite of message `id` opens in `view`. It starts from the words as they
       // stand, so opening one is acting in the thread (`openMessageEdit`).
-      opening: (message, view) => {
+      opening: (
+        message                                                            ,
+        view               ,
+      ) => {
         opening(message.id);
         openMessageEdit(message.id, view, message.thread);
       },
-      reveal: (message, caretLine) => revealEditor(message, caretLine),
+      reveal: (message         , caretLine         ) =>
+        revealEditor(message, caretLine),
     },
     editLast: {
       available: () => {
@@ -276,7 +335,7 @@ export function threadRewrites({
   };
 }
 
-function closeMessageEdit(id, { discard }) {
+function closeMessageEdit(id        , { discard }                      ) {
   open.delete(id);
   if (!discard) return;
   const ctx = rewriteContext(id);
@@ -295,18 +354,35 @@ function closeMessageEdit(id, { discard }) {
  * the user's message before this one that ↑ opens, or null; `reveal` brings the open
  * editor into view. */
 export class MessageEditor {
+
+
+
+
+
+  #id;
   // Whether ↑ opened the rewrite, so closing it goes back up ↑'s rung (`enter`).
   #walked = false;
   #stop;
   #putAside;
   #reveal;
-  #settling = null;
+  #settling                        = null;
   #follow;
 
   constructor(
-    id,
-    { wireInput, said, base: currentBase, send, land, saved, paint, previous, reveal },
+    id        ,
+    {
+      wireInput,
+      said,
+      base: currentBase,
+      send,
+      land,
+      saved,
+      paint,
+      previous,
+      reveal,
+    }                ,
   ) {
+    this.#id = id;
     const ctx = rewriteContext(id);
     // The revision these words are written over, which the log holds the rewrite to: the
     // message as it stands now. Words kept from an earlier opening carry the revision
@@ -345,7 +421,7 @@ export class MessageEditor {
     // in a closed tree, so a mark of no size after it is what a reveal can aim at.
     this.foot = document.createElement("span");
     this.foot.className = "lf-msg-edit-foot";
-    this.node.append(this.input);
+    this.node.append(this.input, this.foot);
     // The words a closed rewrite left, or the message's own. An empty draft is none.
     this.input.value = kept?.text || said();
     // Until the user changes them, the words are the message's, so a rewrite the view
@@ -356,9 +432,9 @@ export class MessageEditor {
     // The rewrite whole, its words and its pictures, as the box holds it: `.value` is
     // the words alone (input.js, `sync.value`), so a picture taken off changes only this.
     // Until the box is wired, its field holds them whole.
-    let sync = null;
+    let sync                                      = null;
     const whole = () => sync?.value() ?? this.input.value;
-    let opened = null;
+    let opened                = null;
     this.#follow = () => {
       if (base === currentBase() || draftHasContent(ctx) || whole() !== opened) return;
       base = currentBase();
@@ -371,7 +447,18 @@ export class MessageEditor {
     const unchanged = () => emptied() || whole() === said();
     // Where the user goes as the box closes: back up its rung (`land`), onto the thread
     // a save leaves them on (`saved`), or nowhere, for a close that lands them itself.
-    const leave = (discard, { landing = land, says = null, painting = true } = {}) => {
+    const leave = (
+      discard         ,
+      {
+        landing = land,
+        says = null,
+        painting = true,
+      }
+
+
+
+        = {},
+    ) => {
       landing?.();
       // A closing box shows no more of its draft: settled by a save, it would refill
       // with the message's old words before the paint that takes it away.
@@ -382,21 +469,26 @@ export class MessageEditor {
     };
     // The message's Edit control, which reopens its words, drawn once the editor has
     // gone: false where the message draws none.
-    const toEdit = (message) => {
-      const control = message?.querySelector(".lf-msg-edit");
+    const toEdit = (message                ) => {
+      const control                                       =
+        message?.querySelector(".lf-msg-edit");
       if (control) focusDestination(control, "return");
       return Boolean(control);
     };
     // Closing as Escape and Discard do, throwing away what changed, which ⌘Z brings
     // back (records/undo.js, `keepDiscard`), and returning the user to where the rewrite was
     // opened (the header): up ↑'s rung, or onto the message's Edit control.
+    // The Edit control stands once the draw that closes the editor has committed
+    // (records/thread/transcript.js).
     const close = () => {
       const says = unchanged() ? "Stopped editing" : null;
       if (!says) discardDraft(ctx);
       if (this.#walked) return leave(true, { says });
       const message = this.node.closest(".lf-msg");
       leave(true, { landing: null, says });
-      if (!toEdit(message)) land();
+      afterDraw(() => {
+        if (!toEdit(message)) land();
+      });
     };
     // Back's way out (`keep`, dom/keyboard/close-requests.js): closing as Escape does, but
     // changed words stay in the draft, which the message says it holds, and opening the
@@ -407,7 +499,7 @@ export class MessageEditor {
       if (unchanged()) return close();
       const message = this.node.closest(".lf-msg");
       leave(false, { landing: null });
-      toEdit(message);
+      afterDraw(() => toEdit(message));
       notice("Edit kept");
     };
     // Making way for another rewrite, as ↑ to an earlier message or opening one
@@ -431,6 +523,8 @@ export class MessageEditor {
       hasContent: () => true,
       submitIn: actions,
       sentMedia: true,
+      // The foot follows the words, ahead of the message's pictures under them.
+      fieldNodes: [this.foot],
       save: (value) => {
         saveDraft(ctx, value, { over: base });
         tellDraft(ctx, value, { over: base });
@@ -493,8 +587,6 @@ export class MessageEditor {
     });
     sync = wired;
     opened = whole();
-    // The foot follows the words, ahead of the message's pictures under them.
-    this.input.after(this.foot);
     // Escape answers on the editor's controls as in its words, so it is a scope of the
     // editor's own, on the box and on its controls, rather than a row of the text box
     // alone; closing is a step ahead of the ladder's way out of a text box.
@@ -527,6 +619,8 @@ export class MessageEditor {
     this.#walked = walked;
     const end = this.input.value.length;
     focusDestination(this.input, "move", { caret: [end, end] });
+    entering.get(this.#id)?.(this.input);
+    entering.delete(this.#id);
     this.#reveal(this.foot);
     this.#settling?.disconnect();
     const mayReveal = retainUserIntent();

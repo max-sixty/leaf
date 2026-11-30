@@ -1,4 +1,4 @@
-/* A recording's time axis: one horizontal scale shared by a ruler, labeled lanes
+/* Compiled from timeline.ts by build/typescript.mjs; edit that file. */ /* A recording's time axis: one horizontal scale shared by a ruler, labeled lanes
  * and a playhead. Every mark's left edge is its recorded time. An interval is a bar
  * from its recorded start to its recorded end; an instant is a hairline. Labels
  * annotate marks and never stand for time: an input label starts at its first
@@ -12,39 +12,258 @@
  * about the pointer. A mouse press on the ruler or empty lane space scrubs; a tap
  * seeks; the playhead handle scrubs under any pointer. A press on a mark picks it.
  *
- * The owner supplies a model and receives time and pick callbacks. It owns which
- * capture is shown; this module owns only geometry, labels and gestures. Times are
- * milliseconds from the recording's origin.
- */
-import { html, keyed, nothing, render, repeat } from "/vendor/lit.js";
-import { frameFor, whileConnected } from "/runtime/widget-api.js";
+ * The owner draws the timeline from its Model with `Timeline`, which holds the
+ * window it shows (`TimelineFrame`: zoom, the time at its left edge, and the width
+ * and type `FollowTimeline` measured), and changes that window with the functions
+ * below. `FollowTimeline`, the Mount on the drawn timeline, scrolls the track to the
+ * window's left time once each draw commits, measures the track, and hears every
+ * gesture: what a press means depends on where along the track it lands, which a view
+ * handler's payload can't say. It tells the owner what happened as a
+ * `TimelineEvent`, and holds the page still (`lf-hold`) while a scrub lasts. The
+ * owner owns which capture is shown; this module owns only geometry, labels and
+ * gestures. Times are milliseconds from the recording's origin. */
+import {
+  Effect,
+  Equivalence,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
 import {
   assignRows,
-  timeAxis,
+  axisMarks,
   AXIS_EDGE as EDGE,
   AXIS_LABEL_CHROME as LABEL_CHROME,
   AXIS_LABEL_GAP as LABEL_GAP,
   AXIS_TICK_SPACING as TICK_SPACING,
 } from "/runtime/lib/time-axis.js";
 
-/** @typedef {{name: string, detail: string[]}} Tip */
-/** @typedef {{id: string, label: string, tip: Tip, current: boolean}} NamedMark */
-/** @typedef {NamedMark & {start: number, end: number, active: boolean}} CallMark */
-/** @typedef {CallMark & ({send: number} | {send: null})} InputMark */
-/** @typedef {CallMark & {error: boolean}} OtherCallMark */
-/** @typedef {{id: string, number: number, time: number, tip: Tip, current: boolean}} MomentMark */
-/** @typedef {{id: string, time: number, image: boolean, current: boolean}} CaptureMark */
-/** @typedef {{signature: string, duration: number, time: number, moments: MomentMark[], inputs: InputMark[], calls: OtherCallMark[], captures: CaptureMark[]}} TimelineModel */
-/** @typedef {NamedMark & {at: number}} LabelItem */
-/** @typedef {{x: number, items: [LabelItem, ...LabelItem[]], from: number, to: number, compact: boolean, text: string, width: number, flip: boolean, spread: boolean}} LabelCluster */
-/** @typedef {{onSeek: (time: number, final: boolean) => void, onPick: (lane: "input" | "moments" | "calls", id: string, time: number) => void, onUserPan?: () => void, onZoom?: () => void, quoted: boolean}} TimelineOptions */
-/** @typedef {{zoom: number, start: number}} TimelineView */
-/** @typedef {{target: Element, clientX: number}} MarkPoint */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** Every mark of one scope at its own recorded time. The owner builds it once per
+ *  scope of a recording, so a draw that changes only the selection or the playhead
+ *  keeps its labels. */
+
+
+
+
+
+
+
+
+/** The window the timeline shows: its zoom, the time at its left edge, and the width
+ *  and label type its Mount measured, zero and empty until then. Width changes rescale
+ *  the track; the left time, not the pixel offset, is the reader's place. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** What `FollowTimeline` tells its owner: what a gesture asked, the size it measured,
+ *  and where the reader panned. */
+export const TIMELINE_EVENTS = {
+  MeasuredTimeline: { width: Schema.Number, font: Schema.String },
+  PannedTimeline: { start: Schema.Number },
+  SeekedTimeline: { time: Schema.Number },
+  PickedMark: {
+    lane: Schema.Literals(["input", "moments", "calls"]),
+    id: Schema.String,
+    time: Schema.Number,
+  },
+  ZoomedTimeline: { factor: Schema.Number, anchor: Schema.Number },
+  SeparatedMarks: { from: Schema.Number, to: Schema.Number, gap: Schema.Number },
+};
+const TimelineEvent = UiSchema.TaggedEnum(TIMELINE_EVENTS);
+
 
 const CLUSTER_WIDTH = 168;
+
+// Geometry -----------------------------------------------------------------------
+
+
+
+
+
+
+const clamp = (value        , low        , high        ) =>
+  Math.max(low, Math.min(high, value));
+const trackWidth = (scale       ) => scale.width * scale.zoom;
+const span = (scale       ) => Math.max(1, trackWidth(scale) - 2 * EDGE);
+const fraction = (duration        , time        ) =>
+  clamp(time / Math.max(1, duration), 0, 1);
+const timeToPx = (scale       , time        ) =>
+  EDGE + fraction(scale.duration, time) * span(scale);
+const pxToTime = (scale       , px        ) =>
+  clamp(((px - EDGE) / span(scale)) * scale.duration, 0, scale.duration);
+const pxPerMs = (scale       ) => span(scale) / Math.max(1, scale.duration);
+// The window's left time for a scroll to `left`, a pixel offset on the track, as the
+// scroller clamps and rounds it.
+// The window's left edge as a time and back, the one exact inverse of the other: the
+// edge's time is negative while the scroller shows the axis's start inset, so a left
+// time names one scroll offset.
+const leftTime = (scale       , px        ) =>
+  ((px - EDGE) / span(scale)) * Math.max(1, scale.duration);
+const leftPx = (scale       , time        ) =>
+  EDGE + (time / Math.max(1, scale.duration)) * span(scale);
+const startAt = (scale       , left        ) =>
+  leftTime(scale, Math.round(clamp(left, 0, trackWidth(scale) - scale.width)));
+// The scroll offset a left time stands at, as the scroller clamps it: none at the
+// whole recording.
+const leftOf = (scale       , time        ) =>
+  clamp(leftPx(scale, time), 0, Math.max(0, trackWidth(scale) - scale.width));
+const scaleOf = (duration        , { zoom, width }               ) => ({
+  duration,
+  zoom,
+  width,
+});
+
+/** The deepest zoom: the narrowest window spans 10 ms of recording, within the widest
+ *  box Chrome lays out (33.5M px). A timeline not yet measured, such as one in a closed
+ *  disclosure, is bounded by its recording alone until its first measure clamps the
+ *  zoom to its box. */
+export const maxZoom = (duration        , width        ) =>
+  Math.max(1, Math.min(duration / 10, 16e6 / Math.max(1, width)));
+
+/** The frame zoomed by `factor` about `anchor`, or else about the playhead `time`
+ *  where the window shows it, or else the window's middle. */
+export function zoomed(
+  duration        ,
+  frame               ,
+  time        ,
+  factor        ,
+  anchor                = null,
+)                {
+  const scale = scaleOf(duration, frame);
+  const left = leftOf(scale, frame.start);
+  const shown = timeToPx(scale, time) - left;
+  const about =
+    anchor ??
+    (shown >= 0 && shown <= frame.width
+      ? time
+      : pxToTime(scale, left + frame.width / 2));
+  const offset = timeToPx(scale, about) - left;
+  const zoom = clamp(frame.zoom * factor, 1, maxZoom(duration, frame.width));
+  const next = { ...scale, zoom };
+  return { ...frame, zoom, start: startAt(next, timeToPx(next, about) - offset) };
+}
+
+/** The whole recording. */
+export const fitted = (frame               )                => ({
+  ...frame,
+  zoom: 1,
+  start: 0,
+});
+
+/** The frame keeping `time` in view: `center` for navigation, `page` for playback. */
+export function revealed(
+  duration        ,
+  frame               ,
+  time        ,
+  mode                   ,
+)                {
+  if (frame.zoom === 1 || !frame.width) return frame;
+  const scale = scaleOf(duration, frame);
+  const x = timeToPx(scale, time);
+  const left = leftOf(scale, frame.start);
+  const { width } = frame;
+  if (mode === "page") {
+    if (x < left || x > left + width * 0.9)
+      return { ...frame, start: startAt(scale, x - width * 0.1) };
+  } else if (x < left + EDGE || x > left + width - EDGE)
+    return { ...frame, start: startAt(scale, x - width / 2) };
+  return frame;
+}
+
+/** Zoomed until neighbouring marks `gap` apart stand at least a label apart, but
+ *  never so far that the marks from `from` to `to` no longer fit the window, with
+ *  them in its middle; a second press zooms further. */
+export function separated(
+  duration        ,
+  frame               ,
+  from        ,
+  to        ,
+  gap        ,
+)                {
+  const scale = scaleOf(duration, frame);
+  const perMs = span(scale) / frame.zoom / Math.max(1, duration);
+  const range = Math.max(1, to - from);
+  const whole = (0.8 * frame.width) / (range * perMs);
+  const apart = 48 / (Math.max(1, gap) * perMs);
+  const zoom = Math.max(
+    frame.zoom,
+    Math.min(
+      maxZoom(duration, frame.width),
+      whole > frame.zoom * 1.05 ? Math.min(apart, whole) : apart,
+    ),
+  );
+  const next = { ...scale, zoom };
+  return {
+    ...frame,
+    zoom,
+    start: startAt(next, timeToPx(next, (from + to) / 2) - frame.width / 2),
+  };
+}
+
+/** The frame at a new measured `width`, which keeps the window's left time and
+ *  clamps the zoom to the box. */
+export const measured = (
+  duration        ,
+  frame               ,
+  width        ,
+  font        ,
+)                => ({
+  ...frame,
+  width,
+  font,
+  zoom: Math.min(frame.zoom, maxZoom(duration, width)),
+});
+
+// Labels -------------------------------------------------------------------------
 
 // What a mark says to a pointer resting on it or a finger holding it, as its preview
 // (`lfPreview`, module-previews.md): its name, then its time and what else the
@@ -52,23 +271,17 @@ const CLUSTER_WIDTH = 168;
 // stands in, which the user reads along, so the preview keeps clear of the whole lane.
 // The lane's marks are thinner than the preview owner's hit tests are apart, so naming
 // the lane is what keeps the preview off the mark's neighbours.
-/** @param {string} text */
-const kept = (text) => text.replace(/(\d) s\b/g, "$1\u00a0s");
-/** @param {Element} mark */
-const laneOf = (mark) => mark.closest(".lf-trace-lane");
-/** @param {Tip} tip */
-const said = (tip) =>
-  /** @this {Element} */
-  function () {
+const kept = (text        ) => text.replace(/(\d) s\b/g, "$1 s");
+const laneOf = (mark         ) => mark.closest(".lf-trace-lane");
+const said = (tip     ) =>
+  function (             )           {
     return { name: kept(tip.name), detail: tip.detail.map(kept), about: laneOf(this) };
   };
 // The marks one label holds: how many, then each one's words on a line of its own.
-/** @param {readonly {tip: Tip}[]} items @param {string} kind */
-const saidOfAll = (items, kind) =>
+const saidOfAll = (items                                  , kind        ) =>
   items.length === 1 && items[0]
     ? said(items[0].tip)
-    : /** @this {Element} */
-      function () {
+    : function (             )           {
         return {
           name: `${items.length} ${kind}`,
           detail: items.map(({ tip }) => kept([tip.name, ...tip.detail].join(" · "))),
@@ -76,797 +289,791 @@ const saidOfAll = (items, kind) =>
         };
       };
 
-export class RecordingTimeline {
-  #host;
-  #options;
-  /** @type {TimelineModel | null} */
-  #model = null;
-  get #recording() {
-    if (!this.#model) throw new Error("Recording timeline has no model");
-    return this.#model;
-  }
-  #zoom = 1;
-  #time = 0;
-  /** @type {number | null} */
-  #scrubbing = null;
-  /** @type {MarkPoint | null} */
-  #touched = null;
-  /** @type {number | null} */
-  #expectedScroll = null;
-  #queueRuler;
-  #observer;
-  #width = 0;
-  // The time at the window's left edge. Width changes rescale the track; this
-  // time, not the pixel offset, is the reader's place.
-  #start = 0;
-  /** @type {{input: LabelCluster[], moments: LabelCluster[]}} */
-  #labels = { input: [], moments: [] };
-  #callRows = 1;
-  /** @type {Map<string, number>} */
-  #callRowOf = new Map();
 
-  /**
-   * `host` receives the timeline. `options`: `onSeek(time, final)`, `onPick(lane,
-   * id, time)`, `onUserPan()`, `onZoom()`, and `quoted` (a frozen copy takes no
-   * input).
-   */
-  /** @param {HTMLElement} host @param {TimelineOptions} options */
-  constructor(host, options) {
-    this.#host = host;
-    this.#options = options;
-    this.#observer = sizeObserver(() => this.#resized());
-    this.#queueRuler = frameFor(host, () => this.#drawRuler());
-    whileConnected(host, () => {
-      this.#observeScroller();
-      return () => this.#observer.disconnect();
-    });
-  }
+const NO_LABELS         = { input: [], moments: [] };
 
-  /** @param {string} selector @returns {HTMLElement | null} */
-  #part(selector) {
-    return this.#host.querySelector(selector);
-  }
-  get scroller() {
-    return this.#part(".lf-trace-scroller");
-  }
-  get #drawnScroller() {
-    const scroller = this.scroller;
-    if (!scroller) throw new Error("Recording timeline did not draw its scroller");
-    return scroller;
-  }
-
-  // The scroller arrives with the first drawing, which can follow the connection.
-  #observeScroller() {
-    if (this.scroller && this.#host.isConnected) this.#observer.observe(this.scroller);
-  }
-
-  /** The visible window, in recording time, for restoring a scope's view. */
-  get view() {
-    const scroller = this.scroller;
-    if (!scroller || !this.#model) return null;
-    return { zoom: this.#zoom, start: this.#start };
-  }
-
-  /** @param {TimelineView | null} view */
-  set view(view) {
-    this.#zoom = view?.zoom ?? 1;
-    this.#applyZoom(view ? this.#timeToPx(view.start) : null);
-  }
-
-  /** @param {TimelineModel} model */
-  update(model) {
-    const changed = model.signature !== this.#model?.signature;
-    this.#model = model;
-    if (changed) {
-      // Rows depend only on the recording, so models rebuilt on every draw
-      // share them by call id.
-      this.#callRowOf = assignRows(
-        model.calls,
-        (call) => call.start,
-        (call) => call.end,
-      );
-      this.#callRows = 1 + Math.max(0, ...this.#callRowOf.values());
-      this.#zoom = Math.min(this.#zoom, this.#maxZoom());
+// Labels are laid out in pixels, so they follow zoom and width. Every lane but the
+// calls' keeps one row, so a label never changes a lane's height. Marks too close to
+// label separately share one label, which starts at the first and lists them in time
+// order; each keeps its own mark.
+function layoutLabels(marks               , scale       , font        )         {
+  const perMs = pxPerMs(scale);
+  const end = span(scale);
+  // A crowded label lists its first mark and a count of the rest.
+  const fit = (current              , compact = false) => {
+    const full = current.items.map((item) => item.label).join(" ");
+    current.compact =
+      current.items.length > 1 && (compact || measure(full, font) > CLUSTER_WIDTH);
+    current.text = current.compact
+      ? `${current.items[0].label} +${current.items.length - 1}`
+      : full;
+    current.width = measure(current.text, font) + LABEL_CHROME;
+    current.flip = current.x + current.width > end;
+    current.spread = current.to > current.from;
+  };
+  const cluster = (items                      ) => {
+    const clusters                 = [];
+    for (const item of items) {
+      const x = item.at * perMs;
+      let current = clusters.at(-1);
+      if (current && x < current.x + current.width + LABEL_GAP) {
+        current.items.push(item);
+        current.to = item.at;
+      } else
+        clusters.push(
+          (current = {
+            x,
+            items: [item],
+            from: item.at,
+            to: item.at,
+            compact: false,
+            text: "",
+            width: 0,
+            flip: false,
+            spread: false,
+          }),
+        );
+      fit(current);
     }
-    // Labels carry each mark's selection state, so they follow every update.
-    if (!this.#part(".lf-trace-track")) this.#draw();
-    this.#layoutLabels();
-    if (changed) this.#observeScroller();
-    this.setTime(model.time);
-  }
-
-  /** @param {number} time */
-  setTime(time) {
-    this.#time = time;
-    const playhead = this.#part(".lf-trace-playhead");
-    if (!playhead || !this.#model) return;
-    playhead.style.setProperty("--lf-axis-at", String(this.#fraction(time)));
-    this.#part(".lf-trace-overview")?.style.setProperty(
-      "--lf-trace-time",
-      String(this.#fraction(time)),
-    );
-  }
-
-  /** Bring `time` into view: `center` for navigation, `page` for playback. */
-  /** @param {number} time @param {string} [mode] */
-  reveal(time, mode = "center") {
-    const scroller = this.scroller;
-    if (!scroller || this.#zoom === 1) return;
-    const x = this.#timeToPx(time);
-    const left = scroller.scrollLeft;
-    const width = scroller.clientWidth;
-    if (mode === "page") {
-      if (x < left || x > left + width * 0.9) this.#scrollTo(x - width * 0.1);
-    } else if (x < left + EDGE || x > left + width - EDGE)
-      this.#scrollTo(x - width / 2);
-  }
-
-  /** @param {number} factor @param {number | null} [anchor] */
-  zoomBy(factor, anchor = null) {
-    const scroller = this.scroller;
-    if (!scroller) return;
-    const time =
-      anchor ??
-      (this.#visible(this.#time)
-        ? this.#time
-        : this.#pxToTime(scroller.scrollLeft + scroller.clientWidth / 2));
-    const offset = this.#timeToPx(time) - scroller.scrollLeft;
-    this.#zoom = Math.max(1, Math.min(this.#maxZoom(), this.#zoom * factor));
-    this.#applyZoom(this.#timeToPx(time) - offset);
-  }
-
-  fit() {
-    this.#zoom = 1;
-    this.#applyZoom(0);
-  }
-
-  get canZoomIn() {
-    return this.#zoom < this.#maxZoom();
-  }
-
-  get canZoomOut() {
-    return this.#zoom > 1;
-  }
-
-  // Geometry -------------------------------------------------------------------
-
-  #maxZoom() {
-    // The narrowest window spans 10 ms of recording, within the widest box
-    // Chrome lays out (33.5M px). The width is the one the size observer last
-    // reported (`#resized`), so asking whether the timeline can zoom in, as its
-    // command's liveness does, forces no layout. A timeline not yet laid out with a
-    // width, such as one in a closed disclosure, is bounded by its recording alone
-    // until the observer's first report clamps the zoom to its box.
-    const width = Math.max(1, this.#width);
-    return Math.max(1, Math.min((this.#model?.duration ?? 0) / 10, 16e6 / width));
-  }
-  #trackWidth() {
-    return (this.scroller?.clientWidth ?? 0) * this.#zoom;
-  }
-  #span() {
-    return Math.max(1, this.#trackWidth() - 2 * EDGE);
-  }
-  /** @param {number} time */
-  #fraction(time) {
-    return Math.max(0, Math.min(1, time / Math.max(1, this.#recording.duration)));
-  }
-  /** @param {number} time */
-  #timeToPx(time) {
-    return EDGE + this.#fraction(time) * this.#span();
-  }
-  /** @param {number} px */
-  #pxToTime(px) {
-    return Math.max(
-      0,
-      Math.min(
-        this.#recording.duration,
-        ((px - EDGE) / this.#span()) * this.#recording.duration,
-      ),
-    );
-  }
-  #pxPerMs() {
-    return this.#span() / Math.max(1, this.#recording.duration);
-  }
-  /** @param {number} time */
-  #visible(time) {
-    const scroller = this.#drawnScroller;
-    const x = this.#timeToPx(time) - scroller.scrollLeft;
-    return x >= 0 && x <= scroller.clientWidth;
-  }
-  /** @param {number} left */
-  #scrollTo(left) {
-    const scroller = this.#drawnScroller;
-    const max = scroller.scrollWidth - scroller.clientWidth;
-    const target = Math.round(Math.max(0, Math.min(max, left)));
-    this.#start = this.#pxToTime(target);
-    if (target === Math.round(scroller.scrollLeft)) return;
-    this.#expectedScroll = target;
-    scroller.scrollTo({ left: target, behavior: "instant" });
-  }
-  // A new zoom or width moves the window, so the scroll goes to `left`, a pixel offset
-  // on the new track, before anything is drawn: the marks, the ruler and its grid are
-  // then drawn once (`#draw`), for the window they show. Drawn before the scroll as
-  // well, the ruler and grid were first drawn for a window the scroll then left, and
-  // drawn again in the same task, where a window that returned to the one before put
-  // back lines equal to those the first drawing took out.
-  /** @param {number | null} [left] */
-  #applyZoom(left = null) {
-    if (!this.#part(".lf-trace-track")) return;
-    this.#host.style.setProperty("--lf-trace-zoom", String(this.#zoom));
-    if (left !== null) this.#scrollTo(left);
-    this.#layoutLabels();
-  }
-  #resized() {
-    const width = this.scroller?.clientWidth ?? 0;
-    if (!width || width === this.#width || !this.#model) return;
-    // A width change rescales the track. Keep the window's left time in place.
-    const resized = this.#width !== 0;
-    this.#width = width;
-    if (this.#zoom > this.#maxZoom()) {
-      this.#zoom = this.#maxZoom();
-      this.#options.onZoom?.();
+    // A label that would run past the end of the time scale points back: its staff
+    // still stands on its time, at the label's right edge. One that would then meet
+    // its neighbour joins that neighbour's label instead. A label near the end first
+    // shortens to its first mark and a count.
+    clusters.forEach((current) => fit(current));
+    for (const current of [...clusters].reverse()) {
+      const index = clusters.indexOf(current);
+      if (current.flip && current.items.length > 1) {
+        const full = current.width;
+        fit(current, true);
+        if (current.width >= full) fit(current);
+      }
+      const previous = clusters[index - 1];
+      if (!current.flip || !previous) continue;
+      const previousEnd = previous.flip ? previous.x : previous.x + previous.width;
+      if (current.x - current.width >= previousEnd + LABEL_GAP) continue;
+      previous.items.push(...current.items);
+      previous.to = current.to;
+      clusters.splice(index, 1);
+      fit(previous);
     }
-    this.#applyZoom(resized ? this.#timeToPx(this.#start) : null);
-  }
-
-  // Labels -----------------------------------------------------------------------
-
-  // Labels are laid out in pixels, so they follow zoom and width. Every lane but
-  // the calls' keeps one row, so a label never changes a lane's height.
-  #layoutLabels() {
-    if (!this.#model) return;
-    const track = this.#part(".lf-trace-track");
-    if (!track || !this.scroller?.clientWidth) return this.#draw();
-    // Labels are set in the track's family at the labels' weight; their box adds
-    // padding, a border and the 2px staff.
-    const style = getComputedStyle(track);
-    const font = `600 ${style.fontSize} ${style.fontFamily}`;
-    const pxPerMs = this.#pxPerMs();
-    // Marks too close to label separately share one label, which starts at the
-    // first and lists them in time order; each keeps its own mark.
-    const end = this.#span();
-    // A crowded label lists its first mark and a count of the rest.
-    /** @param {LabelCluster} current @param {boolean} [compact] */
-    const fit = (current, compact = false) => {
-      const full = current.items.map((item) => item.label).join(" ");
-      current.compact =
-        current.items.length > 1 && (compact || measure(full, font) > CLUSTER_WIDTH);
-      current.text = current.compact
-        ? `${current.items[0].label} +${current.items.length - 1}`
-        : full;
-      current.width = measure(current.text, font) + LABEL_CHROME;
-      current.flip = current.x + current.width > end;
-      current.spread = current.to > current.from;
-    };
-    /** @param {LabelItem[]} items */
-    const cluster = (items) => {
-      /** @type {LabelCluster[]} */
-      const clusters = [];
-      for (const item of items) {
-        const x = item.at * pxPerMs;
-        let current = clusters.at(-1);
-        if (current && x < current.x + current.width + LABEL_GAP) {
-          current.items.push(item);
-          current.to = item.at;
-        } else
-          clusters.push(
-            (current = {
-              x,
-              items: [item],
-              from: item.at,
-              to: item.at,
-              compact: false,
-              text: "",
-              width: 0,
-              flip: false,
-              spread: false,
-            }),
-          );
-        fit(current);
-      }
-      // A label that would run past the end of the time scale points back:
-      // its staff still stands on its time, at the label's right edge. One that
-      // would then meet its neighbour joins that neighbour's label instead.
-      // A label near the end first shortens to its first mark and a count.
-      clusters.forEach((current) => fit(current));
-      for (const current of [...clusters].reverse()) {
-        const index = clusters.indexOf(current);
-        if (current.flip && current.items.length > 1) {
-          const full = current.width;
-          fit(current, true);
-          if (current.width >= full) fit(current);
-        }
-        const previous = clusters[index - 1];
-        if (!current.flip || !previous) continue;
-        const previousEnd = previous.flip ? previous.x : previous.x + previous.width;
-        if (current.x - current.width >= previousEnd + LABEL_GAP) continue;
-        previous.items.push(...current.items);
-        previous.to = current.to;
-        clusters.splice(index, 1);
-        fit(previous);
-      }
-      return clusters;
-    };
-    this.#labels.input = cluster(
-      this.#model.inputs.map((input) => ({ ...input, at: input.start })),
-    );
-    this.#labels.moments = cluster(
-      this.#model.moments
+    return clusters;
+  };
+  return {
+    input: cluster(marks.inputs.map((input) => ({ ...input, at: input.start }))),
+    moments: cluster(
+      marks.moments
         .map((moment) => ({ ...moment, at: moment.time, label: String(moment.number) }))
         .toSorted((a, b) => a.at - b.at),
+    ),
+  };
+}
+
+// The labels and call rows of the last frame each recording scope drew at, so a draw
+// that changes only the playhead or the selection lays out nothing.
+const laidOut = new WeakMap                                                ();
+const labelsOf = (marks               , scale       , font        ) => {
+  if (!scale.width || !font) return NO_LABELS;
+  const key = `${scale.zoom}:${scale.width}:${font}`;
+  const hit = laidOut.get(marks);
+  if (hit?.key === key) return hit.labels;
+  const labels = layoutLabels(marks, scale, font);
+  laidOut.set(marks, { key, labels });
+  return labels;
+};
+// Rows depend only on the recording, so they are shared by every draw of its marks.
+const rowsOf = new WeakMap                                    ();
+const callRows = (marks               ) => {
+  let rows = rowsOf.get(marks);
+  if (!rows) {
+    rows = assignRows(
+      marks.calls,
+      (call) => call.start,
+      (call) => call.end,
     );
-    this.#draw();
+    rowsOf.set(marks, rows);
   }
-  // A label may run until the next label in its lane begins.
-  /** @param {LabelCluster[]} clusters @param {number} index @param {LabelCluster} cluster */
-  #labelRoom(clusters, index, cluster) {
-    if (cluster.flip) {
-      const previous = clusters[index - 1];
-      if (!previous) return "none";
-      const previousEnd = previous.flip ? previous.x : previous.x + previous.width;
-      return layoutPx(Math.max(12, cluster.x - previousEnd - LABEL_GAP));
-    }
-    const next = clusters[index + 1];
-    if (!next) return "none";
-    const nextStart = next.flip ? next.x - next.width : next.x;
-    return layoutPx(Math.max(12, nextStart - cluster.x - LABEL_GAP));
-  }
-  // Each name in a label is its own mark's target; a count zooms to its marks.
-  /** @param {LabelCluster} cluster @param {string} lane */
-  #labelWords(cluster, lane) {
-    const word = (/** @type {LabelItem} */ item) =>
-      html`<span
-        class="lf-trace-word"
-        data-lf-word=${item.id}
-        .lfPreview=${said(item.tip)}
-        ?data-lf-current=${item.current}
-        >${item.label}</span
-      >`;
-    const kind = lane === "moments" ? "moments" : "inputs";
-    if (cluster.compact)
-      return html`${word(cluster.items[0])}
-        <span
-          class="lf-trace-more"
-          data-lf-more
-          ?data-lf-current=${cluster.items.slice(1).some((item) => item.current)}
-          .lfPreview=${() => ({
-            name: `${cluster.items.length - 1} more ${kind}`,
-            detail: [
-              cluster.spread
-                ? "Zoom to separate them"
-                : `At this time; ${kind === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
-            ],
-          })}
-          >+${cluster.items.length - 1}</span
-        >`;
-    return cluster.items.map((item, index) => html`${index ? " " : ""}${word(item)}`);
-  }
+  return rows;
+};
 
-  // Drawing ------------------------------------------------------------------------
+// A label may run until the next label in its lane begins.
+function labelRoom(
+  clusters                         ,
+  index        ,
+  cluster              ,
+) {
+  if (cluster.flip) {
+    const previous = clusters[index - 1];
+    if (!previous) return "none";
+    const previousEnd = previous.flip ? previous.x : previous.x + previous.width;
+    return layoutPx(Math.max(12, cluster.x - previousEnd - LABEL_GAP));
+  }
+  const next = clusters[index + 1];
+  if (!next) return "none";
+  const nextStart = next.flip ? next.x - next.width : next.x;
+  return layoutPx(Math.max(12, nextStart - cluster.x - LABEL_GAP));
+}
 
-  #draw() {
-    const model = this.#model;
-    if (!model) return;
-    const fraction = (/** @type {number} */ time) => String(this.#fraction(time));
-    const length = (/** @type {number} */ start, /** @type {number | null} */ end) =>
-      String(Math.max(0, this.#fraction(end ?? start) - this.#fraction(start)));
-    const quoted = this.#options.quoted;
-    const lanes = [
-      ...(model.moments.length
-        ? [["moments", "Moments", "Authored results, at their capture times"]]
-        : []),
-      ...(model.inputs.length
-        ? [
-            [
-              "input",
-              "Input",
-              "Each bar is the recorded input call; its notch is the Action checkpoint, taken just before the input is sent. Key-down and hold times are not recorded.",
-            ],
-          ]
-        : []),
-      ...(model.calls.length
-        ? [["calls", "Calls", "Other recorded calls, start to end"]]
-        : []),
-      [
-        "captures",
-        "Captures",
-        "Dark ticks have an image; light ticks are checkpoints without one",
-      ],
-    ];
-    render(
-      html`<div class="lf-trace-lane-names" aria-hidden="true">
-          <span class="lf-trace-lane-name lf-trace-lane-name-ruler"></span>
-          ${lanes.map(
-            ([lane, name, about]) =>
-              html`<span
-                class="lf-trace-lane-name lf-trace-lane-name-${lane}"
-                title=${about}
-                style="--lf-trace-rows: ${lane === "calls" ? this.#callRows : 1}"
-                >${name}</span
-              >`,
-          )}
-        </div>
-        <div
-          class="lf-trace-scroller"
-          data-lf-scroll
-          @scroll=${() => this.#scrolled()}
-          @wheel=${(/** @type {WheelEvent} */ event) => this.#wheel(event)}
-        >
-          ${keyed(
-            // A different recording, scope or time scale is a new drawing: its
-            // marks are replaced rather than carried to new positions.
-            model.signature,
-            html`<div
-              class="lf-trace-track"
-              @touchstart=${{
-                handleEvent: (/** @type {TouchEvent} */ event) => this.#landed(event),
-                passive: true,
-              }}
-              @pointerdown=${(/** @type {PointerEvent} */ event) => this.#press(event)}
-              @click=${(/** @type {PointerEvent} */ event) => this.#tap(event)}
-            >
-              <div class="lf-trace-ruler"></div>
-              <div class="lf-trace-grid" aria-hidden="true"></div>
-              ${
-                model.moments.length
-                  ? html`<div class="lf-trace-lane lf-trace-lane-moments">
-                      ${this.#labels.moments.map(
-                        (cluster, index) =>
-                          html`<span
-                            class="lf-trace-moment-pin lf-on-axis"
-                            ?data-lf-flip=${cluster.flip}
-                            data-lf-pick="moments"
-                            data-lf-id=${cluster.items[0].id}
-                            data-lf-cluster=${index}
-                            .lfPreview=${saidOfAll(cluster.items, "moments")}
-                            ?data-lf-current=${cluster.items.some((item) => item.current)}
-                            style="--lf-axis-at: ${fraction(cluster.items[0].at)}; max-inline-size: ${this.#labelRoom(
-                              this.#labels.moments,
-                              index,
-                              cluster,
-                            )}"
-                            ><span class="lf-trace-moment-flag"
-                              >${this.#labelWords(cluster, "moments")}</span
-                            ></span
-                          >`,
-                      )}
-                    </div>`
-                  : nothing
-              }
-              ${
-                model.inputs.length
-                  ? html`<div class="lf-trace-lane lf-trace-lane-input">
-                      ${this.#labels.input.map(
-                        (cluster, index) =>
-                          html`<span
-                            class="lf-trace-input-label lf-on-axis"
-                            ?data-lf-flip=${cluster.flip}
-                            data-lf-pick="input"
-                            data-lf-id=${cluster.items[0].id}
-                            data-lf-cluster=${index}
-                            .lfPreview=${saidOfAll(cluster.items, "inputs")}
-                            style="--lf-axis-at: ${fraction(cluster.items[0].at)}; max-inline-size: ${this.#labelRoom(
-                              this.#labels.input,
-                              index,
-                              cluster,
-                            )}"
-                            >${this.#labelWords(cluster, "input")}</span
-                          >`,
-                      )}
-                      ${repeat(
-                        model.inputs.filter((input) => input.send !== null),
-                        (input) => input.id,
-                        (input) =>
-                          html`<span
-                            class="lf-trace-input-send lf-on-axis"
-                            data-lf-pick="input"
-                            data-lf-id=${input.id}
-                            .lfPreview=${said(input.tip)}
-                            ?data-lf-current=${input.current}
-                            style="--lf-axis-at: ${fraction(input.send)}"
-                          ></span>`,
-                      )}
-                      ${repeat(
-                        model.inputs,
-                        (input) => input.id,
-                        (input) =>
-                          html`<span
-                            class="lf-trace-bar lf-trace-input-bar lf-on-axis"
-                            data-lf-pick="input"
-                            data-lf-id=${input.id}
-                            .lfPreview=${said(input.tip)}
-                            ?data-lf-current=${input.current}
-                            ?data-lf-active=${input.active}
-                            style="--lf-axis-at: ${fraction(input.start)}; --d: ${length(
-                              input.start,
-                              input.end,
-                            )}"
-                          ></span>`,
-                      )}
-                    </div>`
-                  : nothing
-              }
-              ${
-                model.calls.length
-                  ? html`<div
-                      class="lf-trace-lane lf-trace-lane-calls"
-                      style="--lf-trace-rows: ${this.#callRows}"
-                    >
-                      ${repeat(
-                        model.calls,
-                        (call) => call.id,
-                        (call) =>
-                          html`<span
-                            class="lf-trace-bar lf-trace-call-bar lf-on-axis"
-                            data-lf-pick="calls"
-                            data-lf-id=${call.id}
-                            .lfPreview=${said(call.tip)}
-                            ?data-lf-current=${call.current}
-                            ?data-lf-active=${call.active}
-                            ?data-lf-error=${call.error}
-                            style="--lf-axis-at: ${fraction(call.start)}; --d: ${length(
-                              call.start,
-                              call.end,
-                            )}; --row: ${this.#callRowOf.get(call.id) ?? 0}"
-                            ><span class="lf-trace-call-name">${call.label}</span></span
-                          >`,
-                      )}
-                    </div>`
-                  : nothing
-              }
-              <div class="lf-trace-lane lf-trace-lane-captures">
-                ${repeat(
-                  model.captures,
-                  (capture) => capture.id,
-                  (capture) =>
-                    html`<span
-                      class="lf-trace-capture lf-on-axis"
-                      ?data-lf-image=${capture.image}
-                      ?data-lf-current=${capture.current}
-                      style="--lf-axis-at: ${fraction(capture.time)}"
-                    ></span>`,
-                )}
-              </div>
-              <div class="lf-trace-playhead lf-on-axis" aria-hidden="true">
-                <span
-                  class="lf-trace-playhead-handle"
-                  title=${quoted ? "Selected recorded time" : "Drag to scrub the recording"}
-                ></span>
-              </div>
-            </div>`,
-          )}
-        </div>
-        <div
-          class="lf-trace-overview"
-          title="Whole recording; drag to move the zoomed window"
-          ?data-lf-zoomed=${this.#zoom > 1}
-          @pointerdown=${(/** @type {PointerEvent} */ event) => this.#overviewPress(event)}
-        >
-          <span class="lf-trace-overview-window"></span>
-          <span class="lf-trace-overview-time"></span>
-        </div>`,
-      this.#host,
+// Drawing ------------------------------------------------------------------------
+
+/** What `Timeline` draws: the scope's marks, the playhead `time`, the window, the
+ *  selected capture and its call, with the capture's own time (`at`), which marks the
+ *  calls under way there, the numbers of the moments it stands on, comma-joined, and
+ *  whether the timeline is quoted, which takes no input. */
+
+
+
+
+
+
+
+
+
+
+
+const fractionOf = (marks               ) => (value        ) =>
+  String(fraction(marks.duration, value));
+const lengthOf = (marks               ) => (start        , end        ) =>
+  String(Math.max(0, fraction(marks.duration, end) - fraction(marks.duration, start)));
+
+// Each name in a label is its own mark's target; a count zooms to its marks.
+function labelWords     (
+  h             ,
+  cluster              ,
+  lane                     ,
+  current                         ,
+) {
+  const word = (item           ) =>
+    h.span
+      .class("lf-trace-word")
+      .attr("data-lf-word", item.id)
+      .attr("data-lf-current", current(item.id) ? "" : undefined)
+      .prop("lfPreview", said(item.tip))
+      .children(item.label);
+  const kind = lane === "moments" ? "moments" : "inputs";
+  if (!cluster.compact)
+    return cluster.items.flatMap((item, index) =>
+      index ? [" ", word(item)] : [word(item)],
     );
-    // The track's width and the overview window's size follow the zoom (defaults.css).
-    this.#host.style.setProperty("--lf-trace-zoom", String(this.#zoom));
-    this.#part(".lf-trace-track")?.style.setProperty("--lf-axis-edge", `${EDGE}px`);
-    this.#part(".lf-trace-playhead")?.style.setProperty(
-      "--lf-axis-at",
-      String(this.#fraction(this.#time)),
-    );
-    this.#drawRuler();
-  }
-
-  /** @param {PointerEvent} event */
-  #overviewPress(event) {
-    if (event.button !== 0 || this.#zoom === 1) return;
-    event.preventDefault();
-    const overview = event.currentTarget;
-    if (!(overview instanceof HTMLElement)) return;
-    overview.setPointerCapture(event.pointerId);
-    const pan = (/** @type {PointerEvent} */ moved) => {
-      const box = overview.getBoundingClientRect();
-      const scroller = this.#drawnScroller;
-      const fraction = (moved.clientX - box.left) / box.width;
-      this.#options.onUserPan?.();
-      this.#scrollTo(fraction * scroller.scrollWidth - scroller.clientWidth / 2);
-    };
-    pan(event);
-    const end = () => {
-      overview.removeEventListener("pointermove", pan);
-      overview.removeEventListener("pointerup", end);
-      overview.removeEventListener("pointercancel", end);
-    };
-    overview.addEventListener("pointermove", pan);
-    overview.addEventListener("pointerup", end);
-    overview.addEventListener("pointercancel", end);
-  }
-
-  // The ruler draws only ticks near the visible window, so deep zoom stays cheap; the
-  // grid below it, a line at each of their major times.
-  #drawRuler() {
-    const ruler = this.#part(".lf-trace-ruler");
-    const grid = this.#part(".lf-trace-grid");
-    const scroller = this.scroller;
-    if (!ruler || !grid || !scroller?.clientWidth || !this.#model) return;
-    const axis = timeAxis(
-      this.#pxToTime(scroller.scrollLeft - TICK_SPACING),
-      this.#pxToTime(scroller.scrollLeft + scroller.clientWidth + TICK_SPACING),
-      this.#recording.duration,
-      this.#pxPerMs(),
-    );
-    render(axis.ruler, ruler);
-    render(axis.grid, grid);
-  }
-
-  // Gestures -------------------------------------------------------------------------
-
-  #scrolled() {
-    const scroller = this.#drawnScroller;
-    // A clamp from a width change waits for the resize to restore the place.
-    if (scroller.clientWidth !== this.#width) return;
-    if (this.#expectedScroll !== null) {
-      const expected = this.#expectedScroll;
-      if (Math.abs(scroller.scrollLeft - expected) < 1.5) {
-        this.#expectedScroll = null;
-        this.#queueRuler();
-        return;
-      }
-    }
-    this.#start = this.#pxToTime(scroller.scrollLeft);
-    this.#options.onUserPan?.();
-    this.#queueRuler();
-  }
-
-  /** @param {WheelEvent} event */
-  #wheel(event) {
-    // Pinch arrives as Ctrl+wheel; Cmd+wheel is the macOS mouse equivalent.
-    if (!(event.ctrlKey || event.metaKey) || this.#options.quoted) return;
-    event.preventDefault();
-    const scroller = this.#drawnScroller;
-    const x =
-      event.clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft;
-    this.zoomBy(Math.exp(-event.deltaY / 200), this.#pxToTime(x));
-    this.#options.onUserPan?.();
-    this.#options.onZoom?.();
-  }
-
-  // Zoom until neighbouring marks stand at least a label apart, then center them.
-  /** @param {LabelCluster} cluster */
-  #separate(cluster) {
-    const { items, from, to } = cluster;
-    const scroller = this.#drawnScroller;
-    let previous = from;
-    const gaps = items.slice(1).map((item) => {
-      const gap = item.at - previous;
+  const rest = cluster.items.slice(1);
+  let previous = cluster.from;
+  const gap = Math.min(
+    ...rest.map((item) => {
+      const apart = item.at - previous;
       previous = item.at;
-      return gap;
-    });
-    const gap = Math.max(1, Math.min(...gaps.filter((value) => value > 0)));
-    const perMs = this.#span() / this.#zoom / Math.max(1, this.#recording.duration);
-    // Enough to set them a label apart, but never so far that the cluster no
-    // longer fits the window; a second press zooms further.
-    const range = Math.max(1, to - from);
-    const whole = (0.8 * scroller.clientWidth) / (range * perMs);
-    const apart = 48 / (gap * perMs);
-    this.#zoom = Math.max(
-      this.#zoom,
-      Math.min(
-        this.#maxZoom(),
-        whole > this.#zoom * 1.05 ? Math.min(apart, whole) : apart,
+      return apart > 0 ? apart : Infinity;
+    }),
+  );
+  return [
+    word(cluster.items[0]),
+    " ",
+    h.span
+      .class("lf-trace-more")
+      .attrs({
+        "data-lf-more": "",
+        "data-lf-current": rest.some((item) => current(item.id)) ? "" : undefined,
+        "data-lf-from": cluster.spread ? String(cluster.from) : undefined,
+        "data-lf-to": cluster.spread ? String(cluster.to) : undefined,
+        "data-lf-gap": cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
+      })
+      .prop("lfPreview", () => ({
+        name: `${rest.length} more ${kind}`,
+        detail: [
+          cluster.spread
+            ? "Zoom to separate them"
+            : `At this time; ${kind === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
+        ],
+      }))
+      .children(`+${rest.length}`),
+  ];
+}
+
+// The lane names, which only the recording's lanes change.
+function LaneNames     (h             , marks               ) {
+  const callRowCount = 1 + Math.max(0, ...callRows(marks).values());
+  const lanes                                                = [];
+  if (marks.moments.length)
+    lanes.push(["moments", "Moments", "Authored results, at their capture times"]);
+  if (marks.inputs.length)
+    lanes.push([
+      "input",
+      "Input",
+      "Each bar is the recorded input call; its notch is the Action checkpoint, taken just before the input is sent. Key-down and hold times are not recorded.",
+    ]);
+  if (marks.calls.length)
+    lanes.push(["calls", "Calls", "Other recorded calls, start to end"]);
+  lanes.push([
+    "captures",
+    "Captures",
+    "Dark ticks have an image; light ticks are checkpoints without one",
+  ]);
+  return h.div
+    .class("lf-trace-lane-names")
+    .attr("aria-hidden", "true")
+    .children(
+      h.span.class("lf-trace-lane-name lf-trace-lane-name-ruler"),
+      ...lanes.map(([lane, name, about]) =>
+        h.span
+          .key(lane)
+          .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
+          .attr("title", about)
+          .attr("style", `--lf-trace-rows: ${lane === "calls" ? callRowCount : 1}`)
+          .children(name),
       ),
     );
-    const middle = (from + to) / 2;
-    this.#applyZoom(this.#timeToPx(middle) - scroller.clientWidth / 2);
-  }
-
-  // Chrome adjusts a tap's target, and its pointer and click events, toward a
-  // nearby larger target such as the label above a thin bar. The touch point is
-  // where the finger landed, so the tap acts on the element under it.
-  /** @param {TouchEvent} event */
-  #landed(event) {
-    const touch = event.touches[0];
-    if (!touch || event.touches.length > 1) return (this.#touched = null);
-    const target = document.elementFromPoint(touch.clientX, touch.clientY);
-    this.#touched =
-      target && this.#host.contains(target) ? { target, clientX: touch.clientX } : null;
-  }
-
-  /** @param {{clientX: number}} event */
-  #eventTime(event) {
-    const scroller = this.#drawnScroller;
-    return this.#pxToTime(
-      event.clientX - scroller.getBoundingClientRect().left + scroller.scrollLeft,
-    );
-  }
-
-  /** @param {PointerEvent} event */
-  #press(event) {
-    if (this.#options.quoted || event.button !== 0) return;
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const handle = target.closest(".lf-trace-playhead-handle");
-    // A finger pans the track natively; only the handle scrubs under touch.
-    // Chrome adjusts a tap's click toward a nearby larger target, so the tap
-    // keeps the element its finger landed on.
-    if (event.pointerType === "touch" && !handle) return;
-    if (
-      !handle &&
-      (target.closest("[data-lf-pick]") ||
-        this.#nearMark({ target, clientX: event.clientX }))
-    )
-      return;
-    event.preventDefault();
-    const track = event.currentTarget;
-    if (!(track instanceof HTMLElement)) return;
-    track.setPointerCapture(event.pointerId);
-    this.#scrubbing = event.pointerId;
-    this.#options.onSeek(this.#eventTime(event), false);
-    const move = (/** @type {PointerEvent} */ moved) => {
-      if (moved.pointerId === this.#scrubbing)
-        this.#options.onSeek(this.#eventTime(moved), false);
-    };
-    const end = (/** @type {PointerEvent} */ ended) => {
-      if (ended.pointerId !== this.#scrubbing) return;
-      this.#scrubbing = null;
-      track.removeEventListener("pointermove", move);
-      track.removeEventListener("pointerup", end);
-      track.removeEventListener("pointercancel", end);
-      this.#options.onSeek(this.#eventTime(ended), true);
-    };
-    track.addEventListener("pointermove", move);
-    track.addEventListener("pointerup", end);
-    track.addEventListener("pointercancel", end);
-  }
-
-  /** @param {PointerEvent} event */
-  #tap(event) {
-    if (this.#options.quoted) return;
-    // A mouse's press on the track scrubbed at pointerdown, so its click is the track's
-    // too.
-    event.preventDefault();
-    const touched = event.pointerType === "touch" ? this.#touched : null;
-    this.#touched = null;
-    const target = touched?.target ?? event.target;
-    if (!(target instanceof Element)) return;
-    const at = touched ?? { target, clientX: event.clientX };
-    const time = this.#eventTime(at);
-    const pick = target.closest("[data-lf-pick]") ?? this.#nearMark(at);
-    if (pick) {
-      const lane = pick.getAttribute("data-lf-pick");
-      if (lane !== "input" && lane !== "moments" && lane !== "calls") return;
-      const labels = lane === "calls" ? null : this.#labels[lane];
-      const index = pick.getAttribute("data-lf-cluster");
-      const cluster = index === null ? null : labels?.[Number(index)];
-      if (cluster && target.closest("[data-lf-more]") && cluster.spread) {
-        this.#separate(cluster);
-        this.#options.onUserPan?.();
-        this.#options.onZoom?.();
-        return;
-      }
-      const id =
-        target.closest("[data-lf-word]")?.getAttribute("data-lf-word") ??
-        pick.getAttribute("data-lf-id");
-      if (id !== null) this.#options.onPick(lane, id, time);
-      return;
-    }
-    // A mouse press already scrubbed; a tap seeks once.
-    if (event.pointerType === "touch" || event.detail === 0)
-      this.#options.onSeek(this.#eventTime(event), true);
-  }
-
-  // A press beside a thin mark in its lane still takes that mark.
-  /** @param {MarkPoint} event */
-  #nearMark(event) {
-    const lane = event.target.closest(".lf-trace-lane-input, .lf-trace-lane-calls");
-    if (!lane) return null;
-    let best = null;
-    let distance = 8;
-    for (const mark of lane.querySelectorAll(".lf-trace-bar")) {
-      const box = mark.getBoundingClientRect();
-      const away = Math.max(box.left - event.clientX, event.clientX - box.right, 0);
-      if (away < distance) [best, distance] = [mark, away];
-    }
-    return best;
-  }
 }
+
+// The ruler's ticks or the gridlines, near the window the timeline shows, so deep zoom
+// stays cheap.
+function AxisMarks     (
+  h             ,
+  part                  ,
+  duration        ,
+  zoom        ,
+  start        ,
+  width        ,
+) {
+  const scale = { duration, zoom, width };
+  const left = leftOf(scale, start);
+  const axis = width
+    ? axisMarks(
+        pxToTime(scale, left - TICK_SPACING),
+        pxToTime(scale, left + width + TICK_SPACING),
+        duration,
+        pxPerMs(scale),
+      )
+    : { ruler: [], grid: [] };
+  return h.div
+    .class(part === "ruler" ? "lf-trace-ruler" : "lf-trace-grid")
+    .attr("aria-hidden", part === "grid" ? "true" : undefined)
+    .children(
+      ...axis[part].map((mark) =>
+        h.span
+          .key(mark.key)
+          .class(mark.class)
+          .attrs({
+            "data-lf-major": mark.major ? "" : undefined,
+            "data-lf-flip": mark.flip ? "" : undefined,
+            style: `--lf-axis-at: ${mark.at}`,
+          })
+          .children(mark.label ?? ""),
+      ),
+    );
+}
+
+function MomentsLane     (
+  h             ,
+  _moments                          ,
+  marks               ,
+  zoom        ,
+  width        ,
+  font        ,
+  current        ,
+) {
+  const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
+  const shown = new Set(current ? current.split(",") : []);
+  const at = fractionOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-moments").children(
+    ...labels.moments.map((cluster, index) =>
+      h.span
+        .key(`moment-${index}`)
+        .class("lf-trace-moment-pin lf-on-axis")
+        .attrs({
+          "data-lf-flip": cluster.flip ? "" : undefined,
+          "data-lf-pick": "moments",
+          "data-lf-id": cluster.items[0].id,
+          "data-lf-current": cluster.items.some((item) => shown.has(item.id))
+            ? ""
+            : undefined,
+          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.moments, index, cluster)}`,
+        })
+        .prop("lfPreview", saidOfAll(cluster.items, "moments"))
+        .children(
+          h.span
+            .class("lf-trace-moment-flag")
+            .children(...labelWords(h, cluster, "moments", (id) => shown.has(id))),
+        ),
+    ),
+  );
+}
+
+// The calls under way at the capture's own time stand out.
+const under = (bar     , time        ) => bar.start <= time && time <= bar.end;
+
+function InputLane     (
+  h             ,
+  inputs                         ,
+  marks               ,
+  zoom        ,
+  width        ,
+  font        ,
+  action               ,
+  time        ,
+) {
+  const labels = labelsOf(marks, { duration: marks.duration, zoom, width }, font);
+  const at = fractionOf(marks);
+  const length = lengthOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-input").children(
+    ...labels.input.map((cluster, index) =>
+      h.span
+        .key(`label-${index}`)
+        .class("lf-trace-input-label lf-on-axis")
+        .attrs({
+          "data-lf-flip": cluster.flip ? "" : undefined,
+          "data-lf-pick": "input",
+          "data-lf-id": cluster.items[0].id,
+          style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
+        })
+        .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
+        .children(...labelWords(h, cluster, "input", (id) => id === action)),
+    ),
+    ...inputs.flatMap((input) =>
+      input.send === null
+        ? []
+        : [
+            h.span
+              .key(`send-${input.id}`)
+              .class("lf-trace-input-send lf-on-axis")
+              .attrs({
+                "data-lf-pick": "input",
+                "data-lf-id": input.id,
+                "data-lf-current": input.id === action ? "" : undefined,
+                style: `--lf-axis-at: ${at(input.send)}`,
+              })
+              .prop("lfPreview", said(input.tip)),
+          ],
+    ),
+    ...inputs.map((input) =>
+      h.span
+        .key(`bar-${input.id}`)
+        .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
+        .attrs({
+          "data-lf-pick": "input",
+          "data-lf-id": input.id,
+          "data-lf-current": input.id === action ? "" : undefined,
+          "data-lf-active": under(input, time) ? "" : undefined,
+          style: `--lf-axis-at: ${at(input.start)}; --d: ${length(input.start, input.end)}`,
+        })
+        .prop("lfPreview", said(input.tip)),
+    ),
+  );
+}
+
+function CallsLane     (
+  h             ,
+  calls                        ,
+  marks               ,
+  action               ,
+  time        ,
+) {
+  const rows = callRows(marks);
+  const at = fractionOf(marks);
+  const length = lengthOf(marks);
+  return h.div
+    .class("lf-trace-lane lf-trace-lane-calls")
+    .attr("style", `--lf-trace-rows: ${1 + Math.max(0, ...rows.values())}`)
+    .children(
+      ...calls.map((call) =>
+        h.span
+          .key(call.id)
+          .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
+          .attrs({
+            "data-lf-pick": "calls",
+            "data-lf-id": call.id,
+            "data-lf-current": call.id === action ? "" : undefined,
+            "data-lf-active": under(call, time) ? "" : undefined,
+            "data-lf-error": call.error ? "" : undefined,
+            style: `--lf-axis-at: ${at(call.start)}; --d: ${length(call.start, call.end)}; --row: ${rows.get(call.id) ?? 0}`,
+          })
+          .prop("lfPreview", said(call.tip))
+          .children(h.span.class("lf-trace-call-name").children(call.label)),
+      ),
+    );
+}
+
+function CapturesLane     (
+  h             ,
+  captures                           ,
+  marks               ,
+  capture               ,
+) {
+  const at = fractionOf(marks);
+  return h.div.class("lf-trace-lane lf-trace-lane-captures").children(
+    ...captures.map((mark) =>
+      h.span
+        .key(mark.id)
+        .class("lf-trace-capture lf-on-axis")
+        .attrs({
+          "data-lf-image": mark.image ? "" : undefined,
+          "data-lf-current": mark.id === capture ? "" : undefined,
+          style: `--lf-axis-at: ${at(mark.time)}`,
+        }),
+    ),
+  );
+}
+
+/** The timeline's box and everything in it; the owner adds its own attributes and
+ *  issues `FollowTimeline` on it. Its lanes and ruler are drawn again only when what
+ *  they show changes, so a playhead moving between captures redraws the playhead
+ *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
+ *  comes first: the marks it draws. */
+export function Timeline     (h             , props               ) {
+  const { marks, time, frame, quoted, action, capture, moments } = props;
+  const { zoom, start, width, font } = frame;
+  const at = fractionOf(marks);
+  return h.div
+    .class("lf-trace-timeline")
+    .attr("style", `--lf-trace-zoom: ${zoom}`)
+    .children(
+      h.lazy(LaneNames, marks),
+      h.div
+        .class("lf-trace-scroller")
+        .attr("data-lf-scroll", "")
+        .children(
+          // A different recording, scope or time scale is a new drawing: its marks are
+          // replaced rather than carried to new positions.
+          h.div
+            .key(marks.signature)
+            .class("lf-trace-track")
+            .attr("style", `--lf-axis-edge: ${EDGE}px`)
+            .children(
+              h.lazy(AxisMarks, "ruler", marks.duration, zoom, start, width),
+              h.lazy(AxisMarks, "grid", marks.duration, zoom, start, width),
+              marks.moments.length
+                ? h.lazy(MomentsLane, marks.moments, marks, zoom, width, font, moments)
+                : null,
+              marks.inputs.length
+                ? h.lazy(
+                    InputLane,
+                    marks.inputs,
+                    marks,
+                    zoom,
+                    width,
+                    font,
+                    action,
+                    props.at,
+                  )
+                : null,
+              marks.calls.length
+                ? h.lazy(CallsLane, marks.calls, marks, action, props.at)
+                : null,
+              h.lazy(CapturesLane, marks.captures, marks, capture),
+              h.div
+                .class("lf-trace-playhead lf-on-axis")
+                .attr("aria-hidden", "true")
+                .attr("style", `--lf-axis-at: ${at(time)}`)
+                .children(
+                  h.span
+                    .class("lf-trace-playhead-handle")
+                    .attr(
+                      "title",
+                      quoted ? "Selected recorded time" : "Drag to scrub the recording",
+                    ),
+                ),
+            ),
+        ),
+      h.div
+        .class("lf-trace-overview")
+        .attrs({
+          title: "Whole recording; drag to move the zoomed window",
+          "data-lf-zoomed": zoom > 1 ? "" : undefined,
+          style: `--lf-trace-time: ${at(time)}`,
+        })
+        .children(
+          h.span.class("lf-trace-overview-window"),
+          h.span.class("lf-trace-overview-time"),
+        ),
+    );
+}
+
+// Gestures -------------------------------------------------------------------------
+
+/** What a Mount that reads nodes outside its own waits for, as `Keys` does in
+ *  effect-widget.ts: Effect UI starts a Mount once its first draw has committed, but
+ *  hands it a later draw's args while it is still patching the nodes. The timeline's
+ *  scroll waits for it, since the track's width follows the zoom the draw writes. */
+export const afterCommit = Effect.callback      ((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
+
+const Itself = Schema.Unknown.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
+
+/** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
+ *  window's left time once each draw commits, and says what the reader did. `host` is
+ *  the element a scrub holds still (`lf-hold`). A quoted timeline takes no input. */
+export const FollowTimeline = Mount.makeStream(
+  "FollowTimeline",
+  {
+    args: {
+      host: Itself,
+      duration: Schema.Number,
+      zoom: Schema.Number,
+      start: Schema.Number,
+      quoted: Schema.Boolean,
+    },
+  },
+  (node             , initial, changes) =>
+    Stream.callback               ((queue) =>
+      Effect.gen(function* () {
+        const send = (event               ) => Queue.offerUnsafe(queue, event);
+        let args = initial;
+        // The width last reported, the offset a scroll of ours goes to, the pointer a
+        // scrub follows, and where a finger landed.
+        let width = 0;
+        let expected                = null;
+        let scrubbing                = null;
+        let release                      = null;
+        let touched                                              = null;
+        const scroller = () =>
+          node.querySelector             (":scope > .lf-trace-scroller");
+        const scale = () => ({
+          duration: args.duration,
+          zoom: args.zoom,
+          width: scroller()?.clientWidth ?? 0,
+        });
+        const eventTime = (clientX        ) => {
+          const box = scroller();
+          if (!box) return 0;
+          return pxToTime(
+            scale(),
+            clientX - box.getBoundingClientRect().left + box.scrollLeft,
+          );
+        };
+        const measureBox = () => {
+          const box = scroller();
+          const at = box?.clientWidth ?? 0;
+          if (!box || !at || at === width) return;
+          width = at;
+          // Labels are set in the track's family at the labels' weight; their box adds
+          // padding, a border and the 2px staff.
+          const style = getComputedStyle(box);
+          send(
+            TimelineEvent.MeasuredTimeline({
+              width: at,
+              font: `600 ${style.fontSize} ${style.fontFamily}`,
+            }),
+          );
+        };
+        const follow = () => {
+          const box = scroller();
+          if (!box?.clientWidth || box.clientWidth !== width) return;
+          const max = box.scrollWidth - box.clientWidth;
+          const left = Math.round(Math.min(max, leftOf(scale(), args.start)));
+          if (left === Math.round(box.scrollLeft)) return;
+          expected = left;
+          box.scrollTo({ left, behavior: "instant" });
+        };
+
+        const scrolled = (event       ) => {
+          const box = scroller();
+          if (!box || event.target !== box) return;
+          // A clamp from a width change waits for the resize to restore the place.
+          if (box.clientWidth !== width) return;
+          if (expected !== null && Math.abs(box.scrollLeft - expected) < 1.5) {
+            expected = null;
+            return;
+          }
+          send(
+            TimelineEvent.PannedTimeline({ start: leftTime(scale(), box.scrollLeft) }),
+          );
+        };
+        const wheel = (event            ) => {
+          // Pinch arrives as Ctrl+wheel; Cmd+wheel is the macOS mouse equivalent.
+          if (!(event.ctrlKey || event.metaKey) || args.quoted) return;
+          const box = scroller();
+          if (!box || !(event.target instanceof Node) || !box.contains(event.target))
+            return;
+          event.preventDefault();
+          send(
+            TimelineEvent.ZoomedTimeline({
+              factor: Math.exp(-event.deltaY / 200),
+              anchor: eventTime(event.clientX),
+            }),
+          );
+        };
+        // A press beside a thin mark in its lane still takes that mark.
+        const nearMark = (target         , clientX        ) => {
+          const lane = target.closest(".lf-trace-lane-input, .lf-trace-lane-calls");
+          if (!lane) return null;
+          let best                 = null;
+          let distance = 8;
+          for (const mark of lane.querySelectorAll(".lf-trace-bar")) {
+            const box = mark.getBoundingClientRect();
+            const away = Math.max(box.left - clientX, clientX - box.right, 0);
+            if (away < distance) [best, distance] = [mark, away];
+          }
+          return best;
+        };
+        // Chrome adjusts a tap's target, and its pointer and click events, toward a
+        // nearby larger target such as the label above a thin bar. The touch point is
+        // where the finger landed, so the tap acts on the element under it.
+        const landed = (event            ) => {
+          const touch = event.touches[0];
+          if (!touch || event.touches.length > 1) {
+            touched = null;
+            return;
+          }
+          const target = document.elementFromPoint(touch.clientX, touch.clientY);
+          touched =
+            target && node.contains(target) ? { target, clientX: touch.clientX } : null;
+        };
+        const endScrub = () => {
+          scrubbing = null;
+          release?.();
+          release = null;
+        };
+        const pressed = (event              ) => {
+          if (args.quoted || event.button !== 0) return;
+          const target = event.target;
+          if (!(target instanceof Element)) return;
+          const overview = target.closest             (".lf-trace-overview");
+          if (overview) return panOverview(event, overview);
+          const track = target.closest             (".lf-trace-track");
+          if (!track) return;
+          const handle = target.closest(".lf-trace-playhead-handle");
+          // A finger pans the track natively; only the handle scrubs under touch.
+          if (event.pointerType === "touch" && !handle) return;
+          if (
+            !handle &&
+            (target.closest("[data-lf-pick]") || nearMark(target, event.clientX))
+          )
+            return;
+          event.preventDefault();
+          track.setPointerCapture(event.pointerId);
+          scrubbing = event.pointerId;
+          // The user holds the recording until the pointer lets go, so no revision or
+          // undo replaces it under a scrub.
+          const hold = Promise.withResolvers      ();
+          release = hold.resolve;
+          const host = args.host;
+          if (host instanceof Element)
+            host.dispatchEvent(
+              Object.assign(new Event("lf-hold", { bubbles: true, composed: true }), {
+                complete: hold.promise,
+              }),
+            );
+          // Each position the pointer reaches seeks once.
+          let at = event.clientX;
+          const seek = (x        ) =>
+            send(TimelineEvent.SeekedTimeline({ time: eventTime((at = x)) }));
+          seek(at);
+          const moved = (move              ) => {
+            if (move.pointerId === scrubbing) seek(move.clientX);
+          };
+          const ended = (end              ) => {
+            if (end.pointerId !== scrubbing) return;
+            track.removeEventListener("pointermove", moved);
+            track.removeEventListener("pointerup", ended);
+            track.removeEventListener("pointercancel", ended);
+            if (end.clientX !== at) seek(end.clientX);
+            endScrub();
+          };
+          track.addEventListener("pointermove", moved);
+          track.addEventListener("pointerup", ended);
+          track.addEventListener("pointercancel", ended);
+        };
+        const panOverview = (event              , overview             ) => {
+          if (args.zoom === 1) return;
+          event.preventDefault();
+          overview.setPointerCapture(event.pointerId);
+          const pan = (moved              ) => {
+            const box = overview.getBoundingClientRect();
+            const track = scroller();
+            if (!track) return;
+            const at = (moved.clientX - box.left) / box.width;
+            track.scrollTo({
+              left: at * track.scrollWidth - track.clientWidth / 2,
+              behavior: "instant",
+            });
+          };
+          pan(event);
+          const end = () => {
+            overview.removeEventListener("pointermove", pan);
+            overview.removeEventListener("pointerup", end);
+            overview.removeEventListener("pointercancel", end);
+          };
+          overview.addEventListener("pointermove", pan);
+          overview.addEventListener("pointerup", end);
+          overview.addEventListener("pointercancel", end);
+        };
+        const tapped = (event            ) => {
+          if (args.quoted) return;
+          if (
+            !(event.target instanceof Element) ||
+            !event.target.closest(".lf-trace-track")
+          )
+            return;
+          // A mouse's press on the track scrubbed at pointerdown, so its click is the
+          // track's too.
+          event.preventDefault();
+          const pointerType = event instanceof PointerEvent ? event.pointerType : "";
+          const touch = pointerType === "touch" ? touched : null;
+          touched = null;
+          const target = touch?.target ?? event.target;
+          const clientX = touch?.clientX ?? event.clientX;
+          const time = eventTime(clientX);
+          const pick = target.closest("[data-lf-pick]") ?? nearMark(target, clientX);
+          if (pick) {
+            const lane = pick.getAttribute("data-lf-pick");
+            if (lane !== "input" && lane !== "moments" && lane !== "calls") return;
+            const more = target.closest             ("[data-lf-more]");
+            const { lfFrom, lfTo, lfGap } = more?.dataset ?? {};
+            if (lfFrom !== undefined && lfTo !== undefined && lfGap !== undefined) {
+              send(
+                TimelineEvent.SeparatedMarks({
+                  from: Number(lfFrom),
+                  to: Number(lfTo),
+                  gap: Number(lfGap),
+                }),
+              );
+              return;
+            }
+            const id =
+              target.closest("[data-lf-word]")?.getAttribute("data-lf-word") ??
+              pick.getAttribute("data-lf-id");
+            if (id !== null) send(TimelineEvent.PickedMark({ lane, id, time }));
+            return;
+          }
+          // A mouse press already scrubbed; a tap seeks once.
+          if (pointerType === "touch" || event.detail === 0)
+            send(TimelineEvent.SeekedTimeline({ time }));
+        };
+
+        const lifetime = new AbortController();
+        const { signal } = lifetime;
+        node.addEventListener("scroll", scrolled, { capture: true, signal });
+        node.addEventListener("wheel", wheel, { passive: false, signal });
+        node.addEventListener("touchstart", landed, { passive: true, signal });
+        node.addEventListener("pointerdown", pressed, { signal });
+        node.addEventListener("click", tapped, { signal });
+        // A width change rescales the track inside the size delivery, so the window's
+        // left time holds before the frame paints; the labels it lays out don't size
+        // the scroller.
+        const sizes = sizeObserver(() => {
+          measureBox();
+          follow();
+        });
+        const box = scroller();
+        if (box) sizes.observe(box);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            lifetime.abort();
+            sizes.disconnect();
+            endScrub();
+          }),
+        );
+        measureBox();
+        follow();
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.andThen(
+            afterCommit,
+            Effect.sync(() => {
+              args = next;
+              follow();
+            }),
+          ),
+        );
+      }),
+    ),
+);

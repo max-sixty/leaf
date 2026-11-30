@@ -407,11 +407,20 @@ test("a member set as the draw of the held ones is said lands after every held o
   const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
   el.at = 1;
   el.at = 2;
-  el.addEventListener("pending-task", () => (el.at = 3), { once: true });
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  // The listener also hears the pending task its own set dispatches, so it sets the
+  // member only the first time. `{ once: true }` wouldn't stop that under happy-dom,
+  // which removes a `once` listener only after the listener returns.
+  el.addEventListener("pending-task", (event) => {
+    pending.push(/** @type {any} */ (event).complete);
+    if (pending.length === 1) el.at = 3;
+  });
   document.body.append(el);
   try {
-    await settled();
     assert.equal(el.at, 3);
+    assert.equal(pending.length, 2);
+    await pending[1];
     assert.equal(shown(el), "3");
   } finally {
     el.remove();

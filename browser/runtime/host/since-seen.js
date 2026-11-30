@@ -1,5 +1,4 @@
-// Compiled from since-seen.ts by build/typescript.mjs; edit that file.
-/* What changed since the user last saw the page, and the version Versions names for it.
+/* Compiled from since-seen.ts by build/typescript.mjs; edit that file. */ /* What changed since the user last saw the page, and the version Versions names for it.
 
    A revision counts as seen when it is on the page while the user is there: the
    document visible, holding focus, and its reading continuous (base/reading-continuity.js).
@@ -76,13 +75,21 @@ import {
 } from "../features/version.js";
 import { counted } from "../lib/words.js";
 
+
 const HANDOFF_KEY = "lf-seen-handoff";
 
-export function createSinceSeen({ markSeen }) {
+
+
+
+export function createSinceSeen({
+  markSeen,
+}
+
+ ) {
   // A load or a return the user hasn't yet been told about.
   let arriving = true;
   // The newest live revision this tab showed the user, or the one a reload handed over.
-  let shown = null;
+  let shown              = null;
   try {
     shown = JSON.parse(tabStore.get(HANDOFF_KEY) || "null");
   } catch {
@@ -105,14 +112,14 @@ export function createSinceSeen({ markSeen }) {
     const seen = runtime.seen;
     return !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
   };
-  const versionAt = (seen) =>
+  const versionAt = (seen                             ) =>
     seen
       ? (runtime.versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
       : null;
   // The notice of what changed since `since`, said once the count of the revision
   // being read is in, and only while no later arrival has come, nothing is marked
   // meanwhile and the page still holds changes since that version.
-  async function tell(since, mine) {
+  async function tell(since         , mine        ) {
     const holds = () =>
       mine === arrival.value && !selectedBase() && comparable(since.revision);
     await whenDocumentPresented();

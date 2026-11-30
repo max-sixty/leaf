@@ -1,5 +1,4 @@
-// Compiled from reply-landing.ts by build/typescript.mjs; edit that file.
-/* Where a thread lands in the scroller that shows it: the geometry every route into a
+/* Compiled from reply-landing.ts by build/typescript.mjs; edit that file. */ /* Where a thread lands in the scroller that shows it: the geometry every route into a
    thread shares, whichever surface draws it.
 
    A thread that fits lands whole. A longer one lands its reply area, Send and Resolve
@@ -57,7 +56,9 @@ import {
 import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
 import { SAY_BOX, SAY_ROW, THREAD } from "./selectors.js";
 
-const replyRowOf = (held, control) => {
+
+
+const replyRowOf = (held         , control         ) => {
   const reply =
     control === held
       ? [...held.children].find((node) => node.matches(SAY_ROW))
@@ -68,14 +69,16 @@ const replyRowOf = (held, control) => {
 // while the thread's end lies below it, so aiming a scroll at it moves nothing: its place
 // in the transcript is the thread's end. Pinned is the row itself stuck, which includes
 // the row standing on its foot line at the thread's very end (dom/geometry.js, `stuckBox`).
-export const pinnedReply = (reply) =>
+export const pinnedReply = (reply                            ) =>
   reply != null && stuckBox(reply) === reply ? reply : null;
 // The common transcript is a separate reading region only when its container bounds it.
 // This asks the transcript the test `regionScrollBehavior` asks a region's body rather than
 // asking `regionScrollBehavior`: the transcript is a registered region only in a floating
 // card, and elsewhere that reading would answer for the threads list around it.
-const separateTranscript = (held) => {
-  const transcript = held.querySelector(":scope > .lf-thread-transcript");
+const separateTranscript = (held         ) => {
+  const transcript = held.querySelector(
+    ":scope > .lf-thread-transcript-box > .lf-thread-transcript",
+  );
   return transcript && userScrollport(getComputedStyle(transcript).overflowY)
     ? transcript
     : null;
@@ -89,7 +92,10 @@ const separateTranscript = (held) => {
 // summary's Show or Hide does: bringing the rest of the thread into view would carry
 // it from under their aim (browser/AGENTS.md, "The page holds still under the user's aim"). A reply row pinned to its
 // scroller's foot stays put whatever lands, so its landing still shows the thread's end.
-const landingTarget = (held, control) => {
+const landingTarget = (
+  held         ,
+  control         ,
+)                                                          => {
   const reply = replyRowOf(held, control);
   if (control !== held && !pinnedReply(reply) && alreadyShown(control))
     return { node: null };
@@ -104,7 +110,7 @@ const landingTarget = (held, control) => {
 
 // Whether the user has scrolled a reply row away: none of it in front of them
 // (dom/geometry.js, `seenRect`).
-const onScreen = (node) => seenRect(node, new Map()) !== null;
+const onScreen = (node         ) => seenRect(node, new Map()) !== null;
 
 // The turn a user comes back to a thread for: the first message they have not read,
 // named by the thread's `unread`, else its latest message shown, or the summary
@@ -115,7 +121,7 @@ const onScreen = (node) => seenRect(node, new Map()) !== null;
 // (transcript.js), so the user starts at that summary, and Next unread or `g u` opens
 // it. Rejected: opening the summary on arrival, which would undo the fold the agent
 // wrote for every reader who comes back.
-const returnTurn = (transcript, unread) => {
+const returnTurn = (transcript         , unread               ) => {
   const turns = [
     ...transcript.querySelectorAll(":scope > :is(.lf-msg, .lf-thread-checkpoint)"),
   ];
@@ -130,7 +136,7 @@ const returnTurn = (transcript, unread) => {
 // head stands at rest, below the focus-ring room the box keeps over them. A turn
 // landed in that room would start where read tracking sees nothing of it
 // (dom/geometry.js, `seenRect`), and never read.
-const headLine = (scroller) =>
+const headLine = (scroller         ) =>
   scroller.getBoundingClientRect().top + scroller.clientTop + slotTop(scroller);
 
 // Where the user has read a thread's view to: the turn standing at the top of the box
@@ -144,7 +150,7 @@ const headLine = (scroller) =>
 // (panel/floating-panel.js, `captureCurrentLocation`). A card holding its transcript through
 // one placement keeps the offset it reads and writes within that fit instead
 // (thread-preview.js), since the drawing it measures stays the same.
-export function readingIn(held) {
+export function readingIn(held         )                       {
   const transcript = held.querySelector(".lf-thread-transcript");
   if (!transcript) return null;
   const line = headLine(scrollerFor(transcript));
@@ -162,7 +168,7 @@ export function readingIn(held) {
   }
   return null;
 }
-export function showReading(held, reading) {
+export function showReading(held         , reading               ) {
   const transcript = held.querySelector(".lf-thread-transcript");
   const turn = transcript?.querySelector(
     "message" in reading
@@ -183,7 +189,7 @@ export function showReading(held, reading) {
 // turn's head at the box's top. The box is the transcript itself on a card and the
 // view around it in the panel. The turn carries its own head, so it is measured from
 // the box's top.
-export function showReturnTurn(transcript, thread) {
+export function showReturnTurn(transcript         , thread                     ) {
   const scroller = scrollerFor(transcript);
   scrollToEnd(scroller);
   const unread = thread?.unread[0]?.message;
@@ -198,7 +204,12 @@ export function showReturnTurn(transcript, thread) {
   if (over > headHeight) moveScrollerBy(scroller, -over);
 }
 
-function landThread(held, control, behavior, block) {
+function landThread(
+  held         ,
+  control         ,
+  behavior                ,
+  block                       ,
+) {
   bringBackSurfaceOf(held, behavior);
   const transcript = separateTranscript(held);
   if (transcript && control !== held && replyRowOf(held, control)) {
@@ -217,8 +228,15 @@ function landThread(held, control, behavior, block) {
 // destination through those fits under the original gesture's authority: focus alone
 // cannot authorize moving a reader who has since scrolled elsewhere. Weak ownership
 // follows the thread's node lifetime, and a replay never captures fresh user intent.
-const landings = new WeakMap();
-export function keepThreadLanding(held) {
+const landings
+
+
+
+
+
+
+  = new WeakMap();
+export function keepThreadLanding(held                ) {
   if (!held) return;
   const landing = landings.get(held);
   if (!landing) return;
@@ -230,10 +248,10 @@ export function keepThreadLanding(held) {
 }
 
 export function scrollThreadIntoView(
-  held,
-  control,
-  behavior = scrollBehavior(),
-  block = "nearest",
+  held         ,
+  control         ,
+  behavior                 = scrollBehavior(),
+  block                        = "nearest",
 ) {
   const mayLand = retainUserIntent({
     available: () => held.isConnected && control.isConnected && under(control, held),
@@ -263,12 +281,12 @@ export function scrollThreadIntoView(
 // The geometry owner then preserves the landed end while it fits that room. A floating
 // box presents the send itself, its content riding from where it stood to where the
 // landing left it (dom/box-motion.js, "send"), so the landing stays one instant scroll.
-export function sendLanding(input) {
+export function sendLanding(input         ) {
   const held = input.closest(THREAD);
   if (!held) return () => {};
   const reply = replyRowOf(held, input);
   // The row's foot on screen, and below the top of the thread it grows in.
-  const read = (row) => ({
+  const read = (row         ) => ({
     foot: edgeAt(row, "bottom"),
     within: row.getBoundingClientRect().bottom - held.getBoundingClientRect().top,
   });
@@ -303,15 +321,15 @@ export function sendLanding(input) {
 // and the row's growth from its height, since only the user's words change a row's
 // height: a scroll or a reply arriving between keystrokes moves the cover and must not be
 // paid for.
-const rowHeights = new WeakMap();
-const covered = (reply) =>
+const rowHeights = new WeakMap                 ();
+const covered = (reply         ) =>
   (reply.previousElementSibling?.getBoundingClientRect().bottom ?? -Infinity) -
   reply.getBoundingClientRect().top;
 // Editing reveals only the writing area. Revealing the whole thread here would pull
 // earlier turns back into view on the first keystroke in an already-visible reply. It
 // follows the area's foot into the band rather than asking whether the area is already
 // shown (readings/landing-scroll.js, `keepInBand`).
-const revealWritingArea = (held, input, reply) => {
+const revealWritingArea = (held         , input         , reply                ) => {
   bringBackSurfaceOf(held, "instant");
   keepInBand(reply && fitsWhole(reply) ? reply : input);
 };
@@ -319,7 +337,7 @@ const revealWritingArea = (held, input, reply) => {
 // Save above the words, where the band holds it, and otherwise the line its caret stands
 // on, where the next key types. A reply row pinned at the scroller's foot covers what
 // stands behind it, so the box's foot clears it too.
-export function revealEditor(message, caretLine) {
+export function revealEditor(message         , caretLine         ) {
   const held = message.closest(THREAD);
   if (!held) return;
   bringBackSurfaceOf(held, "instant");
@@ -333,7 +351,7 @@ export function revealEditor(message, caretLine) {
     target.getBoundingClientRect().bottom + margin - pinned.getBoundingClientRect().top;
   if (over > 0) moveScrollerBy(scrollerFor(pinned), over);
 }
-export function followBoxGrowth(input) {
+export function followBoxGrowth(input         ) {
   const held = input.closest(THREAD);
   if (!held) return;
   const reply = replyRowOf(held, input);
@@ -361,7 +379,7 @@ export function followBoxGrowth(input) {
 }
 // The editor's place before its own edit: a pinned row's height. Arrival also reads
 // its initial place.
-export function readBoxPlace(input) {
+export function readBoxPlace(input         ) {
   const held = input.closest(THREAD);
   const reply = held && replyRowOf(held, input);
   // A box in the transcript has no row to hold.

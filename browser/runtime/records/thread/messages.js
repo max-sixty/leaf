@@ -1,33 +1,25 @@
-// Compiled from messages.ts by build/typescript.mjs; edit that file.
-/* Synchronous Lit message presentation and authored message islands.
+/* Compiled from messages.ts by build/typescript.mjs; edit that file. */ /* A message as every surface draws it, and the messages agents write in HTML.
 
-   Every surface uses the same message, header and body vocabulary. Generated
-   metadata, prose, workflow and reaction placement have one owner. Each message
-   projects pasted attachments separately from its words using the draft's media
-   reading, so a retained text viewport never clips an attachment. Each message
-   retains its header and body together, sharing delivery, unread and fold state.
-   Its header declares its stationary text-reflow boundary. An agent's message holding
-   HTML is one validated authored fragment, its words included, prepared again for each
-   edit of it. A new message cues its own words once on first presentation, in every
-   surface: one the user just sent, and any turn, whoever wrote it, joining a thread
-   view that was already presented. Opening a view cues nothing it already holds, and
-   admission and later descriptor paints never replay the cue.
-   The fragment is captured inertly before its first upgrade; presentation waits for
-   preparation before capturing typed authored state. */
-import {
-  Directive,
-  directive,
-  html,
-  keyed,
-  noChange,
-  nothing,
-  ref,
-  render,
-} from "/vendor/lit.js";
+   Every surface uses the same message, header and body vocabulary, which the view of a
+   thread's messages draws (transcript.js) from a row each drawing of a message reads
+   here (`MessageHandle.present`). Generated metadata, prose, workflow and reaction
+   placement have one owner. Each message projects pasted attachments separately from
+   its words using the draft's media reading, so a retained text viewport never clips an
+   attachment. Each message keeps its header and body together, sharing delivery,
+   unread and fold state. Its header declares its stationary text-reflow boundary. An
+   agent's message holding HTML is one validated authored fragment, its words
+   included, prepared again for each edit of it. A new message cues its own words once
+   on first presentation, in every surface: one the user just sent, and any turn,
+   whoever wrote it, joining a thread view that was already presented. Opening a view
+   cues nothing it already holds, and admission and later descriptor paints never replay
+   the cue. The fragment is captured inertly before its first upgrade; presentation
+   waits for preparation before capturing typed authored state.
 
-import { setRenderedChildren } from "../../dom/dom-children.js";
-import { generatedElement, worksInside } from "../../dom/widget-elements.js";
-import { offeredAction } from "../../lib/controls.js";
+   A thread's heading stays a Lit template (`threadHeading`, `viewHeading`) while the
+   floating panel and the margin's thread preview, which draw it, do. */
+import { html } from "/vendor/lit.js";
+
+import { setChildren, setRenderedChildren } from "../../dom/dom-children.js";
 import {
   loadMarkdown,
   markdownReady,
@@ -47,10 +39,10 @@ import {
 import { counted, excerptWords, labelWords } from "../../lib/words.js";
 import {
   MessageEditor,
-  OPEN_MESSAGE_EDIT,
   holdsMessageEdit,
   keptRewrite,
   messageDrawn,
+  noRewrite,
   releaseMessageEdit,
   watchRewrite,
 } from "./message-edit.js";
@@ -70,16 +62,21 @@ import {
   stageWidgetDescriptors,
 } from "../widget-descriptors.js";
 import {
-  NOT_ANSWERED,
   strongestWorkflow,
   threadAttention,
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import { agentSays, leafSays, voiced, wordsText } from "../../base/voice.js";
+import {
+  agentSays,
+  leafSays,
+  voiced,
+  voicedNodes,
+  wordsText,
+} from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
-import { agePreview, ago, clockTime, saidAt } from "../../state/presence.js";
+import { ago, saidAt } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -90,49 +87,74 @@ import {
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { importWidgets, rememberPassageParts } from "../widget-loader.js";
-import { ReactionStripView } from "./reaction-strips.js";
-import { keeps } from "../../lib/keeps.js";
 import { loadDraft } from "../drafts.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
+import { afterDraw } from "../../readings/effect-root.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { agentName, pageClaimed } from "../../state/semantic-state.js";
-import { copyControl } from "../../transport/copy-control.js";
-import { messageLink } from "./address.js";
 
-// A message's words, drawn into the element the binding stands on and reconciled as a
-// revision reconciles authored markup (dom/dom-children.js, `setRenderedChildren`): an
-// edit keeps every node it leaves alone and rewrites a changed paragraph's words in
-// place, so the browser's scroll anchoring still holds the paragraph a reader is in
-// when an edit grows one above it. A property binding to `innerHTML` replaced every
-// one, and neither engine anchors again on a node that replaces its anchor. An edit
-// rewriting nearly every paragraph of a long message is drawn whole again (`bounded`),
-// as that binding drew it, rather than diffed at the square of its length.
-const keptWords = directive(
-  class extends Directive {
-    #drawn = null;
-    render(_markup) {
-      return noChange;
-    }
-    update(part, [markup]) {
-      if (markup === this.#drawn) return noChange;
-      this.#drawn = markup;
-      const parsed = document.createElement("template");
-      parsed.innerHTML = markup;
-      setRenderedChildren(part.element, parsed.content.childNodes, { bounded: true });
-      return noChange;
-    }
-  },
-);
+
+
+
+
+
+
+
+
+
+
+
+
+// A message's words, drawn into `element`, the box the view draws them in, and
+// reconciled as a revision reconciles authored markup (dom/dom-children.js,
+// `setRenderedChildren`): an edit keeps every node it leaves alone and rewrites a changed
+// paragraph's words in place, so the browser's scroll anchoring still holds the
+// paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
+// every one, and neither engine anchors again on a node that replaces its anchor. An
+// edit rewriting nearly every paragraph of a long message is drawn whole again
+// (`bounded`), as `innerHTML` drew it, rather than diffed at the square of its length.
+// Then its code is dressed, as the page's is (readings/code-dressing.js).
+export function drawWords(element         , markup        ) {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  setRenderedChildren(element, parsed.content.childNodes, { bounded: true });
+  void dressCode(element);
+}
+
+// A message's widgets, the island this drawing holds (`authoredHolders`), placed in
+// `element`, the box the view draws its words in, and dressed with what the page's
+// readings mark on them (records/declared-words.js) where they are new to it.
+export function placeIsland(element         , nodes                 ) {
+  const arriving = nodes.some((node) => node.parentNode !== element);
+  if (arriving) setChildren(element, nodes);
+  markDeclared(element);
+  renderQuiet(element);
+  void dressCode(element);
+}
 
 export const loadMessageMarkdown = () =>
   loadMarkdown((error) => reportPageError(error, `markdown renderer failed to load`));
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
 // with admission, edits, or the lazy Markdown renderer becoming ready;
 // clock and receipt paint reuse the same HTML without retaining generated DOM.
-const renderedProse = new Map();
-function proseReading(message) {
+const renderedProse = new Map                                  ();
+function proseReading(message                                   )               {
   const key = message.attempt ?? message.id;
   const edited = message.edited?.id ?? null;
   const text = message.text ?? "";
@@ -166,9 +188,17 @@ function proseReading(message) {
 // Authored messages hold the complete captured reading of their words.
 // Other messages and summaries still need their prose rendered here.
 // What a deleted message reads in its place, in Leaf's voice, as what the user did.
-const DELETED = leafSays("Deleted");
+export const DELETED = leafSays("Deleted");
 
-export function messageText(message) {
+export function messageText(message
+
+
+
+
+
+
+
+ )         {
   if (message.body?.kind === "authored") return message.body.text;
   if (message.emoji) return message.emoji;
   return message.suggestion ? (message.text ?? "") : proseReading(message).plainText;
@@ -177,14 +207,22 @@ export function messageText(message) {
 // A whole message in words, on one line, as a thread holds it: what it renders, its
 // widgets' words and its images' alt text included (`messageText`), else Drawing for
 // one drawn without words, or Deleted message.
-export const messageWords = (message) =>
+export const messageWords = (
+  message
+
+
+   ,
+) =>
   labelWords(messageText(message)) ||
   (message.drawing ? "Drawing" : deleted(message) ? "Deleted message" : "");
 
 // A thread's name in words, as search, accessible names and prose read it: its title,
 // else its opening message's words (`messageWords`). A surface clips it to its own
 // room, and one that draws the name draws `threadHeading`.
-export const threadName = (thread) => thread.title ?? messageWords(thread.root);
+export const threadName = (thread
+
+
+ ) => thread.title ?? messageWords(thread.root);
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
@@ -193,7 +231,15 @@ export const threadName = (thread) => thread.title ?? messageWords(thread.root);
 // sends none. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
 // words, and the head line over its view reads Untitled (`viewHeading`).
-const titlePending = (thread) =>
+const titlePending = (
+  thread
+
+
+
+
+
+   ,
+) =>
   thread.title == null &&
   thread.attention?.next_actor === "agent" &&
   thread.attention.source.kind === "update" &&
@@ -206,7 +252,7 @@ const titlePending = (thread) =>
 // opening words that would read as its title.
 // The opening words stay in its accessible name, after the placeholder, so a screen
 // reader still tells two pending threads apart.
-export const threadHeading = (thread) =>
+export const threadHeading = (thread                                    ) =>
   titlePending(thread)
     ? html`<span class="lf-thread-name-pending">Generating thread name…</span
         ><span class="lf-quiet"> ${threadName(thread)}</span>`
@@ -215,13 +261,16 @@ export const threadHeading = (thread) =>
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it as it reads the rest of what the view draws, and the view draws
  *  it with its builder `h` (`threadHeadingNodes`). */
-export const threadHeadingWords = (thread) => ({
+export const threadHeadingWords = (thread                                    ) => ({
   pending: titlePending(thread),
   name: threadName(thread),
 });
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
-export const threadHeadingNodes = (h, { pending, name }) =>
+export const threadHeadingNodes =      (
+  h             ,
+  { pending, name }                                       ,
+) =>
   pending
     ? [
         h.span.class("lf-thread-name-pending").children("Generating thread name…"),
@@ -238,19 +287,24 @@ const UNTITLED = leafSays("Untitled");
 // way, and otherwise Untitled. Its name is then its opening words, which its first
 // message reads just below; the user ruled out both those words and an empty line
 // there.
-export const viewHeading = (thread) =>
+export const viewHeading = (thread                                    ) =>
   thread.title != null || titlePending(thread)
     ? threadHeading(thread)
     : html`<span class="lf-thread-name-untitled">${voiced(UNTITLED)}</span>`;
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words.
-const openingLine = (message) =>
+const openingLine = (
+  message                                                                    ,
+) =>
   messageText(message).split("\n").map(labelWords).find(Boolean) ??
   (message.drawing ? "Drawing" : "");
 
 // Who a message's head names: the agent by its name, the user as Me.
-const authorName = (message) => (message.author === "agent" ? message.agent : "Me");
+const authorName = (message
+
+
+ ) => (message.author === "agent" ? message.agent : "Me");
 
 // The characters of a thread's name or a message's opening line a preview keeps,
 // which wrap within its width.
@@ -262,7 +316,7 @@ export const LISTED_NAME = 60;
 // (`threadAttention`) and the agent's line on the work in hand, what it holds unread
 // and how many messages it holds, each said by whoever says it, less the part `said`,
 // which what it describes already says.
-function threadStands(thread, said) {
+function threadStands(thread              , said               ) {
   const attention = threadAttention(thread, agentName());
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
@@ -280,19 +334,14 @@ function threadStands(thread, said) {
 }
 
 // When a message or a step's face was said, in its head (state/presence.js, `saidAt`): its
-// day, then its time. A head too narrow for both keeps the day whole and drops the
-// time onto a line it clips (surfaces.css), so a crowded head still says which day,
-// where an ellipsis cut it to "Nov 1…"; the preview reads the time whole.
-export function saidTime(timestamp) {
+// day, then its time, which the view draws (transcript.js, `saidTime`). A head too
+// narrow for both keeps the day whole and drops the time onto a line it clips
+// (surfaces.css), so a crowded head still says which day, where an ellipsis cut it to
+// "Nov 1…"; the preview reads the time whole.
+export const saidWhen = (timestamp                           ) => {
   const said = saidAt(timestamp);
-  return said
-    ? html`<time datetime=${timestamp} .lfPreview=${agePreview}
-        >${said.day ? html`<span>${said.day}</span> ` : nothing}<span
-          >${said.time}</span
-        ></time
-      >`
-    : nothing;
-}
+  return said && timestamp ? { datetime: timestamp, ...said } : null;
+};
 
 /** What pointing at threads reads (annotations/preview.js), on a passage mark and on a margin entry
  * alike, from the reading every surface paints a thread from, as a name and lines of
@@ -309,11 +358,18 @@ export function saidTime(timestamp) {
  * wears the turn's mark (`data-lf-turn`). Where the preview describes something that already says one
  * thread's word, as a margin entry's name does to the keyboard, `said` is that word,
  * which its line leaves out, so a screen reader hears it once. */
-export function threadPreview(threads, said = null) {
+export function threadPreview(
+  threads                         ,
+  said                = null,
+)                 {
   const [only] = threads;
   if (!only) return null;
-  const standing = ({ turn, words }, lead = "") =>
-    html`<span data-lf-turn=${turn ?? nothing}>${lead}${voiced(words)}</span>`;
+  const standing =
+    ({ turn, words }                                 , lead         = "")       =>
+    (h) =>
+      h.span
+        .attr("data-lf-turn", turn ?? undefined)
+        .children(lead, ...voicedNodes(h, words));
   if (threads.length === 1) {
     const last = turns(only).at(-1) ?? only.root;
     const opening = last.id === only.root.id && only.title == null;
@@ -322,9 +378,7 @@ export function threadPreview(threads, said = null) {
       detail: [
         `${authorName(last)} · ${ago(last.ts)}`,
         !opening &&
-          (deleted(last)
-            ? voiced(DELETED)
-            : excerptWords(openingLine(last), PREVIEWED_LINE)),
+          (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
         standing(threadStands(only, said)),
       ],
     };
@@ -338,16 +392,15 @@ export function threadPreview(threads, said = null) {
           `${excerptWords(threadName(thread), LISTED_NAME)} · `,
         ),
       ),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more thread", "more threads")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more thread", "more threads")}`),
     },
   };
 }
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone.
-export const draftWords = (draft) => {
-  const payload = draft.payload;
+export const draftWords = (draft             ) => {
+  const payload = draft.payload                                                        ;
   return messageWords({
     attempt: `draft:${draft.context}`,
     text: loadDraft(draft.context)?.text ?? "",
@@ -356,21 +409,23 @@ export const draftWords = (draft) => {
   });
 };
 // A listed draft's words as a preview reads them: a line of them, cut at its length.
-export const draftLine = (draft) => excerptWords(draftWords(draft), PREVIEWED_LINE);
+export const draftLine = (draft             ) =>
+  excerptWords(draftWords(draft), PREVIEWED_LINE);
 // What drafts say when pointed at, on a row of Threads and on a margin entry: each
 // one's words, a line of them, under what it is about where the place pointed at
 // doesn't already say it. What Send makes of it stands beside it on both.
-export function draftPreview(drafts, about = null) {
+export function draftPreview(
+  drafts                        ,
+  about               = null,
+)                 {
   const [only] = drafts;
   if (!only) return null;
-  if (drafts.length === 1)
-    return { name: about ? voiced(about) : "Draft", detail: [draftLine(only)] };
+  if (drafts.length === 1) return { name: about || "Draft", detail: [draftLine(only)] };
   return {
     name: counted(drafts.length, "draft"),
     list: {
       items: drafts.map(draftLine),
-      more: (count) =>
-        voiced(leafSays(`and ${counted(count, "more draft", "more drafts")}`)),
+      more: (count) => leafSays(`and ${counted(count, "more draft", "more drafts")}`),
     },
   };
 }
@@ -389,14 +444,29 @@ export function draftPreview(drafts, about = null) {
 // edit reaches it is read in the wording in force when it lands
 // (`events.message_wording`).
 
+
+
+
+
+
+
+
+
+
+
+
+
 /** Each message → its islands by the Markdown each was prepared from. */
-const authoredMessages = new Map();
+const authoredMessages = new Map                                              ();
 /** Each message → the island the adopted reading draws its widgets from. */
-const adoptedIslands = new Map();
+const adoptedIslands = new Map                                 ();
 // Each element with an id that an adopted island keeps, with its message's document,
 // so finding one by id (`messageHolding`) costs one read however many messages the
 // page holds. Its ids are the authored ones, which no other message takes.
-const keptElements = new Map();
+const keptElements
+
+
+  = new Map();
 // The markup a drawing that doesn't hold an authored message draws in its place
 // (`authoredHolders`): the message less what a second copy would duplicate, each id
 // and each custom element, which a module upgrades once. A widget set among words
@@ -407,12 +477,12 @@ const keptElements = new Map();
 // question's words with nothing to answer them. Any other group leaves what it holds,
 // less its widgets, as a figure keeps its caption when its chart goes.
 /** The innermost named group holding `element`, or null. */
-function groupRound(element) {
+function groupRound(element         )                 {
   for (let at = element.parentElement; at; at = at.parentElement)
     if (declarationFor(at)?.["reading-role"] === "group") return at;
   return null;
 }
-function heldElsewhere(message) {
+function heldElsewhere(message                  ) {
   const copy = document.createElement("template");
   copy.content.append(message.cloneNode(true));
   for (const element of copy.content.querySelectorAll("*")) {
@@ -429,7 +499,7 @@ function heldElsewhere(message) {
   return copy.innerHTML;
 }
 
-function* islandElements(island) {
+function* islandElements(island                         )                    {
   for (const node of island.nodes)
     if (node instanceof Element) {
       if (node.id) yield node;
@@ -443,9 +513,18 @@ function* islandElements(island) {
  * the message or left it no HTML; and `commit`, which makes this reading's islands
  * the adopted ones once the page adopts it. `prepared` is null for a message drawn
  * as Markdown alone. A message whose island is unchanged costs one lookup. */
-export function islandChange(entries) {
-  const changed = [];
-  const retired = [];
+export function islandChange(
+  entries
+
+
+     ,
+) {
+  const changed
+
+
+
+      = [];
+  const retired           = [];
   for (const { message, prepared = null } of entries) {
     const key = messageKey(message);
     const prior = adoptedIslands.get(key) ?? null;
@@ -474,7 +553,10 @@ export function islandChange(entries) {
   };
 }
 
-export function prepareAuthoredMessage(message, thread) {
+export function prepareAuthoredMessage(
+  message                                                 ,
+  thread        ,
+)                                   {
   const key = messageKey(message);
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
@@ -549,7 +631,11 @@ export function prepareAuthoredMessage(message, thread) {
   ));
 }
 // The island of the wording a drawing shows, its Markdown (`messageReading`).
-const authoredMessage = (message) => {
+const authoredMessage = (message
+
+
+
+ ) => {
   const prepared = authoredMessages
     .get(messageKey(message))
     ?.get(message.markdown ?? "");
@@ -578,13 +664,26 @@ const authoredMessage = (message) => {
 // (`authoredHolder`). Rejected: On Me's card ranking as the primary
 // reader's view, so opening it empties a thread on the page of its widgets.
 export const HOLDS = Object.freeze({ reader: 4, margin: 3, page: 2, aside: 1 });
+// A drawing of a message: its element, null before its first draw, the reading it drew,
+// and how its owner draws it again.
 
-const authoredDrawings = new Map();
-const authoredHolders = new Map();
-const shown = (view) => view.node.isConnected && showsContents(view.node);
-const hidden = (view) => view.node.isConnected && !showsContents(view.node);
-const outranks = (a, b) => a.model.authoredRank > b.model.authoredRank;
-function settleAuthored(key) {
+
+
+
+
+const authoredDrawings = new Map                               ();
+const authoredHolders = new Map                          ();
+const shown = (view                  ) => {
+  const node = view.node;
+  return Boolean(node?.isConnected && showsContents(node));
+};
+const hidden = (view                  ) => {
+  const node = view.node;
+  return Boolean(node?.isConnected && !showsContents(node));
+};
+const outranks = (a                  , b                  ) =>
+  (a.model?.authoredRank ?? 0) > (b.model?.authoredRank ?? 0);
+function settleAuthored(key        ) {
   const drawings = authoredDrawings.get(key) ?? new Set();
   const holder = authoredHolders.get(key);
   const held = holder && drawings.has(holder) && !hidden(holder) ? holder : null;
@@ -593,40 +692,65 @@ function settleAuthored(key) {
     if (shown(view) && (!best || outranks(view, best))) best = view;
   if (!best || best === holder || (held && !outranks(best, held))) return;
   authoredHolders.set(key, best);
-  best.present(best.model);
-  if (holder && drawings.has(holder)) holder.present(holder.model);
+  best.redraw();
+  if (holder && drawings.has(holder)) holder.redraw();
 }
-const unsettled = new Set();
-function settleAuthoredSoon(key) {
-  if (unsettled.has(key)) return;
-  unsettled.add(key);
-  queueMicrotask(() => {
-    unsettled.delete(key);
-    settleAuthored(key);
-  });
+// The messages a drawing drew since the holders were last settled, which its owner
+// settles once that draw has committed (`settleDrawn`), since settling reads which
+// drawings are shown.
+const unsettled = new Set        ();
+// The latest settling, which resolves once the drawings it moved widgets between have
+// drawn again (`authoredSettled`).
+let settling                = Promise.resolve();
+/** Settle which drawing holds the widgets of each message drawn since the last
+ * settling, once the draw its owner just started has committed. Each owner settles the
+ * messages it drew, after its own draw. */
+export function settleDrawn() {
+  if (!unsettled.size) return;
+  const keys = [...unsettled];
+  unsettled.clear();
+  settling = new Promise((settled) =>
+    afterDraw(() => {
+      for (const key of keys) settleAuthored(key);
+      // A drawing that gained or lost widgets asks its owner for a draw a microtask
+      // later (transcript.js), whose commit this waits for.
+      queueMicrotask(() => afterDraw(settled));
+    }),
+  );
 }
-function releaseAuthored(key, view) {
+/** Resolves once the widgets of every message drawn so far stand in the drawing that
+ * holds them, as a reader that lands the user in what it drew waits for. */
+export const authoredSettled = () => settling;
+function releaseAuthored(key        , view                  ) {
   if (authoredHolders.get(key) !== view) return;
   authoredHolders.delete(key);
   settleAuthored(key);
 }
 // Lets go of the widgets the drawings under `root` hold, as a card closing does.
-export function releaseAuthoredUnder(root) {
+export function releaseAuthoredUnder(root         ) {
   for (const [key, view] of [...authoredHolders])
     if (root.contains(view.node)) releaseAuthored(key, view);
 }
 // The drawn message holding the widgets of the message `id`, if a drawing holds them,
 // where an arrival at the message lands (destination.js). None while a drawing aside
 // holds them, since no thread opens there.
-export function authoredHolder(id) {
+export function authoredHolder(id        ) {
   for (const view of authoredHolders.values())
-    if (view.model.id === id && view.model.authoredRank !== HOLDS.aside && shown(view))
+    if (view.model?.id === id && view.model.authoredRank !== HOLDS.aside && shown(view))
       return view.node;
   return null;
 }
 export function messageReading(
-  message,
-  { authoredRank = 0, workflows, leaves = null },
+  message               ,
+  {
+    authoredRank = 0,
+    workflows,
+    leaves = null,
+  }
+
+
+
+   ,
 ) {
   const workflow = strongestWorkflow(workflows);
   const kind = isReaction(message)
@@ -698,111 +822,123 @@ export function messageReading(
   });
 }
 
+
+
+
+
+
+
+
+
+
+
+
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
 // CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
 // Animations interpolates a var() colour keyframe discretely. The shared motion gate
 // answers for restoration and reduced motion. It fades on a flash's curve
 // (dom/motion.js, `backgroundFlash`).
-export const arrivalTint = (node) =>
+export const arrivalTint = (node         ) =>
   playMotion(node, [{ "--lf-msg-arrival": 1, offset: 0 }], {
     duration: motionTime("--lf-motion-flash"),
     easing: "ease",
   });
 
-export class MessageView {
+/** What a drawing of a message draws: the row its handle reads (`MessageHandle.present`),
+ * which the view of a thread's messages draws (transcript.js). */
+
+
+let palettes = 0;
+
+/** One drawing of one message, which the view of its thread's messages draws
+ * (transcript.js) from the row this reads (`present`). It holds what the drawing holds
+ * beyond the message's reading: the message's rewrite while one stands open here
+ * (message-edit.js), whether a kept rewrite waits, and whether this drawing holds the
+ * message's widgets (`authoredHolders`). The rewrite's editor and the widgets are
+ * retained nodes the view places in the boxes it draws for them. `node` finds the
+ * message's element in what the view last drew, and `redraw` asks the drawing's owner
+ * to draw it again from the reading it drew last, as a drawing taking the widgets from
+ * another does. */
+export class MessageHandle                             {
+  // The id of the reply's list of reactions, which its trigger names (reaction-strips.js).
+           paletteId = `lf-reactions-${++palettes}`;
+           redraw            ;
+
   #commands;
-  #presentation = null;
-  get #model() {
-    return this.#presentation?.model ?? null;
-  }
-  #reaction = null;
-  #copy = null;
-  #link = null;
-  // Bumped each time this view takes the message's widgets back from another drawing.
+  #element                     = null;
+  #model                        = null;
+  // Bumped each time this drawing takes the message's widgets back from another.
   #authoredTake = 0;
-  // The island this view last dressed (`prepareAuthoredMessage`'s `nodes`), which an
-  // edit replaces.
-  #dressed = null;
-  #arrivalMotion = null;
-  #stopRead = null;
-  #editor = null;
+  #editor                       = null;
+  // A drawing's words under its open rewrite (`present`).
+  #drawing                         = null;
+  // Whether the message's head says a kept rewrite waits, as it last drew.
   #kept = false;
-  #stopKept = null;
-  constructor(commands) {
+  #stopKept                      = null;
+
+  constructor(
+    commands                                         ,
+    { redraw }                        ,
+  ) {
     this.#commands = commands;
-    this.node = document.createElement("div");
+    this.redraw = redraw;
   }
 
-  present(model, { arrived = false, headerControls = nothing } = {}) {
+  // The message's element in what the view last drew, or null before its first draw.
+  get node() {
+    return this.#element;
+  }
+
+  // The view drew the message's element, or took away `node`, the one it drew before
+  // (transcript.js, `MessageNode`).
+  drew(node             ) {
+    this.#element = node;
+  }
+  tookAway(node             ) {
+    if (this.#element === node) this.#element = null;
+  }
+
+  // The reading this drawing last drew.
+  get model() {
+    return this.#model;
+  }
+
+  // Whether this drawing draws an open rewrite.
+  get editing() {
+    return this.#editor !== null;
+  }
+
+  // Whether the message's element owes the arrival tint as it first draws
+  // (`takeArrival`): one the user just sent, or one new to this drawing that arrives in
+  // a thread already drawn. Owed from the first reading until the element mounts, since
+  // the view draws only the last of the readings given before its draw lands.
+  #arrival = false;
+
+  /** The row the view draws for `model`; `arrived` where a message new to this drawing
+   * arrives in a thread already drawn, which tints it as it first draws. */
+  present(model                , { arrived = false }                        = {}) {
     const prior = this.#model;
-    const presentation = (this.#presentation ??= {
-      node: this.node,
-      model,
-      present: (reading) => this.present(reading),
-    });
-    presentation.model = model;
-    // A view presents messages of one surface for its whole life, so what the surface
-    // makes of the node is written once, on the first presentation.
-    if (!prior) {
-      this.node.classList.add("lf-msg");
-      // Which message a node draws, for a presentation handing the user's place in a
-      // thread to another, as the floating panel does to a page's own reader.
-      this.node.dataset.lfMessage = model.key;
-      this.node.classList.add("lf-ui");
-      generatedElement(this.node);
-      this.node.dataset.lfOffer = "";
-      // A message the keyboard stands on previews when it was said, as its time does to
-      // a pointer or a finger (`agePreview`), beside that time in its head. Its words
-      // preview nothing to a pointer or a finger, since they are what the user reads.
-      this.node.lfPreview = (route) => {
-        const at = route === "focus" ? clockTime(this.#model?.timestamp) : "";
-        return at
-          ? {
-              name: at,
-              at: this.node.querySelector(
-                ":scope > .lf-msg-head > .lf-msg-meta > time",
-              ),
-            }
-          : null;
-      };
-      // A double click on the user's own words opens them for rewriting, as the word
-      // under it would otherwise only be selected. The word it selected goes first: the
-      // editor then sets its own caret, which clearing the selection after would take. A
-      // link keeps its own double click, and a control its own presses.
-      this.node.addEventListener("dblclick", (event) => {
-        if (
-          event.target instanceof Element &&
-          (event.target.closest(".lf-msg-editor, .lf-msg-controls") ||
-            worksInside(event.target, this.node))
-        )
-          return;
-        if (!this.#model?.editable) return;
-        window.getSelection()?.removeAllRanges();
-        this.openEdit();
-      });
-      this.node.addEventListener(OPEN_MESSAGE_EDIT, () => this.openEdit());
-    }
-    // The view the user opened the rewrite in draws its editor (`message-edit.js`); a
+    if (!prior && (model.pending || arrived)) this.#arrival = true;
+    this.#model = model;
+    // The drawing the user opened the rewrite in draws its editor (`message-edit.js`); a
     // closed editor goes with its subscription and keys.
     const editing = model.editable && holdsMessageEdit(model.id, this);
     const editor = editing
       ? (this.#editor ??= new MessageEditor(model.id, {
           wireInput: this.#commands.reply.wireInput,
-          said: () => presentation.model.body.text,
-          base: () => presentation.model.base,
+          said: () => this.#model?.body.text ?? "",
+          base: () => this.#model?.base ?? "",
           send: (text, options) =>
-            this.#commands.reply.actions.edit(
-              presentation.model.thread,
-              presentation.model.id,
-              text,
-              options,
-            ),
-          land: () => this.#commands.edit.land(this.node),
-          saved: () => this.#commands.edit.saved(this.node),
-          paint: () => this.#commands.edit.paint(this.node),
-          previous: () => this.#commands.edit.previous(presentation.model.id),
-          reveal: (caretLine) => this.#commands.edit.reveal(this.node, caretLine),
+            this.#commands.reply.actions.edit(model.thread, model.id, text, options),
+          // A drawing its reader closed meanwhile, as a save's answer can find it,
+          // has nowhere left to land or draw.
+          land: () => this.#drawn((node) => this.#commands.edit.land(node)),
+          saved: () => this.#drawn((node) => this.#commands.edit.saved(node)),
+          paint: () => this.#drawn((node) => this.#commands.edit.paint(node)),
+          previous: () => this.#commands.edit.previous(model.id),
+          reveal: (caretLine) =>
+            this.#drawn((node) => this.#commands.edit.reveal(node, caretLine)),
         }))
       : null;
     if (!editor && this.#editor) {
@@ -812,190 +948,112 @@ export class MessageView {
     editor?.follow();
     // Whether the message says it holds kept words follows the draft, which another tab
     // can change; a keystroke in the open editor changes no such answer.
-    this.#kept = model.editable && !editor && keptRewrite(model.id);
+    const kept = model.editable && !editor && keptRewrite(model.id);
+    this.#kept = kept;
     if (model.editable && !this.#stopKept)
       this.#stopKept = watchRewrite(model.id, () => {
-        if (keptRewrite(presentation.model.id) !== this.#kept)
+        const now = this.#model;
+        if (now && keptRewrite(now.id) !== this.#kept && this.node)
           this.#commands.edit.paint(this.node);
       });
-    keeps(this.node, "data-lf-author", model.author);
-    keeps(this.node, "data-lf-event", model.id);
-    this.node.classList.toggle("lf-unread", Boolean(model.unread));
-    keeps(this.node, "data-lf-attempt", model.attempt || null);
-    keeps(this.node, "aria-busy", model.pending ? "true" : null);
-    keeps(this.node, "data-lf-failure", model.failure || null);
-    const authoredKey = messageKey(model);
-    const authored = model.body.authored ? authoredMessage(model).nodes : [];
-    let displaced = null;
-    if (model.authoredRank && model.body.authored) {
-      let drawings = authoredDrawings.get(authoredKey);
-      if (!drawings) authoredDrawings.set(authoredKey, (drawings = new Set()));
-      drawings.add(presentation);
-      const holder = authoredHolders.get(authoredKey);
-      const holding = holder && drawings.has(holder);
-      if (
-        holder !== presentation &&
-        (holding
-          ? shown(presentation) && (hidden(holder) || outranks(presentation, holder))
-          : !hidden(presentation))
-      ) {
-        authoredHolders.set(authoredKey, presentation);
-        if (holding) displaced = holder;
-      }
-      settleAuthoredSoon(authoredKey);
+    const holds = this.#hold(model);
+    const island = holds ? authoredMessage(model).nodes : null;
+    // Where another drawing took the widgets since this one drew them, a new take puts
+    // them back here.
+    const text = this.node?.querySelector(":scope > .lf-msg-body > .lf-msg-text");
+    if (island && island.some((node) => !text?.contains(node))) this.#authoredTake++;
+    if (editor && model.body.drawing && !this.#drawing) {
+      this.#drawing = document.createElement("span");
+      this.#drawing.className = "lf-drawing-reference";
+      this.#drawing.textContent = "Drawing comment";
     }
-    const holds =
-      model.body.authored && authoredHolders.get(authoredKey) === presentation;
-    // Whether this drawing holds the message's widgets, for a surface whose own
-    // controls give way to them, as On Me's card's choices do (floating-panel.css).
-    keeps(this.node, "data-lf-holds", holds ? "" : null);
-    // Lit keeps nodes it already placed, so where another drawing took them since this
-    // one drew them, a new key puts them back here.
-    if (holds && authored.some((node) => !this.node.contains(node)))
-      this.#authoredTake++;
-    if (!model.reactions) this.#reaction?.retire();
-    const strip = model.reactions
-      ? (this.#reaction ??= new ReactionStripView(this.#commands.reaction)).present(
-          model.reactions,
-        )
-      : nothing;
-    // The message's own controls, one group at its head's end (controls.css): the user's
-    // own words offer their rewrite, or, open, its Discard and Save; an agent's reply
-    // its reactions; every message the log holds its Copy link; and every message with
-    // words its Copy, last.
-    const rewrite = editor
-      ? editor.actions
-      : model.editable
-        ? html`<button
-            ${offeredAction("symbol", "lf-msg-control lf-msg-edit", "Edit message", {
-              action: "edit",
-            })}
-            tabindex="-1"
-            @click=${() => this.openEdit()}
-          ></button>`
-        : nothing;
-    const react = this.#reaction && model.reactions ? this.#reaction.trigger : nothing;
-    const link = model.linkable && !editor ? this.#linkControl() : nothing;
-    const copy =
-      model.markdown && !editor ? this.#copyControl(model.markdown) : nothing;
-    const receipt = model.workflowWord
-      ? html`<span
-          class="lf-msg-sending"
-          .lfPreview=${() =>
-            model.workflowTitle ? { name: model.workflowTitle } : null}
-          >${voiced(model.workflowWord)}</span
-        >`
-      : nothing;
-    const header = html`
-      <div class="lf-msg-head" data-lf-reflow="text">
-        <b>${model.by}</b
-        ><span class="lf-msg-meta"
-          >${saidTime(model.timestamp)}${
-            model.unread
-              ? html`<span class="lf-msg-new lf-unread-dot"
-                  ><span class="lf-quiet">New</span></span
-                >`
-              : nothing
-          }
-          ${receipt} ${this.#leavesWord(model.leaves)}
-          ${
-            model.failure
-              ? html`<span class="lf-msg-failure">${voiced(NOT_ANSWERED)}</span>`
-              : nothing
-          }
-          ${
-            model.body.kind === "suggestion"
-              ? html`<span class="lf-suggest-label">Suggestion</span>`
-              : nothing
-          }
-          ${
-            model.edited && model.body.kind !== "deleted"
-              ? html`<span
-                  class="lf-edited"
-                  .lfPreview=${() => ({ name: model.edited, about: this.node })}
-                  >edited</span
-                >`
-              : nothing
-          }
-          ${
-            this.#kept
-              ? html`<span
-                  class="lf-msg-kept"
-                  title="The edit is kept; open it to save or discard"
-                  >unsaved edit</span
-                >`
-              : nothing
-          }
-        </span>
-        ${headerControls}<span class="lf-msg-control-room"
-          ><span class="lf-msg-controls">${rewrite}${react}${link}${copy}</span></span
-        >
-      </div>
-    `;
-    render(
-      html`
-        ${header}
-        <div
-          class=${`lf-msg-body${model.body.kind === "suggestion" ? " lf-suggest-body" : ""}`}
-          ${ref((body) => {
-            if (body) this.#stopRead = this.#commands.read.observeMessage(body, model);
-          })}
-        >
-          ${
-            editor
-              ? editor.node
-              : holds
-                ? html`<div class="lf-msg-text">
-                    ${keyed(this.#authoredTake, authored)}
-                  </div>`
-                : this.#body(model.body, model.edited)
-          }
-          ${
-            model.body.drawing
-              ? html`<span class="lf-drawing-reference">Drawing comment</span>`
-              : nothing
-          }
-        </div>
-        ${strip}
-      `,
-      this.node,
-    );
-    if (model.body.authored && this.#dressed !== authored) {
-      markDeclared(this.node);
-      renderQuiet(this.node);
-      this.#dressed = authored;
-    }
-    // Markdown is an opaque property part: tokenization and typesetting never rewrite
-    // Lit markers.
-    dressCode(this.node);
-    // The drawing these widgets left draws the way here instead.
-    displaced?.present(displaced.model);
-    // The delivery receipt and busy cursor remain independent of the arrival tint.
-    if (!prior && (model.pending || arrived))
-      this.#arrivalMotion = arrivalTint(this.node);
     // Whether this message can be rewritten may have moved, which the reply box's ↑
     // reads (`threadRewrites`).
     messageDrawn();
-    return this.node;
+    return Object.freeze({
+      ...model,
+      said: saidWhen(model.timestamp),
+      // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
+      opens: `Open in On ${agentName()}`,
+      kept,
+      holds,
+      island: island && { nodes: island, take: this.#authoredTake },
+      editor: editor && {
+        node: editor.node,
+        actions: editor.actions,
+        drawing: model.body.drawing ? this.#drawing : null,
+      },
+      palette: this.paletteId,
+      handle: this,
+    });
+  }
+
+  // Whether this drawing holds the message's widgets (`authoredHolders`), taking them
+  // where it should, and letting the drawing it took them from draw again.
+  #hold(model                ) {
+    if (!model.body.authored) return false;
+    const key = messageKey(model);
+    if (model.authoredRank) {
+      let drawings = authoredDrawings.get(key);
+      if (!drawings) authoredDrawings.set(key, (drawings = new Set()));
+      drawings.add(this);
+      const holder = authoredHolders.get(key);
+      const holding = holder && drawings.has(holder);
+      if (
+        holder !== this &&
+        (holding
+          ? shown(this) && (hidden(holder) || outranks(this, holder))
+          : !hidden(this))
+      ) {
+        authoredHolders.set(key, this);
+        // The drawing these widgets left draws the way here instead.
+        if (holding) holder.redraw();
+      }
+      unsettled.add(key);
+    }
+    return authoredHolders.get(key) === this;
+  }
+
+  // Act on the message's element, where the view still draws it.
+  #drawn(act                                ) {
+    const node = this.node;
+    if (node) act(node);
   }
 
   // Open the user's own words for rewriting here, with the caret after them; `walked`
   // where ↑ opened them (message-edit.js, `enter`). False where the message is not one
-  // they may rewrite.
-  openEdit({ walked = false } = {}) {
+  // they may rewrite. An editor opening here draws with the view's next draw, and the
+  // caret goes in once that draw has committed.
+  openEdit({ walked = false }                       = {}) {
     const model = this.#model;
-    if (!model?.editable) return false;
-    if (!this.#editor) {
-      this.#commands.edit.opening(model, this);
-      this.#commands.edit.paint(this.node);
+    if (!model?.editable) {
+      if (model) noRewrite(model.id);
+      return false;
     }
-    this.#editor?.enter({ walked });
+    if (this.#editor) {
+      this.#editor.enter({ walked });
+      return true;
+    }
+    this.#commands.edit.opening(model, this);
+    this.#drawn((node) => this.#commands.edit.paint(node));
+    afterDraw(() => {
+      if (this.#editor) this.#editor.enter({ walked });
+      else noRewrite(model.id);
+    });
     return true;
+  }
+
+  /** Whether the message's element owes the arrival tint, which its first mount takes
+   * (transcript.js, `MessageNode`). */
+  takeArrival() {
+    const owed = this.#arrival;
+    this.#arrival = false;
+    return owed;
   }
 
   // Draw the message as it stands, its rewrite having opened in another view.
   closeEdit() {
-    this.#commands.edit.paint(this.node);
+    this.#drawn((node) => this.#commands.edit.paint(node));
   }
 
   // Make way for another editor opening in the thread, closing this one where its
@@ -1004,133 +1062,21 @@ export class MessageView {
     this.#editor?.putAside();
   }
 
-  // The reading this view last drew.
-  get model() {
-    return this.#model;
-  }
-
-  // Whether this view draws an open rewrite.
-  get editing() {
-    return this.#editor !== null;
-  }
-
-  // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
-  // the to-do's row, its card open (panel/floating-panel.js, `showTodo`), since the row says
-  // what the agent is doing about it and where it stands among the rest; its Discuss
-  // leads back here. The word is underlined, as a link is (`data-lf-link`), in the
-  // head's ink (`data-lf-hint`), and is a Tab stop, since only a promise still open
-  // draws one. The user chose the press over keeping the word plain, and the underline
-  // over a chevron after the word and over a symbol in its place, which hides the word
-  // until hovered and means nothing readers already know.
-  #leavesWord(leaves) {
-    if (!leaves) return nothing;
-    const { word, todo } = leaves;
-    if (!todo) return html`<span class="lf-msg-leaves">${voiced(word)}</span>`;
-    const opens = `Open in On ${agentName()}`;
-    return html`<button
-      type="button"
-      ${offeredAction("inline", "lf-msg-leaves")}
-      data-lf-hint=""
-      data-lf-link=""
-      aria-label=${`${word.text}, ${opens}`}
-      .lfPreview=${() => ({ name: opens })}
-      @click=${() => this.#commands.showTodo(todo)}
-    >
-      ${voiced(word)}
-    </button>`;
-  }
-
-  // Copy stands at the head's end, after the message's own control (controls.css), and
-  // copies the message whole as Markdown. Like Edit it is no Tab stop, which would add
-  // one to every message between a thread's controls; the keyboard presses it with the
-  // copy key in the thread (landing.js, `message.copy`).
-  #copyControl(markdown) {
-    if (!this.#copy) {
-      this.#copy = copyControl("lf-msg-control lf-msg-copy", {
-        role: "symbol",
-        label: "Copy as Markdown",
-        success: "Message copied as Markdown",
-        error: "Message not copied · select its words to copy",
-      });
-      this.#copy.tabIndex = -1;
-    }
-    if (this.#copy.value !== markdown) this.#copy.value = markdown;
-    return this.#copy;
-  }
-
-  // Copy link stands before Copy and copies the link that opens the message's thread
-  // on it (address.js, `messageLink`), the opening message's link being the thread's.
-  // The link is read at the press, since the page's address changes while it shows.
-  // Like Copy it is no Tab stop; `y` in the thread presses it (landing.js,
-  // `message.link`).
-  #linkControl() {
-    if (!this.#link) {
-      const link = copyControl("lf-msg-control lf-msg-link", {
-        role: "symbol",
-        action: "copy-link",
-        label: "Copy link to message",
-        success: "Link copied",
-        error: "Unable to copy link",
-      });
-      link.tabIndex = -1;
-      link.addEventListener(
-        "click",
-        () => {
-          const model = this.#model;
-          if (model) link.value = messageLink(model.id);
-        },
-        { capture: true },
-      );
-      this.#link = link;
-    }
-    return this.#link;
-  }
-
-  #body(body, edited) {
-    if (body.kind === "deleted")
-      return html`<div
-        class="lf-msg-text lf-msg-deleted"
-        .lfPreview=${() => (edited ? { name: edited } : null)}
-      >
-        ${voiced(DELETED)}
-      </div>`;
-    if (body.kind === "reaction")
-      return html`<div class="lf-msg-text">
-        <span class="lf-react-said">${body.emoji}</span>
-      </div>`;
-    if (body.kind === "suggestion")
-      return html`<div class="lf-msg-text" .textContent=${body.text}></div>`;
-    return html`<div class="lf-msg-text" ${keptWords(body.html)}></div>
-      ${
-        body.mediaHtml
-          ? html`<div class="lf-msg-media" .innerHTML=${body.mediaHtml}></div>`
-          : nothing
-      }`;
-  }
-
-  commit() {
-    if (!this.#model?.reactions && this.#reaction) {
-      this.#reaction.retire();
-      this.#reaction = null;
-    }
-  }
-
+  // The drawing goes, unless its owner draws it again: it lets go of the widgets it
+  // holds and of its rewrite's editor.
   retire() {
-    const presentation = this.#presentation;
-    if (presentation) {
-      const key = presentation.model.attempt ?? presentation.model.id;
-      authoredDrawings.get(key)?.delete(presentation);
+    const model = this.#model;
+    if (model) {
+      const key = messageKey(model);
+      authoredDrawings.get(key)?.delete(this);
       if (!authoredDrawings.get(key)?.size) authoredDrawings.delete(key);
-      releaseAuthored(key, presentation);
+      releaseAuthored(key, this);
+      releaseMessageEdit(model.id, this);
     }
-    this.#arrivalMotion?.cancel();
-    this.#reaction?.retire();
-    if (this.#model) releaseMessageEdit(this.#model.id, this);
     this.#editor?.dispose();
     this.#editor = null;
     this.#stopKept?.();
     this.#stopKept = null;
-    this.#stopRead?.();
   }
 }
 
@@ -1139,20 +1085,24 @@ export class MessageView {
 // stands on the page only while a drawing of that message does, as a margin card or the
 // floating panel's view of its thread, so a thread about it is named by its words, and
 // placed in its message (annotations/anchor-placement.js), while the message is put away.
-export function messageHolding(id) {
+export function messageHolding(id        ) {
   const kept = keptElements.get(id);
   return kept ? { element: kept.element, ...kept.document } : null;
 }
 
 // The element an id names: the page's, else one a message keeps, drawn or not.
-export const addressableAt = (id) =>
+export const addressableAt = (id        ) =>
   elementById(id) ?? messageHolding(id)?.element ?? null;
 
 // What a coordinate names besides any words it quotes: a design subject, a datum, a
 // drawing's part or a section. A passage is named by its words alone. A section the
 // page holds no element for goes by `gone`, the label it had where it last stood
 // (`goneLabel`), else its id.
-function coordinatePlace(anchor, about, gone) {
+function coordinatePlace(
+  anchor                           ,
+  about                           ,
+  gone                    ,
+) {
   if (about === "design") {
     const addressable = anchor?.section ? addressableAt(anchor.section) : null;
     return addressable
@@ -1174,15 +1124,18 @@ function coordinatePlace(anchor, about, gone) {
 // The words a thread is about, as its head quotes them: those a version's rewrite took
 // from it (`rewritten_from`, events.md), else those it was detached from, else its
 // anchor.
-export const threadPassage = (thread) =>
-  thread.rewritten_from ?? thread.detached_from ?? thread.anchor;
+export const threadPassage = (
+  thread                                                             ,
+) => thread.rewritten_from ?? thread.detached_from ?? thread.anchor;
 
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the version that placed the thread on it read the element (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
 // is as much of `sectionLabel` as the element's markup settles. So the head names it
 // as it did while the element stood.
-export function goneLabel(thread) {
+export function goneLabel(
+  thread                                                           ,
+) {
   const element = thread.gone_element;
   const section = (thread.detached_from ?? thread.anchor)?.section;
   if (!element || !section || addressableAt(section)) return undefined;
@@ -1196,7 +1149,11 @@ export function goneLabel(thread) {
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
 // holds (`coordinatePlace`).
-export const anchorPlace = (anchor, about, gone) =>
+export const anchorPlace = (
+  anchor                           ,
+  about                            ,
+  gone         ,
+) =>
   [about === "design" && "design", anchor?.part, coordinatePlace(anchor, about, gone)]
     .filter(Boolean)
     .join(" · ");
@@ -1205,7 +1162,10 @@ export const anchorPlace = (anchor, about, gone) =>
 // then the words it quotes, which only the marks set off from the words around them. A
 // surface that draws the two apart, as a thread's quote does (thread-card.js,
 // `quoteReading`), reads `anchorPlace` and the quote instead.
-export const anchorLabel = (anchor, about) =>
+export const anchorLabel = (
+  anchor                           ,
+  about                            ,
+) =>
   [anchorPlace(anchor, about), anchor?.quote && `“${anchor.quote}”`]
     .filter(Boolean)
     .join(" · ");

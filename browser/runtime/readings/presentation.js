@@ -1,5 +1,4 @@
-// Compiled from presentation.ts by build/typescript.mjs; edit that file.
-/* The page's readiness: the stamps written on body, the work an owner finishes after
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The page's readiness: the stamps written on body, the work an owner finishes after
    presentation (`deferredArrival`), and the events startup dispatches to present the
    page (`PRESENTATION`, `PAGE_INTERFACE`). The words and marks the runtime paints onto
    page-owned elements live in records/declared-words.js.
@@ -65,6 +64,7 @@ import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
 
+
 export const UPGRADE = "lf-upgraded";
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
@@ -72,7 +72,8 @@ export function markPageUpgraded() {
 }
 // The stamp is written here and nowhere else, and never taken back, so the promise it
 // resolves answers every later waiter too.
-const { promise: presented, resolve: resolvePresented } = Promise.withResolvers();
+const { promise: presented, resolve: resolvePresented }                             =
+  Promise.withResolvers();
 export function markPagePresented() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.presented, "1");
   resolvePresented();
@@ -83,10 +84,10 @@ export function markPagePresented() {
 // presentation for anything a page starts with — so the page never reads as arrived in
 // the window between presenting and its first deferred upgrade taking hold. A
 // rejection lands the arrival like a resolution; its owner draws the failure.
-const arriving = new Set();
+const arriving = new Set                      ();
 
 /** Declare work this page finishes after presenting, and hand back its promise. */
-export function deferredArrival(work) {
+export function deferredArrival                                (work   ) {
   arriving.add(work);
   const landed = () => arriving.delete(work);
   work.then(landed, landed);
@@ -105,12 +106,13 @@ export const arrivalsOutstanding = () => arriving.size;
 /** Run `work` once the page has presented, as an arrival the page answers for from
  * this call until what `work` returns settles; a `work` that returns a promise already
  * running declares that promise. */
-export const afterPresentation = (work) => deferredArrival(presented.then(work));
+export const afterPresentation =    (work                          )             =>
+  deferredArrival(presented.then(work));
 
-const nearing = new Set();
+const nearing                  = new Set();
 // Whether a check has asked for all near work (`startNearWork`), and who hears it ask.
 let allNear = false;
-const askingAllNear = new Set();
+const askingAllNear                  = new Set();
 
 /** Run `start` once, when `node` comes near the window as `nearObserver` reads it
  * (dom/geometry.js). The page counts the wait until the browser's first reading, which it
@@ -120,8 +122,9 @@ const askingAllNear = new Set();
  * where `start` announces that work, in its own stack, with a `pending-task` event
  * (lib/pending-task.js; tests/shift_watch.js), as `mountSample` does for a live
  * sample's frame (widget-api.js). Returns the step that stops waiting. */
-export function whenNear(node, start) {
-  const { promise: read, resolve: land } = Promise.withResolvers();
+export function whenNear(node         , start            ) {
+  const { promise: read, resolve: land }                             =
+    Promise.withResolvers();
   deferredArrival(read);
   const observer = nearObserver((entries) => {
     if (entries.some(({ isIntersecting }) => isIntersecting)) run();
@@ -156,7 +159,7 @@ export function startNearWork() {
 }
 
 /** Call `hear` each time a check asks for all near work, and say whether one has. */
-export function onAllNear(hear) {
+export function onAllNear(hear            ) {
   askingAllNear.add(hear);
   return {
     asked: () => allNear,
@@ -170,11 +173,11 @@ export function onAllNear(hear) {
 // the server took it, and the moment its activity could next change with no file
 // moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
 // compares these with the answer a reader holds.
-let appliedState = null;
+let appliedState                                                            = null;
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
-export function markStateApplied(state) {
+export function markStateApplied(state             ) {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
   appliedState = {
     reading: state.reading,
@@ -183,10 +186,14 @@ export function markStateApplied(state) {
   };
 }
 
-const stamp = (name) => document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);
+const stamp = (name                                   ) =>
+  document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);
 // In the order a page reaches them. `held` is the `/api/state` answer a reader holds
 // (`{reading, taken}`), or null for a reader holding none, which skips `state`.
-const READINESS = [
+const READINESS
+
+
+    = [
   ["upgraded", () => stamp("upgraded") === "1"],
   ["log", () => stamp("applied") !== null],
   [
@@ -224,7 +231,10 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
 
     Finite animation is not a stage: the render gate's `pageSettled` asks that
     separately. */
-export function pageReadiness(held = null, through = "rendering") {
+export function pageReadiness(
+  held                                            = null,
+  through         = "rendering",
+) {
   if (!READINESS_STAGES.has(through))
     throw new TypeError(`no readiness stage named ${through}`);
   for (const [stage, met] of READINESS) {
@@ -249,8 +259,8 @@ export const PAGE_INTERFACE = "lf-page-interface";
 // Prepare interface owners over the current DOM. This joins their reconciliation,
 // separately from the semantic document's canonical presentation proof.
 export async function settlePageInterface() {
-  const pending = [];
-  const present = (promise) => {
+  const pending                         = [];
+  const present =                                 (promise   ) => {
     if (!promise?.then)
       throw new TypeError("Page interface presentation must be a promise");
     pending.push(promise);
@@ -272,11 +282,17 @@ export async function settlePageInterface() {
 // lifetime; `connect(signal)` runs on each connection, and its returned cleanup runs as
 // the element leaves. A later PAGE_INTERFACE, from a revision applied in place, finds
 // the view already connected.
-export function whileInterfaceConnected(element, { declare, connect }) {
+export function whileInterfaceConnected(
+  element         ,
+  {
+    declare,
+    connect,
+  }                                                                                 ,
+) {
   let declared = false;
   return whileConnected(element, (signal) => {
     let connected = false;
-    let cleanup;
+    let cleanup                     ;
     const start = () => {
       if (signal.aborted || connected) return;
       if (!declared) {

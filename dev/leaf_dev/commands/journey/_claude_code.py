@@ -141,8 +141,8 @@ from leaf.agents.delivery import (
     delivery_pointer_prompt,
     inline_delivery,
 )
-from leaf.base.harness import (
-    NUDGE_WORDS,
+from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
     claude_code_live_turn,
     claude_code_registry,
@@ -854,7 +854,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
             f"{name}: the session answered the message itself as well",
         )
         # A subagent's tool boundary carries nothing of the session's input
-        # (`state.worker_tool_batch`), so its transcript holds no delivery.
+        # (`hooks.worker_tool_batch`), so its transcript holds no delivery.
         require(
             not any(
                 inline_delivery(content) is not None

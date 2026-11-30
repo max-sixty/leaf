@@ -30,9 +30,10 @@ from interact_support import (
 )
 
 from leaf.base import harness as harness_model
-from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.commands import session as session_model
 from leaf.records import transaction as transaction_model
 
@@ -120,7 +121,7 @@ def test_claude_code_runs_the_start_hook_only_after_a_compaction():
 def _registered_hook_arguments(harness, event):
     """The `leaf` arguments the synchronous registration for this event passes."""
     words = shlex.split(_registered_hook_command(harness, event))
-    return words[words.index("hook") : words.index("||")]
+    return words[1 : words.index("||")]
 
 
 def _registered_watch():
@@ -188,7 +189,7 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
                 for hook in registration["hooks"]
                 if not hook.get("asyncRewake")
             ]
-            assert hook["timeout"] == harness_model.HOOK_TIMEOUT_S, (
+            assert hook["timeout"] == harness_base_model.HOOK_TIMEOUT_S, (
                 harness,
                 event,
             )
@@ -198,7 +199,7 @@ def test_every_carrying_hook_has_the_timeout_leaf_counts_on():
         (PLUGIN_ROOT / "hooks" / "pi.ts").read_text(),
         re.MULTILINE,
     )
-    assert int(timeout.replace("_", "")) == harness_model.HOOK_TIMEOUT_S * 1000
+    assert int(timeout.replace("_", "")) == harness_base_model.HOOK_TIMEOUT_S * 1000
 
 
 def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
@@ -208,7 +209,7 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     the exit status it passes through) is the subject."""
     command = _registered_watch()["command"]
     env = os.environ | {"CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT)}
-    leases_model.mark_hooks("s1")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s1")  # its harness runs Leaf's hooks
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     cleanup_model.close_session_turn("s1")
@@ -328,17 +329,20 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
         ("claude-code", "PostToolBatch"),
         ("claude-code", "Stop"),
         ("claude-code", "UserPromptSubmit"),
+        ("claude-code", "SessionEnd"),
         ("codex", "SessionStart"),
         ("codex", "Stop"),
         ("codex", "UserPromptSubmit"),
         ("codex", "PostToolUse"),
         ("codex", "Interrupt"),
+        ("codex", "SessionEnd"),
         ("antigravity", "PreInvocation"),
         ("antigravity", "Stop"),
     ],
 )
 def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_path):
-    """Turn hooks need no system Python; the shell launcher owns uv.
+    """Every registered hook, SessionEnd included, needs no system Python; the shell
+    launcher owns uv.
 
     This plugin copy has no library, and system python3 refuses to run. A recording
     uv witnesses the selected project, application command and unchanged payload.
@@ -397,75 +401,45 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     assert not python_called.exists()
 
 
-def test_codex_tool_hook_starts_leaf_only_for_a_session_that_claimed_a_page(
-    page_dir, tmp_path
-):
-    """Codex runs its tool hook after every tool call of every task, and most hold
-    no page, so the launcher asks the environment's interpreter first and starts
-    uv only for a session that has claimed one. Every other Codex hook runs whole,
-    and so does the tool hook wherever the question cannot be asked: a failure
-    there must not drop it."""
-    project = tmp_path / "plugin"
-    launcher = project / "bin/leaf"
-    launcher.parent.mkdir(parents=True)
-    launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())
-    launcher.chmod(0o755)
-    (project / "pyproject.toml").touch()
-    program = project / "src/leaf/base/state.py"
-    program.parent.mkdir(parents=True)
-    program.write_bytes((PLUGIN_ROOT / "src/leaf/base/state.py").read_bytes())
-    interpreter = project / ".venv/bin/python"
-    interpreter.parent.mkdir(parents=True)
-    interpreter.symlink_to(sys.executable)
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    called = tmp_path / "uv-called"
-    uv = tools / "uv"
-    uv.write_text('#!/bin/sh\n/bin/cat > "$UV_CALLED"\n')
-    uv.chmod(0o755)
+def test_codex_tool_hook_leaves_unclaimed_sessions_untouched(page_dir):
+    """Codex runs its tool hook (`--if-claimed`) after every tool call of every task.
+    In a session holding no claim it returns early without writing session files; once
+    the session claims a page it runs in full, and non-`--if-claimed` hooks such as
+    Stop always run."""
+    from click.testing import CliRunner
+
+    from leaf.commands.cli import cli
+
+    runner = CliRunner()
 
     def run(event, session):
-        called.unlink(missing_ok=True)
         payload = json.dumps({"hook_event_name": event, "session_id": session})
-        done = subprocess.run(
-            ["/bin/sh", "-c", _registered_hook_command("codex", event)],
-            input=payload,
-            env=os.environ
-            | {
-                "PLUGIN_ROOT": str(project),
-                "PATH": f"{tools}:/usr/bin:/bin",
-                "UV_CALLED": str(called),
-            },
-            capture_output=True,
-            text=True,
-            timeout=STATED_TIMEOUT,
-            check=False,
+        result = runner.invoke(
+            cli, _registered_hook_arguments("codex", event), input=payload
         )
-        assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
-        return json.loads(called.read_text()) if called.exists() else None
+        assert result.exit_code == 0, result.output
+        return result.output
 
     harness_2 = harness_model.session_harness()
     assert harness_2 is not None
     session = harness_2.session
-    assert run("PostToolUse", session) is None
-    assert run("Stop", session) == {"hook_event_name": "Stop", "session_id": session}
+    cleanup_model.SESSION_RUNTIME.remove(
+        cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+    )
+    assert run("PostToolUse", session) == ""
+    assert not cleanup_model.hooks_ran(session)
+    assert run("Stop", session) == ""
+    assert cleanup_model.hooks_ran(session)
 
-    # Claiming a page marks the session for the rest of its generation.
+    # Claiming a page makes PostToolUse run in full for this session only.
     assert transaction_model.claim_page(page_dir)
-    assert run("PostToolUse", session) == {
-        "hook_event_name": "PostToolUse",
-        "session_id": session,
-    }
-    assert run("PostToolUse", "another-session") is None
-
-    # An interpreter that cannot answer leaves the hook to run whole.
-    interpreter.unlink()
-    interpreter.write_text("#!/bin/sh\nexit 1\n")
-    interpreter.chmod(0o755)
-    assert run("PostToolUse", "another-session") == {
-        "hook_event_name": "PostToolUse",
-        "session_id": "another-session",
-    }
+    cleanup_model.SESSION_RUNTIME.remove(
+        cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+    )
+    assert run("PostToolUse", session) == ""
+    assert cleanup_model.hooks_ran(session)
+    assert run("PostToolUse", "another-session") == ""
+    assert not cleanup_model.hooks_ran("another-session")
 
 
 def test_a_hook_in_a_session_holding_no_page_imports_no_page_reading_or_server(
@@ -653,11 +627,9 @@ def test_codex_startup_can_claim_its_first_page_without_a_prompt(
                     "transcript_path": str(source),
                 },
             )
-    harness = harness_model.CodexHarness(sid, "Codex")
-    monkeypatch.setattr(harness_model.CodexHarness, "process_pid", lambda _: 123)
-    monkeypatch.setattr(
-        harness_model, "process_argv", lambda _: ["codex", "app-server"]
-    )
+    harness = codex_model.CodexHarness(sid, "Codex")
+    monkeypatch.setattr(codex_model.CodexHarness, "process_pid", lambda _: 123)
+    monkeypatch.setattr(codex_model, "process_argv", lambda _: ["codex", "app-server"])
     if native_session != sid:
         assert cleanup_model.session_record(sid) is None
         with pytest.raises(Refused, match="validated native transcript"):

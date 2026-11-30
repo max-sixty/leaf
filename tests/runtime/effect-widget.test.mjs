@@ -29,6 +29,7 @@ import { RecordAction } from "/runtime/widget-services.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { move } from "/runtime/dom/dom-move.js";
 import { authored } from "/runtime/readings/passages.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { setMounted } from "/runtime/host/mounted.js";
@@ -565,51 +566,65 @@ for (const shadow of [false, true])
     }
   });
 
-test("what a Mount moves as the first draw commits reaches the view, and the messages held for it", async () => {
-  // As a Mount that declares thread outlets registers the widget's surface, which moves
-  // the opener its inputs read. Here it drops an input, which the view loses, and the
-  // message a member set before the root stood reads the props as they stand.
-  const gone = signal(false);
-  const Drop = Mount.make("Drop", {}, () =>
-    Effect.sync(() => {
-      gone.value = true;
-      return Component.noop;
-    }),
-  );
-  const Copied = UiSchema.TaggedEnum({ Copied: {} });
-  const Shows = Html.component({
-    name: "Shows",
-    props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
-    model: Schema.Struct({ copied: Schema.String }),
-    message: Copied,
-  }).make({
-    init: () => ({ copied: "" }),
-    update: {
-      Copied: ($) => $.set({ copied: $.props.label ?? "none" }),
-    },
-    view: (h, model) =>
-      h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
+for (const failedFirst of [false, true])
+  test(`what a Mount moves as the first draw commits reaches the view, and the messages held for it${failedFirst ? " after inputs recover" : ""}`, async () => {
+    // As a Mount that declares thread outlets registers the widget's surface, which moves
+    // the opener its inputs read. Here it drops an input, which the view loses, and the
+    // message a member set before the root stood reads the props as they stand.
+    const ready = signal(!failedFirst);
+    const gone = signal(false);
+    const Drop = Mount.make("Drop", {}, () =>
+      Effect.sync(() => {
+        gone.value = true;
+        return Component.noop;
+      }),
+    );
+    const Copied = UiSchema.TaggedEnum({ Copied: {} });
+    const Shows = Html.component({
+      name: "Shows",
+      props: Schema.Struct({ ...widgetProps, label: Schema.optional(Schema.String) }),
+      model: Schema.Struct({ copied: Schema.String }),
+      message: Copied,
+    }).make({
+      init: () => ({ copied: "" }),
+      update: {
+        Copied: ($) => $.set({ copied: $.props.label ?? "none" }),
+      },
+      view: (h, model) =>
+        h.output.onMount(Drop()).children(`${h.props.label ?? "none"}/${model.copied}`),
+    });
+    const tag = `lf-effect-${++tags}`;
+    defineWidget(tag, Shows, {
+      inputs: () => {
+        if (!ready.value) throw new Error("not ready");
+        return gone.value ? {} : { label: "old" };
+      },
+      members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
+    });
+    const el = /** @type {HTMLElement & {copy: unknown}} */ (
+      document.createElement(tag)
+    );
+    el.addEventListener("error", () => {});
+    el.copy = true;
+    /** @type {PromiseLike<unknown>[]} */
+    const pending = [];
+    el.addEventListener("pending-task", (event) =>
+      pending.push(/** @type {any} */ (event).complete),
+    );
+    document.body.append(el);
+    try {
+      if (failedFirst) {
+        ready.value = true;
+        assert.equal(pending.length, 1);
+      }
+      await Promise.all(pending.splice(0));
+      await Promise.all(pending.splice(0));
+      assert.equal(el.querySelectorAll("output").length, 1);
+      assert.equal(shown(el), "none/none");
+    } finally {
+      el.remove();
+    }
   });
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Shows, {
-    inputs: () => (gone.value ? {} : { label: "old" }),
-    members: { copy: { get: () => undefined, set: () => Copied.Copied() } },
-  });
-  const el = /** @type {HTMLElement & {copy: unknown}} */ (document.createElement(tag));
-  el.copy = true;
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  el.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
-  document.body.append(el);
-  try {
-    await Promise.all(pending);
-    assert.equal(shown(el), "none/none");
-  } finally {
-    el.remove();
-  }
-});
 
 test("a shadow widget shows its authored children until its root draws, on each connection", async () => {
   const el = widget({ shadow: true });
@@ -1594,5 +1609,411 @@ test("a row its update brings into view moves by Leaf's reveal, never the browse
   } finally {
     Element.prototype.scrollIntoView = scrollIntoView;
     el.remove();
+  }
+});
+
+test("a Mount that moves an inputs signal during first draw updates the one standing root", async () => {
+  const note = signal("first");
+  let mountedCount = 0;
+  const Notify = Mount.make("NotifyInput", {}, () =>
+    Effect.sync(() => {
+      mountedCount += 1;
+      if (note.value === "first") note.value = "from-mount";
+      return Component.noop;
+    }),
+  );
+  const Reentrant = Html.component({
+    name: "Reentrant",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.onMount(Notify()).children(h.span.class("note").children(h.props.note)),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Reentrant, { shadow: true, inputs: () => ({ note: note.value }) });
+  const el = document.createElement(tag);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  try {
+    assert.equal(pending.length, 1);
+    await Promise.all(pending.splice(0));
+    assert.equal(mountedCount, 1);
+    assert.equal(el.shadowRoot?.querySelectorAll(".note").length, 1);
+    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "from-mount");
+    note.value = "after";
+    await Promise.all(pending.splice(0));
+    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "after");
+  } finally {
+    el.remove();
+  }
+});
+
+test("disconnecting, reconnecting, and setting state before a scheduled mount schedules the new connection's own mount", async () => {
+  const el = widget({ shadow: true });
+  const answer = (/** @type {Event} */ event) => event.preventDefault();
+  document.addEventListener("lf-connect", answer);
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  try {
+    document.body.append(el);
+    el.state = { decide: { value: "first" } };
+    assert.equal(pending.length, 1);
+    // Reconnect and deliver the new connection's state before the first microtask runs:
+    // the new connection must announce its own pending mount rather than piggybacking on
+    // the cancelled one.
+    el.remove();
+    document.body.append(el);
+    el.state = { decide: { value: "second" } };
+    assert.equal(pending.length, 2);
+    await Promise.all(pending);
+    assert.equal(shown(el), "second");
+  } finally {
+    document.removeEventListener("lf-connect", answer);
+    el.remove();
+  }
+});
+
+test("moving a widget whose inputs failed on connect reads inputs again in the new parent", () => {
+  const el = widget({
+    inputs: (host) => {
+      if (!host.closest(".ready")) throw new Error("missing host context");
+      return { note: "ok" };
+    },
+  });
+  const ready = document.createElement("div");
+  ready.className = "ready";
+  el.addEventListener("error", () => {});
+  document.body.append(el, ready);
+  try {
+    assert.equal(shown(el), undefined);
+    assert.ok(el.querySelector(".lf-error"));
+    move(ready, el, null);
+    assert.equal(el.querySelector(".lf-error"), null);
+    assert.equal(shown(el), "none");
+    assert.equal(el.querySelector(".note")?.textContent, "ok");
+  } finally {
+    ready.remove();
+    el.remove();
+  }
+});
+
+test("an arriving child wakes a parent waiting for inputs, and an error listener moving it leaves no stale error box", async () => {
+  const parent = widget({
+    inputs: (host) => {
+      const child = host.querySelector(".needed");
+      if (!child) throw new Error("missing child");
+      return { note: child.textContent ?? "" };
+    },
+  });
+  parent.addEventListener("error", () => {});
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  parent.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(parent);
+  try {
+    assert.equal(shown(parent), undefined);
+    const child = document.createElement("span");
+    child.className = "needed";
+    child.textContent = "arrived";
+    parent.append(child);
+    child.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
+    await Promise.all(pending);
+    assert.equal(parent.querySelector(".lf-error"), null);
+    assert.equal(parent.querySelector(".note")?.textContent, "arrived");
+  } finally {
+    parent.remove();
+  }
+
+  // A child connecting during its parent's first draw also wakes the parent's watch.
+  const childTag = `lf-effect-${++tags}`;
+  defineWidget(childTag, Verdict);
+  const parentTag = `lf-effect-${++tags}`;
+  const InstallChild = Mount.make("InstallChild", {}, (node) =>
+    Effect.sync(() => {
+      const host = node.closest(parentTag);
+      if (host && !host.querySelector(childTag))
+        host.append(document.createElement(childTag));
+      return Component.noop;
+    }),
+  );
+  const Parent = Html.component({
+    name: "ParentWithChild",
+    props: Schema.Struct({ ...widgetProps, count: Schema.Number }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.onMount(InstallChild()).children(String(h.props.count)),
+  });
+  defineWidget(parentTag, Parent, {
+    inputs: (host) => ({ count: host.querySelectorAll(`:scope > ${childTag}`).length }),
+  });
+  const firstDrawParent = document.createElement(parentTag);
+  /** @type {PromiseLike<unknown>[]} */
+  const parentPending = [];
+  firstDrawParent.addEventListener("pending-task", (event) =>
+    parentPending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(firstDrawParent);
+  try {
+    await Promise.all(parentPending);
+    assert.equal(shown(firstDrawParent), "1");
+  } finally {
+    firstDrawParent.remove();
+  }
+
+  // Moving the widget to a valid parent inside its own `error` listener must not leave
+  // the obsolete failure box on the healthy replacement.
+  const ready = document.createElement("div");
+  ready.className = "ready";
+  document.body.append(ready);
+  const moved = widget({
+    inputs: (host) => {
+      if (!host.closest(".ready")) throw new Error("old context");
+      return { note: "good" };
+    },
+  });
+  moved.addEventListener("error", () => ready.append(moved), { once: true });
+  document.body.append(moved);
+  try {
+    assert.equal(moved.querySelector(".lf-error"), null);
+    assert.equal(moved.querySelector(".note")?.textContent, "good");
+  } finally {
+    moved.remove();
+    ready.remove();
+  }
+});
+
+test("a surviving redraw that finishes while detached announces commands on reconnect", async () => {
+  const el = widget();
+  /** @type {(string | null | undefined)[]} */
+  const announced = [];
+  const hear = (/** @type {Event} */ event) => {
+    if (event.composedPath()[0] === el) announced.push(shown(el));
+  };
+  document.addEventListener("lf-commands", hear);
+  try {
+    document.body.append(el);
+    assert.deepEqual(announced, ["none"]);
+    el.state = { decide: { value: "updated" } };
+    queueMicrotask(() => document.body.append(el));
+    el.remove();
+    await settled();
+    assert.equal(shown(el), "updated");
+    assert.deepEqual(announced, ["none", "updated"]);
+  } finally {
+    document.removeEventListener("lf-commands", hear);
+    el.remove();
+  }
+});
+
+test("a widget removed and queued for reattachment during first draw announces commands once it survives", async () => {
+  let runs = 0;
+  const tag = `lf-effect-${++tags}`;
+  const Reattach = Mount.make("ReattachOnFirst", {}, (node) =>
+    Effect.sync(() => {
+      runs += 1;
+      if (runs === 1) {
+        const host = node.closest(tag);
+        // Queue reattachment before removing so it runs before the deferred close.
+        queueMicrotask(() => {
+          if (host) document.body.append(host);
+        });
+        host?.remove();
+      }
+      return Component.noop;
+    }),
+  );
+  const Surviving = Html.component({
+    name: "Surviving",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.onMount(Reattach()).children("live"),
+  });
+  defineWidget(tag, Surviving);
+  const el = document.createElement(tag);
+  let commands = 0;
+  const hear = (/** @type {Event} */ event) => {
+    if (event.composedPath()[0] === el) commands += 1;
+  };
+  document.addEventListener("lf-commands", hear);
+  try {
+    document.body.append(el);
+    await settled();
+    assert.equal(runs, 1);
+    assert.equal(shown(el), "live");
+    assert.equal(commands, 1);
+  } finally {
+    document.removeEventListener("lf-commands", hear);
+    el.remove();
+  }
+});
+
+test("reattaching a widget from its inputs abort listener mounts cleanly from waiting-inputs and mounted", async () => {
+  for (const initiallyBad of [true, false]) {
+    let reattached = false;
+    let failed = initiallyBad;
+    const el = widget({
+      inputs: (host, _reread, signal) => {
+        signal.addEventListener("abort", () => {
+          if (reattached) return;
+          reattached = true;
+          failed = false;
+          document.body.append(host);
+        });
+        if (failed) throw new Error("not ready");
+        return { note: reattached ? "reattached" : "first" };
+      },
+    });
+    el.addEventListener("error", () => {});
+    document.body.append(el);
+    try {
+      el.remove();
+      await settled();
+      assert.equal(el.isConnected, true);
+      assert.equal(el.querySelector(".lf-error"), null);
+      assert.equal(el.querySelector(".note")?.textContent, "reattached");
+    } finally {
+      reattached = true;
+      el.remove();
+    }
+  }
+});
+
+for (const shadow of [false, true])
+  test(`a ${shadow ? "hosted shadow" : "light"} widget moved during its own first draw keeps one root and draws cleanly`, async () => {
+    let runs = 0;
+    let closed = 0;
+    let connects = 0;
+    const tag = `lf-effect-${++tags}`;
+    const MoveSelf = Mount.make("MoveOnFirst", {}, (node) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          runs += 1;
+          if (runs === 1) {
+            const host = shadow
+              ? /** @type {ShadowRoot} */ (node.getRootNode()).host
+              : node.closest(tag);
+            host?.remove();
+            if (host) document.body.append(host);
+          }
+          return Component.noop;
+        }),
+        () =>
+          Effect.sync(() => {
+            closed += 1;
+          }),
+      ),
+    );
+    const Moving = Html.component({
+      name: "Moving",
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({}),
+      message: Schema.Never,
+    }).make({
+      init: () => ({}),
+      update: {},
+      view: (h) =>
+        h.output
+          .onMount(MoveSelf())
+          .children(
+            String(/** @type {any} */ (h.props.state)?.decide?.value ?? "live"),
+          ),
+    });
+    defineWidget(tag, Moving, { shadow });
+    const el = /** @type {HTMLElement & {state: unknown}} */ (
+      document.createElement(tag)
+    );
+    const answer = (/** @type {Event} */ event) => {
+      if (event.composedPath()[0] !== el) return;
+      connects += 1;
+      if (shadow) event.preventDefault();
+    };
+    document.addEventListener("lf-connect", answer);
+    try {
+      document.body.append(el);
+      if (shadow) el.state = { decide: { value: "first" } };
+      await settled();
+      const root = el.shadowRoot ?? el;
+      assert.equal(connects, 1);
+      assert.equal(runs, 1);
+      assert.equal(closed, 0);
+      assert.equal(root.querySelectorAll("output").length, 1);
+      assert.equal(shown(el), shadow ? "first" : "live");
+      el.remove();
+      await settled();
+      assert.equal(closed, 1);
+      assert.equal(root.querySelectorAll("output").length, 0);
+    } finally {
+      document.removeEventListener("lf-connect", answer);
+      el.remove();
+    }
+  });
+
+test("inputs that reread or move the host during their first read mount one root with the latest reading", async () => {
+  // Case 1: first `inputs` run calls `reread()` synchronously.
+  let count = 0;
+  const rereadEl = widget({
+    inputs: (_host, reread) => {
+      count += 1;
+      if (count === 1) reread();
+      return { note: `n${count}` };
+    },
+  });
+  document.body.append(rereadEl);
+  try {
+    assert.equal(rereadEl.querySelector(".note")?.textContent, "n2");
+  } finally {
+    rereadEl.remove();
+  }
+
+  // Case 2: first `inputs` run moves the element into another parent, then throws:
+  // the healthy replacement mounts one root without inheriting the obsolete error.
+  const target = document.createElement("div");
+  document.body.append(target);
+  let moved = false;
+  /** @type {unknown[]} */
+  const errors = [];
+  const movedEl = widget({
+    inputs: (host) => {
+      if (!moved) {
+        moved = true;
+        target.append(host);
+        throw new Error("obsolete read failed");
+      }
+      return { note: host.parentElement === target ? "moved" : "before" };
+    },
+  });
+  movedEl.addEventListener("error", (event) => errors.push(event.error));
+  document.body.append(movedEl);
+  try {
+    assert.deepEqual(errors, []);
+    assert.equal(movedEl.querySelector(".lf-error"), null);
+    assert.equal(movedEl.querySelectorAll("output").length, 1);
+    assert.equal(movedEl.querySelector(".note")?.textContent, "moved");
+    movedEl.remove();
+    await settled();
+    assert.equal(movedEl.querySelectorAll("output").length, 0);
+  } finally {
+    movedEl.remove();
+    target.remove();
   }
 });

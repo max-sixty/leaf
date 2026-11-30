@@ -47,7 +47,6 @@ from leaf.agents import thread as thread_model
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import http as http_model
 from leaf.source.render_checks import (
     rendered,
     wait_until_ready,
@@ -80,7 +79,7 @@ def test_opening_threads_acknowledges_the_first_visible_answer(
     page = open_page(browser, url)
     arrived = threading.Event()
     release = threading.Event()
-    accept = http_model.accept_event
+    accept = endpoint_model.accept_event
 
     def hold_the_read(page_dir, event, *args):
         if event["kind"] == "read":
@@ -88,7 +87,7 @@ def test_opening_threads_acknowledges_the_first_visible_answer(
             release.wait()
         return accept(page_dir, event, *args)
 
-    monkeypatch.setattr(http_model, "accept_event", hold_the_read)
+    monkeypatch.setattr(endpoint_model, "accept_event", hold_the_read)
     try:
         open_panel_thread(page, root)
         assert arrived.wait(STATED_TIMEOUT), "opening the thread sent no read"

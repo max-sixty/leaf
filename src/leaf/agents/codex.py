@@ -87,7 +87,8 @@ from leaf.agents.delivery import (
     validate_delivery_id,
 )
 from leaf.base.codex_transcript import reverse_transcript_lines
-from leaf.base.harness import CodexHarness, Harness
+from leaf.base.harnesses.base import Harness
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.json_block import json_block
 from leaf.base.state import (
     Record,

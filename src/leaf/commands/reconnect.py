@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 from leaf.base.findings import Finding
-from leaf.base.harness import Harness
+from leaf.base.harnesses.base import Harness
 from leaf.base.refusals import Refused
 from leaf.base.service import (
     claim_is_active,

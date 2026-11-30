@@ -20,8 +20,9 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import clerk, forks, inference, summary_fork, thread_titles
+from leaf.agents import clerk, forks, summary_fork, thread_titles
 from leaf.agents.delivery import DELIVERY, envelope, handled, inline_context
+from leaf.agents.inference.base import answering
 from leaf.base.state import kernel_registry
 
 # The values Leaf wrote each of its messages around in the 10:55 PT run of the
@@ -205,7 +206,7 @@ def turn_end() -> str:
 
 
 def title_system() -> str:
-    return inference.answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
+    return answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
 
 
 def title_request() -> str:

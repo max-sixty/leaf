@@ -14,6 +14,29 @@ gives the user and what it costs later changes, and take the better. A change th
 departs from a rule rewrites the rule, and says what a user will see differently,
 with a picture where the difference shows. Weigh a case no rule covers the same way.
 
+## Contents
+
+- [Leaf's role](#leafs-role)
+- [Stage](#stage)
+- [The maintainer decides](#the-maintainer-decides)
+- [Responsiveness](#responsiveness)
+- [Pages across Leaf updates](#pages-across-leaf-updates)
+- [Fix the underlying issue](#fix-the-underlying-issue)
+- [Use dependencies](#use-dependencies)
+- [Repository map](#repository-map)
+  - [Where instructions live](#where-instructions-live)
+  - [The install runs this tree](#the-install-runs-this-tree)
+- [Cross-runtime invariants](#cross-runtime-invariants)
+  - [The document starts state; the log changes it](#the-document-starts-state-the-log-changes-it)
+  - [Validate once and share readings](#validate-once-and-share-readings)
+  - [Read what the page states](#read-what-the-page-states)
+  - [Keep the layer open](#keep-the-layer-open)
+  - [Keep the package interface small](#keep-the-package-interface-small)
+  - [Wait for the event that ends the work](#wait-for-the-event-that-ends-the-work)
+- [Weigh what a change adds](#weigh-what-a-change-adds)
+- [Regular maintenance](#regular-maintenance)
+- [Working on the repository](#working-on-the-repository)
+
 ## Leaf's role
 
 Core owns shared state, event, and lifecycle guarantees; packages own domain
@@ -105,12 +128,15 @@ with:
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
 - **Growing the package interface.** Adding to the package interface, such as a
-  declaration key, one of Leaf's elements, an event, a function or a new rule for
-  using one. The maintainer keeps that interface small and coherent, and it sprawls
-  through additions that each look reasonable alone ("Keep the package interface
-  small"). `uv run leaf-dev interface --base` lists the names a change adds. A
-  rename, or one more member of an existing family, such as a theme token beside
-  its siblings, is the change's own to weigh.
+  declaration key, one of Leaf's elements, an event, a function or a rule for using
+  them. The maintainer keeps that interface small and coherent ("Keep the package
+  interface small"). `uv run leaf-dev interface --base` lists the names a change
+  adds and removes, but not the rules. A change that leaves authors less to learn
+  and follow is the change's own to weigh, and so are a rename and one more member
+  of an existing family, such as a theme token beside its siblings. Until Lit leaves
+  the tree, a port to Effect UI, or a change to `defineWidget` that settles the form
+  ports share, adds the names it needs without waiting, and the maintainer reviews
+  them once they land (`browser/AGENTS.md`, "Renderers").
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
@@ -163,7 +189,7 @@ provisional, to be revisited once the architectural changes under way settle. A 
 walks one of the page's collections once for each member of another grows with the
 square of the page, as finding each obligation's heading by reading every heading
 did. So does a style or layout pass forced once per element, since each pass can
-cover the whole page (`browser/AGENTS.md`, "Runtime ownership"). `leaf-dev bench`
+cover the whole page (`browser/runtime/AGENTS.md`, "Runtime ownership"). `leaf-dev bench`
 measures how each cost grows with the page and reports it for a person to judge; no
 test or job passes or fails on a measurement (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
@@ -256,7 +282,7 @@ and the page's packages into the page's layer.
 - `src/leaf/`: the CLI, server and event model (`src/AGENTS.md`).
 - `browser/`: the browser runtime, registry and theme, with the type check's
   configuration and declarations under `browser/types/`
-  (`browser/AGENTS.md`; `browser/runtime/dom/keyboard/AGENTS.md`
+  (`browser/AGENTS.md`; `browser/runtime/AGENTS.md` for runtime ownership and owner tables; `browser/runtime/dom/keyboard/AGENTS.md`
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.
@@ -541,14 +567,18 @@ advice rather than Leaf's, so it may name any widget.
 A package leans on Leaf only through the package interface: the keys of an element
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling
-names the references declare. The public modules are those the kernel registry lists
-in `$public-modules` outside the library: Leaf's own, such as `widget-api.js` and
-`effect-widget.js`, and the dependencies Leaf serves, such as Effect UI. Another
-author's package has nothing else, so Leaf's bundled widgets use nothing else. The
-interface sprawls through names that each look reasonable alone, and every later
-change keeps each name working, so Leaf keeps it small and coherent. A change meets a
-widget's need without a new name where it can, and `packages/AGENTS.md`, "A widget's
-need of Leaf", says how to choose where it can't.
+names the references declare, with the rules for using all of these. The public
+modules are those the kernel registry lists in `$public-modules` outside the library:
+Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
+serves, such as Effect UI. Another author's package has nothing else, so Leaf's
+bundled widgets use nothing else. The interface sprawls through additions that each
+look reasonable alone, and every later change keeps each one working, so Leaf keeps
+it small and coherent. Its size is how much an author has to learn and follow: how
+many names and rules it holds, and how complex each one is. So one name with which
+Leaf does some work itself can leave authors less to learn than a rule that every
+widget needing the work follows. A change meets a widget's need with the smallest
+interface it can, and `packages/AGENTS.md`, "A widget's need of Leaf", says what it
+weighs.
 
 A smaller interface is worth a small visible difference. Where a name's work is to
 keep a look, a first paint or a behaviour exactly as it was, the name goes, and the
@@ -656,12 +686,13 @@ makes Leaf harder to develop than it is worth:
   the file you're reading, so search for them as **What it repeats** says.
 - **A mechanism a dependency or the platform already provides.** Delegate it ("Use
   dependencies").
-- **A name the package interface could lose.** `uv run leaf-dev interface` lists every
+- **What the package interface could lose.** `uv run leaf-dev interface` lists every
   name with its form and what uses it. Look at a function one bundled widget calls, a
-  key one declaration sets, a styling name one sheet reads, and a name that says what
-  HTML or another name already says. Move the promise into Leaf, or the code into the
-  library or the widget, and remove the name (`packages/AGENTS.md`, "A widget's need of
-  Leaf").
+  key one declaration sets, a styling name one sheet reads, a name that says what
+  HTML or another name already says, and a rule that every widget with some need
+  follows. Where moving the promise into Leaf, or the code into the library or the
+  widget, leaves authors less to learn and follow, make the move and remove the name
+  or the rule (`packages/AGENTS.md`, "A widget's need of Leaf").
 
 ## Working on the repository
 

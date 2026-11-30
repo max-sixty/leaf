@@ -26,6 +26,7 @@ import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
+import { kept } from "../../state/kept.js";
 
 /* A selected primary reader joins the required thread presentation. Packages nominate
    complete conversations or retained fragments; core owns their generated roots,
@@ -80,6 +81,14 @@ const placesOf = (item) => {
 // What a part stands in its places: its own box, and a whole thread's boxes apart.
 const boxesOf = (view) =>
   view.kind === "thread" ? [view.node, ...Object.values(view.apart)] : [view.node];
+// The widgets that messages draw, made again only when the page's widgets change, so a
+// draw that changes none, as a keystroke into a page widget's field, reads none of the
+// page's widgets.
+const threadWidgets = kept((descriptors) =>
+  [...descriptors.values()]
+    .filter((descriptor) => descriptor.document.kind === "thread")
+    .map((descriptor) => descriptor.id),
+);
 export function createPrimaryReader(
   owner,
   render,
@@ -557,13 +566,9 @@ export function createPrimaryReader(
     // presentation can land it before the next frame. Widget preparation is separate
     // readiness; waiting for it cannot postpone what these words already drew.
     drawn();
-    const widgets = [...readApplication().document.descriptors.values()]
-      .filter(
-        (descriptor) =>
-          descriptor.document.kind === "thread" &&
-          renderedUnder(elementById(descriptor.id), owner),
-      )
-      .map((descriptor) => descriptor.id);
+    const widgets = threadWidgets(readApplication().document.descriptors).filter((id) =>
+      renderedUnder(elementById(id), owner),
+    );
     await whenWidgetsPresented(widgets);
   }
   // A message drawn as no row of its own, as a later reaction or a step of the agent's

@@ -54,13 +54,10 @@ from typing import IO, NamedTuple, Self, overload
 
 import click
 
-from leaf.base.harness import (
-    IDENTITY_VARIABLES,
-    ClaudeCodeHarness,
-    CodexHarness,
-    claude_code_config,
-)
-from leaf.base.harness import codex_home as host_codex_home
+from leaf.base.harness import IDENTITY_VARIABLES
+from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
+from leaf.base.harnesses.codex import CodexHarness
+from leaf.base.harnesses.codex import codex_home as host_codex_home
 from leaf.log.event_log import initialized
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate import command as render_command_model

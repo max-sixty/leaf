@@ -1,12 +1,11 @@
-"""Dependency-free machine storage, the persisted record (`Record`) and the page
-protocol that versions it (`kernel_protocol`), and the session lifecycle authority.
+"""Machine storage, the persisted record (`Record`) and the page protocol that
+versions it (`kernel_protocol`), and the session lifecycle authority.
 
-The standalone SessionEnd entry runs on system Python 3.9 without a managed
-Leaf environment. One atomic record owns harness lifetime, generation, turn identity
-and dated opening/ending evidence. Claims reference its generation; ending the
-generation invalidates them without page discovery, page locks or claim rewrites.
-Desktop instance unloading closes observations while retaining chat ownership.
-A session's end removes the files nothing will read again (`_retire`).
+One atomic record owns harness lifetime, generation, turn identity and dated
+opening/ending evidence. Claims reference its generation; ending the generation
+invalidates them without page discovery, page locks or claim rewrites. Desktop
+instance unloading closes observations while retaining chat ownership. A session's
+end removes the files nothing will read again (`_retire`).
 
 This module alone says what phase a session's turn is in. Its stamps encode four:
 no turn yet, open, closed and ended. Ending a session closes its turn too, and a
@@ -37,19 +36,17 @@ import os
 import re
 import secrets
 import stat
-import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from typing import TypeGuard
 
 # Installation paths start at the plugin, independent of its instruction skills.
-# Keep this locator dependency-free for standalone SessionEnd and cold hooks.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -88,36 +85,13 @@ def hold_mode(path: Path, mode: int) -> None:
         path.chmod(mode)
 
 
-# A session's hook capability observation, which ends with its instance.
-HOOKS_SUFFIX = "hooks"
-# The tool calls its hooks last ran before (`leases.first_hook_for_tool`).
-TOOLS_SUFFIX = "tools"
-# The harness process its Leaf module last ran in, or whose user Leaf told it
-# didn't (`leases.mark_module`).
-MODULE_SUFFIX = "module"
-# The root of the Leaf its hooks last ran (`leases.mark_root`).
-ROOT_SUFFIX = "root"
-# When its tool boundaries last checked its pages' status lines
-# (`hook_transport.status_reminders`), by the file's mtime.
-STATUS_CHECKED_SUFFIX = "status-checked"
 # How long the status line may stand unrenewed while the agent works before a tool
 # boundary reminds it, and how often a tool boundary checks.
 STATUS_RENEWAL = timedelta(minutes=2)
 # Its lifecycle outlives its instance while a claim reads it (`_retire`).
 SESSION_SUFFIX = "lifecycle"
-
-
-def status_check_due(session_id: str) -> bool:
-    """Whether a tool boundary of the session checks its pages' status lines now
-    (`hook_transport.status_reminders`): at most once each `STATUS_RENEWAL`, by the
-    `status-checked` mark, so a tool hook that runs after every call reads the pages
-    only that often. Here rather than beside the check, so a hook with nothing due
-    imports no page model."""
-    try:
-        checked = session_file(session_id, STATUS_CHECKED_SUFFIX).stat().st_mtime
-    except FileNotFoundError:
-        return True
-    return time.time() - checked >= STATUS_RENEWAL.total_seconds()
+# Its hook and runtime observations (`SESSION_RUNTIME`).
+RUNTIME_SUFFIX = "runtime"
 
 
 def sessions_home() -> Path:
@@ -237,13 +211,11 @@ def still_named(held: int, path: Path) -> bool:
 
 
 def hooks_root(session_id: str) -> Path | None:
-    """The root of the Leaf the session's hooks last ran, which each of them records
-    (`leases.mark_root`), or None where no hook of the session has run."""
-    try:
-        text = session_file(session_id, ROOT_SUFFIX).read_text().strip()
-    except FileNotFoundError:
-        return None
-    return Path(text) if text else None
+    """The root of the Leaf the session's hooks last ran (`record_hook_seen`), or
+    None where no hook of the session has run."""
+    record = session_runtime(session_id)
+    root = record.get("root") if record else None
+    return Path(root) if root else None
 
 
 def hooks_run_here(session_id: str) -> bool:
@@ -450,10 +422,9 @@ def installed_protocol() -> int:
 
 # Every declared `Record` by its kind, which names one shape.
 RECORDS: dict = {}
-_RecordValue = TypeVar("_RecordValue", bound=Mapping[str, object])
 
 
-class Record(Generic[_RecordValue]):
+class Record[RecordValue: Mapping[str, object]]:
     """One kind of JSON object Leaf keeps outside a page's log and document, such as
     a page's drafts, a claim or a session's lifecycle.
 
@@ -512,26 +483,26 @@ class Record(Generic[_RecordValue]):
         a watch or a stamp as well as a read or a write, names it so."""
         return path.with_name(f"{path.stem}@{self.since}{path.suffix}")
 
-    def read(self, path: Path) -> _RecordValue | None:
+    def read(self, path: Path) -> RecordValue | None:
         """The record at `path`, less its `format`, or None where there is none of
         this shape, as where a hand edit left an object without its `format`."""
         stored = stored_record(self.file(path))
         if stored is None or stored.pop("format", None) != self.format:
             return None
-        return cast(_RecordValue, stored)
+        return cast(RecordValue, stored)
 
-    def stored(self, value: _RecordValue) -> dict:
+    def stored(self, value: RecordValue) -> dict:
         """`value` as `write` stores it, led by its `format`."""
         return {"format": self.format} | {
             name: item for name, item in value.items() if name != "format"
         }
 
-    def encode(self, value: _RecordValue) -> bytes:
+    def encode(self, value: RecordValue) -> bytes:
         """The bytes `write` writes, for a writer that replaces several files at
         once (`file` names each)."""
         return json_bytes(self.stored(value))
 
-    def write(self, path: Path, value: _RecordValue) -> _RecordValue:
+    def write(self, path: Path, value: RecordValue) -> RecordValue:
         """Atomically replace the record at `path`, preserving a regular target's
         mode, and return `value` as `read` will."""
         target = self.file(path)
@@ -738,6 +709,245 @@ SESSION = Record(
 
 def session_lock_path(session_id: str) -> Path:
     return session_file(session_id, "delivery.lock")
+
+
+# Separate from `SESSION` (`lifecycle`), whose file stamps invalidate page
+# readings and whose revision acts as a turn compare-and-swap token.
+SESSION_RUNTIME = Record(
+    "session-runtime",
+    described(
+        "One harness session's hook and runtime observations, in the state home's "
+        "`sessions/<digest>.runtime` (`session_file`): whether its hooks ran in this "
+        "instance, the Leaf root its hooks last ran, the harness process its hooks "
+        "module last ran in, the tool calls its PreToolUse hook already handled, when "
+        "its tool boundaries last checked status lines, and the pages a hook pointed "
+        "its open turn at.",
+        object_schema(
+            {},
+            {
+                "hooks": described(
+                    "Whether the harness ran a Leaf hook in this instance.",
+                    {"type": "boolean"},
+                ),
+                "root": described(
+                    "The resolved root of the Leaf the session's hooks last ran.",
+                    STRING,
+                ),
+                "module_pid": described(
+                    "The harness process PID in which the session's Leaf module last "
+                    "ran, or whose user Leaf told it didn't.",
+                    {"type": "integer"},
+                ),
+                "tools": described(
+                    "Recent tool_use_ids already handled by PreToolUse.",
+                    {"type": "array", "items": STRING},
+                ),
+                "status_checked_at": described(
+                    "POSIX seconds when a tool boundary last checked status lines.",
+                    {"type": "number"},
+                ),
+                "pointed": described(
+                    "Pages a hook handed the open turn by pointer, with the last log "
+                    "position pointed at per page.",
+                    object_schema(
+                        {
+                            "turn": STRING,
+                            "opened": STRING,
+                            "pages": {
+                                "type": "object",
+                                "additionalProperties": {"type": "integer"},
+                            },
+                        }
+                    ),
+                ),
+            },
+        ),
+    ),
+    since=66,
+)
+
+
+def session_runtime(session_id: str) -> dict | None:
+    """The session's hook and runtime observations (`SESSION_RUNTIME`), or None
+    where none stand."""
+    return SESSION_RUNTIME.read(session_file(session_id, RUNTIME_SUFFIX))
+
+
+def _update_runtime(
+    session_id: str,
+    change: Callable[[dict], dict | None],
+    *,
+    deadline: float | None = None,
+) -> bool:
+    """Apply `change` to `session_id`'s runtime record under its session lock.
+
+    `change` receives the current record (or `{}`) and returns the replacement
+    record, or None to write nothing. Returns whether a write ran; a session
+    lock still held at `deadline` returns False."""
+    try:
+        with flocked(session_lock_path(session_id), deadline=deadline):
+            current = session_runtime(session_id) or {}
+            updated = change(current)
+            if updated is None or updated == current:
+                return False
+            SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), updated)
+            return True
+    except TimeoutError:
+        return False
+
+
+def _retire_runtime_locked(session_id: str) -> None:
+    """Drop per-instance runtime observations while keeping `root` so a resumed
+    process's page servers still find the Leaf this session ran; removes the
+    runtime record altogether when `root` is absent. The caller holds
+    `session_lock_path`."""
+    record = session_runtime(session_id)
+    if record is None:
+        return
+    root = record.get("root")
+    if not root:
+        SESSION_RUNTIME.remove(session_file(session_id, RUNTIME_SUFFIX))
+    elif record != {"root": root}:
+        SESSION_RUNTIME.write(session_file(session_id, RUNTIME_SUFFIX), {"root": root})
+
+
+def record_hook_seen(session_id: str, root: Path = PLUGIN_ROOT) -> None:
+    """Record in one check (and at most one write) that a Leaf hook ran for this
+    session from `root`.
+
+    An unchanged observation costs a single read and takes no lock. Updating
+    replaces the runtime record atomically under the session lock."""
+    resolved = str(root.resolve())
+    existing = session_runtime(session_id)
+    if (
+        existing is not None
+        and existing.get("hooks") is True
+        and existing.get("root") == resolved
+    ):
+        return
+    _update_runtime(session_id, lambda cur: {**cur, "hooks": True, "root": resolved})
+
+
+def hooks_ran(session_id: str) -> bool:
+    """Whether the harness has run a Leaf hook for this session in this instance. A
+    harness whose hooks can carry input carries it only where they run: a session
+    launched without the plugin's hooks, with hooks disabled, or whose hooks read
+    another state home never marks this one."""
+    record = session_runtime(session_id)
+    return bool(record and record.get("hooks"))
+
+
+def mark_module(session_id: str, pid: int) -> None:
+    """Record `pid` as the harness process in which the session's Leaf module last
+    ran, or whose user Leaf told it didn't (`Harness.unloaded_module`)."""
+    existing = session_runtime(session_id)
+    if existing is not None and existing.get("module_pid") == pid:
+        return
+    _update_runtime(session_id, lambda cur: {**cur, "module_pid": pid})
+
+
+def module_process(session_id: str) -> int | None:
+    """The process `mark_module` last recorded for the session, if any."""
+    record = session_runtime(session_id)
+    return record.get("module_pid") if record else None
+
+
+def first_hook_for_tool(session_id: str, tool_use_id: str | None) -> bool:
+    """Whether this is the first of the session's hooks to run before the tool call
+    `tool_use_id`, which it records if so; a hook that names no call is first.
+
+    Claude Code runs a PreToolUse registration once for each of its `if` rules a
+    command matches, all at once, and a command it cannot read matches all of
+    them (`hooks/hooks.json`, measured at 2.1.310). It starts the call only once
+    every one has exited, so the first does the hook's work for the others. The
+    calls named last are kept, enough for a batch of calls whose hooks
+    interleave."""
+    if not tool_use_id:
+        return True
+
+    def record_tool(cur: dict) -> dict | None:
+        seen = list(cur.get("tools") or ())
+        if tool_use_id in seen:
+            return None
+        return {**cur, "tools": [*seen[-15:], tool_use_id]}
+
+    return _update_runtime(session_id, record_tool)
+
+
+def _status_due(record: dict | None) -> bool:
+    checked = record.get("status_checked_at") if record else None
+    return checked is None or time.time() - checked >= STATUS_RENEWAL.total_seconds()
+
+
+def take_status_check(session_id: str, *, deadline: float | None = None) -> bool:
+    """Claim this renewal interval's status-line check (`hook_transport.status_reminders`),
+    returning True at most once each `STATUS_RENEWAL`.
+
+    An interval still fresh costs a single unlocked read, so tool hooks import no
+    page model when nothing is due. A session lock held past `deadline` skips
+    rather than waiting past the hook's timeout."""
+    if not _status_due(session_runtime(session_id)):
+        return False
+    return _update_runtime(
+        session_id,
+        lambda cur: (
+            {**cur, "status_checked_at": time.time()} if _status_due(cur) else None
+        ),
+        deadline=deadline,
+    )
+
+
+def pointed_pages(session_id: str, turn: str, opened: str) -> dict[str, int]:
+    """The pages a hook pointed the turn `turn`, which opened at `opened`, at, each
+    with the last log position it pointed at: none for a turn opened again since,
+    whose prompt hands the input over anew."""
+    record = session_runtime(session_id)
+    entry = record.get("pointed") if record else None
+    if entry is None or entry["turn"] != turn or entry["opened"] != opened:
+        return {}
+    return dict(entry["pages"])
+
+
+def note_pointed(
+    session_id: str,
+    turn: str,
+    opened: str,
+    pages: dict[str, int],
+    *,
+    deadline: float,
+) -> None:
+    """Note that the session's turn `turn`, which opened at `opened`, was pointed
+    at each page's input through the log position `pages` gives it, unless that turn
+    has since ended or opened again (`session_record`). A session lock still held at
+    `deadline` leaves the note unwritten, since a hook that waited on it could
+    outlive its timeout and lose the pointer itself."""
+
+    def add_pages(cur: dict) -> dict | None:
+        lifecycle = session_record(session_id)
+        if (
+            lifecycle is None
+            or lifecycle["turn"] != turn
+            or lifecycle["turn_opened"] != opened
+        ):
+            return None
+        previous = cur.get("pointed")
+        noted = (
+            previous["pages"]
+            if previous is not None
+            and previous["turn"] == turn
+            and previous["opened"] == opened
+            else {}
+        )
+        return {
+            **cur,
+            "pointed": {
+                "turn": turn,
+                "opened": opened,
+                "pages": {**noted, **pages},
+            },
+        }
+
+    _update_runtime(session_id, add_pages, deadline=deadline)
 
 
 def session_record(session_id: str) -> dict | None:
@@ -1014,7 +1224,7 @@ def _retire(session_id: str) -> None:
     this finds it ended either way. Directories, such as a Codex task's delivery
     records, are their owner's to retire."""
     if held_claims(session_id):
-        session_file(session_id, HOOKS_SUFFIX).unlink(missing_ok=True)
+        _retire_runtime_locked(session_id)
         return
     lock = session_lock_path(session_id)
     for path in _session_paths(session_id):
@@ -1059,7 +1269,7 @@ def end_harness_instance(session_id: str) -> None:
         if record and record["lifetime"] and "pid" not in record["lifetime"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)
-            session_file(session_id, HOOKS_SUFFIX).unlink(missing_ok=True)
+            _retire_runtime_locked(session_id)
             return
         _end_session(session_id)
 
@@ -1180,41 +1390,3 @@ def drop_locator(session_id: str, name: str) -> None:
     (partition / name).unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         partition.rmdir()
-
-
-def worker_tool_batch(harness: str, payload: dict) -> bool:
-    """A Claude Code subagent's batch, which names its parent's session and the
-    subagent (`agent_id`), but receives none of that session's input: the main
-    session owns its delivery and passes a subagent what it needs. Both the
-    standalone gate and the full hook skip it."""
-    return (
-        harness == "claude-code"
-        and payload.get("hook_event_name") == "PostToolBatch"
-        and bool(payload.get("agent_id"))
-    )
-
-
-def main() -> None:
-    payload = json.load(sys.stdin)
-    if payload.get("hook_event_name") == "SessionEnd":
-        end_harness_instance(payload.get("session_id") or "")
-
-
-if __name__ == "__main__":
-    # `bin/leaf` asks this before starting uv for a hook registered `--if-claimed`,
-    # with -S, so no site packages load. A hook it skips takes about 25 ms in
-    # place of about 70 for starting the package (measured on macOS). Only status
-    # 3 skips the hook; any failure runs it whole.
-    if len(sys.argv) == 3 and sys.argv[1] == "hook-gate":
-        payload = json.load(sys.stdin)
-        harness = sys.argv[2]
-        if worker_tool_batch(harness, payload):
-            sys.exit(3)
-        sid = payload.get("session_id") or payload.get("conversationId") or ""
-        if held_claims(sid):
-            sys.exit(0)
-        if harness == "antigravity":
-            event = payload.get("hookEventName") or payload.get("hook_event_name")
-            print('{"decision":"allow"}' if event == "Stop" else "{}")
-        sys.exit(3)
-    main()

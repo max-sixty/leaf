@@ -1,13 +1,8 @@
 {
   "mcpServers": {
     "leaf": {
-      "command": "python3",
-      "args": [
-        "-I",
-        "${PLUGIN_ROOT}/src/leaf/agents/mcp_tool.py",
-        "--harness",
-        "antigravity"
-      ]
+      "command": "/bin/sh",
+      "args": ["${PLUGIN_ROOT}/bin/leaf", "mcp", "--harness", "antigravity"]
     }
   }
 }

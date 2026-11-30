@@ -35,6 +35,8 @@ from leaf.base import leases as leases_model
 from leaf.base import machine as machine_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
+from leaf.base.harnesses import codex as codex_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import hooks as hooks_model
@@ -206,7 +208,7 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     assert transaction_model.claim_page(page_dir)
     assert presence_model.presence(page_dir, [])["session_name"] is None
 
-    record = harness_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
     record.parent.mkdir(parents=True, exist_ok=True)
     for name in ("Fix the build", "Ship the release notes"):
         cleanup_model.write_json(
@@ -231,8 +233,8 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
         '{"id": "t1", "thread_n',
         encoding="utf-8",
     )
-    assert harness_model.CodexHarness("t1", "Codex").session_name() == "Review the plan"
-    assert harness_model.CodexHarness("t3", "Codex").session_name() is None
+    assert codex_model.CodexHarness("t1", "Codex").session_name() == "Review the plan"
+    assert codex_model.CodexHarness("t3", "Codex").session_name() is None
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="macOS's sandbox")
@@ -387,7 +389,9 @@ def test_wait_lease_is_exact_and_excludes_another_wait(
     """The held lease, not a timestamp or pid, is the wait's liveness."""
     # The suite's hook marks (`isolated_session`) are not records this test makes.
     for session in HOOKED_SESSIONS:
-        cleanup_model.session_file(session, cleanup_model.HOOKS_SUFFIX).unlink()
+        cleanup_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+        )
     for name in identity_names:
         monkeypatch.delenv(name, raising=False)
     serving(page_dir, 1)
@@ -707,7 +711,7 @@ def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     (bin_dir / "claude").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     page = tmp_path / "page"
-    job = harness_model.ClaudeCodeHarness(
+    job = claude_code_model.ClaudeCodeHarness(
         session="s9", agent="Claude", job=str(tmp_path / "job")
     )
 
@@ -738,7 +742,7 @@ def test_a_background_job_no_worker_hosts_is_resumed_with_its_input(
     )
     assert not job.nudge(page, lambda: "")
     record.unlink()
-    assert not harness_model.ClaudeCodeHarness(session="s9", agent="Claude").nudge(
+    assert not claude_code_model.ClaudeCodeHarness(session="s9", agent="Claude").nudge(
         page, lambda: ""
     )
     assert not argv.exists()
@@ -752,7 +756,7 @@ def test_a_claim_naming_a_harness_this_leaf_doesnt_know_still_names_its_session(
     through."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s8")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    leases_model.mark_hooks("s8")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s8")  # its harness runs Leaf's hooks
     stale = tmp_path / "held-preview"
     assert (
         CliRunner().invoke(cli_model.cli, ["page", "init", str(stale)]).exit_code == 0

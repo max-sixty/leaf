@@ -100,8 +100,8 @@
  *
  * A follower (`bin/leaf hook --harness claude-code
  * --if-claimed --pages`) prints that list, with the instructions Leaf has for the
- * module, whenever either changes, and exits once the session holds no page; the
- * launcher answers it without starting uv in a session holding none. It is also the
+ * module, whenever either changes, and exits once the session holds no page;
+ * `--if-claimed` returns immediately in a session holding none. It is also the
  * session's forks lane (`src/leaf/agents/forks.py`), listing a line fork for each thread
  * message as it is admitted. The session takes a page only through a `leaf`
  * command, so the
@@ -137,7 +137,7 @@ let remote: boolean | undefined;
 
 // The summary `hooks.json` gives the background watch's wake, which Claude Code
 // draws as a task notification's row, and the words of the nudge Leaf sends
-// through session messaging (`harness.NUDGE_WORDS`). A module can import neither
+// through session messaging (`harnesses/base.py`, `NUDGE_WORDS`). A module can import neither
 // home, so its test draws both rows from them (test_interact_claude_code_module.py).
 const WAKE_SUMMARY = "Leaf: new input";
 const NUDGE_WORDS = "has new input, which arrives with this message.";
@@ -727,8 +727,8 @@ export const register: Register = (on) => {
     follow($, session);
     // Only a turn the model answered: an interrupted one has no reply to read.
     // Leaf, not the band, says whether the session holds a page: the band may not
-    // yet list one the turn's last command claimed, and `--if-claimed` answers a
-    // session holding none without starting uv.
+    // yet list one the turn's last command claimed, and `--if-claimed` returns early
+    // for a session holding none.
     if (e.reason === "answer") void turnEnded($, session);
     return completed;
   });

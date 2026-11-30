@@ -98,34 +98,58 @@ import {
 // so Tab skips what it renders.
 //
 // It collects into one array, as its caller wants: walked through a generator for each
-// element, Tab stops over a long listing take Firefox longer than with the array.
-function renderedElements(node, into = []) {
-  eachRenderedElement(node, (child) => {
+// element, Tab stops over a long listing take Firefox longer than with the array. A
+// walk given `until` stops at the first element it answers true for, and says whether it
+// met one.
+const outOfOrder = (host) => {
+  const tabIndex = host.getAttribute("tabindex");
+  return host.shadowRoot !== null && tabIndex !== null && parseInt(tabIndex) < 0;
+};
+function walkRendered(node, until) {
+  return eachRenderedElement(
+    node,
+    (child) => until(child) || (!outOfOrder(child) && walkRendered(child, until)),
+  );
+}
+function renderedElements(node) {
+  const into = [];
+  walkRendered(node, (child) => {
     into.push(child);
-    const tabIndex = child.getAttribute("tabindex");
-    if (!(child.shadowRoot && tabIndex !== null && parseInt(tabIndex) < 0))
-      renderedElements(child, into);
+    return false;
   });
   return into;
 }
 const SEQUENTIAL = `${TAB_STOP}, iframe, audio[controls], video[controls]`;
+// Whether `node` takes a Tab stop right now: one of the candidates above, or an embedded
+// document or player Tab enters, in the order, enabled, drawn, and outside every inert
+// box. A host that delegates its focus is no stop of its own, since Tab enters its tree.
+// Which stops Tab visits, and in what order, is the browser's; nothing here predicts its
+// walk.
+const takesTabStop = (node) =>
+  node.matches(SEQUENTIAL) &&
+  "tabIndex" in node &&
+  typeof node.tabIndex === "number" &&
+  node.tabIndex >= 0 &&
+  !node.shadowRoot?.delegatesFocus &&
+  !node.matches(":disabled") &&
+  node.checkVisibility({ visibilityProperty: true }) &&
+  !excludedByInert(node);
 // The controls inside `root` that take a Tab stop right now, through open shadow trees as
-// rendered: the candidates above and the embedded documents and players Tab enters, in
-// the order, enabled, and drawn. A host that delegates its focus is no stop of its own,
-// since Tab enters its tree. Which of them Tab visits, and in what order, is the
-// browser's; nothing here predicts its walk.
-export const tabStops = (root) =>
-  renderedElements(root).filter(
-    (node) =>
-      node.matches(SEQUENTIAL) &&
-      "tabIndex" in node &&
-      typeof node.tabIndex === "number" &&
-      node.tabIndex >= 0 &&
-      !node.shadowRoot?.delegatesFocus &&
-      !node.matches(":disabled") &&
-      !(isHTML(node) && node.inert) &&
-      node.checkVisibility({ visibilityProperty: true }),
-  );
+// rendered.
+export const tabStops = (root) => renderedElements(root).filter(takesTabStop);
+// Whether any control inside `root` takes a Tab stop right now. The control holding focus
+// answers first where it is one and stands in `root` as the walk reaches it, as it does
+// when a keystroke in it brings the question; otherwise the walk asks the controls only
+// until one does.
+export function holdsTabStop(root) {
+  const at = deepFocus();
+  if (at && takesTabStop(at))
+    for (let up = renderedParent(at); up; up = renderedParent(up)) {
+      if (up === root) return true;
+      if (outOfOrder(up)) break;
+    }
+  return walkRendered(root, takesTabStop);
+}
 
 // Put the user on an element, saying what moved them there. Every focus the runtime and
 // the packages place goes through here (the lint `architecture/placements` refuses a

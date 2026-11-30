@@ -37,7 +37,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.base.findings import Finding, note
-from leaf.base.harness import Harness, claim_harness, session_harness
+from leaf.base.harness import claim_harness, session_harness
+from leaf.base.harnesses.base import Harness
 from leaf.base.leases import lock_is_held, page_locked
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
 from leaf.base.refusals import Refused

@@ -1,0 +1,189 @@
+"""Codex harness implementation and Codex home / session-index helpers."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from leaf.base.codex_transcript import sync_transcript_turn
+from leaf.base.harnesses.base import EnvironmentHarness
+from leaf.base.leases import adapter_is_live
+from leaf.base.machine import ancestry, process_argv
+from leaf.base.page_memory import Slot
+from leaf.base.refusals import Refused
+from leaf.base.state import PLUGIN_ROOT, chat_exists, session_record
+
+# One phrase, because the two remedies below name the same recovery: a `leaf
+# wait` already running in the task's shell tool, which the model reads by
+# writing to that session rather than by starting a second watcher.
+_POLL_UNIFIED_EXEC = (
+    "the existing shell session running `leaf wait`, alone or after "
+    "`leaf delivery ack`, with `write_stdin`"
+)
+
+
+class CodexHarness(EnvironmentHarness):
+    """Codex: one detached adapter carries every page the task holds, over
+    `codex queue`.
+
+    LEAF_SESSION_ID outranks CODEX_THREAD_ID because a worker Codex launches
+    with an id of its own means that id, and the thread it happens to run under
+    is not it."""
+
+    name = "codex"
+    default_agent = "Codex"
+    session_variables = ("LEAF_SESSION_ID", "CODEX_THREAD_ID")
+    identity_variables = session_variables
+    delivery_receipt = "record"
+    # Codex 0.160.0 spills hook context above 2,500 approximate tokens, counted as
+    # ceil(UTF-8 bytes / 4), Stop continuations included, and the preview it
+    # shows instead is incomplete JSON.
+    # https://github.com/openai/codex/blob/rust-v0.160.0/codex-rs/hooks/src/output_spill.rs
+    # https://github.com/openai/codex/blob/rust-v0.160.0/codex-rs/utils/string/src/truncate.rs
+    hook_context_bytes = 10_000
+    inference = "app-server"
+
+    @classmethod
+    def process_pid(cls) -> int | None:
+        """The nearest ancestor running the `codex` program (`lifetime`)."""
+        return next((pid for pid, program in ancestry() if program == "codex"), None)
+
+    def session_name(self) -> str | None:
+        """The thread's name in Codex's session index (`codex_thread_names`)."""
+        return codex_thread_names().get(self.session)
+
+    def lifetime(self) -> dict:
+        """CLI sessions live with their nearest Codex ancestor, not the shell
+        running a tool command, which can exit before the session does.
+
+        Desktop chats share an App Server process and its writer locks, so neither
+        identifies one chat's lifetime. Its native transcript, validated by hooks
+        and published in the session record, survives idle instance unloading.
+        Archive moves that file and delete removes it. Starting a desktop page
+        requires that validated source to exist."""
+        if (pid := self.process_pid()) is not None:
+            if "app-server" in (process_argv(pid) or []):
+                if not chat_exists(session_record(self.session)):
+                    raise Refused(
+                        "Leaf cannot establish this desktop Codex chat's lifetime: "
+                        "its validated native transcript is unavailable. Run a new "
+                        "prompt with Leaf's Codex hooks enabled, then retry."
+                    )
+                return {"chat": True}
+            return {"pid": pid}
+        # Nothing to fall back to: any pid guessed here is a claim that expires
+        # on its own, and the states that follow from one are silent.
+        # LEAF_SESSION_ID with no codex above it is a hand-built environment, so
+        # say what was walked.
+        chain = " → ".join(program for _, program in ancestry())
+        raise Refused(
+            "LEAF_SESSION_ID names a Codex session but no codex process runs "
+            f"above this one ({chain}); leaf takes the session's lifetime from it"
+        )
+
+    def watcher_live(self, *, listening: bool) -> bool:
+        """The detached adapter holds both the wait lease and its own adapter
+        lease."""
+        return listening and adapter_is_live(self.session)
+
+    def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
+        if listening:
+            return f"Poll {_POLL_UNIFIED_EXEC}."
+        return (
+            f"Start `leaf page claim {page_dir}` so later updates reach this "
+            "task in new turns."
+        )
+
+    @classmethod
+    def hook_context(cls, event: str, message: str) -> dict:
+        """Codex's Stop output schema (0.156) has no `hookSpecificOutput`, so its
+        Stop hook keeps the turn going the one way it has: a block."""
+        if event == "Stop":
+            return {"decision": "block", "reason": message}
+        return super().hook_context(event, message)
+
+    def reconcile_turn(self, payload: dict, expected: dict | None) -> dict | None:
+        """Codex's native transcript also records turns resumed without input,
+        which run no prompt hook (`codex_transcript.sync_transcript_turn`)."""
+        return sync_transcript_turn(self.session, payload.get("transcript_path"))
+
+    @classmethod
+    def mcp_meta_env(cls, meta: dict) -> dict[str, str]:
+        thread = meta.get("threadId")
+        return {"CODEX_THREAD_ID": str(thread)} if thread else {}
+
+    @classmethod
+    def mcp_timeout(cls) -> float:
+        manifest = json.loads(
+            (PLUGIN_ROOT / ".codex-plugin" / "plugin.json").read_text()
+        )
+        return float(manifest["mcpServers"]["leaf"]["tool_timeout_sec"])
+
+    @classmethod
+    def run_ack(cls, command: str) -> str:
+        """A Codex task's own wait lives in unified exec, the session its loop
+        polls."""
+        return f"run `{command}` in unified exec and poll it with `write_stdin`"
+
+    def nothing_listening(self, page_dir: Path, *, listening: bool) -> str:
+        if listening:
+            return (
+                "the Codex page is still live. Keep this turn active and poll "
+                f"{_POLL_UNIFIED_EXEC}."
+            )
+        return (
+            f"no delivery adapter. Start `leaf page claim {page_dir}` so this "
+            "turn can finish and later updates start new turns; or run `leaf "
+            "page close <page>` if the page is done."
+        )
+
+
+def codex_home() -> Path:
+    """The directory Codex keeps this user's configuration, history and sockets in."""
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def codex_thread_names() -> dict[str, str]:
+    """Each thread's latest name in Codex's session index,
+    `$CODEX_HOME/session_index.jsonl`, by thread id.
+
+    Codex appends a line `{"id", "thread_name", "updated_at"}` each time it names
+    or renames a thread, so the last line for an id holds its current name. The
+    index is the machine's and every state read of a Codex page asks it, so the
+    process keeps the last reading until the file's stamp moves."""
+    index = codex_home() / "session_index.jsonl"
+    try:
+        stat = index.stat()
+    except OSError:
+        return {}
+    return _codex_names.get(
+        (index, stat.st_mtime_ns, stat.st_size), lambda: _read_thread_names(index)
+    )
+
+
+# The machine's Codex thread names, keyed by the index's path and stamp.
+_codex_names = Slot()
+
+
+def _read_thread_names(index: Path) -> dict[str, str]:
+    """The index's names, later lines replacing earlier ones; a line caught
+    mid-append, or one of another shape, is passed over."""
+    names = {}
+    try:
+        lines = index.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(entry, dict)
+            and isinstance(entry.get("id"), str)
+            and isinstance(name := entry.get("thread_name"), str)
+            and name
+        ):
+            names[entry["id"]] = name
+    return names

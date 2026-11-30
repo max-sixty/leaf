@@ -161,10 +161,11 @@ export function createFloatingResponsePlacement({
   const fabField = () => response.composition().field;
   // The box follows every change of its layout as the panel and the card do
   // (dom/box-motion.js): a line the field gains or loses, the measure it widens into, which
-  // a key changes at once but for a line it takes away (dom/box-motion.js, "Whose change
-  // it is"). The field's frame is the box, drawn by a surface behind it, and the
-  // composer holding the field and the pictures hanging off it is what moves, so the
-  // grip beside it, whose clip opens its middle to the field's presses, is never cut.
+  // a key changes at once unless only the box's foot rises while the words stay put
+  // (dom/box-motion.js, "Whose change it is"). The field's frame is the box, drawn by a
+  // surface behind it, and the composer holding the field and the pictures hanging off it
+  // is what moves, so the grip beside it, whose clip opens its middle to the field's
+  // presses, is never cut.
   // It reads in the plane its placement stands it in, so a scroll or a carry that moves
   // it whole moves nothing in it, and a change of the open box's size asks for its
   // placement first (dom/box-motion.js, `placed`). A box no placement stands has nothing

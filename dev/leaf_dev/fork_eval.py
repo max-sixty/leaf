@@ -112,7 +112,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from leaf.base.harness import ClaudeCodeHarness, claude_code_config
+from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
 from leaf_dev import ROOT
 from leaf_dev.arms import (
     MODELS,

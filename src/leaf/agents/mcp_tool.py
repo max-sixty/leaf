@@ -4,26 +4,29 @@ runs a `leaf` command outside the harness's sandbox.
 Codex and Antigravity sandboxes refuse what a `leaf` command needs: writes to the
 state home, ports or loopback RPCs, and Chrome for render checks. A plugin's MCP
 server is the harness's own child, outside the sandbox, so `.codex-plugin/plugin.json`
-and `mcp_config.json` declare this one, and a sandboxed refusal names its tool
-(`machine.sandbox_remedy`).
+and `mcp_config.json` declare `bin/leaf mcp --harness <name>`, and a sandboxed refusal
+names its tool (`machine.sandbox_remedy`).
 
 Both harnesses start a plugin's MCP servers with every session, whether or not it
-calls them, so every session with Leaf installed pays this program's start and keeps
-it running. It is therefore a standalone stdlib program on the system's Python
-(`python3 -I`), speaking MCP's stdio transport (one JSON-RPC message per line) itself:
-it answers `tools/list` in ~20 ms and holds ~17 MB. The `leaf` command it runs goes
-through this install's launcher, so it runs this tree, and `uv` is paid only by a
-call.
+calls them, so every session with Leaf installed pays this process's start and keeps
+it running. Routing through `bin/leaf` (`uv run`) costs ~58 MB RSS (~28 MB of which
+is the resident `uv` parent) and ~50–110 ms to answer `tools/list` depending on load,
+compared to ~19 MB and ~24 ms on Homebrew Python (or ~93 ms on macOS system Python
+3.9) for a standalone stdlib script. The maintainer chose the single `bin/leaf`
+entrypoint over stdlib-only isolation so `leaf.base.harness` owns every harness's
+metadata, timeout, and `_meta` mapping and `bin/leaf` remains the only launcher.
 
-Each harness passes the active conversation's id in the call's `_meta`:
-- Codex (`--harness codex`, the default): `_meta.threadId` → `CODEX_THREAD_ID`.
-- Antigravity (`--harness antigravity`): `_meta["antigravity.google/conversation_id"]`
-  → `ANTIGRAVITY_CONVERSATION_ID` (and derives `ANTIGRAVITY_APP_DATA_DIR` from
-  `_meta["antigravity.google/artifacts_dir"]` when under `<app_data>/brain/<id>`).
+The server speaks MCP's stdio transport (one JSON-RPC message per line) directly.
+Each call strips all sandbox markers (`machine.SANDBOX_REMEDIES`) and runs through
+this install's `bin/leaf` launcher so it runs this tree and picks up in-place updates
+on Codex and Antigravity.
 
 Each call runs on a thread of its own, so a long command holds up no other. The server
 ends a call's process group before the harness's tool timeout so the agent reads the
-command's output and why it ended, and ends every call's group as it exits."""
+command's output and why it ended, and ends every call's group as it exits. Because
+Codex sends SIGTERM to the server's process group (holding both `uv` and Python), the
+SIGTERM handler ignores further SIGTERMs immediately so `uv`'s forwarded copy cannot
+interrupt the `finally` cleanup before running child groups are ended."""
 
 from __future__ import annotations
 
@@ -34,27 +37,27 @@ import signal
 import subprocess
 import sys
 import threading
-from pathlib import Path
 
-# This isolated script starts before the managed package exists.
-ROOT = Path(__file__).resolve().parents[3]
-LAUNCHER = ROOT / "bin" / "leaf"
+from leaf.base.harness import HOOK_HARNESSES
+from leaf.base.machine import SANDBOX_REMEDIES
+from leaf.base.state import PLUGIN_ROOT
+
+LAUNCHER = PLUGIN_ROOT / "bin" / "leaf"
 # Seconds before the harness gives up on a call that the server ends it, so the agent
 # reads the command's output and why it ended rather than the harness's timeout.
 MARGIN = 10
-# Default tool timeout for harnesses whose manifest carries no per-server timeout.
-DEFAULT_TIMEOUT = 300
 # Seconds a command ended at its deadline has to exit before it is killed.
 GRACE = 5
 
 
 def tool_schema(harness: str) -> dict:
-    label = "Antigravity" if harness == "antigravity" else "Codex"
+    spec = HOOK_HARNESSES[harness]
     return {
         "name": "run",
         "description": (
-            f"Run a `leaf` command outside {label}'s sandbox, which refuses what Leaf "
-            "needs. Returns its stdout, its stderr and, when it fails, its exit status."
+            f"Run a `leaf` command outside {spec.default_agent}'s sandbox, which "
+            "refuses what Leaf needs. Returns its stdout, its stderr and, when it "
+            "fails, its exit status."
         ),
         "inputSchema": {
             "type": "object",
@@ -79,7 +82,7 @@ def tool_schema(harness: str) -> dict:
 
 
 _write = threading.Lock()
-_running: set = set()
+_running: set[subprocess.Popen[str]] = set()
 
 
 def send(message: dict) -> None:
@@ -90,18 +93,7 @@ def send(message: dict) -> None:
 
 def session_env(harness: str, meta: dict) -> dict[str, str]:
     """Harness identity variables extracted from an MCP `tools/call` `_meta`."""
-    if harness == "antigravity":
-        extra: dict[str, str] = {}
-        if conv := meta.get("antigravity.google/conversation_id"):
-            extra["ANTIGRAVITY_CONVERSATION_ID"] = str(conv)
-        if artifacts := meta.get("antigravity.google/artifacts_dir"):
-            path = Path(str(artifacts))
-            if path.parent.name == "brain":
-                extra["ANTIGRAVITY_APP_DATA_DIR"] = str(path.parent.parent)
-        return extra
-    if thread := meta.get("threadId"):
-        return {"CODEX_THREAD_ID": str(thread)}
-    return {}
+    return HOOK_HARNESSES[harness].mcp_meta_env(meta)
 
 
 def run(
@@ -109,7 +101,7 @@ def run(
     extra_env: dict[str, str] | None,
     deadline: float,
     *,
-    harness: str = "codex",
+    harness: str,
 ) -> dict:
     """The tool's result for one call's `arguments`, run with `extra_env`."""
     words, cwd = arguments["args"], arguments["cwd"]
@@ -117,12 +109,10 @@ def run(
         return text_result([f"args must be a list of strings, not {words!r}"], 2)
     if not os.path.isabs(cwd):
         return text_result([f"cwd must be an absolute directory, not {cwd!r}"], 2)
-    environment = dict(os.environ)
-    if harness == "antigravity":
-        # Commands here run outside Antigravity's terminal sandbox; clear the
-        # shell-sandbox marker so an unrelated permission error doesn't advise
-        # rerunning inside this same MCP tool.
-        environment.pop("ANTIGRAVITY_AGENT", None)
+    spec = HOOK_HARNESSES[harness]
+    environment = {
+        key: value for key, value in os.environ.items() if key not in SANDBOX_REMEDIES
+    }
     if extra_env:
         environment.update(extra_env)
     stdin = arguments.get("stdin")
@@ -137,7 +127,6 @@ def run(
         start_new_session=True,
     )
     _running.add(process)
-    label = "Antigravity" if harness == "antigravity" else "Codex"
     try:
         try:
             stdout, stderr = process.communicate(stdin, timeout=deadline)
@@ -150,7 +139,7 @@ def run(
                 stdout, stderr = process.communicate()
             stderr += (
                 f"leaf ended this command after {deadline:g} s, "
-                f"before {label}'s tool timeout\n"
+                f"before {spec.default_agent}'s tool timeout\n"
             )
     finally:
         _running.discard(process)
@@ -216,30 +205,16 @@ def serve(deadline: float, harness: str) -> None:
             send({"id": request["id"], "error": {"code": code, "message": repr(error)}})
 
 
-def parse_harness(argv: list[str]) -> str:
-    if (
-        len(argv) >= 2
-        and argv[0] == "--harness"
-        and argv[1] in ("codex", "antigravity")
-    ):
-        return argv[1]
-    return "codex"
+def _stop(*_args) -> None:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit(0)
 
 
-def main(argv: list[str] | None = None) -> None:
-    harness = parse_harness(sys.argv[1:] if argv is None else argv)
-    if harness == "codex":
-        manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text())
-        deadline = manifest["mcpServers"]["leaf"]["tool_timeout_sec"] - MARGIN
-    else:
-        deadline = DEFAULT_TIMEOUT - MARGIN
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+def main(harness: str) -> None:
+    deadline = HOOK_HARNESSES[harness].mcp_timeout() - MARGIN
+    signal.signal(signal.SIGTERM, _stop)
     try:
         serve(deadline, harness)
     finally:
         for process in list(_running):
             end(process)
-
-
-if __name__ == "__main__":
-    main()

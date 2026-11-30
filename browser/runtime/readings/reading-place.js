@@ -121,7 +121,7 @@ import {
   containingReadingRegionFor,
   effectiveScroller,
   readingRegionFor,
-  readingRegions,
+  readingRegionOfBody,
   scrollersOf,
   shownRegionBounds,
   pageReadingRegion,
@@ -1189,7 +1189,7 @@ export const rawOffsetFits = (reading, scroller) =>
     (inUi(scroller) && reading[READ_BOX]?.deref() !== scroller));
 function scrollerIdentity(scroller) {
   if (scroller === pageScroller) return "$page";
-  return readingRegions().find(({ body }) => body === scroller)?.id;
+  return readingRegionOfBody(scroller)?.id;
 }
 
 export function restorePlace(view, region = null, currentIntent = retainUserIntent()) {

@@ -27,8 +27,9 @@ import click
 from PIL import Image
 from playwright.sync_api import Page
 
-from leaf.agents import inference, thread_titles
+from leaf.agents import thread_titles
 from leaf.agents.delivery import freeze_delivery, receive_held
+from leaf.agents.inference import base as inference_base
 from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
 from leaf.base.state import session_record
@@ -317,7 +318,7 @@ def wait_for_title(page_dir: Path) -> None:
     """Wait until the page server has written the demo's one thread's title
     (`thread_titles.name_admitted_thread`), or fail with what its request recorded. A
     request ends by its last retry for rate limits plus one request's time."""
-    patience = thread_titles.RETRY_FOR + inference.TIMEOUT
+    patience = thread_titles.RETRY_FOR + inference_base.TIMEOUT
     deadline = time.monotonic() + patience
     # The reader keeps its own gap rows under any type filter.
     while not (

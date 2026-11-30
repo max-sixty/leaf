@@ -177,3 +177,61 @@ def test_recorded_leaf_source_still_uses_its_readiness_contract(tmp_path):
     assert (output / "head" / "video.webm").stat().st_size > 1000
     assert not (previous / "recording.gif").exists()
     assert (previous / "notes.txt").read_text() == "Keep notes beside the capture"
+
+
+def test_probe_animations_records_shadow_transitions_and_web_animations():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "leaf_dev",
+            "probe",
+            "worktree-diffs",
+            "--animations",
+            "--do",
+            "click:.lf-diff-fold > summary",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    reading = json.loads(result.stdout)
+    assert reading["console"] == []
+    transitions = [
+        item
+        for item in reading["animations"]
+        if item["kind"] == "transition"
+        and item.get("pseudo") == "::before"
+        and item["properties"] == ["rotate"]
+    ]
+    assert transitions, reading["animations"]
+    assert transitions[0]["step"] == "click:.lf-diff-fold > summary"
+    assert transitions[0]["inputs"] > 0
+    assert transitions[0]["duration"] > 0
+
+    deck = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "leaf_dev",
+            "probe",
+            "deck",
+            "--animations",
+            "--do",
+            "click:lf-deck button[aria-label='Later']",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert deck.returncode == 0, deck.stdout + deck.stderr
+    deck_reading = json.loads(deck.stdout)
+    web = [
+        item
+        for item in deck_reading["animations"]
+        if item["kind"] == "web"
+        and item["step"] == "click:lf-deck button[aria-label='Later']"
+    ]
+    assert web, deck_reading["animations"]
+    assert all(item["duration"] > 0 and item["inputs"] > 0 for item in web), web

@@ -2950,3 +2950,118 @@ def test_an_edit_landing_as_a_card_s_last_turn_grows_shows_at_its_end(browser, s
     assert preview.locator(".lf-msg", has_text="One more thing").is_visible()
     assert preview.locator(".lf-thread-news:visible").count() == 0
     assert transcript.evaluate(past_end) <= 1
+
+
+def _hold_card_motion(page):
+    """Hold each motion the page starts from now on at its first frame."""
+    page.evaluate(
+        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
+    )
+
+
+def _has_held_card_motion(page):
+    """Whether any held motion currently targets the margin card's ground."""
+    return page.evaluate(
+        "() => __lfHeld.some("
+        "motion => motion.effect?.target?.matches?.('.lf-margin-preview-ground'))"
+    )
+
+
+def _release_card_motion(page):
+    """Stop holding animations and finish any paused ones."""
+    page.evaluate(
+        "() => { Element.prototype.animate = window.__lfAnimate;"
+        " __lfHeld.splice(0).forEach(motion => motion.finish()); }"
+    )
+
+
+def test_editing_a_message_above_the_reply_field_moves_reply_without_a_tween(
+    browser, serve
+):
+    """In a top-anchored margin card, removing a line while editing a message above the
+    reply field shifts the reply field up. Because a text field inside the card moved,
+    typing lands in one frame with no tween instead of gliding the reply's words."""
+    page = open_page(
+        browser,
+        serve(
+            LONG_THREAD_PAGE,
+            events=[
+                {**LONG_THREAD_ROOT, "text": "First line\nSecond line\nThird line"}
+            ],
+        ),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#open").evaluate("el => el.scrollIntoView({block: 'start'})")
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    reply = text_field(preview, name="Reply", exact=True)
+    expect(reply).to_be_visible()
+    reply.click()
+    page.keyboard.type("Draft reply")
+    rendered(page)
+    preview.locator(".lf-msg-edit").click()
+    editor = preview.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+    before_reply = reply.bounding_box()["y"]
+    _hold_card_motion(page)
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.press("Shift+Home")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Backspace")
+    page.wait_for_function(
+        "top => document.querySelector('.lf-margin-preview .lf-thread-reply leaf-text')"
+        ".getBoundingClientRect().top < top - 10",
+        arg=before_reply,
+    )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    assert not _has_held_card_motion(page)
+    _release_card_motion(page)
+
+
+def test_deleting_lines_below_reply_cap_lands_without_a_tween(browser, serve):
+    """Even in a top-anchored margin card whose top and start edges stay put (the
+    passage sits at the window's top, pinning the card's top at the viewport ceiling
+    before and after deletion), deleting lines that let a scrolled reply field stop
+    scrolling shifts every visible line down, so typing lands in one frame with no
+    tween instead of gliding the words."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Long thread",
+                '<section id="open"><h2>What this leaves open</h2>'
+                "<p>Two layers close onto the control that opened them.</p>"
+                '</section><div style="height: 1200px"></div>',
+            ),
+            events=[LONG_THREAD_ROOT],
+        ),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#open").evaluate("el => el.scrollIntoView({block: 'start'})")
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    reply = text_field(preview, name="Reply", exact=True)
+    expect(reply).to_be_visible()
+    reply.click()
+    while not reply.evaluate("box => box.scrollTop > 40"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.insert_text("More words to cross the window height cap")
+    rendered(page)
+    before = preview.bounding_box()
+    _hold_card_motion(page)
+    for _ in range(15):
+        page.keyboard.press("Shift+ArrowUp")
+    page.keyboard.press("Backspace")
+    page.wait_for_function(
+        "() => { const f = document.querySelector('.lf-margin-preview .lf-thread-reply leaf-text');"
+        " return f.scrollHeight <= f.clientHeight; }"
+    )
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    after = preview.bounding_box()
+    assert after["y"] == pytest.approx(before["y"], abs=1)
+    assert after["height"] < before["height"] - 10
+    assert not _has_held_card_motion(page)
+    _release_card_motion(page)

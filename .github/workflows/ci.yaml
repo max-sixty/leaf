@@ -259,7 +259,9 @@ jobs:
   journey-claude-code:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    environment: tend
+    environment:
+      name: tend
+      deployment: false
     permissions:
       contents: read
     steps:

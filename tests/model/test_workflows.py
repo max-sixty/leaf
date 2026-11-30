@@ -398,9 +398,9 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     assert reading() == ("user", [], [])
 
 
-def test_a_reaction_on_a_question_answers_it_and_hands_the_thread_over(page_dir):
+def test_a_reaction_on_a_question_answers_it_and_hands_nothing_over(page_dir):
     """The user's reaction on the agent's question answers it as their words would,
-    and the thread waits on the agent's answer to the reaction."""
+    and, owing no answer, leaves the thread waiting on nobody."""
     publish(page_dir)
     question = thread_model.cmd_comment(page_dir, "", "", "", "Forty?", obligation=True)
     browser = page_state(page_dir)["browser"]
@@ -409,7 +409,7 @@ def test_a_reaction_on_a_question_answers_it_and_hands_the_thread_over(page_dir)
     assert owed["message"] == question["id"]
     assert before["attention"] == owed["id"]
 
-    reaction = append_carried_log_record(
+    append_carried_log_record(
         page_dir,
         {
             "kind": "reply",
@@ -422,7 +422,7 @@ def test_a_reaction_on_a_question_answers_it_and_hands_the_thread_over(page_dir)
     browser = page_state(page_dir)["browser"]
     [after] = served_thread(browser)["threads"]
     assert served_obligations(browser)["user"] == []
-    assert after["attention"] == f"update:{reaction['id']}"
+    assert after["attention"] is None
 
 
 def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):

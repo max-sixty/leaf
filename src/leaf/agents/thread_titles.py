@@ -10,14 +10,13 @@ soon as it can reach the harness's model:
 
 - a page server, as the user's comment or reply in the untitled thread is admitted
   (`name_admitted_thread`), through the claimant harness's widget inference
-  (`inference.harness_generator`): for Claude Code a completion on Haiku through
-  the claimant session's own model client, which Leaf's hooks module makes
-  (`completions`), an
-  App Server of its own for Codex, whichever transport carries the task's turns,
-  and a `pi --print` run on the model the user configured for Pi;
+  (`inference.dispatch.harness_generator`): for Claude Code a completion on Haiku
+  through the claimant session's own model client, which Leaf's hooks module makes
+  (`completions`), an App Server of its own for Codex, whichever transport carries
+  the task's turns, and a `pi --print` run on the model the user configured for Pi;
 - the website's host, as the Worker dispatches the user's update in the untitled
   thread to it (`name_thread`), through an ephemeral thread on the App Server it owns
-  (`inference.app_server_generate`), whether the update starts a turn or waits
+  (`inference.codex.app_server_generate`), whether the update starts a turn or waits
   for a running one to end. Its page server cannot: the page has no claim before the
   first turn, and the claim does not say how to reach that server.
 
@@ -25,9 +24,10 @@ A Codex title waits for no turn, so a thread opened while the task is busy, or o
 task whose App Server Leaf cannot reach, is named as promptly as one opened while it
 is idle. The page server asks an App Server of its own rather than running `codex
 exec`, so Codex is asked in one way wherever it is reached
-(`inference.app_server_generate`), and the server says which MCP servers to turn off
-by name (`config/read`). Every Codex title is asked of `inference.CODEX_MODEL`,
-whatever model the user's tasks, or the website's, run on.
+(`inference.codex.app_server_generate`), and the server says which MCP servers to turn
+off by name (`config/read`). Every Codex title is asked of
+`inference.codex.CODEX_MODEL`, whatever model the user's tasks, or the website's, run
+on.
 
 A Codex title starts a private App Server when asked and stops it after the answer.
 Starting on demand takes a little longer than keeping a server and thread warm, but
@@ -59,7 +59,7 @@ the context the harness loads by default, except the AGENTS.md in Codex's home,
 which no App Server setting leaves out (codex-cli 0.160), and the identity block
 Claude Code puts before the system prompt. Every harness answers in the same
 schema, which Claude Code and Pi are told at the end of the system prompt
-(`inference.answering`). The request runs beside the agent's work and never delays
+(`inference.base.answering`). The request runs beside the agent's work and never delays
 it.
 
 The title is fitted to one line and the title limit (`thread.fit_title`), and written
@@ -77,7 +77,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.agents.inference import RateLimited
+from leaf.agents.inference.base import RateLimited
 from leaf.agents.thread import fit_title, name_untitled
 from leaf.log.event_log import EventRefused
 from leaf.log.events import build_threads, spoken_turns

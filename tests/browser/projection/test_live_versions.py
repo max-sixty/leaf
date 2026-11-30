@@ -42,7 +42,6 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.render_checks import wait_until_ready
-from leaf_dev.browser import panel_tab
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -175,7 +174,7 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     # of the following to get there. A composer the user opened is one of the gestures
     # a revision install defers to and does not end when focus moves; words in a box the
     # user merely has focus in do, and the draft store rather than a hold is what
-    # carries those across the install (`browser/AGENTS.md`, "Runtime
+    # carries those across the install (`browser/runtime/AGENTS.md`, "Runtime
     # ownership").
     page.locator("#live-reading").click(click_count=3)
     page.locator(".lf-fab-input").click()
@@ -187,18 +186,16 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     # and so states no ordering at all.
     expect(page).to_have_title("Live second")
 
-    # The leaf's menu is reached by keys, since a mouse press anywhere outside the
-    # composer stands the composer down (standDown) — so reaching Versions by mouse
-    # would end the hold on the very gesture that opens the menu, and whether the page
-    # had followed by then would come down to whether a state read landed between the
-    # two presses. The keyboard route leaves the composer open through both.
-    page.locator(".lf-fp-leaf").press("Enter")
-    # The draft the composer holds marks the leaf, which so opens Threads; the Menu tab
-    # turns the view to the menu, by key too.
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "threads")
-    panel_tab(page, "Menu").press("Enter")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "menu")
-    page.locator('.lf-fp-item[data-lf-row="versions"]').press("Enter")
+    # Versions is reached by its launcher shortcut (`g V`), after moving focus off the
+    # composer's text box so `g` is not typed into the draft. A mouse press outside the
+    # composer or opening a non-launcher panel view such as Threads stands the composer
+    # down (`standDown`), ending the revision hold on the next heartbeat. `g V` opens
+    # Versions (`launcher: true`) directly and leaves the composer open.
+    page.locator(".lf-fp-leaf").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "versions")
+    expect(page.locator(".lf-composer")).to_be_visible()
     rows = page.locator(panel_view("versions")).locator(".lf-fp-version")
     # The third revision's row is what the hold leaves the page short of.
     expect(rows).to_have_count(4)

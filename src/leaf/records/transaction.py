@@ -59,7 +59,7 @@ from leaf.log.event_log import (
 )
 
 if TYPE_CHECKING:
-    from leaf.base.harness import Harness
+    from leaf.base.harnesses.base import Harness
 
 
 class ClaimTransition(NamedTuple):
@@ -193,11 +193,10 @@ class PageTransaction:
         """Record that input reaching this page messaged its session after a turn
         ended.
 
-        `delivery.nudge_unwatched` sends at most one such message per ending of a
-        turn, from browser-event admission, from
-        a watch giving up its lease, or from the page's server reading a turn
-        interrupted, and a watch that wakes the session marks the ending too
-        (`session.woke_after`). `ending` names the claim's turn id
+        `wake.wake_page` sends at most one such message per ending of a turn
+        when no watch lease holds the session, and a watch that wakes the
+        session marks the ending too (`wake.note_woken`). `ending` names the
+        claim's turn id
         and its close stamp, or for an interrupted turn its last opening, so a
         later ending, whether a close under a new id or an interrupt after a new
         prompt renewed the same one, never matches the ending a message already

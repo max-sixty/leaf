@@ -672,7 +672,7 @@ def test_a_preview_captures_acquisition_before_an_accepted_commit_is_interrupted
                 failure="accepted start did not publish its claim",
             )
             if transferred:
-                from leaf.base.harness import ClaudeCodeHarness
+                from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
                 with transaction.PageTransaction(page_dir) as page:
                     page.take_claim(ClaudeCodeHarness("successor", "Claude"))

@@ -57,11 +57,11 @@ from interact_support import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import base as harness_base_model
 from leaf.base.json_block import read_json_block
 from leaf.base.service import PREVIEW
 from leaf.commands import cli as cli_model
@@ -717,9 +717,10 @@ cli_model.cli()
     assert declared(page_dir)["state"] == "waiting"
 
 
-def test_a_reaction_holds_the_turn_as_words_do(claimed, printing, capsys):
-    """A reaction is the user speaking: a 👍 they put on the agent's answer, once
-    acknowledged and unanswered, holds the turn as words under the answer do."""
+def test_a_reaction_lets_the_turn_end_unanswered(claimed, printing, capsys):
+    """A 👍 the user puts on the agent's answer reaches the agent but owes no answer,
+    so once delivered it lets the turn end with no reply, where words under the answer
+    would hold it."""
     session_model.cmd_waiting(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
@@ -744,7 +745,7 @@ def test_a_reaction_holds_the_turn_as_words_do(claimed, printing, capsys):
     cleanup_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
-    continued(capsys.readouterr().out)
+    assert capsys.readouterr().out == ""
 
 
 def _stop(capsys):
@@ -988,7 +989,9 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         else:
             with transaction_model.PageTransaction(page_dir) as page:
                 page.take_claim(
-                    harness_model.EmbeddedHarness("prior", "Prior owner", os.getpid())
+                    harness_base_model.EmbeddedHarness(
+                        "prior", "Prior owner", os.getpid()
+                    )
                 )
             cleanup_model.open_session_turn("prior")
             original = delivery_model.read_delivery(

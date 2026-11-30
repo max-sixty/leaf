@@ -1024,7 +1024,7 @@ leaf-text.lf-fab-input {
   box-sizing: border-box;
   align-items: flex-end;
   gap: 4px;
-  /* The box stands where the card the comment becomes will, as wide as its seat
+  /* The box stands where the card the comment becomes will, capped at the card's measure
      (surfaces.css), its field inside the card's frame and inset, so Send moves no word
      sideways, as a margin comment box keeps its words where its card shows them
      (annotation-chrome.css). */

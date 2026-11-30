@@ -130,12 +130,34 @@ def jerks(frames, marks):
     return found
 
 
+def tweened_words(frames, marks):
+    """Any typing input that carries words across multiple frames rather than landing
+    them in place. Only an outer box edge that leaves the words stationary may glide
+    after a key (dom/box-motion.js, browser/AGENTS.md)."""
+    found = []
+    for at, start in enumerate(marks):
+        end = marks[at + 1] if at + 1 < len(marks) else float("inf")
+        after = [frame for frame in frames if start < frame["inputs"] <= end]
+        for part in {key for frame in after for key in frame["parts"]}:
+            if not part.startswith("words "):
+                continue
+            path = [frame["parts"][part] for frame in after if part in frame["parts"]]
+            stops = [path[0]]
+            for value in path[1:]:
+                if abs(value - stops[-1]) > SLACK:
+                    stops.append(value)
+            if len(stops) > 2:
+                found.append(f"input {at}: {part} tweened through {stops}")
+    return found
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, serve):
     """Whatever the edit, wherever the box stands against the window's foot, and
     whether the next key waits for the last one's motion or lands while it runs, each
     painted part of the box travels one way per input on each axis: its outline's
-    edges, its controls and its words (`motion_frames.js`)."""
+    edges, its controls and its words (`motion_frames.js`). Words never tween across
+    frames after a key: only a rising foot that leaves the words stationary glides."""
     browser = request.getfixturevalue(engine)
 
     # Each example serves its own page, so a failure is reported as drawn rather than
@@ -216,6 +238,8 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
         )
         found = jerks(frames, marks)
         assert not found, "\n".join(found[:8])
+        drifted = tweened_words(frames, marks)
+        assert not drifted, "\n".join(drifted[:8])
 
     moves_one_way()
 
@@ -225,18 +249,18 @@ def test_every_part_of_a_floating_box_moves_one_way_per_input(engine, request, s
 def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     composer, engine, request, serve
 ):
-    """A line a key takes away from among the words moves only what layout moved, each
-    part one way. The panel stands on its foot, so the words before the line travel down
-    with the box's top edge, setting out from where they stood, and the words after it
-    stand. The comment box beside its passage and a card stand on their top, so the
-    words after the line go up with the rising foot, in the frame the key lands, as
-    layout puts them. The line Shift+Enter adds first takes its place in one frame, as
-    every key that adds words does, so nothing travels (dom/box-motion.js). The property
-    test never puts words after the caret, so this one adds and takes away a line with
-    two after it: by Backspace at the end of a line, where the change ends inside a
-    line; at the start of the next, where it ends at a line's start; and, in the panel,
-    from a field at its cap scrolled to its end, which the removal lets stop scrolling.
-    The card's and the comment box's fields have no cap short of the window's edge."""
+    """A line a key takes away from among the words lands every word at its new place in
+    the frame the key lands, each part moving one way. The panel stands on its foot, so
+    removing a line lowers the top edge and the words before it together in one frame
+    with no tween (dom/box-motion.js). The comment box beside its passage and a card
+    stand on their top, so the words before the line stay put, the words after it rise
+    in the key's frame, and only the box's foot glides up behind them. The line
+    Shift+Enter adds first also lands in one frame. The property test never puts words
+    after the caret, so this one adds and takes away a line with two after it: by
+    Backspace at the end of a line, where the change ends inside a line; at the start of
+    the next, where it ends at a line's start; and, in the panel, from a field at its
+    cap scrolled to its end, which the removal lets stop scrolling. The card's and the
+    comment box's fields have no cap short of the window's edge."""
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=[LONG_THREAD_ROOT]),
@@ -254,8 +278,8 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
     frames_past = "count => lfMotionFrames.count() >= count"
 
     def removal(scrolled=False):
-        """Press Shift+Enter, then Backspace, recording the box, the Backspace's first
-        frame held while a few frames are read."""
+        """Press Shift+Enter, then Backspace, recording the box, holding any animation
+        the Backspace starts while a few frames are read."""
         at_rest(page, composer)
         page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
         page.wait_for_function(frames_past, arg=2)
@@ -273,8 +297,13 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
         page.evaluate(hold)
         marks.append(page.evaluate("() => lfMotionFrames.inputs()"))
         page.keyboard.press("Backspace")
-        page.wait_for_function("() => window.__lfHeld.length > 0")
-        page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+        if composer == "panel":
+            rendered(page)
+            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
+            assert page.evaluate("() => window.__lfHeld.length") == 0
+        else:
+            page.wait_for_function("() => window.__lfHeld.length > 0")
+            page.wait_for_function(frames_past, arg=page.evaluate(count) + 3)
         page.evaluate(release)
         at_rest(page, composer)
         if scrolled:
@@ -290,13 +319,12 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
         assert any(abs(last[part] - stood[part]) > SLACK for part in words), (
             "the removed line moved no words"
         )
-        # On a box standing on its foot, the removal's first frame draws every word
-        # where it stood; on one standing on its top, where layout puts it to rest.
-        expected = stood if composer == "panel" else last
+        # In every box, the removal's first frame draws every word where layout puts it
+        # to rest; only a top-anchored box's rising foot glides after the key.
         jumped = {
-            part: (expected[part], first[part])
+            part: (last[part], first[part])
             for part in words
-            if abs(first[part] - expected[part]) > SLACK
+            if abs(first[part] - last[part]) > SLACK
         }
         assert not jumped, jumped
 

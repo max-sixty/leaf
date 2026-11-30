@@ -65,6 +65,8 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
+from leaf.base.harnesses import base as harness_base_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
@@ -81,7 +83,7 @@ from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.records.markup_checks import instances as instances_model
 from leaf.serving import server_rows as server_rows_model
-from leaf.serving.http import assets_path
+from leaf.serving.http_assets import assets_path
 from leaf.serving.served_state import page as served_page
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
@@ -176,7 +178,7 @@ def append_carried_log_record(page_dir, event):
 
 def revision_root(page_dir: Path, revision: int) -> str:
     """Where a page's server answers revision `revision`'s resources
-    (`http.assets_path`)."""
+    (`http_assets.assets_path`)."""
     return assets_path(execution_identity(read_artifact(page_dir, revision)))
 
 
@@ -867,7 +869,7 @@ def served_state_error(value, against: str | tuple[str, ...] = "Reading") -> str
 
 
 # What each route a test requests through `fetch` may answer, by the end of its path
-# (`http.PageEndpoint.POST_ROUTES` and its gates), so every answer a test reads holds
+# (`http_routes.POST_ROUTES` and its gates), so every answer a test reads holds
 # the schema the browser and the Worker are typed from.
 ROUTE_ANSWERS = {
     r"/api/news": ("NewsAnswer",),
@@ -2138,12 +2140,12 @@ class ContextRecord:
 def context_record(monkeypatch):
     record = ContextRecord()
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "entered_context",
         lambda harness, payload, marker: entered_contexts(record.entered(harness)),
     )
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "prompt_dropped",
         lambda harness, payload, turn: turn in record.dropped,
     )
@@ -2164,9 +2166,9 @@ def _launched_as(monkeypatch, argv: list[str]) -> None:
     """Read this process, the CLAUDE_PID `claimed` names, as a Claude Code launched
     with `argv`, which is what says whether a watch follows its turns
     (`ClaudeCodeHarness.watches_between_turns`). Other processes read as they run."""
-    launched = harness_model.process_argv
+    launched = claude_code_model.process_argv
     monkeypatch.setattr(
-        harness_model,
+        claude_code_model,
         "process_argv",
         lambda pid: argv if pid == os.getpid() else launched(pid),
     )
@@ -2989,7 +2991,7 @@ def _codex_delivery(page_dir, text="Answer this"):
     )
     return codex_model.prepare_codex_delivery(
         page_dir,
-        harness_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
+        harness_base_model.EmbeddedHarness("codex-thread", "Codex", os.getpid()),
     )
 
 

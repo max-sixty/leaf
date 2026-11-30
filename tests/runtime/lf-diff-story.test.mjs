@@ -17,7 +17,10 @@ import {
   FoldAll,
   Land,
   ReturnFocus,
+  expansionForLine,
+  toExpandedMap,
 } from "../../packages/diff/widgets/lf-diff.js";
+import { parseDiffFromFile } from "../../packages/diff/vendor/pierre-parser.esm.js";
 
 /** @param {string} path @param {number} lines */
 const patch = (path, lines = 1) =>
@@ -40,6 +43,7 @@ const props = {
   value: patch("a.py") + patch("b.py"),
   savedQuery: null,
   savedFolds: null,
+  savedExpanded: null,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -343,4 +347,160 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     tabStore.set("diff-folds:kept-view", null);
     HTMLElement.prototype.attachInternals = attach;
   }
+});
+
+test("hidden-line expansions merge base-file ranges, skip redundant reveals, and persist in the tab", () => {
+  story((s) => {
+    s.send(
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "up",
+        start: 13,
+        end: 32,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": [{ start: 13, end: 32 }],
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    s.send(
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "down",
+        start: 34,
+        end: 53,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": [
+              { start: 13, end: 32 },
+              { start: 34, end: 53 },
+            ],
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    // A reveal already covered by the current ranges keeps the model and writes nothing.
+    s.send(
+      DiffMessage.ExpandedForLine({
+        path: "a.py",
+        start: 13,
+        end: 25,
+      }),
+    ).expectNone();
+    // Bridging the remaining line collapses both ranges into one.
+    s.send(
+      DiffMessage.ExpandedForLine({
+        path: "a.py",
+        start: 33,
+        end: 33,
+      }),
+    )
+      .expectExact(
+        KeepInTab.make({
+          key: "diff-expanded:",
+          value: JSON.stringify({
+            "a.py": [{ start: 13, end: 53 }],
+          }),
+        }),
+      )
+      .resolve(KeepInTab, Component.noop);
+    assert.deepEqual(s.model.expanded, {
+      "a.py": [{ start: 13, end: 53 }],
+    });
+  });
+  story(
+    (s) => {
+      assert.deepEqual(s.model.expanded, {
+        "a.py": [{ start: 13, end: 32 }],
+      });
+    },
+    {
+      savedExpanded: JSON.stringify({
+        "a.py": [
+          { start: 20, end: 32 },
+          { start: 13, end: 19 },
+          { start: 10, end: 5 },
+        ],
+      }),
+    },
+  );
+});
+
+test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {
+  const base = Array.from({ length: 65 }, (_, i) => `line ${i + 1}\n`);
+  const edited = [...base];
+  edited[8] = "line 9 changed\n";
+  edited[56] = "line 57 changed\n";
+  const file = parseDiffFromFile(
+    { name: "app.py", contents: base.join("") },
+    { name: "app.py", contents: edited.join("") },
+    { context: 3, preferredDiffLib: "jsdiff" },
+    true,
+  );
+
+  // Leading gap extends to gap end; middle gap picks nearer edge; trailing extends from gap start.
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 2, newLine: 2 }),
+    { start: 1, end: 5 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 20, newLine: 20 }),
+    { start: 13, end: 22 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "new", newLine: 48 }),
+    { start: 46, end: 53 },
+  );
+  assert.deepEqual(
+    expansionForLine(file, { path: "app.py", side: "old", oldLine: 64 }),
+    { start: 61, end: 65 },
+  );
+  // Lines already inside a hunk or in a partial file need no expansion.
+  assert.equal(
+    expansionForLine(file, { path: "app.py", side: "both", oldLine: 8, newLine: 8 }),
+    null,
+  );
+  assert.equal(
+    expansionForLine(
+      { ...file, isPartial: true },
+      { path: "app.py", side: "both", oldLine: 20, newLine: 20 },
+    ),
+    null,
+  );
+
+  // Opening lines 13..32 ("Show 20 ↓") and then receiving a revision that adds a hunk at
+  // lines 22..28 keeps lines 13..21 fully open and lines 29..32 open from the start of
+  // the new second gap — never shifting the 20 lines onto 29..48.
+  const shifted = [...edited];
+  shifted[24] = "line 25 changed\n";
+  const revised = parseDiffFromFile(
+    { name: "app.py", contents: base.join("") },
+    { name: "app.py", contents: shifted.join("") },
+    { context: 3, preferredDiffLib: "jsdiff" },
+    true,
+  );
+  assert.equal(revised.hunks.length, 3);
+  assert.deepEqual(
+    [...toExpandedMap(revised, [{ start: 13, end: 32 }]).entries()],
+    [
+      [1, { fromStart: 9, fromEnd: 0 }],
+      [2, { fromStart: 4, fromEnd: 0 }],
+    ],
+  );
+  // And an end-anchored range (34..53) stays on the tail of the split second gap.
+  assert.deepEqual(
+    [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
+    [[2, { fromStart: 0, fromEnd: 20 }]],
+  );
 });

@@ -298,7 +298,7 @@ const ownerRuntimeSyntax = [
     selector:
       ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(?:^|\\/)lib\\/[^\\/]+$/]",
     message:
-      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/AGENTS.md, “The library of shared web code”).",
+      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The library of shared web code”).",
   },
 ];
 
@@ -333,7 +333,7 @@ const ownerBoundary = {
 // percent-encoded, to climb out of either.
 const librarySpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|\\./[^/\\\\%]+$)";
 const LIBRARY_MESSAGE =
-  "The library imports only /vendor/ bundles and its own modules (browser/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
+  "The library imports only /vendor/ bundles and its own modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
 
 const runtimeRoot = fileURLToPath(new URL("./browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -1610,6 +1610,7 @@ export default [
       "tests/watch_platform.js",
       "dev/leaf_dev/main_thread.js",
       "dev/leaf_dev/frames.js",
+      "dev/leaf_dev/animations.js",
     ],
     languageOptions: { globals: globals.browser },
   },
@@ -2016,7 +2017,7 @@ export default [
   }),
   {
     // The library of shared web code holds none of the page's state and reaches none
-    // of Leaf's (browser/AGENTS.md, "The library of shared web code"), so a module of
+    // of Leaf's (browser/runtime/AGENTS.md, "The library of shared web code"), so a module of
     // it names only a /vendor/ bundle and the modules beside it, whether it imports
     // statically or lazily. That keeps out the runtime, and with it the kernel registry,
     // which is not in the graph the import graph's check reads. So each module loads in a document

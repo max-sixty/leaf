@@ -57,6 +57,7 @@ from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.json_block import read_json_block
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
@@ -184,7 +185,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     as after a resume into a process that refused the module."""
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     # A process before this one, which the session was resumed out of.
-    leases_model.mark_module("s1", 1)
+    cleanup_model.mark_module("s1", 1)
     hooks_model.cmd_hook("claude-code", stop)
     notice = json.loads(capsys.readouterr().out)["systemMessage"]
     assert "didn't load Leaf's hooks module" in notice
@@ -193,7 +194,7 @@ def test_a_stop_tells_the_user_once_where_claude_code_left_the_module_unloaded(
     assert capsys.readouterr().out == ""
 
     # A follower started in this process, as the module starts one, records it.
-    leases_model.mark_module("s1", 1)
+    cleanup_model.mark_module("s1", 1)
     with monkeypatch.context() as patched:
         patched.setattr(hooks_model, "owned_pages", lambda _sid: [])
         hooks_model.cmd_pages({"session_id": "s1"})
@@ -658,7 +659,7 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     confirming it on handover would confirm what the model never read. Input that
     large goes as a pointer instead: the hook confirms nothing, and the reader
     confirms after every part reaches its context."""
-    harness = harness_model.ClaudeCodeHarness
+    harness = claude_code_model.ClaudeCodeHarness
     assert harness.hook_context_bytes is not None
     comment = append_carried_log_record(
         claimed,
@@ -704,13 +705,13 @@ def test_a_pointer_is_handed_once_per_turn_until_its_reader_confirms(
     not confirmed, and the page's later input follows once the reader confirms."""
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
     boundary = {"hook_event_name": "PostToolBatch", "session_id": "s1"}
-    assert harness_model.ClaudeCodeHarness.hook_context_bytes is not None
+    assert claude_code_model.ClaudeCodeHarness.hook_context_bytes is not None
     large = append_carried_log_record(
         claimed,
         {
             "kind": "comment",
             "author": "user",
-            "text": "x" * harness_model.ClaudeCodeHarness.hook_context_bytes,
+            "text": "x" * claude_code_model.ClaudeCodeHarness.hook_context_bytes,
         },
     )
     hooks_model.cmd_hook("claude-code", prompt)
@@ -737,13 +738,13 @@ def test_a_pointer_is_handed_once_per_turn_until_its_reader_confirms(
     assert [event["id"] for event in batch["events"]] == [later["id"]]
 
     # A new turn's prompt hands over again whatever a pointer left unconfirmed.
-    assert harness_model.ClaudeCodeHarness.hook_context_bytes is not None
+    assert claude_code_model.ClaudeCodeHarness.hook_context_bytes is not None
     unread = append_carried_log_record(
         claimed,
         {
             "kind": "comment",
             "author": "user",
-            "text": "y" * harness_model.ClaudeCodeHarness.hook_context_bytes,
+            "text": "y" * claude_code_model.ClaudeCodeHarness.hook_context_bytes,
         },
     )
     hooks_model.cmd_hook("claude-code", boundary)
@@ -770,13 +771,13 @@ def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
     again into the same turn. Whether or not that prompt's own hook hands the input
     over, the pointer the dropped one carried reached no model, so the reopened
     turn's tool boundary points at the input again."""
-    assert harness_model.ClaudeCodeHarness.hook_context_bytes is not None
+    assert claude_code_model.ClaudeCodeHarness.hook_context_bytes is not None
     append_carried_log_record(
         claimed,
         {
             "kind": "comment",
             "author": "user",
-            "text": "x" * harness_model.ClaudeCodeHarness.hook_context_bytes,
+            "text": "x" * claude_code_model.ClaudeCodeHarness.hook_context_bytes,
         },
     )
 
@@ -812,8 +813,8 @@ def test_pi_takes_input_of_any_size_inline(page_dir, monkeypatch, capsys):
     monkeypatch.setenv("PI_SESSION_ID", "s1")
     monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
     transaction_model.claim_page(page_dir)
-    assert harness_model.ClaudeCodeHarness.hook_context_bytes is not None
-    text = "x" * harness_model.ClaudeCodeHarness.hook_context_bytes
+    assert claude_code_model.ClaudeCodeHarness.hook_context_bytes is not None
+    text = "x" * claude_code_model.ClaudeCodeHarness.hook_context_bytes
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": text}
     )
@@ -986,14 +987,14 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     )
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
         "command": False,
     }
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
     )
 
     def handed_over(prompt_id: str) -> list[str]:
@@ -1088,11 +1089,11 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
         "command": False,
     }
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
     )
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(page) or True,
     )
@@ -1150,14 +1151,14 @@ def test_claude_codes_transcript_says_which_handovers_reached_the_model(tmp_path
         "".join(json.dumps(record) + "\n" for record in records)
         + being_written[: being_written.index("e4") + 5]
     )
-    entered = harness_model.claude_code_entered
+    entered = claude_code_model.claude_code_entered
     opening = delivery_model.INLINE_OPENING
     assert entered(transcript, opening) == [inline]
     assert entered(tmp_path / "missing.jsonl", opening) == []
     (tmp_path / "empty.jsonl").write_text("")
     assert entered(tmp_path / "empty.jsonl", opening) == []
     assert (
-        harness_model.ClaudeCodeHarness.hook_payload(
+        claude_code_model.ClaudeCodeHarness.hook_payload(
             {"hook_event_name": "Stop", "prompt_id": "p1"}
         )["turn_id"]
         == "p1"
@@ -1180,7 +1181,7 @@ def test_claude_codes_transcript_says_which_prompts_escape_dropped(tmp_path):
         },
     ]
     transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
-    dropped = harness_model.claude_code_prompt_dropped
+    dropped = claude_code_model.claude_code_prompt_dropped
     assert [dropped(transcript, prompt) for prompt in ("p1", "p2", "p3")] == [
         False,
         True,
@@ -1189,7 +1190,7 @@ def test_claude_codes_transcript_says_which_prompts_escape_dropped(tmp_path):
     assert not dropped(tmp_path / "missing.jsonl", "p2")
     (tmp_path / "empty.jsonl").write_text("")
     assert not dropped(tmp_path / "empty.jsonl", "p2")
-    harness = harness_model.ClaudeCodeHarness("s1", "Claude")
+    harness = claude_code_model.ClaudeCodeHarness("s1", "Claude")
     assert harness.prompt_dropped({"transcript_path": str(transcript)}, "p2")
     assert not harness.prompt_dropped({}, "p2")
 
@@ -1206,7 +1207,7 @@ def test_receipt_never_passes_a_handover_the_transcript_does_not_show(
     comment is input again rather than received unseen."""
     shown: set[str] = set()
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "entered_context",
         lambda harness, payload, marker: entered_contexts(shown),
     )
@@ -1325,11 +1326,16 @@ def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
         )
         return capsys.readouterr().out
 
-    mark = cleanup_model.session_file("s1", cleanup_model.STATUS_CHECKED_SUFFIX)
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        os.utime(mark, (stood.timestamp(), stood.timestamp()))
+        cleanup_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+            {
+                **(cleanup_model.session_runtime("s1") or {}),
+                "status_checked_at": stood.timestamp(),
+            },
+        )
 
     hook("UserPromptSubmit")
     start = declare_work(claimed, "reading the traces", session="s1")
@@ -1374,7 +1380,7 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
         )
         return capsys.readouterr().out
 
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
         registry / f"{os.getpid()}.json",
@@ -1385,11 +1391,16 @@ def test_a_busy_turn_is_reminded_of_a_missing_line_only_where_it_owes_an_answer(
             "statusUpdatedAt": int(time.time() * 1000),
         },
     )
-    mark = cleanup_model.session_file("s1", cleanup_model.STATUS_CHECKED_SUFFIX)
     stood = datetime.now().astimezone() - timedelta(minutes=3)
 
     def check_due():
-        os.utime(mark, (stood.timestamp(), stood.timestamp()))
+        cleanup_model.SESSION_RUNTIME.write(
+            cleanup_model.session_file("s1", cleanup_model.RUNTIME_SUFFIX),
+            {
+                **(cleanup_model.session_runtime("s1") or {}),
+                "status_checked_at": stood.timestamp(),
+            },
+        )
 
     hook("UserPromptSubmit")
     assert hook("PostToolBatch") == ""
@@ -1468,14 +1479,14 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     the delivery over again."""
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    leases_model.mark_hooks("s1")
+    cleanup_model.record_hook_seen("s1")
     live = {
         "state": "busy",
         "since": datetime.now().astimezone().isoformat(),
         "command": False,
     }
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
     )
     hooks_model.cmd_hook(
         "claude-code",
@@ -1581,7 +1592,7 @@ def test_a_start_holds_its_message_while_background_work_runs(
         "command": False,
     }
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
+        claude_code_model.ClaudeCodeHarness, "live_turn", lambda harness: dict(live)
     )
     asked = append_carried_log_record(
         claimed,
@@ -1664,7 +1675,7 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     earlier one."""
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
-    registry = harness_model.claude_code_sessions()
+    registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
 
     def harness_says(status: str, at_ms: int | None = None) -> None:
@@ -1946,7 +1957,7 @@ def test_a_new_owners_prompt_delivers_the_update_its_predecessor_left_unanswered
     receive_through(claimed, asked["seq"])
     original = delivered_ref(claimed, asked["id"])
     with transaction_model.PageTransaction(claimed) as page:
-        page.take_claim(harness_model.ClaudeCodeHarness("s2", "Claude"))
+        page.take_claim(claude_code_model.ClaudeCodeHarness("s2", "Claude"))
     assert (
         "ref"
         not in delivery_model.current_responses(
@@ -2336,7 +2347,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     """A hook lists its session's pages and then re-vendors each, and another session
     can take one in between. The re-vendor is then that session's to make, under its
     own Leaf, so this hook leaves the page as it found it."""
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     recorded = (claimed / schema_model.LAYER_FILE).read_bytes()
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s2")
@@ -2351,7 +2362,7 @@ def test_renew_held_skips_developer_previews(claimed):
     """A hook reading a session's pages never re-initializes a developer preview
     (`service.is_preview`) at an older protocol, so `leaf-dev preview --base --user`
     keeps its chosen runtime and protocol."""
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     vendored_at_another_protocol(claimed)
     service_model.PREVIEW.write(
         claimed / schema_model.PREVIEW_FILE,
@@ -2377,7 +2388,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
     started nor reports a refusal, as it would were it to pass its first reading
     while the first is still stopping the server."""
     vendored_at_another_protocol(claimed)
-    leases_model.mark_root("s1", cleanup_model.PLUGIN_ROOT)
+    cleanup_model.record_hook_seen("s1", cleanup_model.PLUGIN_ROOT)
     outcomes, restarts = [], []
     second = threading.Thread(
         target=lambda: outcomes.append(vendoring_model.renew_held(claimed, "s1"))

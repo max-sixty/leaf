@@ -1257,6 +1257,41 @@ def test_go_to_leaves_a_diffs_line_numbers_to_the_target_picker(browser, serve):
     assert not [said for said in heard if " line " in said], heard
 
 
+def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
+    """Go-to hints editable fields, including a seated thread's Reply box, and taking
+    that hint lands the caret in Reply so the user can type immediately."""
+    patch = (
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        "@@ -1,2 +1,2 @@\n-old\n+new\n same\n"
+    )
+    url = serve(
+        leaf_page(
+            "Diff reply",
+            '<h1>Diff reply</h1><lf-diff id="patch"><pre>' + patch + "</pre></lf-diff>",
+        )
+    )
+    panel_comment(
+        serve.page_dir,
+        "Check this line.",
+        {"section": "patch", "datum": '["app.py","new",1]'},
+    )
+    page = open_page(browser, url)
+    reply = page.locator("#patch .lf-thread-reply leaf-text")
+    expect(reply).to_be_visible()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    routes = heard_routes(page)
+    code = routes.get("Field, Reply")
+    assert code, routes
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.type(code)
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(reply).to_be_focused()
+    page.keyboard.type("Looks good")
+    expect(reply).to_have_js_property("value", "Looks good")
+
+
 def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser, serve):
     """The map paints, Tab speaks it, and Enter activates the hint heard. The session's
     letters, walk and rereading are `tests/runtime/hint-session.test.mjs`'s."""

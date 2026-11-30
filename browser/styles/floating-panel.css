@@ -59,9 +59,9 @@
   }
   /* The panel's motion, which its script reads off the panel (panel/floating-panel.js,
      `followBox` and `showView`) and its menu's arrival here shares. A change of the
-     box's size travels on a floating box's tween (chrome.css, `--lf-motion-box-resize`).
-     The box growing as the words do, a line at a time, takes the tween's full length,
-     which the user singled out as the panel's best motion. A view the
+     box's size, such as More room, a send or news arriving, travels on a floating box's
+     tween (chrome.css, `--lf-motion-box-resize`), while typing changes in the panel's
+     bottom-anchored field land in one frame (dom/box-motion.js). A view the
      user opened, or put away, is what they asked to see, so it arrives almost at once:
      its outline in a disclosure's time (`--lf-motion-disclosure`,
      base.css), since the user found the full tween slow there, and its
@@ -400,22 +400,22 @@
      beside the 73 at rest. The window's whole width is wider still.
      The user found that the field standing half the window tall however little it
      held left a thread's message above it too little room.
-     The mark stands in its corner whether or not it shows, and fades in and out on the
-     tween of the line that brings or takes it, as the fold's corner mark fades
-     (`.lf-fp-minimize`), so the box's motion carries it with the corner it rides
-     (dom/box-motion.js). Rejected: drawing it only once the draft ran long, when it was new
-     to the box, which uncovered it where it stood as the top edge rose past it. */
+     The mark stands in its corner whether or not it shows, and fades in and out in a
+     disclosure's time, as the fold's corner mark fades (`.lf-fp-minimize`), so the box's
+     motion carries it with the corner it rides (dom/box-motion.js). Rejected: drawing it
+     only once the draft ran long, when it was new to the box, which uncovered it where
+     it stood as the top edge rose past it. */
   .lf-fp-expand {
     opacity: 0;
     visibility: hidden;
     transition:
-      opacity var(--lf-motion-box-resize),
-      visibility 0s var(--lf-motion-box-resize);
+      opacity var(--lf-motion-disclosure),
+      visibility 0s var(--lf-motion-disclosure);
   }
   .lf-floating-panel[data-lf-long] .lf-fp-expand {
     opacity: 1;
     visibility: visible;
-    transition: opacity var(--lf-motion-box-resize);
+    transition: opacity var(--lf-motion-disclosure);
   }
   .lf-floating-panel[data-lf-expanded] {
     --lf-fp-max: calc(61 * var(--lf-msg-size));
@@ -1578,18 +1578,6 @@
   }
   .lf-fp-compare {
     font: var(--lf-font-small);
-  }
-  /* The count of changes before Compare's word ends where the room it holds ends
-     (panel/floating-panel.js, `CHANGES_ROOM`), so the counts end one under another. A word
-     space follows it, so its text reads as two words; the margin adds the rest of the
-     gap. */
-  .lf-fp-changes {
-    margin-inline-end: 4px;
-    color: var(--lf-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .lf-fp-changes > * {
-    text-align: end;
   }
   /* The panel's own rules. A rule a message holds reads as it does in any thread
      (reading.css), so its draft can draw it as it will be sent. */

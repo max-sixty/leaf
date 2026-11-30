@@ -3,8 +3,9 @@
    Visible, visually discovered targets share one generated-letter namespace, whoever
    drew them: the page, a widget, or Leaf over the page, as the floating panel's tabs
    and a thread card's Resolve are. Links, tabs, folds, the presses a widget or Leaf
-   built, visible margin entries and the ages an author wrote in the page (`pageAges`)
-   are read together in screen order and receive short prefix-free labels. A target
+   built, editable fields, visible margin entries and the ages an author wrote in the
+   page (`pageAges`) are read together in screen order and receive short prefix-free
+   labels. A target
    that a key of its own presses wears that key instead, so the user learns the one key
    (`namedKey`). That key may be one of the sequence's: a press that runs a named
    destination below says so, as the floating panel's On Me tab runs `g M`'s
@@ -106,6 +107,8 @@ import {
 import { html, nothing } from "/vendor/lit.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
+import { TEXT_BOX } from "../../dom/control-selectors.js";
+import { beginReplyAt } from "../../records/thread/replies.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { offerAction } from "../../lib/controls.js";
@@ -118,7 +121,7 @@ import {
   pageScope,
 } from "../../dom/keyboard/register.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
-import { letGo, focusDestination, focused } from "../../dom/focus.js";
+import { letGo, focusDestination, focused, typesText } from "../../dom/focus.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
@@ -224,6 +227,23 @@ export function createGoToSequence({
   // on each of a diff's lines buried the map's other routes (control-faces.js).
   /** @returns {HTMLElement[]} */
   const controls = () => pageQueryAll(`${PRESSABLE}:not(.${actionClass("gutter")})`);
+  // Editable text fields — thread reply boxes, composers, search fields and authored
+  // inputs — read from the canonical `typesText` contract, excluding nested
+  // contenteditable descendants and read-only fields, so Go-to can land the caret
+  // directly in a reply or filter box.
+  const FIELD_SELECTOR =
+    `${TEXT_BOX}, wa-input, input, ` +
+    '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
+  /** @param {Element} field @returns {field is HTMLElement} */
+  const editableField = (field) =>
+    field instanceof HTMLElement &&
+    typesText(field) &&
+    !(field.isContentEditable && field.parentElement?.isContentEditable) &&
+    !("readOnly" in field && field.readOnly) &&
+    !field.hasAttribute("readonly") &&
+    field.getAttribute("aria-readonly") !== "true";
+  /** @returns {HTMLElement[]} */
+  const fields = () => pageQueryAll(FIELD_SELECTOR).filter(editableField);
 
   // A link keeps the platform activation that its author wrote. Fragment travel owns
   // arrival for every activation route; the sequence only names the new tab a link's
@@ -309,6 +329,12 @@ export function createGoToSequence({
     scrollToElement(control, undefined, "nearest");
     focusDestination(control, "press");
     nativePress(control)?.();
+  }
+  /** @param {HTMLElement} field */
+  function enterField(field) {
+    scrollToElement(field, undefined, "nearest");
+    focusDestination(field, "press");
+    beginReplyAt(field);
   }
 
   // `g g` and `g G` take the box the user reads to its edges, and the page shows each
@@ -444,6 +470,7 @@ export function createGoToSequence({
       focusDestination(summary, "move");
     }),
     targetKind("Control", controls, press),
+    targetKind("Field", fields, enterField),
     targetKind("Time", pageAges, (age) => focusDestination(age, "step")),
   ];
   /** @type {TargetFilter[]} */
@@ -511,6 +538,29 @@ export function createGoToSequence({
   const visibleWords = (member) =>
     member instanceof HTMLElement ? labelWords(member.innerText) : "";
   /** @param {Element} member */
+  const waLabelWords = (member) =>
+    "label" in member && typeof member.label === "string" ? member.label.trim() : "";
+  /** @param {Element} member */
+  const placeholderWords = (member) => member.getAttribute("placeholder")?.trim() || "";
+  /** Anchor a field's Go-to chip at the start of its text area inside its padding and
+   * border, so a chip centered on `at` stays inside the field and its surrounding card
+   * regardless of whether the field is empty, drafted, or a closed shadow component.
+   * @param {Element} member
+   * @param {{left: number, top: number, right: number, bottom: number}} rect */
+  const fieldAnchor = (member, rect) => {
+    const inner = member.shadowRoot?.querySelector("input, textarea") ?? member;
+    const style = getComputedStyle(inner);
+    const box = inner === member ? rect : inner.getBoundingClientRect();
+    const padLeft =
+      (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.borderLeftWidth) || 0);
+    const padTop =
+      (parseFloat(style.paddingTop) || 0) + (parseFloat(style.borderTopWidth) || 0);
+    return {
+      left: Math.min(rect.right, Math.max(rect.left, box.left + padLeft)),
+      top: Math.min(rect.bottom, Math.max(rect.top, box.top + padTop)),
+    };
+  };
+  /** @param {Element} member */
   const nativeLabelWords = (member) =>
     "labels" in member && member.labels instanceof NodeList
       ? [...member.labels]
@@ -549,12 +599,19 @@ export function createGoToSequence({
         if (!rect || !placement.exposes(member, rect, candidate.exposure)) continue;
         // A chip hangs off the corner of what its target draws in that box, its words or
         // glyph, rather than the box's, which can begin in padding nearer a neighbour's.
-        const { left, top } = drawnBox(member, rect) ?? rect;
+        // Editable fields anchor uniformly at their text-area start corner inside their
+        // padding, so empty, drafted, and shadow fields stay inside their frame.
+        const { left, top } =
+          candidate.kind === "Field"
+            ? fieldAnchor(member, rect)
+            : (drawnBox(member, rect) ?? rect);
         seen.add(member);
         const says =
           member.getAttribute("aria-label")?.trim() ||
           nativeLabelWords(member) ||
+          waLabelWords(member) ||
           addressableSays(member) ||
+          placeholderWords(member) ||
           visibleWords(member) ||
           candidate.kind;
         const named = namedKey(member, candidate.presses);

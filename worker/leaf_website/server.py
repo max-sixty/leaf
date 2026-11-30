@@ -74,12 +74,12 @@ from leaf.agents.codex import (
     start_app_server_delivery,
 )
 from leaf.agents.delivery import pickup_receipts, read_delivery
-from leaf.agents.inference import app_server_generate
+from leaf.agents.inference.codex import app_server_generate
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer
 from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
-from leaf.base.harness import EmbeddedHarness
+from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
@@ -104,7 +104,9 @@ from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim
 from leaf.serving import drafts
-from leaf.serving.http import PageEndpoint, PostRoute, scope_page_urls
+from leaf.serving.http import PageEndpoint
+from leaf.serving.http_assets import scope_page_urls
+from leaf.serving.http_routes import PostRoute, body_gate
 from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageStateService
 from leaf.source.file_bindings import bound_files
@@ -120,7 +122,7 @@ if TYPE_CHECKING:
 
 PORT = 8080
 # The model every hosted task runs on. Its threads are titled on Codex's title
-# model (`inference.CODEX_MODEL`).
+# model (`inference.codex.CODEX_MODEL`).
 HOSTED_MODEL = "gpt-6-luna"
 # Every thread runs the Leaf plugin's hooks, as a user's Codex does once they trust
 # them. Codex runs a plugin's hooks only once its config records their hashes, and no
@@ -1486,7 +1488,7 @@ class WebsitePageEndpoint(PageEndpoint):
         other, such as one the user's session created or one an earlier release
         published, which this container serves itself."""
         page = self.pages[self.page_root or "/"]
-        name = self._revision_name(revision).removesuffix(".html")
+        name = self.source.revision_names[revision].removesuffix(".html")
         return (
             f"{page['assets']}/revisions/{name}" if name in page["revisions"] else None
         )
@@ -1496,8 +1498,8 @@ class WebsitePageEndpoint(PageEndpoint):
     def _document_asset_root(self, revision: int) -> str:
         return self._published_root(revision) or super()._document_asset_root(revision)
 
-    def _sample_asset_root(self, revision: int) -> str | None:
-        return self._published_root(revision) or super()._sample_asset_root(revision)
+    def sample_asset_root(self, revision: int) -> str | None:
+        return self._published_root(revision) or super().sample_asset_root(revision)
 
     # The routes below are for the Worker, which refuses every `/_leaf/` path from
     # outside and sends the event its own admission returned. The container's own agent
@@ -1507,8 +1509,8 @@ class WebsitePageEndpoint(PageEndpoint):
         assert self.agent_harness is not None
         thread_id = self.agent_harness.attach(self.page_dir, self.posted["event"])
         if thread_id is None:
-            return self._json({"status": "settled"})
-        return self._json({"status": "started", "thread": thread_id})
+            return self.json({"status": "settled"})
+        return self.json({"status": "started", "thread": thread_id})
 
     def _fail_agent(self) -> Response:
         assert self.agent_harness is not None
@@ -1517,10 +1519,10 @@ class WebsitePageEndpoint(PageEndpoint):
                 self.page_dir, self.posted["event"], self.posted["failure"]
             )
         except Refused as error:
-            return self._refuse(str(error))
+            return self.refuse(str(error))
         if accepted is None:
-            return self._json({"status": "settled"})
-        return self._json({"status": "appended", "event": accepted["id"]})
+            return self.json({"status": "settled"})
+        return self.json({"status": "appended", "event": accepted["id"]})
 
     # The Worker posts here when the visitor focuses a text box, so the write they are
     # about to send finds the page's layer composed: this process keeps a composition
@@ -1532,12 +1534,12 @@ class WebsitePageEndpoint(PageEndpoint):
         if (record := layer_record(self.page_dir)) is not None:
             selected_layer(record, self.page_dir)
         log_agent("layer_prewarm_completed", durationMs=elapsed_ms(started))
-        return self._content(204, "application/json", b"")
+        return self.content(204, "application/json", b"")
 
     POST_ROUTES: Mapping[str, PostRoute] = {
         **PageEndpoint.POST_ROUTES,
-        AGENT_START_PATH: PostRoute(_start_agent, (PageEndpoint._body_gate,)),
-        AGENT_FAIL_PATH: PostRoute(_fail_agent, (PageEndpoint._body_gate,)),
+        AGENT_START_PATH: PostRoute(_start_agent, (body_gate,)),
+        AGENT_FAIL_PATH: PostRoute(_fail_agent, (body_gate,)),
         AGENT_PREWARM_PATH: PostRoute(_prewarm_agent),
     }
 
@@ -1558,8 +1560,8 @@ class WebsitePageEndpoint(PageEndpoint):
             or (root := self._published_root(revision)) is None
         ):
             return None
-        response = self._revision_resource(
-            self._artifact(revision), "/" + match["resource"], root
+        response = self.revision_resource(
+            self.source.artifact(revision), "/" + match["resource"], root
         )
         if response is not None:
             response.headers.update(
@@ -1573,13 +1575,13 @@ class WebsitePageEndpoint(PageEndpoint):
 
     def _select_page(self) -> Response | None:
         if self.method == "GET" and self.path == "/health":
-            return self._content(200, "text/plain; charset=utf-8", b"ok\n")
+            return self.content(200, "text/plain; charset=utf-8", b"ok\n")
         # A release address names a published revision's resource and nothing else,
         # so it is answered here, whole, and never reaches the page's own routes.
         released = released_path(self.pages, self.path)
         selected = published_page(self.routes, released or self.path)
         if selected is None:
-            return self._not_found()
+            return self.not_found()
         page_dir, page_root, inside = selected
         identity, preview = page_binding(page_dir)
         self.page_dir = page_dir
@@ -1589,7 +1591,7 @@ class WebsitePageEndpoint(PageEndpoint):
         self.page_root = page_root
         self.path = inside
         if released is not None:
-            return self._released_resource() or self._not_found()
+            return self._released_resource() or self.not_found()
         return None
 
 

@@ -28,7 +28,8 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from leaf.base.harness import Harness, detached_environment
+from leaf.base.harness import detached_environment
+from leaf.base.harnesses.base import Harness
 from leaf.base.machine import sandbox_refusal
 from leaf.base.refusals import Refused
 

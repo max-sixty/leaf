@@ -241,11 +241,11 @@ class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
                 self.asset_tree / root.lstrip("/") / self.path[len(prefix) :]
             ).resolve()
             if not file.is_relative_to(self.asset_tree) or not file.is_file():
-                return self._not_found()
+                return self.not_found()
             ctype = schema_model.CONTENT_TYPES[file.suffix]
             if ctype not in schema_model.BINARY_TYPES:
                 ctype += "; charset=utf-8"
-            response = self._content(200, ctype, file.read_bytes())
+            response = self.content(200, ctype, file.read_bytes())
             layer = page["layer"]
             assert isinstance(layer, str)
             assert self.release is not None

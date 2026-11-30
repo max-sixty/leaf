@@ -8,9 +8,9 @@ this endpoint shares with every other writer.
 
 from pathlib import Path
 
-from leaf.agents.delivery import nudge_unwatched
-from leaf.agents.inference import harness_generator
+from leaf.agents.inference.dispatch import harness_generator
 from leaf.agents.thread_titles import name_admitted_thread, title_generator
+from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.refusals import Refused
@@ -126,7 +126,7 @@ def _execute_event(
             claim = page.active_claim
             # Input that asks for the agent reaches it even when no watcher will.
             if requires_agent_attention(admitted):
-                nudge_unwatched(page)
+                wake_page(page)
             if event["kind"] in kinds_declaring("message") and claim:
                 spoken = admitted["id"], claim
     # A comment opens a thread with no name, and the claimant's harness names it from

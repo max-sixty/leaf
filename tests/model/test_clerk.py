@@ -7,9 +7,9 @@ import pytest
 from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
 from leaf.agents import clerk as clerk_model
-from leaf.base import harness as harness_model
 from leaf.base import state as state_model
 from leaf.base.files import require_revision
+from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
 from leaf.commands import hooks as hooks_model
 from leaf.commands import tasks as tasks_model
@@ -637,7 +637,7 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
     next step; once a hook has printed the lines, nothing wakes."""
     nudged = []
     monkeypatch.setattr(
-        harness_model.ClaudeCodeHarness,
+        claude_code_model.ClaudeCodeHarness,
         "nudge",
         lambda harness, page, quoted: nudged.append(clerk_model.waking("s1")) or True,
     )

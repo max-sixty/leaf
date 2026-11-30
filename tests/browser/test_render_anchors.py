@@ -3386,6 +3386,71 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
     ).to_have_count(0)
 
 
+PICKED = leaf_page(
+    "Picks",
+    """
+<h1 id="t">Picks</h1>
+<p id="lead-note">Both plans ship by Friday.</p>
+<lf-group id="lead-question" label="Which plan should lead?">
+<lf-options id="lead">
+  <lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>
+  <lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>
+</lf-options>
+</lf-group>
+""",
+)
+
+
+def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
+    """A comment on a whole element records only its id. Once a version takes the
+    element away, the thread's head names it as it did while the element stood, from
+    the version the comment was made on, rather than by an id the user never saw. A
+    thread the user had resolved keeps its anchor through that version, and reads the
+    same once they reopen it."""
+    url = serve(PICKED)
+    d = serve.page_dir
+    option, note, reopened = (
+        append_carried_log_record(
+            d,
+            {
+                "kind": "comment",
+                "author": "user",
+                "text": "Why lead with this?",
+                "anchor": {"section": section},
+            },
+        )
+        for section in ("flag-first", "lead-note", "flag-first")
+    )
+    append_carried_log_record(
+        d, {"kind": "resolve", "author": "user", "parent": reopened["id"]}
+    )
+    stamp_page(
+        d,
+        PICKED.replace(
+            '<lf-option id="flag-first" label="Flag first"><strong>Flag first</strong>'
+            " Ship dark.</lf-option>",
+            "",
+        ).replace('<p id="lead-note">Both plans ship by Friday.</p>', ""),
+        "Dropped Flag first",
+    )
+    append_carried_log_record(
+        d, {"kind": "unresolve", "author": "user", "parent": reopened["id"]}
+    )
+    page = open_page(browser, live_url(url))
+    quote = thread_head(page, option["id"])
+    expect(quote).to_have_attribute("data-lf-detached", "")
+    expect(quote.locator(".lf-quote-label")).to_have_text(
+        "Not in the latest version · § option · Flag first"
+    )
+    expect(thread_head(page, reopened["id"]).locator(".lf-quote-label")).to_have_text(
+        "Not in the latest version · § option · Flag first"
+    )
+    # An element with no name of its own goes by its words, as it did while it stood.
+    expect(thread_head(page, note["id"]).locator(".lf-quote-label")).to_have_text(
+        "Not in the latest version · § paragraph · Both plans ship by Friday."
+    )
+
+
 def test_a_passage_among_padded_emoji_confirms_its_neighbours(browser, serve):
     """A stored context is counted in code points; the comparison counts code units; and an
     astral character is two of the second for one of the first. Ask the page for the first
@@ -4002,7 +4067,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
 
     # Reopened, the list says which comparison stands.
     menu = panel_menu(page, "versions")
-    expect(menu.get_by_role("button", name="Compare with v1")).to_have_attribute(
+    expect(menu.get_by_role("button", name="Hide changes since v1")).to_have_attribute(
         "aria-pressed", "true"
     )
     expect(menu.get_by_role("button", name="Compare with v2")).to_have_attribute(
@@ -4010,13 +4075,13 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     )
 
     # Pressing the current base again is the way off, and clears the marks.
-    menu.get_by_role("button", name="Compare with v1").click()
+    menu.get_by_role("button", name="Hide changes since v1").click()
     expect(page.locator(".lf-ins-block")).to_have_count(0)
 
-    # Compare is reachable by keyboard too: the walk stands on it after its version.
+    # Compare is reachable by keyboard too: → steps onto it from its version row.
     menu = panel_menu(page, "versions")
     menu.locator(".lf-fp-version").filter(has_text="v1").locator(".lf-fp-item").focus()
-    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowRight")
     compare = menu.get_by_role("button", name="Compare with v1")
     expect(compare).to_be_focused()
     page.keyboard.press("Enter")

@@ -134,6 +134,8 @@ import { createAnchorPaint } from "./runtime/annotations/anchor-paint.js";
 import { createVisualMarkPaint } from "./runtime/annotations/visual-mark-paint.js";
 import {
   createVersionController,
+  openedChange,
+  selectedBase,
   takeInitialDocument,
 } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
@@ -314,11 +316,7 @@ async function boot() {
       showFab: (...args) => responseSurface.showFab(...args),
       openComposer: (...args) => responseSurface.openComposer(...args),
     },
-    closePreview: (...args) => app.overlay?.closePreview(...args),
     marginTargetAt: (...args) => app.overlay?.marginTargetAt(...args) ?? null,
-    closeDrawMode: () => drawing.setDrawMode(false, { spoken: false }),
-    closeTargetPicker: () => targets.closeTargetPicker(),
-    closeReactionMode: () => reactions.setReact(false),
     announce,
     repaint,
   });
@@ -492,6 +490,8 @@ async function boot() {
         responseSurface.fabAnchorAt() ||
         designMode.active() ||
         drawing.drawModeActive() ||
+        openedChange() ||
+        selectedBase() ||
         app.overlay?.optionsRung(),
       ),
   });
@@ -613,7 +613,6 @@ async function boot() {
     scrollToPassage: anchorTravel.scrollToPassage,
     commentOnTarget: responseSurface.commentOnTarget,
     updateFab: responseSurface.updateFab,
-    pointerModeActive: () => drawing.drawModeActive() || regionCapture.active(),
     readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
     armChanged: () => aim.armChanged(),
     searchInPanel: floatingPanel.searchPage,
@@ -630,9 +629,6 @@ async function boot() {
     openAnchoredDrawing: (anchor, drawing) =>
       responseSurface.openComposer(anchor, "", { drawing }),
     replaceDrawing,
-    setDesignMode: designMode.setActive,
-    closeTargetPicker: targets.closeTargetPicker,
-    closeReactionMode: () => reactions.setReact(false),
     announce,
     paintDrawings: drawingPaint.paint,
     shiftDrawingPaint: drawingPaint.shifted,
@@ -640,8 +636,6 @@ async function boot() {
   });
   regionCapture = createRegionCapture({
     refreshCrosshair: pageGeometry.refreshCrosshair,
-    closeTargetPicker: targets.closeTargetPicker,
-    closeReactionMode: () => reactions.setReact(false),
     parent: chromeForeground,
     visibleTargets: targets.visibleTargets,
     openComposerWithMedia: responseSurface.openComposerWithMedia,

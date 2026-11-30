@@ -27,6 +27,11 @@ Two readings of an element come out of that document. `says` is its whole words.
 rule the browser's `addressableName` reads off the live page, read here off the
 document the gesture was made in.
 
+A comment on a whole element names it by id too, and a thread an agent moves names
+the element it moves to. Where a later version took that element away, the thread
+names it as the version of the message that placed the thread on it read it
+(`element`), as a quoted passage keeps its words.
+
 A gesture setting a value record (`gesture`, form `set`) carries the value as
 logged. The page states no words for it: the record is one attribute of the widget,
 which no relation HTML defines ties to another element's words, so a pick from a
@@ -82,15 +87,19 @@ class _Document:
         by_id: dict,
         revision: int | None,
     ):
+        self.contents = contents
         self.spoken = spoken_reading
         self.registry = registry
         self.by_id = by_id
         self.revision = revision
         # Done id → the action holding its pick (`GestureWords._held`).
         self.held: dict[str, dict | None] | None = None
-        self.nodes = {
+
+    @cached_property
+    def nodes(self) -> dict:
+        return {
             node["attrs"]["id"]: node
-            for content in contents
+            for content in self.contents
             for node in _nodes(content)
             if node["attrs"].get("id")
         }
@@ -145,7 +154,9 @@ class GestureWords:
                     None,
                 )
             return self._documents[key]
-        revision = document["revision"]
+        return self._version(document["revision"])
+
+    def _version(self, revision: int) -> _Document:
         if revision not in self._documents:
             reading = self.revisions(revision)
             self._documents[revision] = _Document(
@@ -156,6 +167,17 @@ class GestureWords:
                 revision,
             )
         return self._documents[revision]
+
+    def element(self, revision: int, identity: str) -> dict | None:
+        """What one element of a page version was: its tag, its `name` and what it
+        `says`, or None where that version holds no element with the id."""
+        document = self._version(revision)
+        # The passage reading the revision holds keys every id it has, so an id the
+        # version never held, such as one in an agent's message, walks no nodes.
+        said = document.spoken.get(identity)
+        if said is None or (node := document.nodes.get(identity)) is None:
+            return None
+        return {"tag": node["tag"], "name": document.name(node), "says": said.words}
 
     def _voice(self, event: dict) -> tuple[dict, list]:
         """The gesture whose document words `event`, and the ids it names there.

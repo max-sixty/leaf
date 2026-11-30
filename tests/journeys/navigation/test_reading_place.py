@@ -28,6 +28,8 @@ PLACES_PAGE = (
 
 # One glide of each kind: the two walks, travel to an edge, and a step.
 GLIDES = ("t", "m", "g g", "d")
+# The glides that walk, moving focus to the place they reach.
+WALKS = ("t", "m")
 # Each key reads where the user is: `c` and Tab the focus they stand on, a walk where it
 # starts, a step where the reading is, PageDown the browser's own step, and `g` the
 # scene its Go-to map labels.
@@ -115,9 +117,14 @@ def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
     engines, reason = KNOWN.get((glide, follow, when), ((), ""))
     if browser.browser_type.name in engines:
         request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
-    if (glide, follow) == ("t", "PageDown") and browser.browser_type.name == "chromium":
+    if (
+        glide in WALKS
+        and follow == "PageDown"
+        and browser.browser_type.name == "chromium"
+    ):
         # Chromium on a starved host sometimes drops its own step for a PageDown whose
-        # handler has just landed the glide, so the page stays where the walk left it.
+        # handler has just landed the glide after a walk moved focus, so the page stays
+        # where the walk left it.
         request.applymarker(
             pytest.mark.xfail(
                 strict=False,

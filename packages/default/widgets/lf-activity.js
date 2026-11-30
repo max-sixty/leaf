@@ -202,7 +202,7 @@ const ActivityProps = Schema.Struct({
   ready: Schema.Boolean,
   host: Schema.instanceOf(HTMLElement),
   // The history as the server serves it, and the rows the tab kept from the last
-  // presentation, which the feed draws until that history is ready.
+  // presentation, which the feed draws on screen until that history is ready.
   current: Rows,
   initialRows: Schema.NullOr(Rows),
   // The fragments of the rows' widgets that stand in this document.
@@ -215,8 +215,9 @@ const ActivityProps = Schema.Struct({
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
   shown: Schema.NullOr(Rows),
-  // Whether the page is being printed, which shows the history as served, open or not.
-  printing: Schema.Boolean,
+  // Whether the page is being printed, which shows the history as served, open or
+  // not; null until the browser has said, so no presentation is kept before then.
+  printing: Schema.NullOr(Schema.Boolean),
 });
 /** @typedef {typeof ActivityModel.Type} ActivityModelType */
 
@@ -317,7 +318,7 @@ export const Activity = Html.component({
   init: ({ props }) => ({
     open: props.initialOpen,
     shown: props.initialRows ?? (props.ready ? props.current : null),
-    printing: false,
+    printing: null,
   }),
   subscriptions: () => [
     HtmlSubscription.onMediaQuery("print", (printing) =>
@@ -374,7 +375,7 @@ export const Activity = Html.component({
         .children(row.label ?? "");
     };
     // A view has one root: a plain block around the notice, the list and the empty line.
-    const screen = ready && !printing;
+    const screen = ready && printing === false;
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
@@ -480,8 +481,8 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    // A row links only while the history it is drawn from holds it: the served history
-    // once ready, and before then either the kept rows or, on paper, the served ones.
+    // The widgets the rows of the history the feed draws from name: the served history
+    // once ready, and before then the kept rows on screen and the served ones on paper.
     const targets = (ready ? current : [...current, ...(kept?.shown ?? [])])
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment) => fragment !== null)

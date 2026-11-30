@@ -3,10 +3,11 @@
    Leaf behind it. The drawing on a page, held arrivals included, is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
+import { HtmlScene } from "@effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { OpenThread } from "/runtime/widget-services.js";
-import { Activity, reading } from "../../packages/default/widgets/lf-activity.js";
+import { Activity } from "../../packages/default/widgets/lf-activity.js";
 
 /** @param {string} id */
 const row = (id) => ({
@@ -45,7 +46,7 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
   story(
     (s) => {
       s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: false, shown: first, printing: false });
+      assert.deepEqual(s.model, { open: false, shown: first, printing: null });
     },
     { initialOpen: true },
   ));
@@ -57,7 +58,7 @@ test("a notice announcing held news opens onto it rather than closing", () =>
       assert.deepEqual(s.model, {
         open: true,
         shown: [row("b"), ...first],
-        printing: false,
+        printing: null,
       });
     },
     { initialOpen: true, current: [row("b"), ...first] },
@@ -70,27 +71,20 @@ test("a thread's row asks Leaf to open that thread", () =>
       .resolve(OpenThread, Component.noop);
   }));
 
-test("paper shows the history as served, before it is ready and past held rows", () => {
-  const served = [row("b"), ...first];
-  story(
-    (s) => {
-      assert.ok(
-        s.subscriptions.some((/** @type {string} */ key) => key.includes("print")),
-      );
-      // On screen, the feed stands as the tab kept it until the history is ready.
-      assert.deepEqual(
-        reading(s.model, { ...props, ready: false, current: served }).rows,
-        first,
-      );
-      s.send({ _tag: "ChangedPrinting", printing: true });
-      assert.deepEqual(
-        reading(s.model, { ...props, ready: false, current: served }).rows,
-        served,
-      );
-      assert.deepEqual(reading(s.model, { ...props, current: served }).rows, served);
-      s.send({ _tag: "ChangedPrinting", printing: false });
-      assert.deepEqual(reading(s.model, { ...props, current: served }).rows, first);
-    },
-    { ready: false, current: served },
-  );
-});
+test("paper shows the history as served, before it is ready and past held rows", () =>
+  Effect.gen(function* () {
+    const served = [row("b"), ...first];
+    const s = yield* HtmlScene.make(Activity, {
+      ...props,
+      ready: false,
+      current: served,
+    });
+    const rows = Locator.className("lf-activity-row");
+    // On screen, the feed stands as the tab kept it until the history is ready.
+    s.expect(rows).toHaveCount(1);
+    s.mediaQuery("print", true);
+    s.expect(rows).toHaveCount(2);
+    s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", false);
+    s.props({ ...props, current: served });
+    s.expect(rows).toHaveCount(2);
+  }).pipe(Effect.scoped, Effect.runSync));

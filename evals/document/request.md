@@ -7,7 +7,7 @@ Thursday's decision; they read it top to bottom and reply with comments.
 
 **Question.** Should we move web sessions off the Redis cluster `sess-redis-prod` and,
 if so, onto what? The cluster's memory is at 81% of its 64 GB, the vendor contract for
-the managed Redis renews on 1 November at +38%, and logout-everywhere has been
+the managed Redis renews next month at +38%, and logout-everywhere has been
 unreliable since the June incident.
 
 **What I measured (14–27 September, production, all regions).**

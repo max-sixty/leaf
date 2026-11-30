@@ -104,7 +104,7 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { itself, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
@@ -176,15 +176,13 @@ const ALONE = Object.freeze({
   folded: false,
 });
 
-// Props and a Mount's args that differ by reference are compared with `Equal.equals`,
-// which would walk the nodes and drawings they hold, so these compare as themselves.
-const itself = (guard) =>
-  Schema.declare(guard).annotate({ toEquivalence: () => (a, b) => a === b });
 const isObject = (value) => typeof value === "object" && value !== null;
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-// The owner gives the component a new drawing each time it presents one.
-const DrawingSchema = itself((value) => isObject(value));
-const CommandsSchema = itself((value) => isObject(value));
+// The owner gives the component a new drawing each time it presents one, marked to
+// compare as itself (`drawn`), and the args of a Mount compare as themselves
+// (`itself`).
+const DrawingSchema = Schema.declare((value) => isObject(value));
+const CommandsSchema = Schema.declare((value) => isObject(value));
 const HandleSchema = itself((value) => value instanceof MessageHandle);
 const NodesSchema = itself((value) => Array.isArray(value));
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
@@ -233,9 +231,10 @@ const WaCopyButton = Html.customElement({ tag: "wa-copy-button" });
 
 // A message's own element, while it stands: a double click on the user's own words opens
 // them for rewriting, as the word under it would otherwise only be selected, and so
-// does a request from outside the thread (`OPEN_MESSAGE_EDIT`). The word it selected
-// goes first: the editor then sets its own caret, which clearing the selection after
-// would take. A link keeps its own double click, and a control its own presses. A
+// does a request from outside the thread (`OPEN_MESSAGE_EDIT`), which the message
+// answers by cancelling it; each sends what the Edit press does (`ClickedEdit`). The
+// word it selected goes first: the editor then sets its own caret, which clearing the
+// selection after would take. A link keeps its own double click, and a control its own presses. A
 // message a closed fold covers opens its fold when the browser's find reaches it. It
 // wears the arrival tint as it first draws, where its row says it arrives, and folds
 // away while its row says it leaves, saying when it has gone. It tells the message's
@@ -247,6 +246,7 @@ const MessageNode = Mount.makeStream(
     args: {
       key: Schema.String,
       handle: HandleSchema,
+      editable: Schema.Boolean,
       tint: Schema.Boolean,
       summary: Schema.NullOr(Schema.String),
       folded: Schema.Boolean,
@@ -256,7 +256,9 @@ const MessageNode = Mount.makeStream(
   (node, args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        let { handle } = args;
+        let { handle, key, editable } = args;
+        const rewrite = () =>
+          Queue.offerUnsafe(queue, ThreadMessagesMessage.ClickedEdit({ key }));
         let summary = null;
         let folded = false;
         let fold = null;
@@ -276,15 +278,21 @@ const MessageNode = Mount.makeStream(
                     worksInside(event.target, node))
                 )
                   return;
-                if (!handle.model?.editable) return;
+                if (!editable) return;
                 window.getSelection()?.removeAllRanges();
-                handle.openEdit();
+                rewrite();
               },
               { signal },
             );
-            node.addEventListener(OPEN_MESSAGE_EDIT, () => handle.openEdit(), {
-              signal,
-            });
+            node.addEventListener(
+              OPEN_MESSAGE_EDIT,
+              (event) => {
+                if (!editable) return;
+                event.preventDefault();
+                rewrite();
+              },
+              { signal },
+            );
             node.addEventListener(
               "beforematch",
               () => {
@@ -314,7 +322,7 @@ const MessageNode = Mount.makeStream(
               handle = next.handle;
               handle.drew(node);
             }
-            summary = next.summary;
+            ({ key, editable, summary } = next);
             if (next.folded !== folded) {
               folded = next.folded;
               handle.refolded();
@@ -779,6 +787,7 @@ function messageView(h, row, place, commands, news) {
       MessageNode({
         key: row.key,
         handle: row.handle,
+        editable: row.editable,
         tint: row.arrives,
         summary: place.summary,
         folded: place.folded,
@@ -999,18 +1008,9 @@ const drawn = (drawing) => Equal.byReferenceUnsafe(drawing);
 let nextTranscript = 0;
 
 // Mounts the component into `container`, an empty box its owner keeps, standing until
-// `close`; `heard` hears its events. A throw in an owner's handling of an event would
-// fail the component for good, so it is reported as a listener's would be.
+// `close`; `heard` hears its events.
 const mountMessages = (container, props, heard) =>
-  mountChrome(ThreadMessages, props, container, {
-    onEmit: (event) => {
-      try {
-        heard(event);
-      } catch (error) {
-        reportError(error);
-      }
-    },
-  });
+  mountChrome(ThreadMessages, props, container, { onEmit: heard });
 
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
 function pickReaction(commands, handle, emoji) {

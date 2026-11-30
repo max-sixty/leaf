@@ -109,3 +109,32 @@ test("a chrome view that fails stands as an empty box and is reported once", asy
   );
   assert.equal(failures, 1);
 });
+
+test("an owner whose handling of an event throws is reported, and its view stays", async (t) => {
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error);
+  t.after(() => (globalThis.reportError = report));
+  const box = document.createElement("div");
+  const heard = [];
+  const { root, close } = mountChrome(Count, { count: 1 }, box, {
+    onEmit: (event) => {
+      heard.push(event);
+      if (heard.length === 1) throw new Error("the owner's own defect");
+    },
+  });
+  t.after(close);
+  root.send(CountMessage.Pressed());
+  assert.deepEqual(
+    reported.map((error) => error.message),
+    ["the owner's own defect"],
+  );
+  root.setProps({ count: 2 });
+  root.send(CountMessage.Pressed());
+  await new Promise((drawn) => afterDraw(drawn));
+  assert.equal(box.querySelector(".count")?.textContent, "2");
+  assert.deepEqual(heard, [
+    { _tag: "Pressed", count: 1 },
+    { _tag: "Pressed", count: 2 },
+  ]);
+});

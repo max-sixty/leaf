@@ -299,7 +299,7 @@ import { holdFocus } from "./dom/focus.js";
 import { AUTHORED } from "./base/ui-marks.js";
 import { setChildren } from "./dom/dom-children.js";
 import { move } from "./dom/dom-move.js";
-import { afterDraw, mountRoot } from "./readings/effect-root.js";
+import { afterDraw, itself, mountRoot } from "./readings/effect-root.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -697,9 +697,7 @@ const OutputsMount = Mount.make(
 export const Outputs = (values) => OutputsMount({ values });
 
 // A node an arg holds, compared as itself.
-const SameNode = Schema.instanceOf(Node).annotate({
-  toEquivalence: () => (a, b) => a === b,
-});
+const SameNode = itself((value) => value instanceof Node);
 
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be

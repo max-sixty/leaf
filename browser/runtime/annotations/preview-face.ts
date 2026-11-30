@@ -12,6 +12,7 @@
    draws nothing, as a declaration that throws shows nothing, so the rest of the reading
    still draws, where a throw in the view would end the face and its preview. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { itself } from "../readings/effect-root.js";
 import type { View } from "@effect/ui";
 import { voicedNodes } from "../base/voice.js";
 import {
@@ -67,7 +68,7 @@ export function countOf(list: List, count: number): Words | null {
 // Effect UI compares props that differ by reference with `Equal.equals`, which would
 // walk the elements a reading holds, so the owner marks each reading and fit it gives
 // to compare as itself (`Equal.byReferenceUnsafe`), and a node in a Mount's args
-// compares as itself by its Schema.
+// compares as itself (`itself`).
 const isObject = <T>(value: unknown): value is T =>
   typeof value === "object" && value !== null;
 const PreviewFaceProps = Schema.Struct({
@@ -76,8 +77,6 @@ const PreviewFaceProps = Schema.Struct({
   ),
   fit: Schema.declare<Fit>(isObject),
 });
-const itself = <T>(guard: (value: unknown) => value is T) =>
-  Schema.declare<T>(guard).annotate({ toEquivalence: () => (a: T, b: T) => a === b });
 export type PreviewFaceProps = typeof PreviewFaceProps.Type;
 type H = Html.H<never>;
 

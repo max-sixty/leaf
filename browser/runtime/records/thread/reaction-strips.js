@@ -15,13 +15,10 @@ import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { isHTML } from "../../lib/shadow-tree.js";
+import { itself } from "../../readings/effect-root.js";
 
-// The controller's callbacks, compared as themselves: a Mount's args that differ by
-// reference are compared with `Equal.equals`, which would walk a function's closure.
-const Callback = () =>
-  Schema.declare((value) => typeof value === "function").annotate({
-    toEquivalence: () => (a, b) => a === b,
-  });
+// The controller's callbacks, compared as themselves (`itself`).
+const Callback = () => itself((value) => typeof value === "function");
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew, and answers for both while it stands: a

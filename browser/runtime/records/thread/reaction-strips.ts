@@ -14,6 +14,7 @@ import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import type { Html } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { isHTML } from "../../lib/shadow-tree.js";
+import { itself } from "../../readings/effect-root.js";
 import type { createThreadActions } from "./actions.js";
 import type { MessageRow } from "./messages.js";
 
@@ -27,12 +28,9 @@ export type ReactionCommands = {
 };
 type StripReading = NonNullable<MessageRow["reactions"]>;
 
-// The controller's callbacks, compared as themselves: a Mount's args that differ by
-// reference are compared with `Equal.equals`, which would walk a function's closure.
+// The controller's callbacks, compared as themselves (`itself`).
 const Callback = <T extends (...args: never[]) => unknown>() =>
-  Schema.declare<T>((value): value is T => typeof value === "function").annotate({
-    toEquivalence: () => (a: T, b: T) => a === b,
-  });
+  itself((value): value is T => typeof value === "function");
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew, and answers for both while it stands: a

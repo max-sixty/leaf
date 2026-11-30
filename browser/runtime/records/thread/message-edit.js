@@ -191,18 +191,26 @@ export const keptRewrite = (id) =>
 // Returns the unsubscribe.
 export const watchRewrite = (id, changed) => watchDraft(rewriteContext(id), changed);
 
+// The requests from outside a thread to open a rewrite (`openMessageEditIn`), by the
+// message's id, each waiting for the rewrite's editor to take the user (`enter`).
+const entering = new Map();
+
 // Open the rewrite of message `id` where `thread`, a drawn thread, shows it, and answer
-// the box its words are in, once the draw that opens it has committed
-// (records/thread/transcript.js): none where the thread does not draw that message as
-// one the user may rewrite.
-export async function openMessageEditIn(thread, id) {
+// the box its words are in once its editor has taken the user: none where the thread
+// does not draw that message as one the user may rewrite, whose element leaves the
+// request uncancelled (records/thread/transcript.js), and none for a request a newer
+// one for the same message replaced.
+export function openMessageEditIn(thread, id) {
   const message = thread?.querySelector(messageWithId(id));
-  message?.dispatchEvent(new CustomEvent(OPEN_MESSAGE_EDIT));
-  await new Promise((drawn) => afterDraw(drawn));
-  return (
-    message?.querySelector(`:scope > .lf-msg-body > .lf-msg-editor ${TEXT_FIELD}`) ??
-    null
-  );
+  return new Promise((entered) => {
+    entering.get(id)?.(null);
+    entering.set(id, entered);
+    const request = new CustomEvent(OPEN_MESSAGE_EDIT, { cancelable: true });
+    if (!message || message.dispatchEvent(request)) {
+      entering.delete(id);
+      entered(null);
+    }
+  });
 }
 
 /** One thread's rewrites as a reader draws them, whatever shape it lays the thread out
@@ -298,6 +306,7 @@ function closeMessageEdit(id, { discard }) {
  * the user's message before this one that ↑ opens, or null; `reveal` brings the open
  * editor into view. */
 export class MessageEditor {
+  #id;
   // Whether ↑ opened the rewrite, so closing it goes back up ↑'s rung (`enter`).
   #walked = false;
   #stop;
@@ -310,6 +319,7 @@ export class MessageEditor {
     id,
     { wireInput, said, base: currentBase, send, land, saved, paint, previous, reveal },
   ) {
+    this.#id = id;
     const ctx = rewriteContext(id);
     // The revision these words are written over, which the log holds the rewrite to: the
     // message as it stands now. Words kept from an earlier opening carry the revision
@@ -534,6 +544,8 @@ export class MessageEditor {
     this.#walked = walked;
     const end = this.input.value.length;
     focusDestination(this.input, "move", { caret: [end, end] });
+    entering.get(this.#id)?.(this.input);
+    entering.delete(this.#id);
     this.#reveal(this.foot);
     this.#settling?.disconnect();
     const mayReveal = retainUserIntent();

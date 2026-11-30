@@ -30,12 +30,12 @@ CLAIM = Record(
     "claim",
     described(
         "The session that receives a page's updates, in the state home's "
-        "`claims/<page key>.json` (`service.claim_path`).",
+        "`claims/<page key>.json` (`claim_path`).",
         object_schema(
             {
                 "page": described("The page directory.", STRING),
                 "ts": described("When the claim was published.", TIME),
-                "id": described("The claimant session (`state.SESSION`).", STRING),
+                "id": described("The claimant session (`sessions.SESSION`).", STRING),
                 "generation": described(
                     "The generation of the session this claim names.", STRING
                 ),

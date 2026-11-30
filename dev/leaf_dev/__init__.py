@@ -6,6 +6,7 @@ the root dev group installs (`dev/pyproject.toml`).
 """
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,55 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # Children of this environment reuse its interpreter; another checkout uses its launcher.
 LEAF_COMMAND = (sys.executable, "-m", "leaf")
+
+
+def compile_typescript(root: Path = ROOT) -> None:
+    """Compile changed TypeScript modules in `root` to their sibling `.js` files."""
+    script = root / "build" / "typescript.mjs"
+    if not script.is_file():
+        return
+    result = subprocess.run(
+        ["node", str(script)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(detail or "node build/typescript.mjs failed")
+
+
+def check_typescript(root: Path = ROOT) -> None:
+    """Refuse a checkout whose compiled `.js` outputs are stale, missing or diverged."""
+    script = root / "build" / "typescript.mjs"
+    if not script.is_file():
+        return
+    result = subprocess.run(
+        ["node", str(script), "--check"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(detail or "node build/typescript.mjs --check failed")
+
+
+def typescript_modules(root: Path = ROOT) -> list[Path]:
+    """Every TypeScript source module `build/typescript.mjs` compiles in `root`."""
+    script = root / "build" / "typescript.mjs"
+    if not script.is_file():
+        return []
+    result = subprocess.run(
+        ["node", str(script), "--list"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(detail or "node build/typescript.mjs --list failed")
+    return [(root / line).resolve() for line in result.stdout.splitlines() if line]
 
 
 def state_home() -> Path:

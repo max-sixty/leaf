@@ -1,5 +1,4 @@
-// Compiled from reaction-strips.ts by build/typescript.mjs; edit that file.
-import { isHTML } from "../../lib/shadow-tree.js";
+/* Compiled from reaction-strips.ts by build/typescript.mjs; edit that file. */ import { isHTML } from "../../lib/shadow-tree.js";
 /* Thread reaction projection and its synchronous Lit owner. The controller
    registers template-owned controls and owns only disclosure, keyboard and focus.
    The strip below a reply's words holds its reactions, each a toggle whose emoji is its
@@ -8,14 +7,27 @@ import { isHTML } from "../../lib/shadow-tree.js";
 import { html, ref, render, repeat } from "/vendor/lit.js";
 import { offeredAction } from "../../lib/controls.js";
 
+
+
+
+
+
+
+
+
+
+
+
 let ordinal = 0;
 export class ReactionStripView {
+
+
   #commands;
-  #registration = null;
+  #registration                                                         = null;
   #palette;
   #paletteId = `lf-reactions-${++ordinal}`;
 
-  constructor(commands) {
+  constructor(commands                  ) {
     this.#commands = commands;
     this.node = document.createElement("div");
     this.node.classList.add("lf-react-strip", "lf-react-surface");
@@ -28,7 +40,7 @@ export class ReactionStripView {
     this.node.append(this.#palette);
   }
 
-  present(model) {
+  present(model                 ) {
     this.node.classList.toggle("lf-open", model.latest);
     render(
       html`
@@ -88,7 +100,7 @@ export class ReactionStripView {
     })}
   ></button>`;
 
-  #press(model, choice) {
+  #press(model                 , choice                                    ) {
     void this.#commands.actions.setReaction(
       model.thread,
       model.message,

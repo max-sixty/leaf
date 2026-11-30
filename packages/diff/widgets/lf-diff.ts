@@ -180,10 +180,10 @@ import type {
   DataTextDocument,
   DataUnifiedDiff,
 } from "../../../browser/types/contract.js";
-import type {
-  OutletContext,
-  OutletTarget,
-} from "../../../browser/runtime/records/thread/surfaces.js";
+
+type ThreadOutlets = NonNullable<Element["threadOutlets"]>;
+type OutletTarget = Parameters<ThreadOutlets>[0][number];
+type OutletContext = Parameters<ThreadOutlets>[1];
 
 // ---------------------------------------------------------------------------
 // Sources: one list of per-file records for every form

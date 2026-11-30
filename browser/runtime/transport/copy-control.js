@@ -1,5 +1,4 @@
-// Compiled from copy-control.ts by build/typescript.mjs; edit that file.
-/* Leaf's copy control: Web Awesome's copy button, which copies its `value` and shows
+/* Compiled from copy-control.ts by build/typescript.mjs; edit that file. */ /* Leaf's copy control: Web Awesome's copy button, which copies its `value` and shows
  * the result on its own face, a check or a cross where its copy icon stood, and Leaf
  * says the same words in its status line, since focus need not be on the control to
  * have pressed it. Every copy Leaf offers is this one control, so a code block and the
@@ -27,7 +26,7 @@ const copiesThroughSelection = () =>
  * command; a surface that offers a copy only where one can work asks this. */
 export const canCopy = () =>
   Boolean(navigator.clipboard?.writeText) || copiesThroughSelection();
-function copyThroughSelection(value, trigger) {
+function copyThroughSelection(value        , trigger         ) {
   if (!value) return false;
   const selection = document.getSelection();
   const ranges = selection
@@ -66,8 +65,22 @@ function copyThroughSelection(value, trigger) {
  * button's place. The caller may render the trigger itself, as the floating panel's
  * rows are, and passes `trigger: true` to say it will. */
 export function copyControl(
-  className,
-  { label = "", success, error, action = "copy", role = undefined, trigger = null },
+  className        ,
+  {
+    label = "",
+    success,
+    error,
+    action = "copy",
+    role = undefined,
+    trigger = null,
+  }
+
+
+
+
+
+
+   ,
 ) {
   if (Boolean(role) === Boolean(trigger))
     throw new TypeError("A copy control wears a role's face or wraps a trigger");
@@ -94,7 +107,7 @@ export function copyControl(
   const symbol =
     copy.querySelector(":scope > svg[data-lf-icon]") ??
     actionElement(action, "lf-copy-icon");
-  const icons = [
+  const icons                      = [
     [symbol, "copy-icon"],
     [iconElement("check", "lf-copy-icon"), "success-icon"],
     [iconElement("cross", "lf-copy-icon"), "error-icon"],
@@ -120,7 +133,7 @@ export function copyControl(
         copy.isCopying = true;
         const copied = copyThroughSelection(copy.value, copy);
         // Use the component's normal icon, announcement and lock reset.
-        copy.showStatus(copied ? "success" : "error");
+        (copy       ).showStatus(copied ? "success" : "error");
         copy.dispatchEvent(
           copied
             ? new CustomEvent("wa-copy", {
@@ -138,13 +151,15 @@ export function copyControl(
 }
 
 /** The native default trigger, once Web Awesome has rendered the copy control. */
-export function copyTrigger(copy) {
+export function copyTrigger(
+  copy                                                            ,
+)                           {
   return copy?.shadowRoot?.querySelector("button") ?? null;
 }
 
 /** Presses `copy` as its own trigger would, once it has drawn: a control made by the
  * press, or with a block the press stands on, has not drawn its button yet. */
-export async function pressCopy(copy) {
+export async function pressCopy(copy                                         ) {
   await customElements.whenDefined(copy.localName);
   await copy.updateComplete;
   copyTrigger(copy)?.click();

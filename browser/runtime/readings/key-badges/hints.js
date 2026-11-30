@@ -1,5 +1,4 @@
-// Compiled from hints.ts by build/typescript.mjs; edit that file.
-/* The transient keyboard hint session, and the code and placement policy under it.
+/* Compiled from hints.ts by build/typescript.mjs; edit that file. */ /* The transient keyboard hint session, and the code and placement policy under it.
 
    Two vocabularies stand on this one interaction: the Go-to sequence's map of visible
    targets, and the target picker's map of addressable elements. Arming reads a
@@ -54,11 +53,31 @@ import { nextFrame } from "../../lib/frame-pass.js";
 import { announce } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
 
 /** Associate every member with its prefix-free address. Expansion replaces the last
  * shortest leaf, so earlier short addresses remain stable as the map grows. */
-export function codedHints(members, alphabet = HINT_KEYS.join("")) {
+export function codedHints                  (
+  members              ,
+  alphabet         = HINT_KEYS.join(""),
+) {
   const radix = alphabet.length;
   let depth = 1;
   let shallow = radix;
@@ -71,7 +90,7 @@ export function codedHints(members, alphabet = HINT_KEYS.join("")) {
     shallow -= 1;
     leaves += radix - 1;
   }
-  const code = (value, digits) => {
+  const code = (value        , digits        ) => {
     let address = "";
     for (let at = 0; at < digits; at += 1) {
       address = alphabet.charAt(value % radix) + address;
@@ -89,7 +108,7 @@ export function codedHints(members, alphabet = HINT_KEYS.join("")) {
   }));
 }
 
-const movedTo = (box, left, top) => ({
+const movedTo = (box         , left        , top        )          => ({
   left,
   right: left + box.width,
   top,
@@ -98,12 +117,12 @@ const movedTo = (box, left, top) => ({
   height: box.height,
 });
 
-const sameBox = (one, other) =>
+const sameBox = (one     , other     ) =>
   one.left === other.left &&
   one.top === other.top &&
   one.right === other.right &&
   one.bottom === other.bottom;
-const sameBoxes = (some, others) =>
+const sameBoxes = (some                , others                ) =>
   some.length === others.length &&
   some.every((box, index) => {
     const other = others[index];
@@ -114,9 +133,17 @@ const sameBoxes = (some, others) =>
 // open one nearest `preferred` that `admits`, and what decided it: the window's edge, a
 // barrier the seat stands clear of, or nothing where the preferred top is open. None
 // where none of those is admitted.
-function nearestOpenTop(box, preferred, barriers, top, bottom, gap, admits) {
+function nearestOpenTop(
+  box         ,
+  preferred        ,
+  barriers               ,
+  top        ,
+  bottom        ,
+  gap        ,
+  admits                          ,
+) {
   const last = Math.max(top, bottom - box.height);
-  const seats = [
+  const seats                                                    = [
     { at: preferred, by: null },
     { at: top, by: "edge" },
     { at: last, by: "edge" },
@@ -127,7 +154,7 @@ function nearestOpenTop(box, preferred, barriers, top, bottom, gap, admits) {
       { at: barrier.top - gap - box.height, by: barrier },
     );
   return seats
-    .map(({ at, by }) => {
+    .map(({ at, by })                                                  => {
       const held = clamp(at, top, last);
       return { at: held, by: held === at ? by : "edge" };
     })
@@ -148,7 +175,18 @@ function nearestOpenTop(box, preferred, barriers, top, bottom, gap, admits) {
 // withheld for want of a seat that reads as its target's stays where it was drawn,
 // hidden rather than removed, so a pass that changes nothing writes nothing.
 // `placement` chooses the corner, before or above the target (`seatHints`).
-function spreadHints(seats, hints) {
+function spreadHints(
+  seats                              ,
+  hints
+
+
+
+
+
+
+
+     ,
+) {
   const band =
     parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue("--lf-focus-ring-w"),
@@ -187,7 +225,7 @@ function spreadHints(seats, hints) {
 
 // Whether `outer` encloses `inner` and is larger across or down: an equal box is the same
 // place rather than a box around it.
-const encloses = (outer, inner) =>
+const encloses = (outer     , inner     ) =>
   outer.left <= inner.left &&
   outer.top <= inner.top &&
   outer.right >= inner.right &&
@@ -208,8 +246,16 @@ const encloses = (outer, inner) =>
 const NEST_STEP = 10;
 const NEST_FLOOR = 4;
 
-function nestOutsets(faces, room) {
-  const records = faces.map((face) => ({
+
+
+
+
+
+function nestOutsets                    (
+  faces              ,
+  room                     ,
+) {
+  const records = faces.map((face)              => ({
     face,
     ancestors: [],
     deepest: 0,
@@ -250,7 +296,10 @@ function nestOutsets(faces, room) {
 // window's edge or a fixed barrier, rather than its target or a face riding with its
 // own, so the window holds it where a scroll carries the rest. `browsed` is the face a
 // walk is on, if any.
-export function seatHints(faces, { band, viewport, browsed }) {
+export function seatHints                    (
+  faces              ,
+  { band, viewport, browsed }                                                          ,
+) {
   const gap = 2;
   const targets = faces.map(({ target }) => target);
   // The browsed hint wears the layer's band (--lf-focus-shadow, styles/tokens.css), which a face's
@@ -267,7 +316,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
   // codes: touching, `na` and `ng` read as `n a n g`. Stacked chips keep only `clear`,
   // since a code reads across.
   const apart = 6;
-  const widened = (box) => ({
+  const widened = (box         )          => ({
     ...box,
     left: box.left - apart,
     right: box.right + apart,
@@ -276,7 +325,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
   const edgeTop = viewport.top + band;
   const edgeRight = viewport.right - band;
   const edgeBottom = viewport.bottom - band;
-  const beforeLeft = ({ start, target }) => target.left - start.width - clear;
+  const beforeLeft = ({ start, target }          ) => target.left - start.width - clear;
   // Whether a chip at `seat` reads as its own target's, the one test every seat a chip
   // takes passes. Off its own target, a chip reads as any other target that stands
   // between its middle and its own target, its middle included, as a seat before a
@@ -289,16 +338,16 @@ export function seatHints(faces, { band, viewport, browsed }) {
   // own target's first line, reads as its own though the other card's edge is nearer its
   // middle. Nor may it stand further above or below its target than one more chip would
   // fill, as a chip pushed past two others stacked over its target would.
-  const readsAs = (seat, face) => {
+  const readsAs = (seat         , face          ) => {
     const own = face.target;
     if (Math.max(own.top - seat.bottom, seat.top - own.bottom) > seat.height + clear)
       return false;
     const x = (seat.left + seat.right) / 2;
     const y = (seat.top + seat.bottom) / 2;
-    const off = (rows) => Math.max(rows.top - y, y - rows.bottom, 0);
+    const off = (rows     ) => Math.max(rows.top - y, y - rows.bottom, 0);
     // The stretch from the chip's middle to the nearest point of its own target.
     const near = { x: clamp(x, own.left, own.right), y: clamp(y, own.top, own.bottom) };
-    const between = (box) =>
+    const between = (box     ) =>
       box.left < Math.max(x, near.x) &&
       box.right > Math.min(x, near.x) &&
       box.top < Math.max(y, near.y) &&
@@ -315,14 +364,14 @@ export function seatHints(faces, { band, viewport, browsed }) {
   };
   // A before seat stands level with its target's first line, so in a list of short rows
   // each chip reads as its own row's rather than the boundary with the row above.
-  const level = ({ start, target }) =>
+  const level = ({ start, target }          ) =>
     target.top + (Math.min(target.height, 2 * start.height) - start.height) / 2;
   // A corner chip hangs half above its target, which reads as the target's while the
   // target runs on below it. In a list of rows shorter than a chip, it covers the row
   // above as much as its own, so wherever two rows' corner chips would collide, each
   // stands level with its own row instead (`level`). Rows sharing a column and no line
   // are neighbours; a target beside another shares neither and keeps its corner.
-  const corner = (face) => (face.placement ?? "corner") === "corner";
+  const corner = (face          ) => (face.placement ?? "corner") === "corner";
   // A target narrower than a key, with another as narrow beside it on its line less than
   // a key away, as a film's slots in a narrow window or adjacent footnote markers are,
   // gets no chip: no seat beside it says which of the run it names, and chips for a whole
@@ -330,7 +379,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
   // chip. Its member stays in the map, so its code still takes it and a walk onto it
   // shows its chip. A key is a chip's height, one keycap. Rows stacked one under another,
   // as in a contents list, share no line and keep their chips.
-  const bunched = ({ start, target }) =>
+  const bunched = ({ start, target }          ) =>
     target.width < start.height &&
     targets.some(
       (other) =>
@@ -343,7 +392,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
         target.top < other.bottom &&
         Math.max(other.left - target.right, target.left - other.right) < start.height,
     );
-  const rowNeighbours = (one, other) =>
+  const rowNeighbours = (one     , other     ) =>
     overlapsAcross(one, other) && (one.bottom <= other.top || other.bottom <= one.top);
   const crowded = new Set(
     faces.filter(
@@ -361,7 +410,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
   // A crowded column's chips stand in columns as wide as its widest chip, each at its
   // column's left edge, so where codes grow from one letter to two, neither column's
   // edge moves.
-  const columnWidth = (face) =>
+  const columnWidth = (face   ) =>
     Math.max(
       ...faces
         .filter(
@@ -381,7 +430,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
   const measured = nestOutsets(faces, (face) => beforeLeft(face) - edgeLeft).map(
     ({ face, outset }) => {
       const { start, target } = face;
-      const inWindow = ({ left, top }) =>
+      const inWindow = ({ left, top }                               ) =>
         movedTo(
           start,
           clamp(left, edgeLeft, Math.max(edgeLeft, edgeRight - start.width)),
@@ -414,29 +463,32 @@ export function seatHints(faces, { band, viewport, browsed }) {
   );
   // Faces are seated in turn, each clear of those before it, so the order decides which
   // of two crowded chips steps out or is withheld.
-  const seatInTurn = (order) => {
-    const placed = new Map();
+  const seatInTurn = (order                 ) => {
+    const placed = new Map                   ();
     for (const face of order) placed.set(face.face, seatOne(face, placed));
     return placed;
   };
-  const seatOne = ({ face, seated, ownTarget, clamped, column }, placed) => {
+  const seatOne = (
+    { face, seated, ownTarget, clamped, column }                           ,
+    placed                        ,
+  ) => {
     if (face !== browsed && bunched(face)) return null;
     const fixedBarriers = face.barriers ?? [];
-    const barriersAcross = (seat) => [
+    const barriersAcross = (seat         ) => [
       ...fixedBarriers.filter((other) => overlapsAcross(other, seat)),
       ...[...placed.values()].flatMap((box) =>
         box && overlapsAcross(widened(box), seat) ? [widened(box)] : [],
       ),
     ];
     const barriers = barriersAcross(seated);
-    const openTop = (around) =>
+    const openTop = (around               ) =>
       nearestOpenTop(seated, seated.top, around, edgeTop, edgeBottom, clear, (top) =>
         readsAs(movedTo(seated, seated.left, top), face),
       );
     // An outside seat keeps off its own target where the column leaves it room, and
     // stands on it where the target fills the room, as a block at the window's left
     // edge does: on its own target, a chip names nothing else.
-    const moved = () => {
+    const moved = ()                 => {
       const open =
         (ownTarget && overlapsAcross(ownTarget, seated)
           ? openTop([...barriers, ownTarget])
@@ -457,7 +509,7 @@ export function seatHints(faces, { band, viewport, browsed }) {
     // out. Where the window leaves no column, it is withheld rather than moved up or
     // down, which would leave it between its row and the next, whose own chip is then
     // further off.
-    const levelled = () => {
+    const levelled = ()                 => {
       for (const step of [0, 1, 2]) {
         const left = seated.left - step * (column + apart);
         if (left < edgeLeft) break;
@@ -488,6 +540,30 @@ export function seatHints(faces, { band, viewport, browsed }) {
 const armingDrawn = () =>
   scrollDrawn() ??
   new Promise((drawn) => nextFrame(() => nextFrame(() => drawn(undefined))));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* One armed map over a caller's scene.
 
@@ -525,7 +601,10 @@ const armingDrawn = () =>
    wait for the scene to settle. A map armed into a page already in flight has stood
    still for nobody, and shows nothing until it settles rather than putting codes on a
    scene that is leaving. */
-export function createHintSession({
+export function createHintSession
+
+
+ ({
   layer,
   read,
   identity,
@@ -534,31 +613,32 @@ export function createHintSession({
   template,
   take: takeCandidate,
   words,
-}) {
+}                          ) {
   let armed = false;
   let prefix = "";
-  let candidates = [];
+  let candidates      = [];
   // Where the audible walk stands in `hinted()`, or -1 when no hint has been heard.
   let at = -1;
   let stale = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
-  let mapped = [];
+  let mapped      = [];
   // What the seats were measured against, until a new reading: the chrome's barriers,
   // and the members withheld.
-  let seating = null;
+  let seating                                                       = null;
   const seats = chipSeats(layer);
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
-  let choosing = [];
+  let choosing            = [];
 
   const members = () => mapped;
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
-  const enabled = (candidate) => [...candidate.code].every(bindingEnabled);
-  const shown = (plan) => enabled(plan.candidate) || plan.candidate === hinted()[at];
+  const enabled = (candidate   ) => [...candidate.code].every(bindingEnabled);
+  const shown = (plan                  ) =>
+    enabled(plan.candidate) || plan.candidate === hinted()[at];
   const nativeTake = keySequenceModel([
     { text: spell("Enter"), keys: [spell("Enter")], state: "neutral", spoken: "Enter" },
   ]);
-  const face = (plan) =>
+  const face = (plan                            ) =>
     !enabled(plan.candidate)
       ? html`<span
           class=${`lf-key-hint lf-current${plan.model.className.includes(" lf-in") ? " lf-in" : ""}`}
@@ -570,7 +650,7 @@ export function createHintSession({
   // Every way the map is replaced whole puts the user back at its head, with no letters
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
   // than about the map (dom/arrivals.js, `scrolling`).
-  function hold(found) {
+  function hold(found     ) {
     prefix = "";
     at = -1;
     stale = false;
@@ -605,8 +685,8 @@ export function createHintSession({
   // unless a letter typed meanwhile holds it, so no code the user sees changes as the
   // map settles. `then` hears what the map found then, unless the user has typed or
   // walked meanwhile.
-  let reading = null;
-  function arm(then = () => {}) {
+  let reading                          = null;
+  function arm(then                       = () => {})                {
     armed = true;
     hold(read());
     const drawn = (reading = armingDrawn());
@@ -649,7 +729,7 @@ export function createHintSession({
     repaint();
   }
 
-  function take(candidate) {
+  function take(candidate               ) {
     const current = read();
     const found =
       candidate && current.find((one) => identity(one) === identity(candidate));
@@ -659,7 +739,7 @@ export function createHintSession({
     repaint();
   }
 
-  function type(key) {
+  function type(key        ) {
     const next = prefix + key;
     if (!members().some(({ code }) => code.startsWith(next))) {
       announce(`No hint ${next}. The current hints are unchanged.`);
@@ -673,7 +753,7 @@ export function createHintSession({
     repaint();
   }
 
-  function walk(direction) {
+  function walk(direction      ) {
     const targets = hinted();
     if (!hasRows(targets)) return;
     // Nothing heard yet, the walk starts at whichever end it walks from. Every hint
@@ -701,7 +781,15 @@ export function createHintSession({
   // The walk's own rows, so both vocabularies offer Tab, Shift+Tab and Enter as one
   // declaration: each caller names them under `id`, says what taking a member does in
   // `choose`, and decides `when` the walk is offered.
-  function walkRows({ id, when = () => members().length > 0, choose }) {
+  function walkRows({
+    id,
+    when = () => members().length > 0,
+    choose,
+  }
+
+
+
+   )            {
     choosing = [
       {
         id: `${id}.choose`,
@@ -730,7 +818,7 @@ export function createHintSession({
         title: "browse hints",
         repeat: true,
         when,
-        runKey: (binding) => walk(binding === "Tab" ? 1 : -1),
+        runKey: (binding        ) => walk(binding === "Tab" ? 1 : -1),
       },
       ...choosing,
     ];
@@ -739,7 +827,7 @@ export function createHintSession({
   // Seats every member's chip, whatever narrowing or character routes leave showing,
   // and stands the seats of the chips that show where the seating puts them. Widening
   // the map onto a chip with no seat seats the whole map anew.
-  function draw(plans, barriers) {
+  function draw(plans                           , barriers               ) {
     const browsed = hinted()[at];
     const drawn = plans.map((plan) => {
       const seat = seats.seat(plan.model.key);
@@ -776,7 +864,7 @@ export function createHintSession({
 
   // The plans whose chips show: those the narrowing keeps, as far as the character
   // routes show them.
-  function showable(plans) {
+  function showable(plans                           ) {
     const narrowed = new Set(hinted());
     return plans.filter((plan) => narrowed.has(plan.candidate) && shown(plan));
   }
@@ -786,7 +874,7 @@ export function createHintSession({
   // measured against them, every chip that shows has a seat, and the walk is not on a
   // withheld chip, which seats the map again with that chip first (`seatHints`,
   // `browsed`).
-  function standing(plans, barriers) {
+  function standing(plans                           , barriers               ) {
     if (!seating) return false;
     const heard = hinted()[at];
     return (
@@ -797,7 +885,7 @@ export function createHintSession({
   }
 
   // Shows the chips of `plans` in the seats they stand in, and hides every other.
-  function show(plans) {
+  function show(plans                           ) {
     for (const plan of plans) {
       const seat = seats.seated(plan.model.key);
       if (seat) render(face(plan), seat);

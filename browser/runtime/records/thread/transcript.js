@@ -1,5 +1,4 @@
-// Compiled from transcript.ts by build/typescript.mjs; edit that file.
-/* A thread's messages as every reader of a whole thread draws them: a card on the page
+/* Compiled from transcript.ts by build/typescript.mjs; edit that file. */ /* A thread's messages as every reader of a whole thread draws them: a card on the page
    or in the margin, and the floating panel's view of a thread (thread-card.js). The
    thread around it draws its head, controls and reply box; this owner draws only the
    transcript.
@@ -88,11 +87,20 @@ import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voiced } from "../../base/voice.js";
 
+
+
+
+
+
+
+
+
+
 // A summary's words, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
 // with no paragraph, as a list does, and a summary with no words, hold the name as a
 // paragraph of its own.
-function summaryWords({ text, label }) {
+function summaryWords({ text, label }                                  ) {
   const words = document.createElement("template");
   words.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
   if (!label) return words.innerHTML;
@@ -120,7 +128,13 @@ const MESSAGE_NAMES = ["data-lf-message", "data-lf-event", "data-lf-attempt"];
 // it stands at the conversation's inset on every surface and scrolls with it. Its head
 // wears a message head's face but not its class, since it is no message: a message
 // head's places, such as held news's, skip it.
-function workingView(working, observe) {
+function workingView(
+  working
+
+
+   ,
+  observe                                              ,
+) {
   return html`<div class="lf-thread-working-head">
       ${working.who ? html`<b>${working.who}</b>` : nothing}
       ${
@@ -141,7 +155,7 @@ function workingView(working, observe) {
 }
 
 // The face of a step the work in hand does not speak through: the step, still.
-const stepOf = (message) =>
+const stepOf = (message                ) =>
   Object.freeze({
     who: message.by,
     timestamp: message.timestamp,
@@ -150,30 +164,64 @@ const stepOf = (message) =>
     condition: null,
   });
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 let nextTranscriptId = 0;
 export class Transcript {
+
+
   #commands;
   #messageCommands;
   #repaint;
   #home;
-  #model = null;
-  #rows = [];
-  #messages = new Map();
+  #model                         = null;
+  #rows        = [];
+  #messages                           = new Map();
   // The face each step is drawn as, by the step's key.
-  #facing = new Map();
+  #facing                              = new Map();
   // Every face this transcript has drawn, so one new to it is told apart.
-  #faces = new WeakSet();
-  #stopWorkingExposure = null;
+  #faces                   = new WeakSet();
+  #stopWorkingExposure                      = null;
   // Each message folding away, by its key: its node, the names it gave up, and the
   // fold once it plays.
-  #folding = new Map();
-  #expandedSummaries = new Set();
+  #folding                           = new Map();
+  #expandedSummaries = new Set        ();
   #id = ++nextTranscriptId;
   // Counts the ids this transcript gives covered messages.
   #named = 0;
-  #awaited = nothing;
+  #awaited          = nothing;
 
-  constructor({ commands, messageCommands, repaint, home }) {
+  constructor({
+    commands,
+    messageCommands,
+    repaint,
+    home,
+  }
+
+
+
+
+
+
+
+
+   ) {
     this.#commands = commands;
     this.#messageCommands = messageCommands;
     this.#repaint = repaint;
@@ -185,7 +233,7 @@ export class Transcript {
   // Whatever reveals a message a closed fold holds, the browser's find-in-page or
   // Leaf's travel (dom/widget-elements.js, `reveal`), opens the fold: each fires
   // `beforematch` at the message before showing it.
-  #unfold(node) {
+  #unfold(node             ) {
     const id = node.dataset.lfSummary;
     if (!id || this.#expandedSummaries.has(id)) return;
     this.#expandedSummaries.add(id);
@@ -200,12 +248,12 @@ export class Transcript {
   }
 
   // The node a message stands in.
-  messageNode(key) {
+  messageNode(key        ) {
     return this.#messages.get(key)?.node ?? null;
   }
 
   // The drawn messages `model` no longer holds, which leave as it is presented.
-  leaving(model) {
+  leaving(model                 ) {
     const wanted = new Set(model.messages.map(({ key }) => key));
     return [...this.#messages].flatMap(([key, { node }]) =>
       wanted.has(key) || !node.isConnected ? [] : [node],
@@ -213,7 +261,7 @@ export class Transcript {
   }
 
   // The checkpoint a summary stands in.
-  summaryNode(id) {
+  summaryNode(id        ) {
     return this.node.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);
   }
 
@@ -233,7 +281,15 @@ export class Transcript {
   // a fold that comes or goes over what is in sight, a step's face that goes among
   // them, but for one at the transcript's foot (`footFold`), which changes only that
   // end. A step's face changes its words only where the next step takes its place.
-  newsMoves({ news, changed, folds, footFold }, { followed = null } = {}) {
+  newsMoves(
+    {
+      news,
+      changed,
+      folds,
+      footFold,
+    }                                                               ,
+    { followed = null }                                = {},
+  ) {
     return (
       [
         ...[...changed].flatMap((key) => [
@@ -252,14 +308,20 @@ export class Transcript {
   }
 
   // Opens the fold holding a message, as a rewrite of it opens to be seen.
-  expandAround(id) {
+  expandAround(id        ) {
     const folded = this.#model?.summaries.find(({ covers }) => covers.includes(id));
     if (folded) this.#expandedSummaries.add(folded.id);
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`). `awaited` is
    * what the reader says stands after the messages: New reply (thread-card.js). */
-  present(model, { arrived = false, awaited = nothing } = {}) {
+  present(
+    model                 ,
+    {
+      arrived = false,
+      awaited = nothing,
+    }                                           = {},
+  ) {
     this.#awaited = awaited;
     const prior = this.#model;
     const currentLocation = focused();
@@ -302,7 +364,10 @@ export class Transcript {
         node.parentNode === this.node &&
         showsContents(node)
       ) {
-        const names = MESSAGE_NAMES.map((name) => [name, node.getAttribute(name)]);
+        const names                            = MESSAGE_NAMES.map((name) => [
+          name,
+          node.getAttribute(name),
+        ]);
         for (const [name] of names) node.removeAttribute(name);
         node.inert = true;
         this.#folding.set(key, { node, names, played: null });
@@ -325,7 +390,7 @@ export class Transcript {
       });
     const steps = model.messages.filter((message) => message.progress);
     const ranges = summaryRanges(drawnMessages, model.summaries);
-    const summaries = new Set(
+    const summaries = new Set        (
       ranges.flatMap((range) => (range.summary ? [range.summary.id] : [])),
     );
     for (const id of this.#expandedSummaries)
@@ -349,7 +414,7 @@ export class Transcript {
       message.view.present(message.reading, { arrived });
     // Each message where it was said, hidden until found while a closed fold covers it,
     // and standing in its summary's region while an open one does (surfaces.css).
-    const placed = (message, fold = null) => {
+    const placed = (message              , fold                        = null) => {
       const node = message.view.node;
       keeps(node, "data-lf-summary", fold?.summary.id ?? null);
       keeps(node, "data-lf-summarized", fold ? "" : null);
@@ -358,14 +423,18 @@ export class Transcript {
     };
     // The open fold's last message, which its checkpoint's frame reaches down to.
     const feet = new Map();
-    const transcript = [];
-    const facing = new Map();
-    const messageRow = (node, key) => ({
+    const transcript        = [];
+    const facing = new Map             ();
+    const messageRow = (node      , key        )      => ({
       key: `message:${key}`,
       body: node,
     });
-    const face = (id, reading, feedback = null) => {
-      const row = {
+    const face = (
+      id        ,
+      reading                                   ,
+      feedback                             = null,
+    ) => {
+      const row      = {
         key: `face:${id}`,
         body: (tail) =>
           html`<div
@@ -399,7 +468,7 @@ export class Transcript {
     // The faces standing after the range at `at`, named for it as `place`. A step keeps
     // its face while the next one stands where it stood, so its words change in place;
     // one said after another message is a face of its own.
-    const facesAfter = (at, place) => {
+    const facesAfter = (at        , place        ) => {
       const here = standing.filter((each) => each.at === at);
       for (const [index, each] of here.entries()) {
         const hosted = each === host ? working : null;
@@ -442,7 +511,7 @@ export class Transcript {
     this.#stopWorkingExposure?.();
     this.#stopWorkingExposure = null;
     this.#paint();
-    const faceNode = (row) =>
+    const faceNode = (row     ) =>
       this.node.querySelector(
         `:scope > [data-lf-face="${CSS.escape(row.key.slice(5))}"]`,
       );
@@ -471,7 +540,7 @@ export class Transcript {
 
   // Each folding message keeps its last row: after the last row before it that stays,
   // else first. Lit retains and places the native nodes named by these rows.
-  #withFolds(rows) {
+  #withFolds(rows       ) {
     if (!this.#folding.size) return rows;
     const staying = new Set(rows.map(({ key }) => key));
     const after = new Map();
@@ -489,7 +558,7 @@ export class Transcript {
   // A fold ends with its node `removed`, else, its message having come back, with the
   // node standing again as it was. Either way the node is as its view drew it, since
   // the view may draw it again before the reader commits.
-  #endFold(key, fold, removed) {
+  #endFold(key        , fold             , removed         ) {
     this.#folding.delete(key);
     if (removed) {
       this.#rows = this.#rows.filter((row) => row.key !== `message:${key}`);
@@ -511,7 +580,7 @@ export class Transcript {
     );
   }
 
-  #checkpoint(range, covered, anchor) {
+  #checkpoint(range                , covered                        , anchor        ) {
     return html`<section
       class="lf-thread-checkpoint"
       data-lf-summary-id=${range.summary.id}
@@ -546,7 +615,7 @@ export class Transcript {
 
   // A summary's press says only what it folds, its arrow whether that shows, and stands
   // in its head's quiet face.
-  #summaryToggle(range) {
+  #summaryToggle(range                ) {
     const { id } = range.summary;
     const subject = counted(range.messages.length, "message");
     return html`<button
@@ -568,11 +637,11 @@ export class Transcript {
     </button>`;
   }
 
-  #setSummaryExpanded(id, expanded) {
+  #setSummaryExpanded(id        , expanded         ) {
     if (expanded) this.#expandedSummaries.add(id);
     else this.#expandedSummaries.delete(id);
     this.#repaint();
-    const toggle = this.node.querySelector(
+    const toggle                           = this.node.querySelector(
       `.lf-summary-expand[data-lf-summary-toggle="${CSS.escape(id)}"]`,
     );
     if (toggle) {
@@ -581,7 +650,7 @@ export class Transcript {
     }
   }
 
-  commit(model) {
+  commit(model                 ) {
     const wanted = new Set(model.messages.map((message) => message.key));
     for (const [key, view] of this.#messages) {
       if (wanted.has(key)) view.commit();

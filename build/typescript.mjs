@@ -5,30 +5,30 @@
  * A module of the runtime or of a bundled package may be written as `name.ts`. The
  * layer serves `name.js` beside it, which this module writes and the tree commits, so
  * a page, an install from git, the tests and the kernel compiler read JavaScript as
- * before and nothing on a user's machine compiles. A `.js` whose first line names its
- * source is this module's output; every other `.js` is written by hand. Package authors
- * still write plain JavaScript, which Leaf serves as written.
+ * before and nothing on a user's machine compiles. A `.js` whose first line starts
+ * with this module's banner is its output; every other `.js` is written by hand.
+ * Package authors still write plain JavaScript, which Leaf serves as written.
  *
- * Compiling strips the types (`stripTypeScriptTypes`), so a source holds only syntax
- * that erases (`erasableSyntaxOnly`), and formats the result with the repository's
- * formatter and settings (`oxfmt.config.ts`), which closes the gaps the types leave.
- * The output keeps every comment, and the formatter's hook and the other tools that
- * read the tree's JavaScript take it as it stands. A line in the output stands near,
- * not at, its line in the source: find a stack trace's or a lint report's line in the
- * `.ts` by its code.
+ * Compiling strips the types (`stripTypeScriptTypes` in `strip` mode), so a source
+ * holds only syntax that erases (`erasableSyntaxOnly`), trims trailing spaces, and
+ * puts the banner inline on line 1. Every line of the output stands at its exact line
+ * in the `.ts` source, so stack traces and breakpoints line up 1:1 with no source map,
+ * and this module needs no npm dependencies. `oxfmt` (`oxfmt.config.ts`) and eslint
+ * read the `.ts` sources and ignore the compiled `.js` outputs; knip and
+ * dependency-cruiser read the compiled `.js`.
  *
- * Run `node build/typescript.mjs` to write every output after an edit, as the
- * pre-commit hook does; `pnpm run build:browser` writes them too, and
- * `pnpm run check:browser` refuses a stale one, or one whose source is gone.
+ * Run `node build/typescript.mjs` to write every changed output after an edit, as the
+ * pre-commit hook does; `node build/typescript.mjs --check` checks freshness without
+ * writing; `node build/typescript.mjs --list` prints the `.ts` module paths;
+ * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
+ * stale, diverged or orphaned one.
  */
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import formatter from "../oxfmt.config.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const { ignorePatterns, ...settings } = formatter;
 
 /** The directories that may hold TypeScript modules: the layer and each package. */
 const sourceRoots = async (directory) => [
@@ -62,8 +62,12 @@ async function modulesEndingWith(suffix, directory) {
 export const typescriptModules = async (directory = root) =>
   (await modulesEndingWith(".ts", directory)).filter((name) => !name.endsWith(".d.ts"));
 
+/** Every compiled `.js` output path corresponding to a TypeScript module, sorted. */
+export const compiledModules = async (directory = root) =>
+  (await typescriptModules(directory)).map((name) => name.replace(/\.ts$/, ".js"));
+
 const banner = (source) =>
-  `// Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file.\n`;
+  `/* Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file. */`;
 
 /** Strip `source`'s types without Node's notice that the API is experimental: its
  * output is fixed by the source alone, blanking each type where it stands. */
@@ -77,17 +81,18 @@ function strip(source) {
   }
 }
 
-/** The JavaScript a page loads for the TypeScript module at `name`. */
-export async function compile(source, name) {
-  // Imported here, so a tool that only lists the modules needs no formatter.
-  const { format } = await import("oxfmt");
-  const { code, errors } = await format(
-    name.replace(/\.ts$/, ".js"),
-    banner(name) + strip(source),
-    settings,
-  );
-  if (errors.length) throw new Error(`${name}: ${errors[0].message}`);
-  return code;
+/** The JavaScript a page loads for the TypeScript module at `name`. Putting the
+ * banner inline on line 1 preserves exact 1:1 line numbers with the `.ts` source;
+ * trimming trailing spaces and trailing blank lines keeps the output clean for
+ * whitespace hooks without moving any code line. */
+export function compile(source, name) {
+  const stripped = strip(source).replace(/[ \t]+$/gm, "");
+  const newline = stripped.indexOf("\n");
+  const first = newline === -1 ? stripped : stripped.slice(0, newline);
+  const rest = newline === -1 ? "" : stripped.slice(newline);
+  const head = first ? `${banner(name)} ${first}` : banner(name);
+  const output = head + rest;
+  return (output.endsWith("\n") ? output : `${output}\n`).replace(/\n+$/, "\n");
 }
 
 /** Each compiled module's path and bytes. */
@@ -96,15 +101,13 @@ export async function typescriptOutputs(directory = root) {
   for (const name of await typescriptModules(directory))
     outputs.set(
       name.replace(/\.ts$/, ".js"),
-      Buffer.from(
-        await compile(await readFile(path.join(directory, name), "utf8"), name),
-      ),
+      Buffer.from(compile(await readFile(path.join(directory, name), "utf8"), name)),
     );
   return outputs;
 }
 
-/** Whether `code`, the module `name`, is one this build compiled: its first line names
- * the TypeScript beside it. */
+/** Whether `code`, the module `name`, is one this build compiled: its first line starts
+ * with the banner naming the TypeScript beside it. */
 export const compiledModule = (name, code) =>
   String(code).startsWith(banner(name.replace(/\.js$/, ".ts")));
 
@@ -121,16 +124,71 @@ export async function staleCompiledModules(outputs, directory = root) {
   return stale;
 }
 
-/** Write every output, and remove each compiled module whose source is gone. */
-async function main() {
+/** The error header when a compiled `.js` on disk differs from what its `.ts` compiles to. */
+export const DIVERGED_MESSAGE =
+  "A compiled module differs from what the TypeScript beside it compiles to. Move any change made in the .js, by hand or by a merge, into the .ts, then run `node build/typescript.mjs`:";
+
+/** Check each compiled module in `outputs` against `directory`, returning orphaned or
+ * missing outputs in `stale` and existing outputs that differ in `diverged`. */
+export async function compiledOutputProblems(outputs, directory = root) {
+  const stale = await staleCompiledModules(outputs, directory);
+  const diverged = [];
+  for (const [name, expected] of outputs) {
+    if (!compiledModule(name, expected)) continue;
+    let actual;
+    try {
+      actual = await readFile(path.join(directory, name));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (actual?.equals(expected)) continue;
+    if (actual) diverged.push(name);
+    else stale.push(name);
+  }
+  return { stale, diverged };
+}
+
+/** Check that every compiled module matches its TypeScript source and none is
+ * orphaned, throwing with the paths that need attention. */
+export async function checkTypescriptOutputs(directory = root) {
+  const outputs = await typescriptOutputs(directory);
+  const { stale, diverged } = await compiledOutputProblems(outputs, directory);
+  const problems = [];
+  if (diverged.length) problems.push(`${DIVERGED_MESSAGE}\n${diverged.join("\n")}`);
+  if (stale.length)
+    problems.push(
+      `Missing or orphaned compiled TypeScript outputs; run \`node build/typescript.mjs\`:\n${stale.join("\n")}`,
+    );
+  if (problems.length) throw new Error(problems.join("\n\n"));
+}
+
+/** Write every changed output, and remove each compiled module whose source is gone. */
+async function main(args) {
+  if (args.length === 1 && args[0] === "--check") {
+    await checkTypescriptOutputs();
+    return;
+  }
+  if (args.length === 1 && args[0] === "--list") {
+    for (const name of await typescriptModules()) console.log(name);
+    return;
+  }
+  if (args.length) throw new Error("Usage: node build/typescript.mjs [--check|--list]");
   const outputs = await typescriptOutputs();
   for (const name of await staleCompiledModules(outputs))
     await rm(path.join(root, name));
-  for (const [name, bytes] of outputs) await writeFile(path.join(root, name), bytes);
+  for (const [name, bytes] of outputs) {
+    const destination = path.join(root, name);
+    const existing = await readFile(destination).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (existing?.equals(bytes)) continue;
+    await writeFile(destination, bytes);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  main().catch((error) => {
+  main(process.argv.slice(2)).catch((error) => {
     console.error(error.message);
     process.exitCode = 1;
   });

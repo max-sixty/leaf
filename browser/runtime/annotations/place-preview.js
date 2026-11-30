@@ -1,5 +1,4 @@
-// Compiled from place-preview.ts by build/typescript.mjs; edit that file.
-/* What a place on the page shows as a preview (preview.js), so a link into the page
+/* Compiled from place-preview.ts by build/typescript.mjs; edit that file. */ /* What a place on the page shows as a preview (preview.js), so a link into the page
    says where it points before a press takes the reader there (browser/AGENTS.md,
    "Pointing reads; pressing acts").
 
@@ -95,6 +94,16 @@ import {
 import { leafSays, voiced } from "../base/voice.js";
 import { capitalized, counted, excerptWords, labelWords } from "../lib/words.js";
 
+
+
+
+
+
+
+
+
+
+
 // How much of a place a preview shows: its name's words, parts after its name, a
 // paragraph's words, a list's items, a table's rows and columns, a code block's lines.
 // The face cuts what its room doesn't hold.
@@ -120,34 +129,34 @@ const LIST = "ul, ol, menu, dl";
 // whole, as the platform's `innerText` reads an element it does not render; `stop`, the
 // heading that ends a heading's excerpt (`headingAfter`), null for any other place; and
 // `ended` once the reading has met it.
-let reading = {
+let reading                                                           = {
   whole: false,
   stop: null,
   ended: false,
 };
-const full = (parts) => reading.ended || parts.length >= PARTS;
+const full = (parts                 ) => reading.ended || parts.length >= PARTS;
 // The words an element shows, as the page draws them now, up to the heading that ends
 // the excerpt (readings/passages.js, `says`): the one reader of every word the preview says.
 // `whole` reads them drawn or not, as a widget's members are named (`membersPart`).
 // Each reading reads no more than the preview shows (readings/passages.js, `excerpt`), and words
 // cut short end in an ellipsis.
 const said = (
-  element,
-  format = "prose",
-  whole = reading.whole,
-  bound = { upTo: READ },
+  element         ,
+  format                    = "prose",
+  whole          = reading.whole,
+  bound                                    = { upTo: READ },
 ) => excerpt(element, { format, drawn: !whole, until: reading.stop, ...bound });
-const words = (element, whole = reading.whole) => {
+const words = (element         , whole          = reading.whole) => {
   const { text, cut } = said(element, "prose", whole);
   const shown = labelWords(text);
   return cut && shown ? `${shown}…` : shown;
 };
 // Whether the page draws what `element` holds, for a part with no words of its own to
 // ask, as a list's item counted or a row of a table.
-const draws = (element) => reading.whole || drawsWithin(element, false);
+const draws = (element         ) => reading.whole || drawsWithin(element, false);
 
 /** The place a link into the page names, or null for any other link. */
-export function linkedPlace(link) {
+export function linkedPlace(link         ) {
   if (!link.matches('a[href^="#"]')) return null;
   const scope = authoredScope(link);
   const authored =
@@ -156,7 +165,7 @@ export function linkedPlace(link) {
 }
 
 /** What a link into the page previews: the place it names (`placePreview`). */
-export function linkPreview(link) {
+export function linkPreview(link         ) {
   const place = linkedPlace(link);
   return place ? placePreview(place) : null;
 }
@@ -166,7 +175,7 @@ export function linkPreview(link) {
  * a short room keeps the parts that fit whole and cuts the one the room ends in
  * (preview.js, `fit`), in the face's excerpt room, about the place itself, so where the
  * page shows the place, the card stands clear of it rather than over what it previews. */
-export function placePreview(place) {
+export function placePreview(place         ) {
   const heading = place.matches(HEADING);
   reading = {
     whole: !drawsWithin(place, false),
@@ -197,32 +206,32 @@ export function placePreview(place) {
 // sub-heading's. Its parts then say its words. A widget in no named part takes its
 // word. A name an element gives is read as the page draws it, as the parts are, so a
 // name the page draws nothing of, as a title hidden away, gives way to the next.
-function placeName(place) {
+function placeName(place         ) {
   return (
     namedBy(ownNaming(place)) ||
     partName(partOver(place)) ||
     (registry[place.localName] ? capitalized(addressableWord(place)) : "")
   );
 }
-const partName = (part) =>
+const partName = (part                ) =>
   !part ? "" : part.matches(HEADING) ? words(part) : namedBy(ownNaming(part));
 
 // A name's words, read as the page draws them where an element gives them.
-const namedBy = (naming, whole = reading.whole) =>
+const namedBy = (naming               , whole          = reading.whole) =>
   !naming ? "" : "words" in naming ? naming.words : words(naming.by, whole);
 
 // The blocks after a heading in the page's reading, from the heading out to the part it
 // heads (readings/passages.js, `headed`), as the reader asks for them: the next heading of the
 // outline ends the reading (`read`), and the reader stops asking once it holds what the
 // preview shows.
-function* sectionOf(heading) {
+function* sectionOf(heading         )                     {
   const container = headed(heading);
-  for (let at = heading; at && at !== container; at = readingParent(at))
+  for (let at = heading               ; at && at !== container; at = readingParent(at))
     yield* after(at);
 }
 // The elements after `node` in the page's reading, its run of siblings enumerated once:
 // a slot's assignment, or the elements after it in its tree.
-function* after(node) {
+function* after(node      )                     {
   if (!(node instanceof Element)) return;
   const holder = readingParent(node);
   if (holder instanceof Element && holder.localName === "slot") {
@@ -237,8 +246,8 @@ function* after(node) {
 }
 
 // The parts of the blocks a heading heads.
-function sectionParts(heading) {
-  const parts = [];
+function sectionParts(heading         ) {
+  const parts         = [];
   for (const block of sectionOf(heading)) {
     if (full(parts)) break;
     read(block, parts, null);
@@ -246,8 +255,8 @@ function sectionParts(heading) {
   return parts;
 }
 
-function partsOf(place, title) {
-  const parts = [];
+function partsOf(place         , title                ) {
+  const parts         = [];
   read(place, parts, title);
   return parts;
 }
@@ -255,7 +264,7 @@ function partsOf(place, title) {
 // Read `element` into `parts`, until they hold what the preview shows. A title, and
 // what stands before it, has been said by the name; `title` is null once it has passed.
 /** @returns the title still to come, or null once it has passed */
-function read(element, parts, title) {
+function read(element         , parts        , title                )                 {
   if (element === reading.stop) reading.ended = true;
   if (reading.ended || element === title) return null;
   if (element.matches(LEAF_DRAWN) || (title && !readingUnder(title, element)))
@@ -278,7 +287,7 @@ function read(element, parts, title) {
 }
 
 // The part `element` makes as the page draws it, or its children's parts.
-function drawn(element, parts) {
+function drawn(element         , parts        ) {
   // A block holding the heading that ends the excerpt says what stands before it there.
   const holdsStop = reading.stop !== null && readingUnder(reading.stop, element);
   const textual = element.matches(TEXT_BLOCK) || holdsText(element);
@@ -303,7 +312,7 @@ function drawn(element, parts) {
   } else if (!membersPart(element, parts)) readChildren(element, parts, null);
 }
 
-function readChildren(element, parts, title) {
+function readChildren(element         , parts        , title                ) {
   let still = title;
   for (const child of readingChildren(element)) {
     if (full(parts)) break;
@@ -312,21 +321,21 @@ function readChildren(element, parts, title) {
   return still;
 }
 
-function part(parts, kind, text) {
+function part(parts        , kind                    , text        ) {
   if (text) parts.push({ kind, words: excerptWords(text, WORDS) });
 }
 
 // Words standing in an element of their own, as an option's do, make it a block of text.
-const holdsText = (element) =>
+const holdsText = (element         ) =>
   [...element.childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
 
-function listPart(list, parts) {
+function listPart(list         , parts        ) {
   const items = [...list.children].filter(
     (item) => item.matches(list.localName === "dl" ? "dt" : "li") && draws(item),
   );
-  const shown = [];
+  const shown                                       = [];
   for (const item of items) {
     if (shown.length >= ITEMS) break;
     const said =
@@ -339,12 +348,12 @@ function listPart(list, parts) {
 // A run of like members, as a question's options, a board's columns or a set of tabs
 // are, reads as a list of their names, the first few and every one the widget's answer
 // picks, marked as picked.
-function membersPart(element, parts) {
+function membersPart(element         , parts        ) {
   // Each member is named, shown or not, as a set of tabs names each of its panels and
   // a settled question its folded options. The members are the widget's own children,
   // which its answer names, whether it draws them in place or through a slot of a
   // root its controls stand in.
-  const members = [];
+  const members            = [];
   for (
     let member = element.firstElementChild;
     member;
@@ -384,7 +393,7 @@ const widgetStates = readPart((root) => root.effective.widgets);
 // (`verbs`), folded from the authored initial values and every action in force
 // since, so a group authored settled with its pick `selected` marks that pick as the
 // widget does.
-function picked(widget) {
+function picked(widget         )                       {
   const verb = declarationFor(widget)?.awaits?.value;
   const record = verb ? declarationFor(widget)?.verbs?.[verb]?.record : null;
   const value =
@@ -394,7 +403,11 @@ function picked(widget) {
   return new Set(Array.isArray(value) ? value : []);
 }
 
-function listed(parts, items, of) {
+function listed(
+  parts        ,
+  items                                      ,
+  of        ,
+) {
   if (items.length)
     parts.push({
       kind: "list",
@@ -404,7 +417,7 @@ function listed(parts, items, of) {
 }
 
 // A term with the descriptions after it, as a list of facts reads: “Observed: 1 in 40”.
-function termWords(term) {
+function termWords(term         ) {
   const told = [];
   for (
     let at = term.nextElementSibling;
@@ -415,11 +428,11 @@ function termWords(term) {
   return excerptWords([words(term), told.join("; ")].filter(Boolean).join(": "), WORDS);
 }
 
-function tablePart(table, parts) {
+function tablePart(table         , parts        ) {
   const caption = table.querySelector(":scope > caption");
   if (caption) part(parts, "heading", words(caption));
-  const rows = table.rows;
-  const shown = [];
+  const rows = (table                    ).rows;
+  const shown                                       = [];
   for (const row of rows) {
     if (shown.length >= ROWS) break;
     if (!draws(row)) continue;
@@ -437,16 +450,15 @@ function tablePart(table, parts) {
     });
 }
 
-function figurePart(figure, parts) {
-  const image =
-    figure.localName === "img"
-      ? figure
-      : figure.querySelector("img:not([data-lf-gen])");
+function figurePart(figure         , parts        ) {
+  const image = (
+    figure.localName === "img" ? figure : figure.querySelector("img:not([data-lf-gen])")
+  )                           ;
   const drawing = figure.querySelector("svg");
   const figcaption = figure.querySelector(":scope > figcaption");
   const caption = figcaption ? words(figcaption) : "";
   // A picture is said where the page draws it, as its words are.
-  const shows = (picture) =>
+  const shows = (picture                ) =>
     Boolean(picture && (reading.whole || drawsWithin(picture)));
   const src = image && shows(image) ? image.currentSrc || image.src : "";
   if (src)
@@ -469,7 +481,7 @@ function figurePart(figure, parts) {
 // What a widget asks of the user, where it asks, by the page's reading: its answer as a
 // Done row says it, or that it waits on the user; `settled` once its options no longer
 // stand open.
-function question(element) {
+function question(element         )                                            {
   if (!element.id || !registry[element.localName]) return null;
   const item = readObligations().byId.get(`widget:${element.id}`);
   if (!hasObligationSource(item, "widget")) return null;
@@ -482,7 +494,7 @@ function question(element) {
 // How many conversations stand open about the place or anything in it, a heading's
 // about the part it heads, and the user's turn where one is theirs, as the outline's
 // owner gathered them (`conversationsAbout`).
-function conversations(place) {
+function conversations(place         ) {
   const about = conversationsAbout(place);
   if (!about) return null;
   return html`<span class="lf-place-foot"
@@ -494,7 +506,7 @@ function conversations(place) {
   >`;
 }
 
-function partView(part) {
+function partView(part      ) {
   switch (part.kind) {
     case "heading":
       return html`<span class="lf-place-heading">${part.words}</span>`;
@@ -540,5 +552,5 @@ function partView(part) {
   }
 }
 
-const more = (words) =>
+const more = (words               ) =>
   words ? html`<span class="lf-place-more">${words}</span>` : nothing;

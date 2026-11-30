@@ -1,5 +1,4 @@
-// Compiled from repaint.ts by build/typescript.mjs; edit that file.
-/* One frame for repainting the user's current location and chrome geometry. Boot supplies the
+/* Compiled from repaint.ts by build/typescript.mjs; edit that file. */ /* One frame for repainting the user's current location and chrome geometry. Boot supplies the
    painters after every module has evaluated, each a named slot, and this owner calls
    them in its fixed order; callers only invalidate the frame. Chrome layout splits the
    frame: the painters before it draw content whose boxes it measures, and those after
@@ -26,11 +25,32 @@
 import { onCurrentLocation, onFocusVisibility } from "./focus.js";
 import { nextRender } from "../lib/frame-pass.js";
 
-let painters = null;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+let painters                  = null;
 let frame = 0;
 let movePage = false;
 
-export function mountRepaint(slots) {
+export function mountRepaint(slots          ) {
   painters = slots;
   onCurrentLocation(requestFrame);
   onFocusVisibility(requestFrame);

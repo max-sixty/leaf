@@ -1,11 +1,10 @@
-// Compiled from lf-shot.ts by build/typescript.mjs; edit that file.
-import { defineWidget } from "/runtime/effect-widget.js";
+/* Compiled from lf-shot.ts by build/typescript.mjs; edit that file. */ import { defineWidget } from "/runtime/effect-widget.js";
 import { keptInTab } from "/runtime/widget-api.js";
 import "/vendor/webawesome-views.js";
 import { isView, readAttributes, savedInspection, Shot } from "./shot-component.js";
 
 let nextOptionsId = 0;
-const optionsIds = new WeakMap();
+const optionsIds = new WeakMap                     ();
 defineWidget("lf-shot", Shot, {
   inputs: (host) => {
     let optionsId = optionsIds.get(host);

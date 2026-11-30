@@ -1,5 +1,4 @@
-// Compiled from bounds.ts by build/typescript.mjs; edit that file.
-/* A block Leaf bounds (`bound`, or data-bound on an occurrence, painted as
+/* Compiled from bounds.ts by build/typescript.mjs; edit that file. */ /* A block Leaf bounds (`bound`, or data-bound on an occurrence, painted as
    data-lf-bound) holds its own height and scrolls inside it. The theme bounds the box;
    this module makes the box a reading region and keeps an `end` bound's place.
 
@@ -58,18 +57,27 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { regionId, registerReadingRegion } from "./reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
 
+
 // The bound's attribute (`$marks`), read from the generated table rather than the registry,
 // since the watch starts at boot, before any registry has loaded.
 const BOUND = marks.bound.attribute;
 const BOUNDED = `[${BOUND}]`;
 const FOLLOWING = `[${BOUND}="end"]`;
 
-// Each block's hold, for the element's life, and the holds registered now.
-const holds = new WeakMap();
-const registered = new Set();
-const byBox = new WeakMap();
 
-function scrollerOf(bounded) {
+
+
+
+
+
+
+
+// Each block's hold, for the element's life, and the holds registered now.
+const holds = new WeakMap                    ();
+const registered = new Set           ();
+const byBox = new WeakMap                    ();
+
+function scrollerOf(bounded         ) {
   const selector = getComputedStyle(bounded).getPropertyValue("--lf-bound-box").trim();
   if (!selector) return bounded;
   // A bound nested inside this one owns its own scroller, so the search stops at it.
@@ -78,19 +86,20 @@ function scrollerOf(bounded) {
   return bounded;
 }
 
-const heldBy = (box) => {
+const heldBy = (box         ) => {
   const hold = byBox.get(box);
   return hold?.box === box && registered.has(hold) ? hold : null;
 };
 
 // Whether the box's bounded block follows its end and the user is there.
-export const followingItsEnd = (box) => Boolean(heldBy(box)?.follow?.standsAtEnd());
+export const followingItsEnd = (box         ) =>
+  Boolean(heldBy(box)?.follow?.standsAtEnd());
 
 // The bounded block a registered region body scrolls, or null for any other box.
-export const boundedBlockOf = (box) => heldBy(box)?.bounded ?? null;
+export const boundedBlockOf = (box         ) => heldBy(box)?.bounded ?? null;
 
-function holdBlock(bounded) {
-  const hold = {
+function holdBlock(bounded         ) {
+  const hold            = {
     bounded,
     id: regionId(bounded, "bound", bounded),
     bound: null,
@@ -98,7 +107,7 @@ function holdBlock(bounded) {
     follow: null,
     sync: () => sync(false),
   };
-  let stopRegion = null;
+  let stopRegion                      = null;
   const stopFollowing = () => {
     hold.follow?.stop();
     hold.follow = null;
@@ -111,7 +120,7 @@ function holdBlock(bounded) {
     hold.box = null;
     registered.delete(hold);
   };
-  const adopt = (box) => {
+  const adopt = (box         ) => {
     if (box === hold.box) return;
     letGo();
     resize.observe(box);
@@ -122,7 +131,7 @@ function holdBlock(bounded) {
   };
   // `observed` when the block's own size observer asks, which cannot take a fresh
   // observation of the block: the same delivery would never reach it (dom/reach.js).
-  const sync = (observed) => {
+  const sync = (observed         ) => {
     hold.bound = bounded.getAttribute(BOUND);
     if (!bounded.isConnected || hold.bound === null) return letGo();
     if (bounded.hasAttribute("hidden") || skipped(bounded)) {

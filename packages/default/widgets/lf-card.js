@@ -1,5 +1,4 @@
-// Compiled from lf-card.ts by build/typescript.mjs; edit that file.
-/* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
+/* Compiled from lf-card.ts by build/typescript.mjs; edit that file. */ /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
    where a phone shows them, the buttons that move it to another column. The card's
    words are the author's and stay where the author wrote them. The card draws on both
    sides of them, so in a shadow root of its own (browser/AGENTS.md, "Renderers"): the
@@ -54,21 +53,23 @@ export const CardFace = Schema.Struct({
   ),
 });
 
+
 // The id each card's `shows` held as Leaf first set its `choice` (the header).
-const owners = new WeakMap();
+const owners = new WeakMap                        ();
 
 /** The id of the widget whose `choice` `card` shows, or null. */
-export const ownerOf = (card) =>
+export const ownerOf = (card         ) =>
   owners.has(card) ? (owners.get(card) ?? null) : card.getAttribute("shows") || null;
 
 /** The card whose root holds `control`, one of the controls a card draws, or null. */
-export const cardHolding = (control) => {
+export const cardHolding = (control         ) => {
   const host = shadowHost(control.getRootNode());
-  return host?.localName === "lf-card" ? host : null;
+  return host?.localName === "lf-card" ? (host               ) : null;
 };
 
 /** The grip `card` draws, once its board has given it a face. */
-export const gripOf = (card) => card.shadowRoot?.querySelector(".lf-grip") ?? null;
+export const gripOf = (card         ) =>
+  card.shadowRoot?.querySelector             (".lf-grip") ?? null;
 
 // The grip says the drag, as its description and under its name in its preview; the
 // keys that grab it are its rows' own, its activation, which a control's preview leaves
@@ -85,9 +86,9 @@ const heldPreview = () => false;
 const Says = Mount.make(
   "Says",
   { args: { choice: Schema.Unknown, held: Schema.Boolean } },
-  (root, _args, changes) => {
+  (root             , _args, changes) => {
     const card = cardHolding(root);
-    let said = null;
+    let said                                            = null;
     return Stream.runForEach(changes, (args) =>
       Effect.sync(() => {
         if (!card) return;

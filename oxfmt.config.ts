@@ -1,11 +1,17 @@
-// The formatter's settings, which oxfmt finds here, and the TypeScript build formats
-// its output with (build/typescript.mjs).
+// The formatter's settings, which oxfmt finds here. Compiled TypeScript outputs
+// (`build/typescript.mjs`) keep their 1:1 stripped lines rather than being reformatted.
+import { compiledModules } from "./build/typescript.mjs";
+
+const compiledJs = await compiledModules();
+
 export default {
   // Ruff's default width, so Python and everything else wrap at the same length.
   printWidth: 88,
   // package.json keeps its authored key order.
   sortPackageJson: false,
   ignorePatterns: [
+    // Compiled TypeScript modules keep exact 1:1 line numbers from `build/typescript.mjs`.
+    ...compiledJs,
     // TOML keeps its authors' layout: uv writes dependency lists one per line, and
     // Ruff's rule selections are grouped by line.
     "**/*.toml",

@@ -1,5 +1,4 @@
-// Compiled from media.ts by build/typescript.mjs; edit that file.
-/* User-supplied media from draft to full-image inspection.
+/* Compiled from media.ts by build/typescript.mjs; edit that file. */ /* User-supplied media from draft to full-image inspection.
 
    The draft and event log keep one representation: ordinary Markdown naming immutable
    page media. A composer projects appended generated image blocks as thumbnails beside
@@ -55,6 +54,7 @@ import { says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { holdRendering } from "../base/rendering.js";
 
+
 // Page media is whatever a reference names under this directory. The name a file there
 // takes is the server's (Python's `schema.MEDIA_DIGEST`), which answers no other, so the
 // browser reads a reference by its directory, as Python's own readings do, and leaves the
@@ -66,12 +66,13 @@ const MEDIA_SUFFIX = new RegExp(
   `(?:^|\\n\\n)${ATTACHED_IMAGE}(?:\\n\\n${ATTACHED_IMAGE})*(?![\\s\\S])`,
 );
 
-export const isCanonicalMediaUrl = (href) => href.startsWith(CANONICAL_MEDIA_ROOT);
+export const isCanonicalMediaUrl = (href        ) =>
+  href.startsWith(CANONICAL_MEDIA_ROOT);
 
-export const scopedMediaUrl = (href) =>
+export const scopedMediaUrl = (href        ) =>
   offlineInteractive ? runtimeResource(href) : new URL(pageUrl(href.slice(1))).pathname;
 
-export function readAttachedMedia(value) {
+export function readAttachedMedia(value        ) {
   const suffix = MEDIA_SUFFIX.exec(value);
   if (!suffix) return { text: value, paths: [] };
   return {
@@ -80,7 +81,7 @@ export function readAttachedMedia(value) {
   };
 }
 
-export function writeAttachedMedia(text, paths) {
+export function writeAttachedMedia(text        , paths                   ) {
   if (!paths.length) return text;
   const images = paths.map((path) => `![Attached image](${path})`).join("\n\n");
   if (!text) return images;
@@ -97,10 +98,10 @@ const caption = document.createElement("p");
 caption.className = "lf-media-viewer-caption";
 caption.toggleAttribute("data-lf-scroll", true);
 
-let inspector = null;
-let loading = null;
+let inspector                    = null;
+let loading                                    = null;
 let opening = 0;
-let canvasUrl = null;
+let canvasUrl                = null;
 
 function imageTools() {
   if (!loading) {
@@ -119,7 +120,7 @@ function imageTools() {
   return loading;
 }
 
-function presentViewer(model) {
+function presentViewer(model                                     ) {
   render(
     html`
       <div class="lf-media-viewer-head">
@@ -201,7 +202,7 @@ keys(
 // under it, a two-row header names a cell twice, outer first, and a header row written
 // without `<thead>` still counts. Each head reads as what it says, which leaves out a
 // comment's mark the paint pass wrote into it.
-const cellHeads = (from) => {
+const cellHeads = (from         ) => {
   const cell = from.closest("td");
   if (!cell) return "";
   const table = cell.closest("table");
@@ -232,7 +233,7 @@ const cellHeads = (from) => {
 // Opening settles once PhotoSwipe draws the image or the viewer says it is
 // unavailable. An opening that a newer one or the viewer's close supersedes still
 // waits for its own image to be prepared before it settles, and then draws nothing.
-const open = async (source, alt, from) => {
+const open = async (source                            , alt        , from         ) => {
   const attempt = ++opening;
   inspector?.destroy();
   inspector = null;
@@ -252,13 +253,15 @@ const open = async (source, alt, from) => {
   keepsText(viewerZoom, "100%");
   if (!mediaViewer.open) showNativeLayer(mediaViewer, { source: from });
   focusDestination(viewerClose, "move");
-  let url;
+  let url        ;
   if (canvas) {
     // Native encoding snapshots the pixels at this press. A late completion cannot
     // reopen a closed viewer or replace an image the reader opened since.
     let blob;
     try {
-      const encoded = new Promise((resolve) => source.toBlob(resolve));
+      const encoded                       = new Promise((resolve) =>
+        source.toBlob(resolve),
+      );
       blob = await encoded;
       if (!blob) throw new Error("the drawing could not be encoded");
     } catch (error) {
@@ -391,7 +394,7 @@ document.addEventListener("click", (event) => {
   // `matches` puts an object at `window.matches`, so only elements are asked.
   const path = event.composedPath();
   const trigger = path.find(
-    (node) =>
+    (node)                  =>
       node instanceof Element &&
       node.matches(
         ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]",

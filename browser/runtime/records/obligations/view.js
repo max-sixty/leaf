@@ -1,5 +1,4 @@
-// Compiled from view.ts by build/typescript.mjs; edit that file.
-/* Mechanical presentation and arrival for the obligations placed on the page, widgets'
+/* Compiled from view.ts by build/typescript.mjs; edit that file. */ /* Mechanical presentation and arrival for the obligations placed on the page, widgets'
    (records/obligations/place.js).
 
    The application publisher owns the complete obligation inventory, typed answers,
@@ -64,6 +63,13 @@ import { showHeld } from "../thread/held-news.js";
 import { obligationPlace, obligationSource, readObligations } from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
 
+
+
+
+
+
+
+
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
 export function createObligationView({
   prepareNavigationStep,
@@ -73,9 +79,17 @@ export function createObligationView({
   focusForNavigation,
   presentedControl,
   repaint,
-}) {
-  const obligationNode = (item) => obligationPlace(item).node;
-  const hasObligation = (items, candidate) =>
+}
+
+
+
+
+
+
+
+ ) {
+  const obligationNode = (item                   ) => obligationPlace(item).node;
+  const hasObligation = (items                       , candidate                   ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () => new Set(readObligations().unanswered.map(({ id }) => id));
 
@@ -90,17 +104,23 @@ export function createObligationView({
   //
   // An obligation a held turn carries has no node until its thread shows what it holds
   // (held-news.js), and that release draws before `showHeld` returns.
-  const obligationNodes = (item) => ({
+  const obligationNodes = (item            ) => ({
     target: obligationNode(item),
     source: obligationSource(item),
   });
-  const reachObligation = (item) => {
+  const reachObligation = (item            ) => {
     if (item.thread && !obligationNode(item)) showHeld(item.thread);
     return obligationNodes(item);
   };
-  const unbuiltMessage = (item, { target, source }) =>
-    !target || !source ? item.message : null;
-  async function materializeObligation(item, message, intent = null) {
+  const unbuiltMessage = (
+    item            ,
+    { target, source }                                    ,
+  ) => (!target || !source ? item.message : null);
+  async function materializeObligation(
+    item            ,
+    message        ,
+    intent                                             = null,
+  ) {
     reachObligation(item);
     await openPageThread(message, {
       part: "message",
@@ -110,9 +130,9 @@ export function createObligationView({
     });
     return obligationNodes(item);
   }
-  const answeringAll = new Set();
-  const bulkAnswers = new Map();
-  async function answerAll(outcome) {
+  const answeringAll = new Set        ();
+  const bulkAnswers = new Map                ();
+  async function answerAll(outcome        ) {
     if (answeringAll.has(outcome)) return;
     answeringAll.add(outcome);
     void syncObligations();
@@ -131,7 +151,7 @@ export function createObligationView({
         // An obligation answered for all at once is a widget's, which names its tag.
         const decision = decisionFor(item.source.tag);
         if (!source || !decision) continue;
-        const answer = Reflect.get(source, decision.verb);
+        const answer          = Reflect.get(source, decision.verb);
         if (answer == null) continue;
         if (typeof answer !== "function")
           throw new TypeError(
@@ -201,7 +221,7 @@ export function createObligationView({
   // is the only focus target. Remember that exact target for this arrival, and only while
   // it still owns focus, so returning to the same control ordinarily does not promote it
   // from its own local meaning to the whole obligation again.
-  let reviewedThrough = null;
+  let reviewedThrough                 = null;
   function hasReviewedFocus() {
     if (reviewedThrough?.isConnected && focused() === reviewedThrough) return true;
     reviewedThrough = null;
@@ -244,13 +264,13 @@ export function createObligationView({
   // Widgets own context aliases. The obligation view selects declarations through the same current location
   // relation that maps a margin entry or thread back to its source; the generic
   // compiler retains original command identity and availability.
-  const actionsFor = (owner) =>
+  const actionsFor = (owner         ) =>
     decisionControls(commandsWithin(owner), `Obligation ${owner.id}`).filter(
       ({ source: commandSource, control }) =>
         ownedObligationControl(owner, commandSource) &&
         control.getAttribute("aria-busy") !== "true",
     );
-  const actionsOf = (item) => {
+  const actionsOf = (item                   ) => {
     const owner = obligationSource(item);
     return owner ? actionsFor(owner) : [];
   };
@@ -260,7 +280,7 @@ export function createObligationView({
   // answer is the widget's, recorded as a press there would be.
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
   // caller then offers the arrival instead.
-  function choicesOf(item) {
+  function choicesOf(item            ) {
     const owner = obligationSource(item);
     if (!owner) return null;
     return actionsFor(owner).map(
@@ -281,13 +301,13 @@ export function createObligationView({
   }
   // The commands that answer where `origin` stands: the obligation the user there is in
   // (`obligationIn`), which is a widget's, since only a widget's obligation has a place.
-  function obligationContext(origin) {
+  function obligationContext(origin                ) {
     if (!origin) return null;
     const record = obligationIn(origin);
     let root = null;
     // Keep the projection outside any nearer widget scope, but inside the
     // keyboard boundary of a thread. Native input claims precede context scopes.
-    let node = origin;
+    let node                 = origin;
     for (; record && node; node = upFrom(node)) {
       if (obligationIn(node)?.id !== record.id) break;
       root = node;
@@ -332,7 +352,7 @@ export function createObligationView({
   // nearer widget scopes still own their local mechanics.
   // The shared arrival owns focus and its temporary tab stop. The obligation view owns which node
   // means being here, including the visible answering control of a boxless obligation.
-  function arrivalFocus(record, review = false) {
+  function arrivalFocus(record            , review          = false) {
     const item = obligationNode(record);
     const source = obligationSource(record);
     if (!item) return null;
@@ -377,7 +397,7 @@ export function createObligationView({
   // Current location is restored rather than asserted: a user the revision left where they were
   // is already there, and an obligation the revision took away is nowhere to stand, so
   // each of those returns and `body` keeps the focus the replacement gave it.
-  function restoreCurrentLocation(item) {
+  function restoreCurrentLocation(item               ) {
     if (!item || currentLocationObligation()?.id === item) return;
     const record = readObligations().byId.get(item);
     const target = record && arrivalFocus(record);
@@ -399,7 +419,11 @@ export function createObligationView({
   // block for a region, since the author declares the region of anything else that
   // asks: the heading over the change, or the block before it, would be a region Leaf
   // inferred, and a block before a change can be another question's.
-  function arrivalRegion(item, group, currentLocation) {
+  function arrivalRegion(
+    item         ,
+    group                ,
+    currentLocation         ,
+  ) {
     if (group && group === currentLocation) return group;
     // A region has to be somewhere the user can be taken, beginning at or above the
     // obligation: an element generating no box measures (0,0) at the document's origin,
@@ -409,7 +433,7 @@ export function createObligationView({
     // (readings/landing-scroll.js, `landingRoom`): clear of the window's head over its top and the
     // floating panel's room over its bottom, so an obligation's foot that fits is one the
     // user can read rather than one under the panel.
-    const fits = (region) => {
+    const fits = (region                            ) => {
       if (!region) return false;
       const start = shownBox(region);
       const target = shownBox(item);
@@ -435,7 +459,14 @@ export function createObligationView({
   // cannot know: the arrival is the region's start, so the start has to be standing
   // clear of the window's head too, read like the obligation where the glides under way
   // will leave it (dom/scrolling.js, `whereGlidesLand`).
-  function alreadyArrived(record, region, item, source, box, readable) {
+  function alreadyArrived(
+    record            ,
+    region         ,
+    item         ,
+    source         ,
+    box         ,
+    readable                            ,
+  ) {
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
@@ -454,7 +485,7 @@ export function createObligationView({
   // the user on an obligation", and the two would drift the first time either the reveal or the
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
-  async function arriveAtRecordNow(next) {
+  async function arriveAtRecordNow(next                      ) {
     const mayArrive = retainUserIntent({
       available: () => hasObligation(readObligations().all, next),
     });
@@ -571,14 +602,14 @@ export function createObligationView({
 
   // A widget's obligation, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(next) {
+  function arriveAtRecord(next                      ) {
     if (next.source.kind !== "widget") return Promise.resolve(false);
     const ready = arriveAtRecordNow(next);
     void ready.catch(() => {});
     return ready;
   }
 
-  let stopContextScopes = null;
+  let stopContextScopes                      = null;
   const actionsChanged = () => mounted && void syncObligations();
 
   function mount() {

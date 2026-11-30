@@ -1,5 +1,4 @@
-// Compiled from page-map-dialog.ts by build/typescript.mjs; edit that file.
-/* The complete searchable Page Map dialog.
+/* Compiled from page-map-dialog.ts by build/typescript.mjs; edit that file. */ /* The complete searchable Page Map dialog.
 
    The neutral annotation inventory supplies current target entries and live activation.
    The dialog is a list with a search above it, drawn by one Effect UI component
@@ -111,19 +110,40 @@ import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messag
 import { isHTML } from "../lib/shadow-tree.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // ---------------------------------------------------------------------------
 // The component
 // ---------------------------------------------------------------------------
 
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
-const GroupsSchema = Schema.declare((value) => Array.isArray(value));
-const ActionSchema = Schema.declare(
-  (value) => typeof value === "object" && value !== null,
+const GroupsSchema = Schema.declare                  (
+  (value)                            => Array.isArray(value),
 );
-const HeadingsSchema = Schema.declare((value) => value instanceof Map);
+const ActionSchema = Schema.declare        (
+  (value)                  => typeof value === "object" && value !== null,
+);
+const HeadingsSchema = Schema.declare          (
+  (value)                    => value instanceof Map,
+);
 // Mount args compared as themselves: Effect UI compares args that differ by reference
 // with `Equal.equals`, which would walk an entry's records and the elements they hold.
-const itself = (schema) => schema.annotate({ toEquivalence: () => (a, b) => a === b });
+const itself =    (schema                   ) =>
+  schema.annotate({ toEquivalence: () => (a   , b   ) => a === b });
 
 const PageMapProps = Schema.Struct({
   // The groups `marginMapGroups` derives, compared as themselves, and what each
@@ -161,6 +181,8 @@ const PageMapEvent = UiSchema.TaggedEnum({
 
 // The component's message, and the builder a view function draws with.
 
+
+
 // A row's ref, a button's or a status's, by its key; both name one ref.
 const RowRef = Html.ref("PageMap.row", "button");
 const StatusRef = Html.ref("PageMap.row", "span");
@@ -175,19 +197,19 @@ const SEARCH = searchFieldMarks("lf-page-map-search", {
   placeholder: "Find an action, status or location…",
 });
 
-const needle = (query) => query.trim().toLocaleLowerCase();
-const shows = (group, query) => !query || group.search.includes(query);
+const needle = (query        ) => query.trim().toLocaleLowerCase();
+const shows = (group       , query        ) => !query || group.search.includes(query);
 // The rows a walk or the search's keys can land on: every pressable entry the search
 // and the page's styles leave shown, as the list draws them. A status is words beside
 // the rows, not a stop among them.
-const shownRows = (list) =>
+const shownRows = (list                               ) =>
   [...(list?.querySelectorAll("button.lf-page-map-action") ?? [])]
-    .filter((row) => isHTML(row, "button"))
+    .filter((row)                           => isHTML(row, "button"))
     .filter((row) => row.checkVisibility());
 // The first of them in a fresh opening, read from the groups before they are drawn.
-const pressable = (action) =>
+const pressable = (action        ) =>
   action.kind === "item" || action.record.behavior !== "status";
-const firstRow = (groups) =>
+const firstRow = (groups                  ) =>
   groups.find((group) => group.actions.some(pressable))?.actions.find(pressable)?.key ??
   null;
 
@@ -204,7 +226,11 @@ const PresentRow = Mount.make(
     args: { action: itself(ActionSchema), related: Schema.Array(Schema.String) },
     beforeCommit: true,
   },
-  (control, _args, changes) => {
+  (
+    control             ,
+    _args         ,
+    changes                                                               ,
+  ) => {
     let stop = () => {};
     return Stream.runForEach(changes, ({ action, related }) =>
       Effect.sync(() => {
@@ -215,7 +241,7 @@ const PresentRow = Mount.make(
   },
 );
 
-function presentRow(control, action, related) {
+function presentRow(control             , action        , related                   ) {
   if (action.kind === "control") {
     const { offered, record } = action;
     presentContributionHost(control, record, {
@@ -237,8 +263,12 @@ function presentRow(control, action, related) {
 const SearchField = Mount.makeStream(
   "PageMap.search",
   { args: { hasEntries: Schema.Boolean } },
-  (field, args, changes) =>
-    Stream.callback((queue) =>
+  (
+    field                                   ,
+    args                         ,
+    changes                                        ,
+  ) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
         let latest = args;
         asSearchField(field, SEARCH);
@@ -261,7 +291,7 @@ const SearchField = Mount.makeStream(
         yield* Effect.promise(() => field.updateComplete);
         const first = () =>
           shownRows(field.parentElement?.querySelector(".lf-page-map-list"))[0];
-        const onFirst = (message) => () => {
+        const onFirst = (message                                  ) => () => {
           const key = first()?.dataset.lfMapKey;
           if (key !== undefined) Queue.offerUnsafe(queue, message({ key }));
         };
@@ -301,20 +331,20 @@ const Repaint = Mount.make(
       hasEntries: Schema.Boolean,
     },
   },
-  (body, _args, changes) =>
+  (body             , _args         , changes                        ) =>
     Stream.runForEach(changes, () =>
       Effect.sync(() => paintKeysWithin(body.parentNode ?? body)),
     ).pipe(Effect.as(Component.noop)),
 );
 
-const pressed = (key) => (press) =>
+const pressed = (key        ) => (press                         ) =>
   // A press no pointer made, a key's or a script's, as the search's Enter makes.
   PageMapMessage.Pressed({ key, keyboard: press.pointerType === "" });
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
 // it as Threads does (`threadHeading`).
-const rowFace = (h, action, heading) => [
+const rowFace = (h   , action        , heading                     ) => [
   h.span
     .class("lf-row-lead")
     .children(
@@ -342,7 +372,7 @@ const rowFace = (h, action, heading) => [
     : null,
 ];
 
-const itemRow = (h, action, heading) =>
+const itemRow = (h   , action            , heading                     ) =>
   h.button
     .key(action.key)
     .ref(RowRef.at(action.key))
@@ -358,7 +388,7 @@ const itemRow = (h, action, heading) =>
     .children(...rowFace(h, action, heading));
 
 // The ids of the controls a disclosure owns, which its `aria-controls` names.
-const relatedControlIds = (action, actions) => {
+const relatedControlIds = (action               , actions                   ) => {
   if (action.record.relation?.kind !== "entries") return [];
   const related = new Set(action.record.relation.keys);
   return actions.flatMap((candidate) =>
@@ -370,7 +400,7 @@ const relatedControlIds = (action, actions) => {
   );
 };
 
-const controlRow = (h, action, actions) => {
+const controlRow = (h   , action               , actions                   ) => {
   const marks = {
     id: action.id,
     "data-lf-map-key": action.key,
@@ -399,7 +429,7 @@ const controlRow = (h, action, actions) => {
 // A group's rows depend on the group and the headings alone, which `deriveSheet`
 // replaces only when the entries change, so a search keystroke updates each section's
 // `hidden` and leaves its rows alone.
-const groupRows = (h, group, headings) =>
+const groupRows = (h   , group       , headings          ) =>
   h.div
     .class("lf-page-map-actions lf-rows")
     .children(
@@ -413,7 +443,7 @@ const groupRows = (h, group, headings) =>
 // A group's band cuts its location's name where the band ends (controls.css,
 // `.lf-rows-group`), in a part with no space around it, so the heading reads as the
 // name alone.
-const groupView = (h, group, headings, query) =>
+const groupView = (h   , group       , headings          , query        ) =>
   h.section
     .key(group.key)
     .ref(GroupRef.at(group.key))
@@ -427,7 +457,7 @@ const groupView = (h, group, headings, query) =>
       h.lazy(groupRows, group, headings),
     );
 
-const searchView = (h, value, hasEntries) =>
+const searchView = (h   , value        , hasEntries         ) =>
   WaInput(h)
     .ref(SearchRef)
     .attrs(SEARCH.attributes)
@@ -517,7 +547,7 @@ dialog.setAttribute("aria-label", "Page Map");
 // the command reference's list is: the list is what scrolls a row, and what keeps the
 // row the user is on where it stood as the sheet re-renders (readings/user-place.js,
 // `holdUserPlace`).
-let stopListReading = null;
+let stopListReading                      = null;
 dialog.addEventListener("close", () => {
   stopListReading?.();
   stopListReading = null;
@@ -528,20 +558,29 @@ export function createPageMapDialog({
   activeInAnnotations,
   releaseAnnotations,
   annotationFocus,
-}) {
+}
+
+
+
+
+ ) {
   const { targetFor } = inventory;
-  let entries = [];
-  let groups = [];
-  let headings = new Map();
-  let actions = new Map();
-  let target = null;
-  let trackedOffers = new Set();
+  let entries                   = [];
+  let groups                   = [];
+  let headings           = new Map();
+  let actions = new Map                ();
+  let target                 = null;
+  let trackedOffers = new Set                    ();
   // The component, and the nodes its first draw made that the owner reads: the list,
   // which scrolls, and the search, where focus goes when a refresh takes the row the
   // user was on.
-  let view = null;
-  let list = dialog;
-  let search = dialog;
+  let view
+
+
+
+           = null;
+  let list              = dialog;
+  let search              = dialog;
   // The Map is a row of the page's controls while it has entries, which a keyboard
   // reaches by `g P` (page-keys/go-to-sequence.js). Beside the rail, whose markers show
   // the page's annotations where they stand, it is a keyboard's convenience; where the
@@ -562,7 +601,7 @@ export function createPageMapDialog({
 
   const mapRows = () => shownRows(list);
 
-  function activateItem(item, entry) {
+  function activateItem(item      , entry       ) {
     releaseAnnotations?.(entry);
     const destination = annotationFocus?.(entry);
     const authoredTarget = targetFor(entry);
@@ -576,11 +615,11 @@ export function createPageMapDialog({
     inventory.activate(item);
   }
 
-  function pageMapDialogContains(candidate, node) {
+  function pageMapDialogContains(candidate                , node             ) {
     return dialog.open && target === candidate && dialog.contains(node);
   }
 
-  function activateSheetControl(action, keyboard) {
+  function activateSheetControl(action               , keyboard         ) {
     const { offered, record } = action;
     if (record.behavior === "status" || record.disabled) return;
     const control = contributionControl(offered.source(), record.key, "map");
@@ -617,7 +656,7 @@ export function createPageMapDialog({
   // What the component tells: a row pressed, by its key, or Close. It hears them in
   // the component's update, where a throw would close the component for good, so a
   // contributor's failing activation is reported as a click listener's would be.
-  function heard(event) {
+  function heard(event                  ) {
     try {
       if (event._tag === "Closed") return cancelPageMap();
       const action = actions.get(event.key);
@@ -686,7 +725,7 @@ export function createPageMapDialog({
     trackedOffers = liveOffers;
   }
 
-  function renderPageMapDialog(nextEntries) {
+  function renderPageMapDialog(nextEntries                  ) {
     const had = entries.length > 0;
     if (nextEntries.length !== entries.length) pageControlsChanged();
     entries = nextEntries;
@@ -707,7 +746,13 @@ export function createPageMapDialog({
     });
   }
 
-  function openPageMap(entry = null, { invoker = null, focusSpill = false } = {}) {
+  function openPageMap(
+    entry               = null,
+    {
+      invoker = null,
+      focusSpill = false,
+    }                                                     = {},
+  ) {
     const openedFrom = invoker ?? focused();
     target = entry ? targetFor(entry) : null;
     const fresh = !dialog.open;
@@ -769,7 +814,7 @@ export function createPageMapDialog({
   // only from inside it, where focus puts the user.
   const mapHasEntries = () => entries.length > 0;
 
-  function mount(root) {
+  function mount(root         ) {
     keys(
       dialog,
       "In the Page Map",
@@ -802,8 +847,8 @@ export function createPageMapDialog({
         },
       }).pipe(Scope.provide(Scope.makeUnsafe())),
     );
-    list = dialog.querySelector(".lf-page-map-list") ?? dialog;
-    search = dialog.querySelector(".lf-page-map-search") ?? dialog;
+    list = dialog.querySelector             (".lf-page-map-list") ?? dialog;
+    search = dialog.querySelector             (".lf-page-map-search") ?? dialog;
   }
 
   return {

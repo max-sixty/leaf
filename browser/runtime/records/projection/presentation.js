@@ -1,5 +1,4 @@
-// Compiled from presentation.ts by build/typescript.mjs; edit that file.
-/* The marks Leaf paints on every widget, whatever the widget's own module renders.
+/* Compiled from presentation.ts by build/typescript.mjs; edit that file. */ /* The marks Leaf paints on every widget, whatever the widget's own module renders.
 
    Each widget's module renders its own state. This module's `projection:chrome` region
    paints the marks the layer derives for every widget: the restated mark, the
@@ -25,12 +24,21 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { keeps, keepsOnEach } from "../../lib/keeps.js";
 import { inChrome } from "../../base/ui-marks.js";
 
+
+
+
 // Paint each unit's origin mark, through each origin attribute's writer
 // (lib/keeps.js, `keepsOnEach`), and return every element that wears one or just lost
 // one.
-function paintStateOrigins(projection, paint) {
-  const user = new Map();
-  const reported = new Map();
+function paintStateOrigins(
+  projection            ,
+  paint
+
+
+   ,
+) {
+  const user = new Map                 ();
+  const reported = new Map                 ();
   for (const { origin, unit } of projectionOrigins(authoredStates(), projection)) {
     if (origin === "restated") continue;
     const target = elementById(unit);
@@ -46,7 +54,7 @@ function paintStateOrigins(projection, paint) {
 // as lf-suggestion does, has already run it in the publication before this writes the
 // same mark. A widget in a message's markup is marked before the thread mounts
 // it, so it joins the panel settled and the thread's passages skip what it retired.
-function paintSettlements(widgets) {
+function paintSettlements(widgets                                                ) {
   for (const [widgetId, { state }] of widgets) {
     const owner = addressableAt(widgetId);
     const decision = owner && decisionFor(owner.localName);
@@ -85,7 +93,7 @@ export function createProjectionPresentation() {
   // The fold keeps the coverage records while no event joins the log (`state/kept.js`), so
   // once the stamp covers them a presentation that moves no widget event, such as a
   // thread's repaint, returns without walking the log again.
-  let stamped = null;
+  let stamped          = null;
   const coverage = () => {
     const root = applicationState.read();
     const records = root.effective.coverage;
@@ -138,7 +146,7 @@ export function createProjectionPresentation() {
       return projection;
     }
     // Every element this paint marks, or takes a mark off, says its marks again quietly.
-    const marked = new Set();
+    const marked = new Set         ();
     for (const entry of projection.classified.values())
       for (const id of entry.restated ?? []) {
         const target = elementById(id);
@@ -164,10 +172,10 @@ export function createProjectionPresentation() {
   // document-wide repaint.
 }
 
-export function shallowSigs(root) {
+export function shallowSigs(root         ) {
   const sigs = new Map();
-  const siblingPositions = new Map();
-  const isAuthored = (node) => Boolean(node.id) && authored(node)(node);
+  const siblingPositions = new Map                                      ();
+  const isAuthored = (node         ) => Boolean(node.id) && authored(node)(node);
   for (const node of [root, ...root.querySelectorAll("[id]")]) {
     if (!isAuthored(node)) continue;
     const attrs = Object.fromEntries(

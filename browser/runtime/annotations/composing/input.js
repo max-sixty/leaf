@@ -1,5 +1,4 @@
-// Compiled from input.ts by build/typescript.mjs; edit that file.
-// One helper wires every durable composition surface: the general box, each per-thread
+/* Compiled from input.ts by build/typescript.mjs; edit that file. */ // One helper wires every durable composition surface: the general box, each per-thread
 // reply, the compact anchored composer, and composition boxes contributed by widgets.
 // `wireInput` gives every such text field one input contract: persist each edit, keep the
 // action button and placeholder current, prevent parallel submissions of one local
@@ -103,6 +102,19 @@ import { coarsePointer } from "../../base/pointer.js";
 import { PRESS } from "../../lib/keys.js";
 import { restArming } from "../../lib/rest-arming.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 const INPUT_DRAFT = Symbol("composition draft");
 // What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it.
 const NEW_LINE = "New line";
@@ -131,7 +143,8 @@ class CompositionField extends SignalWatcher(LitElement) {
 customElements.define("leaf-composition-field", CompositionField);
 
 // Another tab's copy of a drawing is a different object holding the same strokes.
-const sameDrawing = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const sameDrawing = (a                , b                ) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 let thumbnailVersion = 0;
 
 // What the draft carries beside its words: the drawing a stroke attached, then each attached
@@ -139,7 +152,22 @@ let thumbnailVersion = 0;
 // control, so nothing rides along with a comment unseen or beyond the user's reach. The
 // drawing also takes back its last stroke here: the route a pointer or a finger has to
 // that, wherever the composer stands.
-function mediaTemplate({ drawing, media, sent, removeMedia }) {
+function mediaTemplate({
+  drawing,
+  media,
+  sent,
+  removeMedia,
+}
+
+
+
+
+
+
+
+
+
+ ) {
   const strokes = drawing?.record.strokes.length ?? 0;
   return [
     drawing
@@ -152,7 +180,13 @@ function mediaTemplate({ drawing, media, sent, removeMedia }) {
               data-lf-media-canvas
               aria-label=${`Inspect drawing, ${counted(strokes, "stroke")}`}
               title="Inspect drawing"
-              @click=${(event) => {
+              @click=${(
+                event
+
+
+
+                 ,
+              ) => {
                 const canvas = event.currentTarget.firstElementChild;
                 keeps(
                   event.currentTarget,
@@ -185,13 +219,13 @@ function mediaTemplate({ drawing, media, sent, removeMedia }) {
                 action: "undo",
               })}
               data-lf-corner
-              @mousedown=${(event) => event.preventDefault()}
+              @mousedown=${(event            ) => event.preventDefault()}
               @click=${drawing.undoStroke}
             ></button>
             <button
               ${offeredAction("mark", "", "Remove drawing", { action: "remove" })}
               data-lf-corner
-              @mousedown=${(event) => event.preventDefault()}
+              @mousedown=${(event            ) => event.preventDefault()}
               @click=${drawing.removeDrawing}
             ></button>
           </span>
@@ -240,16 +274,27 @@ function mediaTemplate({ drawing, media, sent, removeMedia }) {
 // A wired field's visible value omits generated image Markdown. Readers outside
 // this module ask through this seam for the complete draft; an unwired box keeps
 // its ordinary value.
-export const draftOf = (ta) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
+export const draftOf = (
+  ta
+
+
+               ,
+) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
 // Ask a wired field to paint again, as its own `sync()` does, where what its hint or
 // name reads has changed and the caller holds the field rather than its wiring.
-export const syncInput = (ta) => ta?.[INPUT_DRAFT]?.();
+export const syncInput = (
+  ta                                                              ,
+) => ta?.[INPUT_DRAFT]?.();
 // Whether the user writes in a wired box (the module header).
-export const writesIn = (ta) => Boolean(ta?.[INPUT_DRAFT]?.writing());
+export const writesIn = (
+  ta                                                              ,
+) => Boolean(ta?.[INPUT_DRAFT]?.writing());
 // Whether a wired box takes no words now (`closed`), as the panel's field while a
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
 // also sets on a box that `c` may still move to another passage.
-export const takesNoWords = (ta) => Boolean(ta?.[INPUT_DRAFT]?.closed());
+export const takesNoWords = (
+  ta                                                              ,
+) => Boolean(ta?.[INPUT_DRAFT]?.closed());
 // A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
 // do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
 // response.css). So a box the user isn't in says how to get back into its words, as a
@@ -263,12 +308,15 @@ export const takesNoWords = (ta) => Boolean(ta?.[INPUT_DRAFT]?.closed());
 // words cover its placeholder and the caret isn't in them. The key is the comment key
 // (annotations/composing/surface.js, `coveredEntry`); a box focus stands on lends it
 // `text.enter`'s instead (below).
-export const coveredBox = (ta) => ta?.[INPUT_DRAFT]?.covered() ?? null;
+export const coveredBox = (
+  ta                                                              ,
+) => ta?.[INPUT_DRAFT]?.covered() ?? null;
 // Whether an error stands at a box, which says it there; the panel's dot marks only
 // those that stand nowhere. A box that stops showing the words passes its errors, so a
 // standing one is always on screen.
-export const standsAtItsBox = (error) => {
-  const subject = error.subject;
+export const standsAtItsBox = (error             ) => {
+  const subject                                                               =
+    error.subject;
   return Boolean(subject?.[INPUT_DRAFT]) && !error.passed;
 };
 // A box's own press at rest (`enters`, `BoxPress`), at its placeholder's far end, the
@@ -277,14 +325,14 @@ export const standsAtItsBox = (error) => {
 // the caret and focus where they are, and the press keeps the notice that offers it
 // (transport/notifications.js, `keepsNotice`). The keyboard's route is the press's own command
 // and a finger's is this, so it takes no tab stop.
-const pressAtRest = (press, keys) =>
+const pressAtRest = (press          , keys                   ) =>
   html`<span
     slot="end"
     ${selectableOffered("button", "lf-compose-press", "inline")}
     data-lf-hint
     tabindex="-1"
     ${keepsNotice()}
-    @mousedown=${(event) => event.preventDefault()}
+    @mousedown=${(event            ) => event.preventDefault()}
     @click=${press.run}
     ><span class="lf-compose-press-word">${press.word}</span>${
       keys.length ? keySequenceTemplate(keySequenceModel(neutralSteps(keys))) : nothing
@@ -294,17 +342,23 @@ const pressAtRest = (press, keys) =>
 // Boot binds one input owner to the app's upload command and contextual-hint
 // reading. Fields keep those capabilities for their lifetime; importing this module
 // never installs or replaces application callbacks.
-export function createCompositionInputs({ uploadMedia, inputHint }) {
+export function createCompositionInputs({
+  uploadMedia,
+  inputHint,
+}
+
+
+ ) {
   // Contextual destinations include geometry the application reads in its repaint.
   // Publish those two values; each field reads them with its other reactive inputs.
-  const hintedBox = signal(null);
+  const hintedBox                         = signal(null);
   const hintLabel = signal("");
   // A box's press stands only while a key of its would make it
   // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
   // focus and the keys' liveness rather than from anything a box reads, so this frame
   // reads each offered press again, as it gives every box the comment key's
   // destination, and repaints a box whose press now reads otherwise than it drew.
-  const pressing = new Map();
+  const pressing                                       = new Map();
   const publishInputHint = () => {
     const hint = inputHint();
     hintedBox.value = hint?.box ?? null;
@@ -318,7 +372,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
   // option, names that action, and one whose action turns on what the box holds, as an
   // emptied rewrite deletes its message, answers both as it stands.
   function wireInput(
-    ta,
+    ta            ,
     {
       hint,
       // A structured visual hint can mark the exact words its owner observes. It
@@ -361,7 +415,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       altLabel = null,
       // `true` to take an attached image; otherwise the sentence the user is told instead.
       // True, or why the box takes no image.
-      allowsMedia = () => true,
+      allowsMedia = (() => true)                       ,
       busy = () => false,
       hasContent = (raw) => Boolean(raw),
       // A box whose draft can carry a drawing: `read` returns it or null, `replace` puts
@@ -378,7 +432,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       // where and as the message draws them (`.lf-msg-media`), in the field under its
       // words and each whole, rather than in a new draft's shelf over the field.
       sentMedia = false,
-    },
+    }              ,
   ) {
     const field = document.createElement("leaf-composition-field");
     ta.before(field);
@@ -401,14 +455,14 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     const sendBindings = () => (oneLine ? ["Enter", "Mod+Enter"] : submitBindings());
     const sendKey = () => sendBindings().slice(0, 1).map(spell).join("");
     // Where Return sends a box that holds lines, Shift+Return makes one.
-    const lineKeyOf = (sendKeys) =>
+    const lineKeyOf = (sendKeys        ) =>
       sendKeys === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
     // The editor is kept whole in Lit's Node part. A rewrite's submit root sits
     // beside its existing Discard control, without an extra layout box.
     const submitEnd = document.createComment("");
     if (submitIn) submitIn.append(submitEnd);
-    let sendBtn = null;
-    let mic = null;
+    let sendBtn                           = null;
+    let mic                           = null;
     let composing = false;
     // Firefox lacks speech recognition; WebKit has it only under its prefix.
     const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -417,11 +471,11 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     const offersDictation = Boolean(
       Recognition && actionWord() === "send" && !submitIn,
     );
-    let dictation = null;
+    let dictation                                            = null;
     let loadingDictation = false;
     let dictationGeneration = 0;
     let loadingFailure = "";
-    let stopDictationRevision = null;
+    let stopDictationRevision                      = null;
     const dictationPhase = () =>
       loadingDictation ? "starting" : (dictation?.phase ?? "idle");
     // A signal, so a reader of `writesIn` outside the box hears a dictation end.
@@ -438,10 +492,10 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       focusDestination(ta, "move", { caret: [end, end] });
     };
     const held = () => busy() || inputError.value !== null;
-    let mediaShelf;
-    let attachedMedia = [];
+    let mediaShelf                     ;
+    let attachedMedia           = [];
     const draftValue = () => writeAttachedMedia(ta.value, attachedMedia);
-    const removeMedia = (index) => {
+    const removeMedia = (index        ) => {
       attachedMedia.splice(index, 1);
       draftChanged();
       rememberWriting(ta);
@@ -455,9 +509,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // the box from outside is where its history stands rather than a step in it: a draft
     // loaded whole (`hydrate`), or one the box takes up afresh (`sync.arrive`), so no step
     // reaches across drafts or takes back another tab's change.
-    let shelfSeen = null;
+    let shelfSeen                                                               = null;
     let arrivals = 0;
-    const putDrawing =
+    const putDrawing                                                       =
       drawing &&
       ((drawn) => {
         shelfSeen = { drawing: drawn, media: [...attachedMedia] };
@@ -465,7 +519,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         const strokes = drawn?.strokes.length ?? 0;
         announce(strokes ? `Drawing, ${counted(strokes, "stroke")}.` : "No drawing.");
       });
-    const putMedia = (media) => {
+    const putMedia = (media                   ) => {
       shelfSeen = { drawing: drawing?.read() ?? null, media };
       attachedMedia = [...media];
       draftChanged();
@@ -502,7 +556,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         focusDestination(ta, "return");
       },
     };
-    const hydrate = (value) => {
+    const hydrate = (value        ) => {
       cancelDictation();
       const restored = readAttachedMedia(value);
       attachedMedia = restored.paths;
@@ -578,7 +632,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       const entering = suffix && typeof offered === "string" ? offered : "";
       // What a press says at rest: its word and the keys that would make it now, or
       // nothing where none would (`enters`).
-      const said = (reading) =>
+      const said = (reading          ) =>
         reading.keys.length ? [reading.word, ...reading.keys].join(" ") : "";
       const pressText = press ? said(press) : "";
       // The press as drawn, whose keys its owner reads at each ask, so the recheck
@@ -714,7 +768,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
             data-lf-dictation=${dictationState}
             aria-pressed=${String(live)}
             aria-description=${status || nothing}
-            @mousedown=${(event) => event.preventDefault()}
+            @mousedown=${(event            ) => event.preventDefault()}
           ></button>`
         : nothing;
       const content = html`
@@ -729,7 +783,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           aria-hidden="true"
           ?hidden=${!error}
           .lfPreview=${() => (error ? { name: error.message } : null)}
-          @pointerdown=${(event) => {
+          @pointerdown=${(event              ) => {
             event.preventDefault();
             uncover();
           }}
@@ -755,7 +809,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           ?data-lf-words=${hasWords}
           @pointermove=${point}
           @pointerleave=${point}
-          @pointerdown=${(event) => {
+          @pointerdown=${(event              ) => {
             if (!event.composedPath().some((node) => node === sendBtn)) unpoint();
           }}
         >
@@ -790,7 +844,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // Emptying a box that way would leave an image in a box the runtime then reads as
     // still holding something — the box would say "draft kept" over a comment it just
     // sent, and the picture would ride into the next passage's draft.
-    const sync = () => refresh();
+    const sync            = () => refresh();
     // Closing belongs to each surface's existing owner, rather than a DOM observer
     // guessing whether a hidden field is merely outside the viewport.
     sync.cancelDictation = cancelDictation;
@@ -812,7 +866,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // together, as the store holds it. Writing .value moves a focused caret to its end, so a
     // value the box already holds is left where it is — which is what lets another tab's
     // notification, a reopened composer, and a mirrored panel box all say it unconditionally.
-    sync.load = (value) => {
+    sync.load = (value        ) => {
       if (draftValue() !== value) hydrate(value);
       if (!value) ownWords = false;
       refresh();
@@ -824,10 +878,12 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // Wiring needs actual controls for their keyboard declarations. First render is
     // synchronous; subsequent updates use Lit's microtask batching.
     field.performUpdate();
-    const visualField = field.querySelector("div.lf-compose-field");
+    const visualField                     = field.querySelector("div.lf-compose-field");
     if (!visualField) throw new Error("Composition template has no field frame");
     sync.composition = () => ({ field: visualField, frame: field });
-    const boxKey = visualField.querySelector(":scope > .lf-compose-key");
+    const boxKey                     = visualField.querySelector(
+      ":scope > .lf-compose-key",
+    );
     if (!boxKey) throw new Error("Composition template has no box key");
     sync.covered = () =>
       focused() !== ta && hasContent(draftValue())
@@ -1011,7 +1067,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // thumbnail it ends in belong to the rendering of the gesture that attached them
     // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
     // user's own change rather than for news (dom/box-motion.js, "Whose change it is").
-    sync.addMedia = async (images) => {
+    sync.addMedia = async (images                 ) => {
       if (images.length) passErrorsAt(ta);
       if (!images.length || sending || uploading || held()) return false;
       cancelDictation();
@@ -1149,7 +1205,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     };
     return sync;
 
-    function keepEditing(event) {
+    function keepEditing(event            ) {
       if (!composing) event.preventDefault();
     }
 

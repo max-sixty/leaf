@@ -1,5 +1,4 @@
-// Compiled from icon-paths.ts by build/typescript.mjs; edit that file.
-/* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
+/* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and a plain DOM drawing of one. It imports nothing, so a pure model
    such as the margin's names a symbol without loading Lit; icons.js adds their Lit
@@ -13,7 +12,7 @@
 // weight and baseline stable across systems.
 const SEND = '<path d="M8 13V3M4 7l4-4 4 4"/>';
 
-const ICONS = {
+const ICONS                         = {
   activity: '<circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/>',
   add: '<path d="M8 3v10M3 8h10"/>',
   change:
@@ -82,7 +81,7 @@ const ICONS = {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-export const iconMarkup = (icon) => {
+export const iconMarkup = (icon        ) => {
   const markup = ICONS[icon];
   if (!markup)
     throw new TypeError(
@@ -92,14 +91,14 @@ export const iconMarkup = (icon) => {
 };
 
 /** The attributes of the `<svg>` that draws `icon`, whatever draws it. */
-export const iconAttributes = (icon, className) => ({
+export const iconAttributes = (icon        , className        ) => ({
   viewBox: "0 0 16 16",
-  "aria-hidden": "true",
+  "aria-hidden": "true"         ,
   class: className,
   "data-lf-icon": icon,
 });
 
-export function iconElement(icon, className = "lf-margin-entry-icon") {
+export function iconElement(icon        , className         = "lf-margin-entry-icon") {
   const svg = document.createElementNS(SVG, "svg");
   for (const [name, value] of Object.entries(iconAttributes(icon, className)))
     svg.setAttribute(name, value);
@@ -117,7 +116,7 @@ export function iconElement(icon, className = "lf-margin-entry-icon") {
 // Discard throws an editor's unsaved words away, so it wears Undo's U-turn rather than
 // Close's ✕, which keeps them: closing a card leaves an open rewrite's words in its
 // draft, and a draft's other ways out save.
-export const ACTIONS = {
+export const ACTIONS                                                 = {
   accept: { name: "Accept", icon: "check" },
   add: { name: "Add", icon: "add" },
   arrange: { name: "Arrange", icon: "arrange" },
@@ -186,7 +185,7 @@ export const ACTIONS = {
   "zoom-out": { name: "Zoom out", icon: "subtract" },
 };
 
-const namedAction = (action) => {
+const namedAction = (action        ) => {
   const named = ACTIONS[action];
   if (!named)
     throw new TypeError(
@@ -195,18 +194,22 @@ const namedAction = (action) => {
   return named;
 };
 /** The symbol `action` shows. */
-export const actionIcon = (action) => namedAction(action).icon;
+export const actionIcon = (action        ) => namedAction(action).icon;
 /** The name `action` says as its press's tooltip and accessible name. */
-export const actionName = (action) => namedAction(action).name;
+export const actionName = (action        ) => namedAction(action).name;
 
 /** The element that draws `action`'s symbol. */
-export const actionElement = (action, className) =>
+export const actionElement = (action        , className         ) =>
   iconElement(actionIcon(action), className);
 
 /** Draws `action`'s symbol as `control`'s first child, and leaves one that already
  * shows it, so a template's later renders write nothing and a control whose action
  * follows its state, as Expand all turns to Collapse all, swaps only the symbol. */
-export function showAction(control, action, className = "lf-action-icon") {
+export function showAction(
+  control         ,
+  action        ,
+  className         = "lf-action-icon",
+) {
   const icon = actionIcon(action);
   const drawn = control.querySelector(":scope > svg[data-lf-icon]");
   if (drawn?.getAttribute("data-lf-icon") === icon) return;

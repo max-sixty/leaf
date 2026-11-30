@@ -1,5 +1,4 @@
-// Compiled from dom-children.ts by build/typescript.mjs; edit that file.
-/* Retained DOM child reconciliation.
+/* Compiled from dom-children.ts by build/typescript.mjs; edit that file. */ /* Retained DOM child reconciliation.
 
    Every placement here goes through dom-move.js: `move` keeps focus in a node it moves,
    and `setChildLists` puts the page's selection back with `holdSelection`. dom-move.js
@@ -9,27 +8,34 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { holdSelection, move } from "./dom-move.js";
 
 /** Source/live correspondence retains the native kind established by capture and matching. */
-export class SourcePairs extends WeakMap {
+export class SourcePairs extends WeakMap             {
   constructor() {
     super();
   }
 
-  get(source) {
+
+
+  get(source      ) {
     return super.get(source);
   }
 
-  set(source, live) {
+
+
+  set(source      , live      ) {
     return super.set(source, live);
   }
 
-  require(source) {
+
+
+
+  require(source      ) {
     const live = this.get(source);
     if (!live) throw new Error("The authored source has no paired native node");
     return live;
   }
 
   /** Pair native nodes at the source-capture boundary. */
-  pair(source, live) {
+  pair(source      , live      ) {
     if (source instanceof Element && live instanceof Element)
       return this.set(source, live);
     if (
@@ -45,7 +51,7 @@ export class SourcePairs extends WeakMap {
 }
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.
-export function setChildren(parent, nodes) {
+export function setChildren(parent                   , nodes                ) {
   setChildLists([[parent, nodes]]);
 }
 
@@ -58,8 +64,10 @@ export function setChildren(parent, nodes) {
 // node then moves into a parent that is already connected. A page selection inside a
 // moved node goes back once the nodes have landed (`holdSelection`), before anything
 // the caller does next edits their text.
-export function setChildLists(lists) {
-  const placed = lists.map(([parent, nodes]) => [parent, [...nodes]]);
+export function setChildLists(
+  lists                                                           ,
+) {
+  const placed = lists.map(([parent, nodes]) => [parent, [...nodes]]         );
   const restore = holdSelection(
     (function* () {
       for (const [, nodes] of placed) yield* nodes;
@@ -74,7 +82,7 @@ export function setChildLists(lists) {
 }
 
 // Order this renderer's children without taking ownership of their siblings.
-export function orderChildren(parent, nodes) {
+export function orderChildren(parent                   , nodes                ) {
   const owned = new Set(nodes);
   order(parent, nodes, (node) => !owned.has(node));
 }
@@ -86,7 +94,11 @@ export function orderChildren(parent, nodes) {
 // that drew its subtree whole before, as setting `innerHTML` does, passes `bounded`: a
 // list whose diff would cost more than `BOUNDED_DIFF_WORK` is then replaced, so an
 // edit rewriting every paragraph costs the list's length rather than its square.
-export function setRenderedChildren(parent, nodes, { bounded = false } = {}) {
+export function setRenderedChildren(
+  parent                   ,
+  nodes                ,
+  { bounded = false }                        = {},
+) {
   const after = document.createDocumentFragment();
   after.append(...nodes);
   patchChildren(parent, parent, after, {
@@ -104,7 +116,7 @@ export function setRenderedChildren(parent, nodes, { bounded = false } = {}) {
   });
 }
 
-function selfPairs(parent) {
+function selfPairs(parent      ) {
   const pairs = new SourcePairs();
   for (const node of sourceNodes(parent)) pairs.pair(node, node);
   return pairs;
@@ -117,7 +129,11 @@ function selfPairs(parent) {
 // whatever ends the viewport. So the nodes that stay are the most that can, elements
 // before text (`staying`): a revision that drops a section moves the whitespace that
 // stood after it, not each section below.
-function order(parent, nodes, passed = () => false) {
+function order(
+  parent                   ,
+  nodes                ,
+  passed                          = () => false,
+) {
   const list = [...nodes];
   const stay = staying(parent, list);
   let cursor = parent.firstChild;
@@ -130,20 +146,24 @@ function order(parent, nodes, passed = () => false) {
   }
 }
 
+
+
 // The heaviest run of `nodes` already in order under `parent`: an increasing subsequence
 // of their places, where an element outweighs every text node together. Of runs that
 // weigh the same it keeps the later nodes, so a swap moves the earlier of the two, as a
 // cursor walk does. A Fenwick tree holds the heaviest run ending at or before each place,
 // so a long list costs n log n.
-function staying(parent, nodes) {
-  const places = new Map([...parent.childNodes].map((node, at) => [node, at + 1]));
+function staying(parent      , nodes                 ) {
+  const places                    = new Map(
+    [...parent.childNodes].map((node, at) => [node, at + 1]),
+  );
   const size = places.size;
-  const best = new Array(size + 1);
-  let last = null;
+  const best                        = new Array(size + 1);
+  let last               = null;
   for (const node of nodes) {
     const place = places.get(node);
     if (!place) continue;
-    let before = null;
+    let before               = null;
     for (let i = place - 1; i > 0; i -= i & -i) {
       const candidate = best[i];
       if (candidate && (!before || candidate.weight >= before.weight))
@@ -152,7 +172,7 @@ function staying(parent, nodes) {
     const weight =
       (node.nodeType === Node.ELEMENT_NODE ? nodes.length + 1 : 1) +
       (before?.weight ?? 0);
-    const chain = { node, weight, previous: before };
+    const chain        = { node, weight, previous: before };
     for (let i = place; i <= size; i += i & -i) {
       const held = best[i];
       if (!held || weight >= held.weight) best[i] = chain;
@@ -163,6 +183,22 @@ function staying(parent, nodes) {
   for (let chain = last; chain; chain = chain.previous) stay.add(chain.node);
   return stay;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Apply the difference between two authored revisions to the live page between them.
 
@@ -224,7 +260,7 @@ function staying(parent, nodes) {
    words under it — through `diffArrays`, so a list of paragraphs stays still when one is
    inserted among them. Only the gaps between those pins are diffed again, by kind alone,
    which is what pairs a paragraph with its own rewrite. */
-export function patchTree(before, after, rules) {
+export function patchTree(before         , after         , rules            ) {
   const live = rules.pairs.require(before);
   patchAttributes(live, before, after, rules);
   patchChildren(tree(live), tree(before), tree(after), rules);
@@ -235,7 +271,12 @@ export function patchTree(before, after, rules) {
 // with its own renderer. Use the patch's matching and ownership rules for both readings.
 // `contains(node, owner)` reads containment in the caller’s rendered tree. This is a
 // reading only; the commit rechecks it against the current source/live pairs.
-export function patchRetains(before, after, target, rules) {
+export function patchRetains(
+  before         ,
+  after         ,
+  target                         ,
+  rules                ,
+) {
   if (!target?.isConnected) return false;
   // Runtime chrome is outside the authored patch. Ask source pairs, not DOM place:
   // eviction also removes authored nodes a page module moved outside its original parent.
@@ -243,14 +284,19 @@ export function patchRetains(before, after, target, rules) {
   return retainedWithin(before, after, target, rules);
 }
 
-function sourceOwns(source, target, rules) {
-  const owns = (node) => rules.contains(target, rules.pairs.get(node));
+function sourceOwns(source      , target      , rules                ) {
+  const owns = (node      ) => rules.contains(target, rules.pairs.get(node));
   if (owns(source)) return true;
   for (const node of sourceNodes(source)) if (owns(node)) return true;
   return false;
 }
 
-function retainedWithin(before, after, target, rules) {
+function retainedWithin(
+  before         ,
+  after         ,
+  target      ,
+  rules                ,
+)          {
   const live = rules.pairs.get(before);
   if (!live || !sourceOwns(before, target, rules)) return false;
   // An unchanged source also preserves editors its renderer added underneath it.
@@ -295,13 +341,19 @@ function retainedWithin(before, after, target, rules) {
 
 // A template's tree is its content fragment, not its children; `childNodes` is empty
 // however much markup it holds.
-const tree = (node) => (node instanceof HTMLTemplateElement ? node.content : node);
+const tree =                 (node   )                       =>
+  node instanceof HTMLTemplateElement ? node.content : node;
 
 // Only where the two revisions disagree. An attribute they both carry is left exactly as
 // the page has it, which is the whole of how a user's `<details open>`, a tab stop
 // `focus.js` lent to land them somewhere, and anything a page module wrote survive a
 // revision that never mentioned them.
-function patchAttributes(live, before, after, rules) {
+function patchAttributes(
+  live         ,
+  before         ,
+  after         ,
+  rules            ,
+) {
   let changed = false;
   for (const { name, value } of [...before.attributes]) {
     if (after.hasAttribute(name)) continue;
@@ -335,13 +387,13 @@ function patchAttributes(live, before, after, rules) {
 // where it ends the attribute as it would alone: a `calc(` or quote it leaves open
 // still closes at the end, and its `margin-inline-start` beats a script's
 // `margin-left`, which the names alone don't match.
-function restyle(live, held, next) {
-  const parse = (text) => {
+function restyle(live         , held        , next        ) {
+  const parse = (text        ) => {
     const parsed = document.createElement("div").style;
     parsed.cssText = text;
     return parsed;
   };
-  const names = (declared) =>
+  const names = (declared                     ) =>
     Array.from({ length: declared.length }, (_, at) => declared.item(at));
   const carried = parse(live.getAttribute("style") ?? "");
   for (const property of [...names(parse(held)), ...names(parse(next))])
@@ -352,7 +404,7 @@ function restyle(live, held, next) {
 }
 
 // Source text, so any run of whitespace separates two classes.
-const tokens = (value) => value.split(/\s+/).filter(Boolean);
+const tokens = (value        ) => value.split(/\s+/).filter(Boolean);
 
 // Only the run of words that actually changed. Assigning `data` replaces the node's
 // whole content, and the platform's replace-data step collapses every Range endpoint
@@ -360,7 +412,7 @@ const tokens = (value) => value.split(/\s+/).filter(Boolean);
 // paragraph a revision rewrote while they were reading it. Trimming to the differing
 // middle leaves every offset on either side of it where it was, so a selection over
 // words the revision kept survives the words beside it changing.
-function writeText(node, next) {
+function writeText(node               , next        ) {
   const held = node.data;
   if (held === next) return;
   let prefix = 0;
@@ -384,7 +436,7 @@ function writeText(node, next) {
 // node paired under it that a page module had since moved elsewhere in the document.
 // Removing the element alone would leave that node standing for a source that is gone,
 // and its rebuilt replacement would then stand beside it under the same name.
-function evict(before, live, rules) {
+function evict(before      , live      , rules            ) {
   live.parentNode?.removeChild(live);
   for (const inner of sourceNodes(before)) {
     const stray = rules.pairs.get(inner);
@@ -396,14 +448,19 @@ function evict(before, live, rules) {
   }
 }
 
-function* sourceNodes(node) {
+function* sourceNodes(node      )                       {
   for (const child of tree(node).childNodes) {
     yield child;
     yield* sourceNodes(child);
   }
 }
 
-function patchChildren(liveParent, beforeParent, afterParent, rules) {
+function patchChildren(
+  liveParent                   ,
+  beforeParent      ,
+  afterParent      ,
+  rules            ,
+) {
   const held = [...beforeParent.childNodes];
   const wanted = [...afterParent.childNodes];
   const matches = matchNodes(held, wanted, rules.diffWork);
@@ -440,7 +497,14 @@ function patchChildren(liveParent, beforeParent, afterParent, rules) {
   order(liveParent, placed, rules.generated);
 }
 
-function patchPair(after, matches, pairs) {
+
+
+
+function patchPair(
+  after      ,
+  matches             ,
+  pairs             ,
+)                   {
   if (after instanceof Element) {
     const before = matches.get(after);
     const live = before && pairs.get(before);
@@ -458,7 +522,7 @@ function patchPair(after, matches, pairs) {
 // nodes stands for whatever live node the one it replaces stood for, wherever the
 // controller holds it now. A digest that matched over markup of another shape pairs
 // nothing rather than pair the wrong nodes.
-function pairInterior(before, after, rules) {
+function pairInterior(before         , after         , rules            ) {
   const held = [...sourceNodes(before)];
   const wanted = [...sourceNodes(after)];
   if (held.length !== wanted.length) return;
@@ -483,7 +547,12 @@ function pairInterior(before, after, rules) {
 // tab the author did not touch, rather than rebuilding the page for one sentence.
 // A stylesheet's parsed rules belong to CSSOM. Replacing a changed source owner
 // reparses its original text, including when only its access declaration changed.
-const atomic = (before, after, live, rules) =>
+const atomic = (
+  before         ,
+  after         ,
+  live         ,
+  rules                ,
+) =>
   before.matches('style, link[rel~="stylesheet" i]') ||
   (rules.declared(before) && !rules.reaches(before, after)) ||
   (!rules.traversed(live) &&
@@ -491,10 +560,10 @@ const atomic = (before, after, live, rules) =>
       (node) => rules.pairs.get(node)?.parentNode !== tree(live),
     ));
 
-function matchNodes(held, wanted, work) {
+function matchNodes(held                 , wanted                 , work        ) {
   const matches = new SourcePairs();
-  const matched = new Set();
-  const byId = new Map();
+  const matched = new Set      ();
+  const byId = new Map                 ();
   for (const node of held)
     if (node instanceof Element && node.id && !byId.has(node.id))
       byId.set(node.id, node);
@@ -517,11 +586,14 @@ function matchNodes(held, wanted, work) {
 // A sibling diff costs the lists' length times the edits between them: an edit that
 // rewrote every paragraph cost the square of the list's length.
 const BOUNDED_DIFF_WORK = 2 ** 18;
-const editBudget = (held, wanted, work) =>
-  Math.max(1, Math.floor(work / (held.length + wanted.length + 1)));
+const editBudget = (
+  held                    ,
+  wanted                    ,
+  work        ,
+) => Math.max(1, Math.floor(work / (held.length + wanted.length + 1)));
 
 /** jsdiff's unchanged runs pair these two source positions. */
-function diffNode(nodes, index) {
+function diffNode(nodes                 , index        ) {
   const node = nodes[index];
   if (!node) throw new Error("A child diff named a source position outside its input");
   return node;
@@ -532,7 +604,7 @@ const COLLAPSE = /\s+/g;
 // Exact enough that two of them being equal means the revision left this sibling alone,
 // and loose enough that reindenting the source does not unpin the whole list. Both sides
 // are authored markup, so every word under the node is the author's to compare.
-const signature = (node) => {
+const signature = (node      ) => {
   if (node instanceof CharacterData) return `${node.nodeType}:${node.data}`;
   if (!(node instanceof Element))
     throw new Error("Authored child nodes must be elements or character data");
@@ -540,11 +612,16 @@ const signature = (node) => {
   return `1:${node.localName}#${node.id}:${words.replace(COLLAPSE, " ").trim()}`;
 };
 
-function alignRest(held, wanted, matches, work) {
+function alignRest(
+  held                 ,
+  wanted                 ,
+  matches             ,
+  work        ,
+) {
   let heldAt = 0;
   let wantedAt = 0;
-  let gapHeld = [];
-  let gapWanted = [];
+  let gapHeld         = [];
+  let gapWanted         = [];
   const closeGap = () => {
     pairInGap(gapHeld, gapWanted, matches, work);
     gapHeld = [];
@@ -581,7 +658,7 @@ function alignRest(held, wanted, matches, work) {
 // that name being given or taken away, which is a thing to do to an element. A key can
 // state the first or the second and not both — `p#a` would have to equal `p` while `p#a`
 // differs from `p#b` — so the rule travels as the comparator it is.
-function pairInGap(held, wanted, matches, work) {
+function pairInGap(held        , wanted        , matches             , work        ) {
   let heldAt = 0;
   let wantedAt = 0;
   const runs = diffArrays(held, wanted, {
@@ -601,7 +678,7 @@ function pairInGap(held, wanted, matches, work) {
   }
 }
 
-const interchangeable = (held, wanted) =>
+const interchangeable = (held      , wanted      ) =>
   held.nodeType === wanted.nodeType &&
   (!(held instanceof Element) ||
     (wanted instanceof Element &&

@@ -1,5 +1,4 @@
-// Compiled from delivery.ts by build/typescript.mjs; edit that file.
-/* Event delivery. Pending records and application effects are supplied by the
+/* Compiled from delivery.ts by build/typescript.mjs; edit that file. */ /* Event delivery. Pending records and application effects are supplied by the
    browser application owner; this module owns only POST, retry, and queue progress.
 
    Gestures go through one ordered queue: each waits for the one before it, and the
@@ -17,17 +16,37 @@ import {
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
 
+
+
+
+
+
 const RETRY_MS = 2000;
 const retryPause = () => new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+
 
 // What an /api/event answer says, read the same way by both senders: accepted, with
 // the state that shows the event, or refused for good (`final`, event_endpoint.py).
 // An answer that is neither is incomplete.
-const acceptedAnswer = (response, answer) =>
+const acceptedAnswer = (
+  response          ,
+  answer             ,
+)                                               =>
   response.ok && "state" in answer && !("final" in answer);
-const refusedAnswer = (answer) => "final" in answer;
+const refusedAnswer = (
+  answer             ,
+)                                                  => "final" in answer;
 
-const applyAnswerState = (apply, state) =>
+
+
+
+
+
+
+
+
+
+const applyAnswerState = (apply            , state       ) =>
   apply(state).catch((error) => reportCarried(error, "state in event response"));
 
 export function createDelivery({
@@ -36,14 +55,23 @@ export function createDelivery({
   settleRejected,
   settlementChanged,
   refusedWords,
-}) {
+}
+
+
+
+
+
+
+
+
+ ) {
   let draining = false;
 
-  async function deliver(entry) {
+  async function deliver(entry       ) {
     // That the change is not through yet stands as an error while the tries go on,
     // and leaves when the change is through or refused.
     const retrying = holdingError();
-    const retry = async (message) => {
+    const retry = async (message        ) => {
       retrying(message);
       await retryPause();
     };
@@ -54,7 +82,10 @@ export function createDelivery({
     }
   }
 
-  async function tries(entry, retry) {
+  async function tries(
+    entry       ,
+    retry                                    ,
+  )                          {
     for (;;) {
       if (!ledger.nameEvents(entry)) return { accepted: null };
       const { event } = entry;
@@ -88,7 +119,7 @@ export function createDelivery({
         await retry("Not through yet — trying again…");
         continue;
       }
-      const answer = decoded.answer;
+      const answer              = decoded.answer;
       if (acceptedAnswer(response, answer)) {
         // An accepted answer settles this gesture only once its state holds the receipt:
         // the logged event that carries its attempt.
@@ -126,7 +157,7 @@ export function createDelivery({
         const { accepted, application, refusal, state } = await deliver(entry);
         if (accepted) ledger.accept(entry, accepted);
         // What the refusal took down with this gesture, such as a reply to its message.
-        let dependents = [];
+        let dependents                               = [];
         try {
           if (!accepted) {
             dependents = await settleRejected(entry, state);
@@ -176,7 +207,10 @@ export function createDelivery({
 // Send one bookkeeping event and apply the state its answer carries. Resolves
 // "accepted" once that state is applied, "refused" when the server's answer is final,
 // and "unreached" when no complete answer came back, which a later send may still get.
-export async function deliverBookkeeping(event, applyState) {
+export async function deliverBookkeeping(
+  event                ,
+  applyState            ,
+) {
   const held = heldReading();
   let answered;
   try {
@@ -187,7 +221,7 @@ export async function deliverBookkeeping(event, applyState) {
   if (!answered || answered.response.status === 503 || "error" in answered.decoded)
     return "unreached";
   const { response } = answered;
-  const answer = answered.decoded.answer;
+  const answer              = answered.decoded.answer;
   if (answer.state)
     await applyAnswerState(applyState, completeState(answer.state, held));
   return acceptedAnswer(response, answer)

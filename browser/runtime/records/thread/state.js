@@ -1,5 +1,4 @@
-// Compiled from state.ts by build/typescript.mjs; edit that file.
-/* Thread readers select the application root, independent of panel rendering. */
+/* Compiled from state.ts by build/typescript.mjs; edit that file. */ /* Thread readers select the application root, independent of panel rendering. */
 import { readPart } from "../../state/semantic-state.js";
 
 export const threadState = readPart((root) => root.effective.thread);
@@ -19,10 +18,10 @@ export const THREADS_OFFLINE =
 // The thread a name names: its key, its id, one of its messages' ids, or this tab's
 // attempt at one (`threadNames`), as the publisher indexed them when the threads
 // arrived.
-export function threadNamed(name) {
+export function threadNamed(name        ) {
   const { collection, named } = threadState();
   const at = named.get(name);
   return at === undefined ? null : (collection.threads[at] ?? null);
 }
 // The logged id of the thread `name` names, else the name as given.
-export const threadIdNamed = (name) => threadNamed(name)?.id ?? name;
+export const threadIdNamed = (name        ) => threadNamed(name)?.id ?? name;

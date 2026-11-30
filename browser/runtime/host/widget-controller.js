@@ -1,5 +1,4 @@
-// Compiled from widget-controller.ts by build/typescript.mjs; edit that file.
-/* The semantic adapter for one captured widget owner.
+/* Compiled from widget-controller.ts by build/typescript.mjs; edit that file. */ /* The semantic adapter for one captured widget owner.
 
    Leaf captures identity and declarations before upgrade. This controller exposes only
    immutable publisher selections and commands validated against the newest selection;
@@ -41,6 +40,14 @@ import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { holdRendering } from "../base/rendering.js";
 
+
+
+
+
+
+
+
+
 // A widget Leaf drives has drawn the first sets of an arrival (element-integration.js).
 // It can first appear when thread presentation mounts message markup after the global
 // projection pass, so coordinate and provenance work runs again now that it and its
@@ -49,7 +56,7 @@ export function widgetMounted() {
   invalidateDom();
 }
 
-const unavailable = (reading) =>
+const unavailable = (reading               ) =>
   immutable({
     ...structuredClone(reading),
     actions: Object.fromEntries(
@@ -60,17 +67,24 @@ const unavailable = (reading) =>
     ),
   });
 
-function createWidgetController(owner) {
+function createWidgetController(owner         ) {
   const descriptor = widgetDescriptor(owner);
   if (!descriptor)
     throw new Error(
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
   const selected = applicationState.selectWidget(descriptor);
-  let preparationHandle = null;
-  const pendingPreparations = new Map();
-  let preparation = null;
-  let preparationBatch = null;
+  let preparationHandle                           = null;
+  const pendingPreparations
+
+
+    = new Map();
+  let preparation                     = null;
+  let preparationBatch
+
+
+
+           = null;
 
   const read = () =>
     descriptorStillMatches(owner, descriptor)
@@ -82,7 +96,7 @@ function createWidgetController(owner) {
 
   // The owner stands in the page at every call: `prepare` is reached by an event
   // heard at the document, and `connect` as the owner returns.
-  const holdPreparation = (promise) => {
+  const holdPreparation = (promise                      ) => {
     if (pendingPreparations.has(promise)) {
       if (!pendingPreparations.get(promise))
         pendingPreparations.set(promise, holdRendering());
@@ -99,7 +113,7 @@ function createWidgetController(owner) {
     Promise.resolve(promise).then(settled, settled);
   };
 
-  const presentPreparation = (handle, { completion }) =>
+  const presentPreparation = (handle                   , { completion }             ) =>
     handle.present((reason) => showFailure(owner, reason)).resolve(completion);
 
   // The controller is an owner of its own: a paint that mounts its widget connects it,
@@ -125,7 +139,7 @@ function createWidgetController(owner) {
 
   return Object.freeze({
     read,
-    dispatch(command) {
+    dispatch(command               ) {
       if (!descriptorStillMatches(owner, descriptor)) return null;
       const delivery = dispatchWidget(descriptor, command);
       if (!delivery) return null;
@@ -134,7 +148,7 @@ function createWidgetController(owner) {
     // Hold the widget's preparation region on drawing announced from inside it
     // (`pending-task`, below). Promises announced under one reading are one
     // requirement: a later one joins the earlier rather than superseding it.
-    prepare(promise) {
+    prepare(promise                      ) {
       const value = read();
       if (!preparationBatch || preparationBatch.value !== value) {
         preparationBatch = { value, promises: [] };
@@ -154,17 +168,20 @@ function createWidgetController(owner) {
   });
 }
 
-const created = new WeakMap();
+const created = new WeakMap                     ();
 /** The controller of a widget the page has captured, made on the first call, with its
  * watch of the owner's leaving and return. */
-export function controllerOf(owner) {
+export function controllerOf(owner         ) {
   let controller = created.get(owner);
   if (!controller) created.set(owner, (controller = createWidgetController(owner)));
   return controller;
 }
 
 // The nearest widget an event passed through on its way out that `holds` admits.
-const widgetOn = (event, holds = () => true) =>
+const widgetOn = (
+  event       ,
+  holds                                            = () => true,
+) =>
   event
     .composedPath()
     .filter((node) => node instanceof Element)
@@ -182,16 +199,20 @@ const widgetOn = (event, holds = () => true) =>
 // preparation does (`holdPreparation`): it lets go as the element leaves and holds
 // again on its return. A hold does not, since nothing is being drawn.
 /** Each drawing under way, with its hold on rendering readiness while its element stands. */
-const underWay = new WeakMap();
-const holding = new WeakMap();
+const underWay
+
+
+  = new WeakMap();
+const holding = new WeakMap                                    ();
 /** The drawing `element` has under way. */
-export const drawingOf = (element) => Promise.all(underWay.get(element)?.keys() ?? []);
+export const drawingOf = (element         ) =>
+  Promise.all(underWay.get(element)?.keys() ?? []);
 /** Whether `element` has drawing under way. */
-export const isDrawing = (element) => Boolean(underWay.get(element)?.size);
+export const isDrawing = (element         ) => Boolean(underWay.get(element)?.size);
 /** The holds standing on `element` now. */
-export const holdsOn = (element) => [...(holding.get(element) ?? [])];
+export const holdsOn = (element         ) => [...(holding.get(element) ?? [])];
 /** Count a drawing `element` announced on itself. */
-export function announceDrawing(element, complete) {
+export function announceDrawing(element         , complete                      ) {
   let drawings = underWay.get(element);
   if (!drawings) {
     const all = (drawings = new Map());
@@ -221,8 +242,8 @@ export function announceDrawing(element, complete) {
 
 // The `pending-task` events an element Leaf drives has already counted as its own
 // drawing (element-integration.js), which owns that element's render region.
-const drawingsTaken = new WeakSet();
-export const takeDrawing = (event) => drawingsTaken.add(event);
+const drawingsTaken = new WeakSet       ();
+export const takeDrawing = (event       ) => drawingsTaken.add(event);
 
 // Drawing announced anywhere else: the nearest widget the event passed through on its
 // way out holds its preparation on it (`prepare`). Where it passed through none, as
@@ -241,12 +262,13 @@ document.addEventListener(PENDING_TASK, (event) => {
 });
 
 // An element's own region, attached while it stands and announces drawing.
-const ownRegions = new WeakMap();
+const ownRegions                                                         =
+  new WeakMap();
 let regions = 0;
-function ownRegion(origin) {
+function ownRegion(origin         ) {
   let region = ownRegions.get(origin);
   if (!region) {
-    const held = (region = { handle: null });
+    const held = (region = { handle: null                             });
     ownRegions.set(origin, held);
     watchOwner(origin, {
       disconnect() {
@@ -300,9 +322,12 @@ document.addEventListener(DEFER, (event) => {
 // null once it refuses; an event Leaf sends nothing for, as while the action is
 // unavailable or no action in force can be taken back, has none.
 /** @param owner A widget whose tag declares `verbs`. */
-export function hearRecords(owner) {
+export function hearRecords(owner         ) {
   const controller = controllerOf(owner);
-  const record = (event, command) => {
+  const record = (
+    event                                          ,
+    command                                                              ,
+  ) => {
     if (!owner.isConnected) return;
     if (widgetOn(event, ({ declaration }) => declaration.verbs) !== owner) return;
     const sent = command(controller.read());

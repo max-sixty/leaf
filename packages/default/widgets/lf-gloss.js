@@ -1,5 +1,4 @@
-// Compiled from lf-gloss.ts by build/typescript.mjs; edit that file.
-/* lf-gloss: a brief explanation at the phrase that needs it.
+/* Compiled from lf-gloss.ts by build/typescript.mjs; edit that file. */ /* lf-gloss: a brief explanation at the phrase that needs it.
  *
  * The body stays where the author put it: the phrase, then the explanation the author
  * wrote in a child element marked with HTML's `popover` attribute, which the platform
@@ -44,7 +43,7 @@ const Message = UiSchema.TaggedEnum({
   CardChanged: { open: Schema.Boolean },
 });
 
-const openCard = (card) => card.matches(":popover-open");
+const openCard = (card             ) => card.matches(":popover-open");
 
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
@@ -60,8 +59,8 @@ export const ToggleCard = Command.make(
 const Card = Mount.makeStream(
   "GlossCard",
   { args: { host: ElementNode, card: ElementNode } },
-  (mark, { host, card }) =>
-    Stream.callback((queue) =>
+  (mark                   , { host, card }) =>
+    Stream.callback                     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           card.classList.add("lf-gloss-popover", "lf-popover");
@@ -74,7 +73,7 @@ const Card = Mount.makeStream(
           });
           // Each pointer type has its own primary gesture. A touch can begin while
           // the mouse is down, and each click needs its own starting state.
-          const pressedOpen = new Map();
+          const pressedOpen = new Map                ();
           host.addEventListener(
             "pointerdown",
             (event) => {
@@ -153,7 +152,7 @@ export const Gloss = Html.component({
 
 defineWidget("lf-gloss", Gloss, {
   inputs: (host) => {
-    const card = host.querySelector(":scope > [popover]");
+    const card = host.querySelector             (":scope > [popover]");
     return { host, card, phrase: card ? named(host) : "" };
   },
 });

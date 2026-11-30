@@ -1,5 +1,4 @@
-// Compiled from syntax-tokens.ts by build/typescript.mjs; edit that file.
-/* Code as tokens: the one tokenizing engine, its grammars, the language a block names,
+/* Compiled from syntax-tokens.ts by build/typescript.mjs; edit that file. */ /* Code as tokens: the one tokenizing engine, its grammars, the language a block names,
    and the nodes and lines a caller builds from what it returns. It reads nothing Leaf
    composes into a page, and a failure is the caller's to report, as a widget reports
    one through `failSoft` (failure.js). Leaf colours the page's own blocks itself
@@ -20,13 +19,13 @@ import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 // `language_advice`), unless it is `math`, a formula's LaTeX, which readings/formulas.js
 // typesets.
 const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
-const classLanguage = (element) => {
+const classLanguage = (element                )                            => {
   const name = element?.getAttribute("class")?.match(LANGUAGE_CLASS)?.[1];
   if (!name) return undefined;
   return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
 };
 /** @param block a `<code>`, or a widget whose body is a `<pre>` */
-export const codeLanguage = (block) => {
+export const codeLanguage = (block         ) => {
   const named = classLanguage(block.querySelector(":scope > pre > code"));
   return named === undefined ? classLanguage(block) : named;
 };
@@ -34,16 +33,16 @@ export const codeLanguage = (block) => {
 // Ordinary code and Pierre's diffs share one Shiki engine and theme. Colors
 // follow the page's scheme; generated spans never enter the authored source.
 // The engine loads only for code, and each grammar only when it is requested.
-let tokenizerReady;
+let tokenizerReady                                                             ;
 const tokenizer = () => (tokenizerReady ??= import("/vendor/syntax.esm.js"));
-const languagesReady = new Map();
+const languagesReady                                            = new Map();
 
 // Loads the engine and `lang`'s grammar, once, so a caller can load one ahead of the
 // call that colours in it. The registry generates the literal import map. A missing
 // language is a bundle mismatch, not a reason to silently color a declared language as
 // plain text. An absent language prepares only the theme, for a diff of an unknown file
 // type.
-export function ensureSyntaxLanguage(lang) {
+export function ensureSyntaxLanguage(lang                           ) {
   if (!lang) return tokenizer();
   let ready = languagesReady.get(lang);
   if (!ready) {
@@ -69,7 +68,7 @@ export function ensureSyntaxLanguage(lang) {
 // `state` it continues another source from there, so a long text coloured a part at a
 // time, each part from the state the part before it ended in, is coloured as the whole
 // text would be. Begun afresh, a part starting inside a docstring read its rest as code.
-export async function syntax(source, lang, state) {
+export async function syntax(source        , lang        , state              ) {
   return (await syntaxNow(lang)).tokenize(source, state);
 }
 
@@ -77,12 +76,12 @@ export async function syntax(source, lang, state) {
 // declaration a token's style can hold (`declarations`, `[property, value]` pairs), for
 // a caller that colours text as it lays it out and names each declaration once, as the
 // file editor's highlighter does a line at a time.
-export async function syntaxNow(lang) {
+export async function syntaxNow(lang        ) {
   const shared = await ensureSyntaxLanguage(lang);
   const tokenize = await shared.tokenizer(lang);
   return {
     declarations: shared.tokenDeclarations(),
-    tokenize(source, state) {
+    tokenize(source        , state              )            {
       const tokenized = tokenize(source, state);
       // The vendored tokenizer's output is data entering, so it is checked once, here,
       // and indexed everywhere after: that the tokens partition the source exactly.
@@ -99,11 +98,15 @@ export async function syntaxNow(lang) {
   };
 }
 
+
+
+
+
 // Tokens as nodes: one span per style, and the bare text where none applies, so nothing
 // lands in the DOM that says nothing. Callers build from here — plain code replacing its
 // own children, lf-code appending into the line it is numbering — because a second place
 // writing the same span is a second place to forget the attribute.
-export const synNodes = (tokens) =>
+export const synNodes = (tokens                        ) =>
   tokens.map(({ text, style }) => {
     if (!Object.keys(style).length) return document.createTextNode(text);
     const span = document.createElement("span");
@@ -121,9 +124,11 @@ export const synNodes = (tokens) =>
 // because a token can span a newline:
 // a docstring coloured line by line restarts the tokenizer inside itself and reads its
 // second line as code.
-export function tokenLines(tokens) {
-  let line = [];
-  const lines = [line];
+export function tokenLines(
+  tokens                        ,
+)                                      {
+  let line                = [];
+  const lines                                      = [line];
   for (const { text, style } of tokens) {
     const parts = text.split("\n");
     parts.forEach((part, i) => {

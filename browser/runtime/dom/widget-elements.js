@@ -1,5 +1,4 @@
-// Compiled from widget-elements.ts by build/typescript.mjs; edit that file.
-export { searchField } from "./control-labels.js";
+/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ export { searchField } from "./control-labels.js";
 import { offerAction } from "../lib/controls.js";
 export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
@@ -58,6 +57,9 @@ import { keeps } from "../lib/keeps.js";
 import { html, render } from "/vendor/lit.js";
 import { signal } from "/vendor/signals-core.js";
 
+
+
+
 // A scroll target can sit inside a collapsed container: a closed <details> or popover,
 // an inactive tab. Leaf reveals it as the browser's find-in-page and fragment
 // navigation do (the HTML standard's ancestor revealing algorithm): it opens a closed
@@ -76,7 +78,7 @@ import { signal } from "/vendor/signals-core.js";
 // which joins the `updateComplete` of each element holding what was revealed that has
 // one: a Lit widget whose view switch finishes after its listener extends its own
 // `updateComplete`, as Lit elements do.
-export function reveal(el, mayReveal) {
+export function reveal(el                , mayReveal               ) {
   const chain = [];
   const settling = new Set();
   let replacedView = false;
@@ -131,13 +133,13 @@ export function reveal(el, mayReveal) {
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). The widget's own rows move with the grab too, even where it is a press
 // on an already-focused grip and no focus event fires, so its keys are painted here.
-const hands = signal(new Set());
+const hands                     = signal(new Set());
 
 export const dragHeld = () => hands.value.size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const [origin] = event.composedPath();
-  const move = (on) => {
+  const move = (on         ) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
@@ -177,7 +179,7 @@ document.addEventListener(HOLD, (event) => {
 // Tab and which would otherwise cast a vote on the way into the thread. It catches the container's
 // own apparatus too, which no rule here could tell from the rest; a container excludes
 // its own, being the only thing that can name them.
-export function worksInside(node, container) {
+export function worksInside(node         , container         ) {
   // The closure, not one level: "what this container is made of" includes a
   // part's own parts — a column's cards are the board's, and one level deep a
   // grandchild part would land in `held` and swallow the gesture.
@@ -217,7 +219,7 @@ export function worksInside(node, container) {
 // answer is null (`reachedForWords`); a click made with Enter or Space never ends one.
 // Any other click is the container's. Asking about the selection first would deaden an
 // option's own pick mark whenever words in the option were selected.
-export function aimedAt(event, container) {
+export function aimedAt(event            , container         )                 {
   const { target } = event;
   if (!isElement(target)) return null;
   const inner = worksInside(target, container);
@@ -228,7 +230,7 @@ export function aimedAt(event, container) {
 
 // The words a `title` gives `el`. A frame's title is its accessible name, not words a
 // tooltip shows.
-export const titleOf = (el) =>
+export const titleOf = (el         ) =>
   el.localName === "iframe" ? null : el.getAttribute("title") || null;
 
 /** What else the user could aim at, at `node`, at any point on the page, marked words
@@ -248,7 +250,7 @@ export const titleOf = (el) =>
  * A thread's words preview the thread only where nothing does, on every route that
  * reads a point (annotations/preview.js, `readingAt`); presses don't ask, so a press on a
  * thread's words acts as it always has. */
-export function aimableAt(node) {
+export function aimableAt(node             )                 {
   for (
     let at = isElement(node) ? node : renderedParent(node);
     at;
@@ -264,11 +266,12 @@ export function aimableAt(node) {
   return null;
 }
 // Whether a registered widget draws its content itself, by its entry.
-const drawsItsContent = (entry) => bodyIsData(entry) || entry?.content === "empty";
+const drawsItsContent = (entry                               ) =>
+  bodyIsData(entry) || entry?.content === "empty";
 // Whether a widget drew `node`: a registered widget that draws its content itself
 // stands round it as the page renders it, as an activity list does round its rows.
 // What a widget holds of the author's markup, as a pane's words, it didn't draw.
-export const drawnByWidget = (node) => {
+export const drawnByWidget = (node      ) => {
   for (let at = renderedParent(node); at; at = renderedParent(at))
     if (drawsItsContent(registry[at.localName])) return true;
   return false;
@@ -326,7 +329,8 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // So a selection the press made or moved, as a drag or a double-click does, is always
 // the press's, and one it found is the press's where the release stands over one of
 // its characters.
-const releases = pressRecords();
+const releases                                                           =
+  pressRecords();
 onPress((start) => {
   const sel = getSelection();
   releases.keep(start, { before: sel ? selectionEnds(sel) : [] });
@@ -352,7 +356,7 @@ addEventListener(
 // Whether a point lies over a character `range` holds. Only the range's own tree can hold
 // one, so that tree alone is handed to the platform, and a point over any other tree
 // comes back outside it.
-function onSelectedWords(range, x, y) {
+function onSelectedWords(range       , x        , y        ) {
   const tree = range.startContainer.getRootNode();
   const caret = document.caretPositionFromPoint(x, y, {
     shadowRoots: isShadowRoot(tree) ? [tree] : [],
@@ -381,7 +385,7 @@ function selectionFocus() {
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
 }
 
-function reachedForWords(el) {
+function reachedForWords(el         ) {
   const released = releases.kept()?.focus;
   const focus = released === undefined ? selectionFocus() : released;
   return focus !== null && renderedUnder(focus, el);
@@ -400,7 +404,8 @@ document.addEventListener(
     const control = ev
       .composedPath()
       .find(
-        (node) => node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
+        (node)                  =>
+          node instanceof Element && node.matches(`${PRESSES},[data-lf-offer]`),
       );
     if (control && reachedForWords(control)) {
       ev.stopPropagation();
@@ -413,8 +418,13 @@ document.addEventListener(
 // Every surface that closes wears one control for it: the cross, named for what it
 // closes, since the glyph alone says only "close". `name` is the accessible name, such
 // as "Close threads", which its preview says with the keys the register gives it.
-export const closeControl = ({ name, className = "" }) =>
-  offerAction("symbol", className, name, { action: "close" });
+export const closeControl = ({
+  name,
+  className = "",
+}
+
+
+ ) => offerAction("symbol", className, name, { action: "close" });
 
 // The anchored response bar has one control grammar of its own. Its buttons share the
 // field's type, border, height, and floating elevation without claiming to be target-
@@ -422,10 +432,22 @@ export const closeControl = ({ name, className = "" }) =>
 // change vocabulary without each inventing a button shape. A reaction shows its emoji,
 // and Leaf's own actions their symbol (icon-paths.js, `ACTIONS`). Restating the anatomy
 // a control already wears writes nothing (lib/keeps.js).
-export function responseAction(
-  control,
-  { glyph = null, action = null, label, behavior = "action", collapse = false },
-) {
+export function responseAction                       (
+  control   ,
+  {
+    glyph = null,
+    action = null,
+    label,
+    behavior = "action",
+    collapse = false,
+  }
+
+
+
+
+
+   ,
+)    {
   if (Boolean(String(glyph ?? "").trim()) === Boolean(action))
     throw new TypeError("A response action needs exactly one glyph or action");
   control.classList.toggle("lf-response-action", true);

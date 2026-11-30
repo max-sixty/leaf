@@ -13,9 +13,9 @@
    under "Put each assertion at the boundary that owns it". */
 
 import { registerHooks } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { served } from "../served-paths.mjs";
+import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
 // happy-dom does not implement custom element states. These tests inspect DOM
@@ -191,6 +191,52 @@ window.getComputedStyle = (element, pseudo) => {
 // A box's transforms compute to their initial values where nothing declares them, which
 // a scroll's axes read (dom/element-axes.js) to carry a glide's travel to the window.
 const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: "1" };
+// A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
+const ASSERT = new URL("./assert.mjs", import.meta.url).href;
+
+// Replace `url`'s `.js` path with its `.ts` source when one exists under `ROOTS`,
+// preserving any `?query` or `#hash`.
+function withTypescriptSource(url) {
+  if (!url.startsWith("file:")) return null;
+  const parsed = new URL(url);
+  const target = fileURLToPath(parsed);
+  const source = typescriptSource(target);
+  if (source === target) return null;
+  const mapped = pathToFileURL(source);
+  mapped.search = parsed.search;
+  mapped.hash = parsed.hash;
+  return mapped.href;
+}
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
+      return { url: ASSERT, shortCircuit: true };
+    // An unanswered one falls through, so it reads as the module Node could not find
+    // rather than as a missing file at a path the layer would never have served it at.
+    const file =
+      served(specifier, context.parentURL) ??
+      (specifier.endsWith(".js")
+        ? served(`${specifier.slice(0, -3)}.ts`, context.parentURL)
+        : undefined);
+    if (file)
+      return { url: pathToFileURL(typescriptSource(file)).href, shortCircuit: true };
+    // Relative imports from tests into `browser/` or `packages/` resolve to `.ts` before
+    // `next()` checks disk, so a new `.ts` module works even before its `.js` is compiled.
+    if (
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      context.parentURL?.startsWith("file:")
+    ) {
+      const mapped = withTypescriptSource(new URL(specifier, context.parentURL).href);
+      if (mapped) return { url: mapped, shortCircuit: true };
+    }
+    const resolved = next(specifier, context);
+    const mapped = withTypescriptSource(resolved.url);
+    if (mapped) return { url: mapped, shortCircuit: true };
+    return resolved;
+  },
+});
+
 // What a delivered document's prepaint declares before any module runs
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
@@ -205,18 +251,3 @@ sheets.dataset.lfRuntime = "";
 sheets.dataset.lfSheets = "";
 sheets.textContent = JSON.stringify({ chrome: "", marks: "" });
 document.head.append(sheets);
-
-// A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
-const ASSERT = new URL("./assert.mjs", import.meta.url).href;
-
-registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
-      return { url: ASSERT, shortCircuit: true };
-    // An unanswered one falls through, so it reads as the module Node could not find
-    // rather than as a missing file at a path the layer would never have served it at.
-    const file = served(specifier, context.parentURL);
-    if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
-    return next(specifier, context);
-  },
-});

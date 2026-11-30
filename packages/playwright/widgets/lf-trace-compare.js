@@ -1,5 +1,4 @@
-// Compiled from lf-trace-compare.ts by build/typescript.mjs; edit that file.
-/* A comparison keeps its source chooser in place while each recording owns its
+/* Compiled from lf-trace-compare.ts by build/typescript.mjs; edit that file. */ /* A comparison keeps its source chooser in place while each recording owns its
  * native timeline, playback and moments. Explicit bookmark keys pair results;
  * elapsed times and labels never establish correspondence. A chosen key also
  * reaches recordings whose data arrives later. Source switches share the image
@@ -111,13 +110,14 @@ const SetClearance = Command.make(
 const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
-  (header, { host }) =>
-    Stream.callback((queue) =>
+  (header                , { host }) =>
+    Stream.callback                     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const controller = new AbortController();
           const signal = controller.signal;
-          const send = (message) => Queue.offerUnsafe(queue, message);
+          const send = (message                     ) =>
+            Queue.offerUnsafe(queue, message);
           // Web Awesome's change event carries no value. Read the group's value
           // here so both its pointer and keyboard routes send the same message.
           header.addEventListener(

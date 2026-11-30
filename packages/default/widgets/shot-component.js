@@ -1,5 +1,4 @@
-// Compiled from shot-component.ts by build/typescript.mjs; edit that file.
-/* lf-shot owns screenshot inspection: paired frames, slider, pixel difference,
+/* Compiled from shot-component.ts by build/typescript.mjs; edit that file. */ /* lf-shot owns screenshot inspection: paired frames, slider, pixel difference,
  * outlines, scale, crop and scrolling. Its attributes state the captures' facts:
  * `density`, their device pixel ratio, and `focus-x`, `focus-y`, `focus-width` and
  * `focus-height`, the region in their CSS pixels that every view opens cropped to.
@@ -108,6 +107,7 @@ import {
 } from "./image-difference.js";
 import { fitShotGeometry } from "./shot-geometry.js";
 
+
 const NodeRef = Schema.instanceOf(HTMLElement).pipe(
   Schema.overrideToEquivalence(() => (a, b) => a === b),
 );
@@ -197,6 +197,11 @@ const Message = UiSchema.TaggedEnum({
   SliderClicked: {},
 });
 
+
+
+
+
+
 const watchedAttributes = [
   "alt",
   "before",
@@ -207,8 +212,8 @@ const watchedAttributes = [
   "focus-width",
   "focus-height",
 ];
-export function readAttributes(host) {
-  const side = (name) => Number(host.getAttribute(`focus-${name}`) ?? NaN);
+export function readAttributes(host             )                             {
+  const side = (name        ) => Number(host.getAttribute(`focus-${name}`) ?? NaN);
   const focus = {
     x: side("x"),
     y: side("y"),
@@ -232,18 +237,18 @@ export function readAttributes(host) {
   };
 }
 
-const turns = [];
+const turns                          = [];
 let comparing = false;
 async function takeTurns() {
   comparing = true;
   while (turns.length) {
-    await new Promise((resolve) => nextFrame(() => resolve()));
+    await new Promise      ((resolve) => nextFrame(() => resolve()));
     await turns.shift()?.();
   }
   comparing = false;
 }
-function inTurn(work, pressed = false) {
-  return new Promise((resolve, reject) => {
+function inTurn   (work                          , pressed = false) {
+  return new Promise   ((resolve, reject) => {
     const turn = () => Promise.resolve().then(work).then(resolve, reject);
     if (pressed) turns.unshift(turn);
     else turns.push(turn);
@@ -254,11 +259,11 @@ function inTurn(work, pressed = false) {
 // A metadata revision keeps the capture pair and its decoded images. The cache
 // lets both the requested and displayed pairs go when nothing uses them.
 
-const loads = new WeakMap();
-function loadImage(source) {
+const loads = new WeakMap                       ();
+function loadImage(source        ) {
   const image = document.createElement("img");
   image.crossOrigin = "anonymous";
-  return new Promise((resolve, reject) => {
+  return new Promise                  ((resolve, reject) => {
     image.onload = () => resolve(image);
     image.onerror = reject;
     if (source)
@@ -266,7 +271,7 @@ function loadImage(source) {
     else reject(new Error("Missing capture"));
   });
 }
-function loadPair(pair) {
+function loadPair(pair      ) {
   let loaded = loads.get(pair);
   if (!loaded) {
     const { before, after } = pair.sources;
@@ -275,7 +280,7 @@ function loadPair(pair) {
   }
   return loaded;
 }
-function inspectCapture(request, images) {
+function inspectCapture(request         , images        )          {
   const [before, after] = images;
   const width = before.naturalWidth;
   if (width !== after.naturalWidth)
@@ -301,16 +306,16 @@ function inspectCapture(request, images) {
     height: Math.max(before.naturalHeight, after.naturalHeight),
   };
 }
-const reasonOf = (reason) =>
+const reasonOf = (reason         ) =>
   reason instanceof Error ? reason.message : String(reason);
-const refused = (request, reason) =>
+const refused = (request         , reason         ) =>
   Message.CaptureRefused({ revision: request.revision, reason: reasonOf(reason) });
 
 // Load and mask readiness end after the result has had a turn to commit and fit.
-function pending(host, work) {
+function pending(host             , work                  ) {
   host.dispatchEvent(
     new PendingTaskEvent(
-      work.then(() => new Promise((resolve) => nextFrame(() => resolve()))),
+      work.then(() => new Promise      ((resolve) => nextFrame(() => resolve()))),
     ),
   );
 }
@@ -331,7 +336,7 @@ const LoadCapture = Command.make(
         .then((images) =>
           Message.CaptureLoaded({ capture: inspectCapture(request, images) }),
         )
-        .catch((reason) => refused(request, reason));
+        .catch((reason         ) => refused(request, reason));
       pending(host, work);
       return work;
     }),
@@ -352,14 +357,14 @@ const CompareCapture = Command.make(
             reading: { ...reading, description: describeDifference(reading) },
           });
         }),
-      ).catch((reason) => refused(capture.request, reason)),
+      ).catch((reason         ) => refused(capture.request, reason)),
     ),
 );
 
 // A data URL travels with the mask as ordinary Model data. There is no object URL
 // to revoke if a replacement overtakes the command or the widget leaves the page.
-function maskDataUrl(blob) {
-  return new Promise((resolve, reject) => {
+function maskDataUrl(blob      ) {
+  return new Promise        ((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") resolve(reader.result);
@@ -393,7 +398,7 @@ const DrawMask = Command.make(
           evidence,
           mask: { url, paper: paperOf(images[1]) },
         });
-      }, true).catch((reason) =>
+      }, true).catch((reason         ) =>
         Message.MaskFailed({ capture, evidence, reason: reasonOf(reason) }),
       );
       pending(host, work);
@@ -412,7 +417,12 @@ const ReportRefusal = Command.make(
 
 // One measurement for all of the views. Read after the Effect UI commit and outside
 // ResizeObserver delivery, since applying a fit can change the observed height.
-function measureRoom(host, stage, toolbar, caption) {
+function measureRoom(
+  host             ,
+  stage             ,
+  toolbar             ,
+  caption             ,
+) {
   const style = getComputedStyle(stage);
   const hostStyle = getComputedStyle(host);
   const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
@@ -444,13 +454,13 @@ const WatchLayout = Mount.make(
       full: Schema.Boolean,
     },
   },
-  (_root, { host }, changes) =>
+  (_root             , { host }, changes) =>
     // Room measurements follow Leaf's own layout. Only the shot's intrinsic size,
     // crop or inspection controls can change these args.
     changes.pipe(
       Stream.drop(1),
       Stream.runForEach(() =>
-        Effect.callback((resume) => {
+        Effect.callback      ((resume) => {
           // Effect UI publishes new args inline during the patch, before the draw
           // that shows them commits. Wait for the draw to commit.
           queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
@@ -463,18 +473,18 @@ const WatchLayout = Mount.make(
 const ShotSurface = Mount.makeStream(
   "WatchShotSurface",
   { args: { host: NodeRef } },
-  (stage, { host }) =>
-    Stream.callback((queue) =>
+  (stage             , { host }) =>
+    Stream.callback     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          const send = (message) => Queue.offerUnsafe(queue, message);
+          const send = (message     ) => Queue.offerUnsafe(queue, message);
           // Leaf measures the authored scroll host's box. The generated wrappers
           // are display: contents and have no box to measure.
           keeps(host, "data-lf-scroll-host", "capture");
-          const toolbar = host.querySelector(".lf-shot-toolbar");
+          const toolbar = host.querySelector             (".lf-shot-toolbar");
           const caption =
-            stage.querySelector(".lf-shot-frame-label") ??
-            toolbar?.querySelector(".lf-shotcap");
+            stage.querySelector             (".lf-shot-frame-label") ??
+            toolbar?.querySelector             (".lf-shotcap");
           const measure = frameFor(stage, () => {
             if (toolbar && caption)
               send(
@@ -512,7 +522,7 @@ const Viewport = Html.ref("shot-viewport", "div");
 const SyncPanes = Mount.make(
   "SyncShotPanes",
   { args: { before: Renderer.Ref, after: Renderer.Ref } },
-  (_viewport, { before, after }) =>
+  (_viewport                , { before, after }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const left = Option.getOrNull(yield* refs.lookup(before));
@@ -520,7 +530,7 @@ const SyncPanes = Mount.make(
       if (!(left instanceof HTMLDivElement) || !(right instanceof HTMLDivElement))
         return yield* Effect.die(new Error("Both shot viewports must be mounted"));
 
-      const follow = (pane, peer) => {
+      const follow = (pane                , peer                ) => {
         const { scrollLeft: left, scrollTop: top } = pane;
         if (scrollMoves(peer, { left, top }))
           peer.scrollTo({ left, top, behavior: "instant" });
@@ -549,25 +559,28 @@ const Comparison = Html.customElement({
   properties: { position: Schema.Number },
 });
 // Effect UI types standard change payloads for built-in form tags only.
-const ListenViews = Mount.makeStream("WatchShotViews", { args: {} }, (node) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const change = () => {
-          const view = node.value;
-          if (isView(view)) Queue.offerUnsafe(queue, Message.ViewChosen({ view }));
-        };
-        node.addEventListener("change", change);
-        return change;
-      }),
-      (change) => Effect.sync(() => node.removeEventListener("change", change)),
+const ListenViews = Mount.makeStream(
+  "WatchShotViews",
+  { args: {} },
+  (node                                         ) =>
+    Stream.callback     ((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const change = () => {
+            const view = node.value;
+            if (isView(view)) Queue.offerUnsafe(queue, Message.ViewChosen({ view }));
+          };
+          node.addEventListener("change", change);
+          return change;
+        }),
+        (change) => Effect.sync(() => node.removeEventListener("change", change)),
+      ),
     ),
-  ),
 );
-export function isView(view) {
+export function isView(view         )                           {
   return view === "slider" || view === "pair" || view === "pixels";
 }
-const partOf = (event, part) =>
+const partOf = (event       , part        ) =>
   event
     .composedPath()
     .find(
@@ -579,11 +592,11 @@ const partOf = (event, part) =>
 const ListenDivider = Mount.makeStream(
   "WatchShotDivider",
   { args: { alt: Schema.String, position: Schema.Number } },
-  (comparison, _, changes) => {
-    const gestures = Stream.callback((queue) =>
+  (comparison                                        , _, changes) => {
+    const gestures = Stream.callback     ((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          const send = (message) => Queue.offerUnsafe(queue, message);
+          const send = (message     ) => Queue.offerUnsafe(queue, message);
           const listeners = new AbortController();
           const { signal } = listeners;
           comparison.addEventListener(
@@ -657,8 +670,9 @@ const Inspection = Schema.Struct({
   position: Schema.optionalKey(Schema.Number),
 });
 
+
 // Where a pair opens before the reader chooses anything.
-const opening = (props) => ({
+const opening = (props       )          => ({
   view: props.opening,
   scale: "fit",
   full: false,
@@ -667,7 +681,8 @@ const opening = (props) => ({
 });
 const decodeInspection = Schema.decodeUnknownOption(Schema.fromJsonString(Inspection));
 /** The inspection this tab kept under `text`, or null where it kept none it can read. */
-export const savedInspection = (text) => Option.getOrNull(decodeInspection(text));
+export const savedInspection = (text               ) =>
+  Option.getOrNull(decodeInspection(text));
 
 const ShotProps = Schema.Struct({
   ...widgetProps,
@@ -697,11 +712,13 @@ const ShotModel = Schema.Struct({
   pixelsVisited: Schema.Boolean,
 });
 
+
+
 // Keep for the tab each choice `model` holds that differs from where the pair opens.
-function keepInspection(props, model) {
+function keepInspection(props       , model       ) {
   const start = opening(props);
   const kept = Object.fromEntries(
-    Object.keys(start)
+    (Object.keys(start)                     )
       .filter((choice) => model[choice] !== start[choice])
       .map((choice) => [choice, model[choice]]),
   );
@@ -714,10 +731,10 @@ const sameSources = Schema.toEquivalence(Sources);
 const sameMetadata = Schema.toEquivalence(Metadata);
 const sameRoom = Schema.toEquivalence(Room);
 
-function metadataOf(model) {
+function metadataOf(model       ) {
   return model.capture?.request.metadata ?? model.attributes.metadata;
 }
-function sourceOf(model, props) {
+function sourceOf(model       , props       ) {
   const { focus, pixelRatio = 1 } = metadataOf(model);
   return {
     sourceWidth: (model.capture?.width ?? props.reservedWidth) / pixelRatio,
@@ -728,13 +745,13 @@ function sourceOf(model, props) {
 const Trigger = Html.ref("shot-options", "button");
 const ScaleButton = Html.ref("shot-scale", "button");
 
-function replaces(model, capture) {
+function replaces(model       , capture         ) {
   return model.capture?.request.pair.number !== capture.request.pair.number;
 }
-function shows(model, capture) {
+function shows(model       , capture         ) {
   return !replaces(model, capture);
 }
-function current(model, capture) {
+function current(model       , capture         ) {
   return model.request.revision === capture.request.revision;
 }
 
@@ -1020,7 +1037,13 @@ const dividerKeys = {
   ],
 };
 
-function caption(h, side, said, alt, hidden = false) {
+function caption   (
+  h           ,
+  side                  ,
+  said         ,
+  alt         ,
+  hidden = false,
+) {
   const label = labels[side];
   return h.span
     .attrs(offerAttributes("span", "lf-shotcap lf-label"))
@@ -1067,7 +1090,7 @@ const ShotFrame = Html.component({
   },
 });
 
-function shotViewport(h, side, model) {
+function shotViewport(h             , side                  , model       ) {
   const { alt } = model.attributes;
   const source = model.capture?.urls[side];
   const { reading } = model;
@@ -1132,7 +1155,12 @@ function shotViewport(h, side, model) {
   );
 }
 
-function toolbar(h, model, optionsId, geometry) {
+function toolbar(
+  h             ,
+  model       ,
+  optionsId        ,
+  geometry                     ,
+) {
   const metadata = metadataOf(model);
   const stacked = model.view === "pair" && geometry?.layout === "stack";
   const offer = offerAttributes;
@@ -1205,7 +1233,8 @@ function toolbar(h, model, optionsId, geometry) {
           h.span.attrs(offer("span", "")).children("Changed pixels"),
         ),
     );
-  const end = (position) => model.view === "slider" && model.position === position;
+  const end = (position        ) =>
+    model.view === "slider" && model.position === position;
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
     caption(h, "before", !stacked, model.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
@@ -1244,7 +1273,7 @@ function toolbar(h, model, optionsId, geometry) {
   );
 }
 
-function pixels(h, model) {
+function pixels(h             , model       ) {
   return h.div
     .class("lf-shotpixels lf-shotimage lf-media-frame")
     .attrs({

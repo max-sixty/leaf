@@ -1,5 +1,4 @@
-// Compiled from kept.ts by build/typescript.mjs; edit that file.
-/* Readings kept by what each was read from.
+/* Compiled from kept.ts by build/typescript.mjs; edit that file. */ /* Readings kept by what each was read from.
 
    `kept` keeps a reading of the state or the page, and `keptEach` one for each key, as
    On Me keeps each item's seat. A reading holds one value, made again only where
@@ -43,15 +42,28 @@
    This module imports nothing but signals, so the pure folds can use it. */
 import { computed } from "/vendor/signals-core.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Every move of any version, so a reading checked since the last one stands.
 let moves = 0;
 // Where a version stands, asked without saying a reading read it.
 const AT = Symbol("at");
 // The reading being made, which records what it reads.
-let making = null;
+let making               = null;
 // The catch-ups run since a reading was read from outside every other, so a reading
 // read inside it runs only those it adds, and how many readings are being read.
-const caughtUp = [];
+const caughtUp            = [];
 let depth = 0;
 
 /** A count of a fact no signal carries, which its owner moves when the fact changes:
@@ -60,9 +72,9 @@ let depth = 0;
  * browser reports late, passes `catchUp`, which a reading runs as it first reads the
  * version, so it records where the fact stands, and again before it is checked. A
  * catch-up that reads its own version, as the page's does, is asked once. */
-export function version(catchUp = null) {
+export function version(catchUp                 = null)          {
   let at = 0;
-  const counted = {
+  const counted          = {
     read() {
       const versions = making && (making.versions ??= new Map());
       if (making && versions && !versions.has(counted)) {
@@ -84,17 +96,17 @@ export function version(catchUp = null) {
   return counted;
 }
 
-const sameArgument = (a, b) =>
+const sameArgument = (a         , b         ) =>
   Object.is(a, b) ||
   (Array.isArray(a) &&
     Array.isArray(b) &&
     a.length === b.length &&
     a.every((item, at) => Object.is(item, b[at])));
-const sameArguments = (held, args) =>
+const sameArguments = (held                    , args                    ) =>
   held.length === args.length && args.every((arg, at) => sameArgument(arg, held[at]));
 
 /** Whether every version an entry read, and every reading it read, stands. */
-function stands(entry) {
+function stands(entry       )          {
   if (entry.fresh) return false;
   if (entry.checked === moves) return true;
   if (entry.versions)
@@ -104,8 +116,12 @@ function stands(entry) {
   return true;
 }
 
-function entryOf(make, key, args) {
-  const entry = {
+function entryOf                                          (
+  make                           ,
+  key   ,
+  args   ,
+)        {
+  const entry        = {
     args,
     value: computed(() => {
       // A signal it read moved: what it reads now is all it reads.
@@ -128,7 +144,7 @@ function entryOf(make, key, args) {
   return entry;
 }
 
-function catchUp(entry) {
+function catchUp(entry       ) {
   if (!entry.catchUps) return;
   for (const each of entry.catchUps)
     if (!caughtUp.includes(each)) {
@@ -141,8 +157,10 @@ function catchUp(entry) {
  * when the key is first asked for and kept while those arguments, every signal it read,
  * every version it read and every reading it read stand. A make that throws keeps
  * nothing, so it is made again, as is every reading made around it. */
-export function keptEach(make) {
-  const entries = new WeakMap();
+export function keptEach                                          (
+  make                           ,
+)                            {
+  const entries                    = new WeakMap();
   return (key, ...args) => {
     if (depth++ === 0) caughtUp.length = 0;
     try {
@@ -150,9 +168,9 @@ export function keptEach(make) {
       if (entry) catchUp(entry);
       if (!entry || !sameArguments(entry.args, args) || !stands(entry))
         entries.set(key, (entry = entryOf(make, key, args)));
-      let value;
+      let value   ;
       try {
-        value = entry.value.value;
+        value = entry.value.value     ;
       } catch (error) {
         // Made again when next asked for, as is a reading around it that caught the
         // throw.
@@ -187,8 +205,10 @@ export function unkept() {
 
 /** A reader of what `make` makes of the arguments it is read with, kept as `keptEach`
  * keeps each key's. */
-export function kept(make) {
+export function kept                        (
+  make                   ,
+)                    {
   const one = {};
-  const each = keptEach((_, ...args) => make(...args));
+  const each = keptEach((_        , ...args   ) => make(...args));
   return (...args) => each(one, ...args);
 }

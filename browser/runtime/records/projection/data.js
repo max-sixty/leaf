@@ -1,5 +1,4 @@
-// Compiled from data.ts by build/typescript.mjs; edit that file.
-/* Projected data: the third kind of page word, and the seat that holds it.
+/* Compiled from data.ts by build/typescript.mjs; edit that file. */ /* Projected data: the third kind of page word, and the seat that holds it.
 
    The page has three kinds of visible words:
 
@@ -83,12 +82,12 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 // words: the ones anchor resolution can find (`pageQueryAll`), so what a replacement
 // clears and what a thread resolves to are one set. A marking widget may already have
 // dropped the key from a node it retired, so this reads Leaf's own stamp.
-const projectedDescendants = (root) =>
+const projectedDescendants = (root         ) =>
   queryAllUnder(root, "[data-lf-projection]").filter(
     (element) => element.getAttribute("data-lf-projection") === root.id,
   );
 
-const markOwner = (node) => {
+const markOwner = (node         ) => {
   for (let at = composedParentNode(node); at; at = composedParentNode(at))
     if (at instanceof Element && registry[at.localName]?.inputs) return at;
   return null;
@@ -96,7 +95,7 @@ const markOwner = (node) => {
 
 // The items a widget marked under `root`. An attribute is always a string, so the
 // stamp's refusals reduce to emptiness, duplicates and a malformed path.
-const markedDatums = (root) =>
+const markedDatums = (root         ) =>
   queryAllUnder(root, "[data-lf-datum]")
     .filter((node) => markOwner(node) === root)
     .map((node) => ({
@@ -108,8 +107,8 @@ const markedDatums = (root) =>
     }));
 
 // A mark's origin path, a JSON array of field names and indices.
-const originPath = (who, key, text) => {
-  let path;
+const originPath = (who        , key        , text        ) => {
+  let path         ;
   try {
     path = JSON.parse(text);
   } catch {
@@ -118,7 +117,7 @@ const originPath = (who, key, text) => {
   if (
     !Array.isArray(path) ||
     !path.every(
-      (step) =>
+      (step         )                          =>
         typeof step === "string" ||
         (typeof step === "number" && Number.isInteger(step) && step >= 0),
     )
@@ -133,23 +132,27 @@ const originPath = (who, key, text) => {
  * source, contract and revision a source's value came through, or the widgets whose
  * output it is (host/data.js builds it). */
 
+
+
 /** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
  * `DataSnapshot`): the source and revision it came from, and its origin. */
 
-let constructed = null;
+let constructed
+
+         = null;
 /** Stamp the items a widget marked under `root` (`createDataProjection`). */
-export function projectMarked(root, snapshot) {
+export function projectMarked(root         , snapshot                      ) {
   if (!constructed) throw new Error("Leaf's data projection has not been constructed");
   constructed.projectMarked(root, snapshot);
 }
 
-export function createDataProjection({ invalidateDom }) {
+export function createDataProjection({ invalidateDom }                               ) {
   let dataPaintQueued = false;
-  const changedRoots = new Set();
+  const changedRoots = new Set         ();
   // The label Leaf last mirrored into each datum's aria-description, so a new label
   // replaces only what Leaf wrote, whoever wrote `data-lf-datum-label`.
-  const mirrored = new WeakMap();
-  function applyProjection(root) {
+  const mirrored = new WeakMap                 ();
+  function applyProjection(root         ) {
     changedRoots.add(root);
     if (dataPaintQueued) return;
     dataPaintQueued = true;
@@ -165,11 +168,11 @@ export function createDataProjection({ invalidateDom }) {
   /** Stamp the items a widget marked under `root` with the snapshot that supplied the
    *  value it drew, or null for words no bound value supplied; host/element-data.js has
    *  matched the value to the snapshot. */
-  function projectMarked(root, snapshot) {
+  function projectMarked(root         , snapshot                      ) {
     if (!root.id)
       throw new TypeError(`<${root.localName}> needs an id to name its drawn data`);
     const who = `<${root.localName} id=${root.id}>`;
-    const stampBasis = (node) => {
+    const stampBasis = (node         ) => {
       keeps(node, PAGE_PAINT_ATTRIBUTE.source, snapshot?.source ?? null);
       keeps(node, PAGE_PAINT_ATTRIBUTE.sourceRevision, snapshot?.revision ?? null);
     };
@@ -230,7 +233,7 @@ export function createDataProjection({ invalidateDom }) {
     applyProjection(root);
   }
 
-  function unmirror(node) {
+  function unmirror(node         ) {
     const label = mirrored.get(node);
     if (label === undefined) return;
     if (node.getAttribute("aria-description") === label)

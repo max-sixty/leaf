@@ -1,5 +1,4 @@
-// Compiled from dispatch.ts by build/typescript.mjs; edit that file.
-/* Widget command construction and the checked submission boundary. Presentation
+/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* Widget command construction and the checked submission boundary. Presentation
    and collision notices belong to the composition root; its callbacks run after
    the ledger publishes the command synchronously.
 
@@ -17,11 +16,37 @@ import { writeLaunchesAgent } from "../../transport/layer-client.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
 import { messageText } from "../thread/messages.js";
 
+
+
+
+
+
+
+
+
+
+
 /** A widget's command, as its controller's `dispatch` takes it from the `lf-action` or
  * `lf-undo` the widget records with (`hearRecords`, host/widget-controller.js). Admission
  * judges each registry-declared detail schema. An action's `says` names the gesture in
  * the widget's words: the one name Leaf acknowledges it by once the log admits it, and
  * names it by when the user undoes it. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export function createCommandDispatch() {
   const submitted = new Set();
@@ -42,12 +67,12 @@ export function createCommandDispatch() {
       );
     },
   });
-  let dependencies = null;
+  let dependencies                              = null;
   const current = () => {
     if (!dependencies) throw new Error("Leaf application has not been mounted");
     return dependencies;
   };
-  const startPost = (event) => {
+  const startPost = (event                ) => {
     const { onCollision, afterEnqueue, answered } = current();
     const entry = ledger.enqueue(event);
     if (!entry) {
@@ -58,8 +83,9 @@ export function createCommandDispatch() {
     afterEnqueue(entry);
     return entry;
   };
-  const post = (event) => startPost(event)?.answer ?? Promise.resolve(null);
-  const dispatchWidget = (descriptor, command) => {
+  const post = (event                ) =>
+    startPost(event)?.answer ?? Promise.resolve(null);
+  const dispatchWidget = (descriptor                  , command               ) => {
     const { withdraw } = current();
     const reading = applicationState.selectWidget(descriptor).read();
     if (command.kind === "undo") {
@@ -89,7 +115,7 @@ export function createCommandDispatch() {
   };
   return Object.freeze({
     ledger,
-    mount(installed) {
+    mount(installed                      ) {
       dependencies = installed;
     },
     post,

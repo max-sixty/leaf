@@ -1,5 +1,4 @@
-// Compiled from lf-code.ts by build/typescript.mjs; edit that file.
-/* A code excerpt with numbered lines, highlighted ranges, and remarks docked at the
+/* Compiled from lf-code.ts by build/typescript.mjs; edit that file. */ /* A code excerpt with numbered lines, highlighted ranges, and remarks docked at the
  * lines they name. Every number from the first shown line to the last addresses a
  * row, including omitted lines, which address the elision that stands for them.
  * Notes inside a gap caption the elision; notes outside the excerpt stand at its
@@ -48,6 +47,7 @@ import {
   HoldPresentation,
   Keys,
   Outlet,
+
 } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab, onUserInput, scrollersOf } from "/runtime/portable-api.js";
@@ -59,30 +59,30 @@ import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
-const hands = new WeakMap();
+const hands = new WeakMap                     ();
 let gestures = 0;
 const HAND = new Set(["pointerdown", "wheel", "touchstart", "keydown"]);
-onUserInput((event) => {
+onUserInput((event       ) => {
   if (!HAND.has(event.type)) return;
   gestures += 1;
   for (const node of event.composedPath()) hands.set(node, gestures);
 });
 
-const spans = (spec) =>
+const spans = (spec               ) =>
   (spec ? spec.split(",") : []).map((part) => {
     const [start, end] = part.split("-");
     const from = Number(start);
     return { from, to: end === undefined ? from : Number(end) };
   });
 
-const addressedBy = (spec) => {
+const addressedBy = (spec               ) => {
   const ranges = spans(spec);
-  return (from, to = from) =>
+  return (from        , to = from) =>
     ranges.some((range) => range.from <= to && from <= range.to);
 };
 
 // One number per actual source line, even if the excerpt declares a vast range.
-function* numbering(spec) {
+function* numbering(spec               )                           {
   let last = 0;
   for (const { from, to } of spans(spec))
     for (let n = from; n <= to; n++) {
@@ -98,7 +98,8 @@ const Token = Schema.Struct({
 });
 const Lines = Schema.Array(Schema.Array(Token));
 
-function indentOf(tokens) {
+
+function indentOf(tokens               ) {
   const leading =
     tokens
       .map(({ text }) => text)
@@ -110,16 +111,30 @@ function indentOf(tokens) {
   return columns;
 }
 
+
+
+
+
+
+
+
+
+
+
 /** Number the body and place each note by its index in the authored children. */
-export function rowsOf(lines, spec, authoredNotes) {
+export function rowsOf(
+  lines       ,
+  spec               ,
+  authoredNotes                           ,
+) {
   const numbers = numbering(spec);
   const indexed = authoredNotes.map(({ at }, index) => ({ at, index }));
   const byLine = Map.groupBy(indexed, ({ at }) => at);
   const sorted = [...byLine].sort(([a], [b]) => a - b).values();
   let next = sorted.next();
-  const rows = [];
-  const placed = new Map();
-  const add = (row) => {
+  const rows        = [];
+  const placed = new Map             ();
+  const add = (row     ) => {
     rows.push(row);
     for (const index of row.notes) placed.set(index, row);
   };
@@ -127,7 +142,7 @@ export function rowsOf(lines, spec, authoredNotes) {
   for (const tokens of lines) {
     const from = numbers.next().value;
     if (last && from > last + 1) {
-      const notes = [];
+      const notes           = [];
       while (!next.done && next.value[0] < from) {
         const [at, group] = next.value;
         if (at > last) notes.push(...group.map(({ index }) => index));
@@ -150,7 +165,7 @@ export function rowsOf(lines, spec, authoredNotes) {
 }
 
 const ElementNode = Schema.instanceOf(HTMLElement).annotate({
-  toEquivalence: () => (a, b) => a === b,
+  toEquivalence: () => (a             , b             ) => a === b,
 });
 const ReadingProps = {
   notes: Schema.Array(Schema.Struct({ at: Schema.Number, node: ElementNode })),
@@ -164,7 +179,9 @@ const Props = Schema.Struct({
   lines: Schema.NullOr(Schema.String),
   hi: Schema.NullOr(Schema.String),
   interactive: Schema.Boolean,
-  initialWrapTitle: Schema.declare((value) => typeof value === "function"),
+  initialWrapTitle: Schema.declare(
+    (value)                        => typeof value === "function",
+  ),
   savedWrap: Schema.NullOr(Schema.String),
   savedNotes: Schema.NullOr(Schema.String),
 });
@@ -179,11 +196,12 @@ const Message = UiSchema.TaggedEnum({
   PressedNotes: {},
 });
 
+
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
-export class ColorCode extends Query.Service()("lf-code/ColorCode", {
+export class ColorCode extends Query.Service           ()("lf-code/ColorCode", {
   args: { source: Schema.String, language: Schema.String },
   success: Lines,
   staleTime: "Infinity",
@@ -204,10 +222,12 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-function rowsAt(pre, key) {
+function rowsAt(pre             , key               ) {
   const includes = addressedBy(key);
   return [
-    ...pre.querySelectorAll(":scope > .lf-code-line, :scope > .lf-code-elided"),
+    ...pre.querySelectorAll             (
+      ":scope > .lf-code-line, :scope > .lf-code-elided",
+    ),
   ].filter(({ dataset }) =>
     dataset.lfLine === undefined
       ? includes(Number(dataset.lfFrom), Number(dataset.lfTo))
@@ -218,11 +238,13 @@ function rowsAt(pre, key) {
 const ConnectCode = Mount.make(
   "ConnectCode",
   { args: { host: ElementNode, ...ReadingProps } },
-  (pre, { host, playhead }, changes) =>
+  (pre                , { host, playhead }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const bar = pre.parentElement?.querySelector(":scope > .lf-code-bar");
+          const bar = pre.parentElement?.querySelector             (
+            ":scope > .lf-code-bar",
+          );
           if (bar) pre.lfBar = bar;
           declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
           host.classList.toggle("lf-rendered", true);
@@ -247,7 +269,7 @@ const ConnectCode = Mount.make(
     }),
 );
 
-const wraps = (pre) => {
+const wraps = (pre                            ) => {
   const line = pre?.querySelector(".lf-code-line");
   return !line || getComputedStyle(line).whiteSpace !== "pre";
 };
@@ -275,7 +297,7 @@ export const RefreshCodeLayout = Command.make(
     }),
 );
 
-function follow(row, host) {
+function follow(row                 , host             ) {
   if (!row.checkVisibility()) return;
   const [scroller] = scrollersOf(row);
   if (!scroller || scroller === document.scrollingElement) return;
@@ -298,7 +320,14 @@ function follow(row, host) {
   }
 }
 
-function drawRow(h, row, index, hi, mark, noteNodes) {
+function drawRow(
+  h             ,
+  row     ,
+  index        ,
+  hi         ,
+  mark                           ,
+  noteNodes                        ,
+) {
   const { from, notes } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
@@ -343,7 +372,13 @@ function drawRow(h, row, index, hi, mark, noteNodes) {
 
 // A note's outlet, between the lines the note reads between, where the adapter's
 // `Outlet` places the authored note.
-function drawNote(h, index, kind, node, inset) {
+function drawNote(
+  h             ,
+  index        ,
+  kind                    ,
+  node                         ,
+  inset         ,
+) {
   return h.span
     .key(`note-${index}`)
     .class(`lf-code-${kind}`)
@@ -468,7 +503,7 @@ export const Code = Html.component({
         colored.waiting ? hold : null,
       )
       .onMount(
-        Keys({
+        Keys     ({
           scope: {
             title: "On a code block",
             rows: [
@@ -492,7 +527,7 @@ export const Code = Html.component({
                       control: ".lf-code-notes-toggle",
                       touch: false,
                       message: Message.PressedNotes(),
-                    },
+                    }                        ,
                   ]
                 : []),
             ],
@@ -505,9 +540,10 @@ export const Code = Html.component({
 const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
 
 // The authored notes, in authored order, wherever the outlets hold them.
-const notesOf = (host) =>
+const notesOf = (host             ) =>
   authoredChildren(host).filter(
-    (node) => node instanceof HTMLElement && node.localName === "lf-note",
+    (node)                      =>
+      node instanceof HTMLElement && node.localName === "lf-note",
   );
 
 defineWidget("lf-code", Component.provide(Code, colorCode), {

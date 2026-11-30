@@ -1,5 +1,4 @@
-// Compiled from code-copy.ts by build/typescript.mjs; edit that file.
-/* Blocks of source text own a copy control at their top right: every document code
+/* Compiled from code-copy.ts by build/typescript.mjs; edit that file. */ /* Blocks of source text own a copy control at their top right: every document code
    block, and every block a widget declares, such as a code listing or a draft's
    Markdown.
    Document controls stand in chrome so authored sibling selectors keep their meaning.
@@ -56,12 +55,12 @@ import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
 import { DATA_BODY } from "../readings/syntax.js";
 
-const controls = new WeakMap();
-const wired = new WeakMap();
+const controls = new WeakMap                                         ();
+const wired = new WeakMap                          ();
 // Observe only deferred document blocks. Opening a disclosure or a hidden panel gives
 // its blocks boxes again; prepare that batch without polling hidden DOM.
 const deferred = new WeakSet();
-let prepareDocumentBlocks;
+let prepareDocumentBlocks                             ;
 const revealed = sizeObserver((entries) => {
   // Preparing controls changes scroll reach and can resize other observed boxes.
   // Leave the observer's delivery loop before writing those changes.
@@ -85,7 +84,7 @@ onCurrentLocation((node) => {
 });
 
 // `noun` names what the block holds, in the control's label and its result.
-function prepareCodeBlock(pre, source, noun) {
+function prepareCodeBlock(pre         , source              , noun        ) {
   let copy = controls.get(pre);
   if (!copy) {
     const control = copyControl("lf-code-copy", {
@@ -125,7 +124,7 @@ function prepareCodeBlock(pre, source, noun) {
 
 // Declared on each arrival, since leaving withdraws it. A widget renders a new block
 // each time, and the register forgets one that leaves the document.
-function declareCopy(pre, copy, noun) {
+function declareCopy(pre         , copy                                , noun        ) {
   projectCommandScope(
     pre,
     COPY_SCOPE,
@@ -151,9 +150,9 @@ function declareCopy(pre, copy, noun) {
 const DECLARED = "[data-lf-copy]";
 // The toolbar Copy joins, where the block names one still in the page: a toolbar the
 // widget's renderer has taken out is none.
-const barOf = (block) =>
+const barOf = (block         ) =>
   block instanceof HTMLElement && block.lfBar?.isConnected ? block.lfBar : undefined;
-const standing = (block, copy) => {
+const standing = (block         , copy                     ) => {
   const bar = barOf(block);
   return bar
     ? copy?.parentNode === bar &&
@@ -164,7 +163,7 @@ const standing = (block, copy) => {
 // A tap that stands the user on the block shows its toolbar under the finger; only a
 // press that began on the toolbar presses one of its marks, as with a lone Copy.
 const guardedBars = new WeakSet();
-function guardBar(bar) {
+function guardBar(bar             ) {
   if (guardedBars.has(bar)) return;
   guardedBars.add(bar);
   bar.addEventListener(
@@ -178,7 +177,7 @@ function guardBar(bar) {
     { capture: true },
   );
 }
-function prepareDeclaredBlocks(blocks) {
+function prepareDeclaredBlocks(blocks           ) {
   const prepared = blocks
     .filter((block) => !standing(block, controls.get(block)))
     .map((block) => {

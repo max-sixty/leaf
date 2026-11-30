@@ -1,5 +1,4 @@
-// Compiled from summary-ranges.ts by build/typescript.mjs; edit that file.
-/* Summary ranges over retained thread messages on every surface.
+/* Compiled from summary-ranges.ts by build/typescript.mjs; edit that file. */ /* Summary ranges over retained thread messages on every surface.
 
    The server names each active contiguous range with the exact message ids it covers.
    This module only places those ranges into message order and keeps disclosure
@@ -9,9 +8,23 @@
    the working message's included, stands among the ranges where its words were said
    (`workingPlace`). */
 
-export function summaryRanges(messages, summaries) {
+
+
+
+
+
+
+
+
+
+
+
+export function summaryRanges                          (
+  messages              ,
+  summaries                    ,
+)                             {
   const index = new Map(messages.map((message, at) => [message.id, { message, at }]));
-  const byStart = new Map();
+  const byStart                                                           = new Map();
   const covered = new Set();
   for (const summary of summaries) {
     // Reaction replies may be absent from the visible turns. Resolve identities once,
@@ -25,7 +38,7 @@ export function summaryRanges(messages, summaries) {
       messages: [first.message, ...visible.slice(1).map(({ message }) => message)],
     });
   }
-  const ranges = [];
+  const ranges                    = [];
   let skipThrough = -1;
   for (const [at, message] of messages.entries()) {
     if (at <= skipThrough) continue;
@@ -50,7 +63,10 @@ export function summaryRanges(messages, summaries) {
 // its words' original log position. A range stands before that face when it contains a
 // message said before it; a summary keeps all its originals together even where the face
 // falls inside its covered interval.
-export function workingPlace(ranges, position) {
+export function workingPlace                                (
+  ranges                            ,
+  position        ,
+) {
   return ranges.findLastIndex((range) =>
     range.kind === "message"
       ? range.message.sequence <= position

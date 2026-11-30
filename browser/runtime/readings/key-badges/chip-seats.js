@@ -1,5 +1,4 @@
-// Compiled from chip-seats.ts by build/typescript.mjs; edit that file.
-/* Where key chips stand. Each chip stands in a seat, a box anchored to the target the
+/* Compiled from chip-seats.ts by build/typescript.mjs; edit that file. */ /* Where key chips stand. Each chip stands in a seat, a box anchored to the target the
    chip names (readings/target-paint-geometry.js, `paintSet`, with nothing cutting it), so the
    browser carries the chip with every scroll that moves its target, and no scroll
    writes it. A placement pass seats chips where the room around their targets puts
@@ -15,8 +14,9 @@
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 
+
 let chipLevel = 0;
-const plane = (target) => {
+const plane = (target                ) => {
   chipLevel ||=
     CHROME_LEVEL +
     Number.parseFloat(
@@ -25,14 +25,14 @@ const plane = (target) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-export function chipSeats(root) {
+export function chipSeats(root             ) {
   const set = paintSet(root);
-  const seats = new Map(); // key → seat
+  const seats = new Map                          (); // key → seat
 
   return {
     // The seat for `key`, made where there is none, in the document so the chip it is
     // given can be read before it is seated.
-    seat(key) {
+    seat(key         ) {
       let seat = seats.get(key);
       if (!seat) {
         seat = document.createElement("span");
@@ -43,7 +43,7 @@ export function chipSeats(root) {
       return seat;
     },
     // The seat for `key`, if one is seated.
-    seated(key) {
+    seated(key         ) {
       const seat = seats.get(key);
       return seat?.isConnected ? seat : null;
     },
@@ -51,14 +51,14 @@ export function chipSeats(root) {
     // what they say changes: a typed letter leaves chips that no longer match, and a
     // command can leave reach. Hidden, a seat keeps its box, so the pass that seats it
     // again once the scroll settles reads its chip where it stands.
-    keepOnly(keys) {
+    keepOnly(keys                      ) {
       for (const [key, seat] of seats) {
         const visibility = keys.has(key) ? "" : "hidden";
         if (seat.style.visibility !== visibility) seat.style.visibility = visibility;
       }
     },
     // The box `seat`'s chip takes with the seat at `at`, read off where both stand.
-    measure(seat, at) {
+    measure(seat             , at                               ) {
       const element = seat.firstElementChild;
       if (!(element instanceof HTMLElement))
         throw new Error("A hint seat has no rendered chip");
@@ -75,7 +75,16 @@ export function chipSeats(root) {
     // Stands each seat over `target` so its chip takes `box`, read as `start` with the
     // seat at `at`, or where the window holds it where it is `held` by the window's edge
     // or the chrome, and puts away every seat not among them.
-    place(seated) {
+    place(
+      seated
+
+
+
+
+
+
+         ,
+    ) {
       set.place(
         seated.map(({ seat, target, at, start, box, held = false }) => ({
           node: seat,

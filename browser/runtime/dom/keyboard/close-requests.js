@@ -1,5 +1,4 @@
-// Compiled from close-requests.ts by build/typescript.mjs; edit that file.
-/* The platform's close request, answered as Escape. Android's back gesture asks the
+/* Compiled from close-requests.ts by build/typescript.mjs; edit that file. */ /* The platform's close request, answered as Escape. Android's back gesture asks the
  * page to close something, as does an Escape keydown no listener canceled (HTML,
  * "Close requests and close watchers"). While Escape has a step to take, the page
  * holds one CloseWatcher, and its close takes that step, so a finger leaves a menu, a
@@ -40,10 +39,10 @@ import { answerCloseRequest, escapeTakesAStep } from "./dispatch.js";
 import { nativeLayers, watchLayerChanges } from "./layer-stack.js";
 import { repaint } from "../repaint.js";
 
-let watcher = null;
+let watcher                      = null;
 // The native layers standing when the watcher was made. One opened since stands above
 // it, its own watcher closing first.
-let under = [];
+let under                                  = [];
 watchLayerChanges(() => repaint());
 
 export function paintCloseRequests() {

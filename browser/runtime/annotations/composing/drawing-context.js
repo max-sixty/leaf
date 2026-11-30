@@ -1,5 +1,4 @@
-// Compiled from drawing-context.ts by build/typescript.mjs; edit that file.
-/* A composer's drawing preview is a frozen picture of the page beneath its ink.
+/* Compiled from drawing-context.ts by build/typescript.mjs; edit that file. */ /* A composer's drawing preview is a frozen picture of the page beneath its ink.
  *
  * The drawing record remains geometry, independent of this disposable local picture.
  * `pageImage` draws the crop, as region capture does, leaving out Leaf's apparatus so
@@ -16,11 +15,12 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { drawingGeometry } from "./drawing-geometry.js";
 import { pageImage, pageRenderer } from "../../host/page-image.js";
 
+
 const CONTEXT_PAD = 24;
 const PREVIEW_WIDTH = 2048;
 const PREVIEW_HEIGHT = 1536;
 
-function readPicture(drawing, target) {
+function readPicture(drawing         , target                ) {
   const geometry = target && drawingGeometry(drawing, target);
   const strokes = geometry?.strokes ?? drawing.strokes;
   const points = strokes.flat();
@@ -41,7 +41,7 @@ function readPicture(drawing, target) {
   };
 }
 
-export function drawingThumbnail(drawing, target) {
+export function drawingThumbnail(drawing         , target                ) {
   const canvas = document.createElement("canvas");
   canvas.setAttribute("aria-hidden", "true");
   canvas.dataset.lfDrawingContext = "pending";

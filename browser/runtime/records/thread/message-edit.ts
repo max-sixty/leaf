@@ -134,7 +134,6 @@ import { signal } from "/vendor/signals-core.js";
 import type { MessageView } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
-import type { LeafTextElement } from "../../annotations/composing/text-field.js";
 
 type EditOptions = NonNullable<
   Parameters<ReturnType<typeof createThreadActions>["edit"]>[3]
@@ -335,7 +334,7 @@ function closeMessageEdit(id: string, { discard }: { discard: boolean }) {
  * editor into view. */
 export class MessageEditor {
   declare node: HTMLDivElement;
-  declare input: LeafTextElement;
+  declare input: HTMLElementTagNameMap[typeof TEXT_FIELD];
   declare actions: HTMLSpanElement;
   declare foot: HTMLSpanElement;
 

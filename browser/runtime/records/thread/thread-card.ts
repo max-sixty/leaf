@@ -670,6 +670,8 @@ export class ThreadView {
     answer: NonNullable<ThreadChange["answers"]>;
     before: { extent: number; limit: number };
   } | null = null;
+  // The draw of the paint that last brought such an answer, which draws it.
+  #answerDrawn: Promise<unknown> = Promise.resolve();
   // The answer the box's end last followed into sight, while it answers the user's last
   // turn (`placesEnd`).
   #followed: NonNullable<ThreadChange["answers"]> | null = null;
@@ -956,6 +958,7 @@ export class ThreadView {
       arrived: Boolean(prior),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
+    if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
     this.#reply ??= this.#createReply(model);
     // Beside the first header the notice is a box of its own on that header's line,
     // anchored to the header beside the controls' box at its end (surfaces.css,
@@ -1061,8 +1064,14 @@ export class ThreadView {
   // a new opening landed where it shows first. What the thread reads of them waits for
   // this (the header).
   settled() {
-    // The answer stands in the transcript once its draw has committed (transcript.js).
-    void this.#transcript.committed().then(() => this.#fitAnswer());
+    // The answer stands in the transcript once the draw of the paint that brought it
+    // has committed (transcript.js). A paint that brings a newer answer meanwhile draws
+    // that one later, so the fit waits for its draw in turn.
+    const fit = (drawn: Promise<unknown>): void =>
+      void drawn.then(() =>
+        drawn === this.#answerDrawn ? this.#fitAnswer() : fit(this.#answerDrawn),
+      );
+    fit(this.#answerDrawn);
     const { head, line } = this.#outlets;
     if (this.#unreadAsked || (!head?.unread && !line)) return;
     this.#unreadAsked = true;

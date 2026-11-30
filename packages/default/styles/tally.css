@@ -11,33 +11,33 @@ lf-tally {
   max-width: 100%;
   vertical-align: middle;
 }
-:host(lf-tally) .lf-tally-face {
+lf-tally .lf-tally-face {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lf-sp-1) var(--lf-sp-2);
   max-width: 100%;
 }
-:host(lf-tally) .lf-tally-face:not([data-lf-ready]) {
+lf-tally .lf-tally-face:not([data-lf-ready]) {
   visibility: hidden;
 }
-:host(lf-tally) .lf-tally-count {
+lf-tally .lf-tally-count {
   display: inline-grid;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-:host(lf-tally) .lf-tally-count > * {
+lf-tally .lf-tally-count > * {
   grid-area: 1 / 1;
   justify-self: center;
 }
-:host(lf-tally) .lf-tally-room {
+lf-tally .lf-tally-room {
   visibility: hidden;
 }
 /* Next On Me stands in a header row beside the chips at their type size, as tall as
  * the layer's aim floor, so the row keeps the height its title gives it. A chip after
  * it paints over whatever of its focus ring reaches the chip, and a space between the
  * two is narrower than the ring, so it keeps the ring's room after it. */
-:host(lf-tally) .lf-tally-next {
+lf-tally .lf-tally-next {
   font: var(--lf-font-small);
   padding-block: 0;
   min-height: var(--lf-aim-floor);

@@ -281,7 +281,7 @@ object `drawn` names, so the Mount compares that object as itself: a `Schema.Any
 as above, does, while a Schema of the value's fields compares field by field, hears
 nothing of a new delivery holding the same data, and leaves the rows marked with the
 earlier one's revision, unless it compares by identity
-(`Schema.overrideToEquivalence(() => (a, b) => a === b)`). Equal primitive values
+(`Schema.overrideToEquivalence(Equivalence.strictEqual)`). Equal primitive values
 share a revision. Where the words come later than the draw, as from a renderer a
 Mount awaits, the marks follow the words: the Mount prepares the words, then sends a
 message naming the value they show, or no value where they failed to draw; the draw that message starts writes the marks

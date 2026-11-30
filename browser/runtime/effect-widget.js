@@ -76,7 +76,9 @@
    `set` throws a value the widget won't take, which the script hears at its
    assignment, as lf-sample.ts's read-only readings do; a message the Model ignores
    would tell it nothing. Out of the document a member reads the Model the closed root
-   ended with, and a set waits for the next root. A property or member the page set before
+   ended with, and a set waits for the next root. Every set reaches the root in the order
+   the page made it, a set made while the waiting ones reach a new root included, as by
+   a listener to an event one of them emits. A property or member the page set before
    the tag was defined counts, so either module may load first.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
@@ -869,7 +871,9 @@ export function defineWidget(
             const phase = this.#phase;
             // A message can redraw the view though its update keeps the Model, as a
             // Command it starts does for a view that asks `isRunning`, or fails it.
-            if (phase.tag !== "live" || !phase.mounted) this.#held.push(message);
+            // While held messages are still reaching a new root, a set waits behind them.
+            if (phase.tag !== "live" || !phase.mounted || this.#held.length)
+              this.#held.push(message);
             else if (!phase.failed) {
               phase.mounted.root.send(message);
               this.#redraws(phase);
@@ -881,7 +885,8 @@ export function defineWidget(
     #properties = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended = undefined;
-    // The messages `members` set while no root stood, which the next root takes.
+    // The messages `members` set while no root stood, which the next root takes in
+    // the order they were set.
     #held = [];
     // The failure box standing beside the authored children.
     #failure = undefined;
@@ -1184,11 +1189,13 @@ export function defineWidget(
       live.mounted = { root, props };
       // A Mount the first draw started may have moved what the props read before the
       // root stood to take it, and the messages held for the root read those props.
-      // Their draw is said once they have all reached the root.
+      // Their draw is said once they have all reached the root. A member set as they
+      // do, as by a listener to an event one of them emits, joins the end of `held`,
+      // which the loop reaches too, so every set lands in the order it was made.
       const moved = this.#give(live);
       const held = live.failed ? [] : this.#held;
-      this.#held = [];
       for (const message of held) root.send(message);
+      this.#held = [];
       if (this.isConnected) this.#drawn(live);
       if (moved || held.length) this.#redraws(live);
     }

@@ -427,6 +427,44 @@ test("a member set as the draw of the held ones is said lands after every held o
   }
 });
 
+test("a member set as a held one reaches the root, by a listener to an event it emits, lands after every held one", async () => {
+  const Reached = UiSchema.TaggedEnum({ Reached: {} });
+  // Says `reached` as its Model takes 1.
+  const Emitting = Html.component({
+    name: "Emitting",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ at: Schema.Number }),
+    message: DialMessage,
+    events: Reached,
+  }).make({
+    init: () => ({ at: 0 }),
+    update: ($, /** @type {{at: number}} */ message) =>
+      message.at === 1
+        ? $.evolve({ at: 1 }).emit(Reached.Reached())
+        : $.evolve({ at: message.at }),
+    view: (h, /** @type {{at: number}} */ model) => h.output.children(String(model.at)),
+  });
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Emitting, { members: dialMembers });
+  const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  el.at = 1;
+  el.at = 2;
+  el.addEventListener("reached", () => (el.at = 3));
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  el.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(el);
+  try {
+    assert.equal(el.at, 3);
+    await pending.at(-1);
+    assert.equal(shown(el), "3");
+  } finally {
+    el.remove();
+  }
+});
+
 test("a member whose update fails the root says that draw, and a set after it says none", async () => {
   const Faulty = Html.component({
     name: "Faulty",

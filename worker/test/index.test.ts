@@ -40,7 +40,6 @@ const MANIFEST = {
   release: RELEASE,
   protocol: PROTOCOL,
   drafts_format: "leaf-drafts/51",
-  frame_ancestors: "frame-ancestors 'self'",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
     session: ["media", "revisions", "versions"],
@@ -367,9 +366,7 @@ describe("product-site delivery", () => {
 
       expect(assetFetch).toHaveBeenCalledOnce();
       expect(getByName).not.toHaveBeenCalled();
-      expect(response.headers.get("Content-Security-Policy")).toBe(
-        MANIFEST.frame_ancestors,
-      );
+      expect(response.headers.get("Content-Security-Policy")).toBeNull();
       expect(response.headers.get("Set-Cookie")).toMatch(
         /^__Host-leaf-page=[0-9a-f]{32}; Path=\/; Secure; HttpOnly; SameSite=Lax$/,
       );

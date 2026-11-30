@@ -63,7 +63,6 @@ from leaf.serving.http_security import (
     CACHE_CONTROL,
     check_key_authorization,
     delivery_headers,
-    frame_ancestors_csp,
     parse_posted_json,
     parse_uploaded_media,
     sample_cors_headers,
@@ -222,17 +221,6 @@ class PageEndpoint:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
-                # An opaque parent is not expressible as a frame-ancestors source,
-                # so a child capability's documents carry no policy and admit
-                # nested samples.
-                if (
-                    headers.get("Content-Type", "").startswith("text/html")
-                    and not self.sample_request
-                ):
-                    headers.setdefault(
-                        "Content-Security-Policy",
-                        await run_in_threadpool(self._frame_ancestors),
-                    )
                 headers.update(self._delivery_headers())
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
@@ -385,9 +373,6 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
-
-    def _frame_ancestors(self) -> str:
-        return frame_ancestors_csp(self.headers, self._page_dir, self.server.server_id)
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(

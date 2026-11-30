@@ -600,6 +600,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         seed_log=True,
         page_files=None,
         reading=True,
+        token=TOKEN,
     ):
         monkeypatch.chdir(tmp_path)  # resolve explicitly selected fixture packages
         project = tmp_path / ".leaf"
@@ -725,7 +726,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             write_record(d / schema_model.PREVIEW_FILE, preview)
         server = hosting_model.TemporaryPageServer(
             d,
-            token=TOKEN,
+            token=token,
             page_options={"publication": website_publication},
         ).start()
         servers.append(server)
@@ -736,7 +737,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         # navigation of each browser context earns the cookie the rest of the
         # page's own fetches go out under.
         version = len(fixture.versions) if fixture else 1
-        return f"{server.origin}/versions/v{version}.html?t={TOKEN}"
+        return f"{server.origin}/versions/v{version}.html?t={token}"
 
     serving = cast(Serving, go)
     servers = []

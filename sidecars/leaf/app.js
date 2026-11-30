@@ -15,33 +15,8 @@
     showList: false,
     loadedEmbedUrl: "",
     pickerSig: "",
-    originsRegistered: false,
     timer: null,
   };
-
-  function frameOrigins() {
-    const out = [];
-    const candidates = [location.origin, ...Array.from(location.ancestorOrigins || [])];
-    for (const raw of candidates) {
-      if (raw && raw !== "null" && !out.includes(raw)) out.push(raw);
-    }
-    return out;
-  }
-
-  async function registerOrigins() {
-    const origins = frameOrigins();
-    if (origins.length === 0) {
-      state.originsRegistered = true;
-      return;
-    }
-    const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
-    const res = await f("/api/origins", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ origins }),
-    });
-    if (res.ok) state.originsRegistered = true;
-  }
 
   async function fetchSnap(force = false) {
     const conv = currentConv();
@@ -295,9 +270,6 @@
       state.timer = null;
     }
     try {
-      if (!state.originsRegistered) {
-        await registerOrigins();
-      }
       const snap = await fetchSnap(force);
       if (!snap.unchanged) {
         state.etag = snap.etag || "";

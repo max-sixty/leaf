@@ -187,13 +187,3 @@ def message_identity() -> dict:
     if harness is None:
         return {}
     return {"agent": harness.agent, "session": harness.session}
-
-
-def frame_ancestors() -> tuple[str, ...]:
-    """Exact external origins from which any live desktop harness host on this
-    machine may frame a served Leaf page (`Harness.frame_ancestors`)."""
-    return tuple(
-        origin
-        for harness in _ENVIRONMENT_HARNESSES
-        for origin in harness.frame_ancestors()
-    )

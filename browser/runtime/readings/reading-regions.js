@@ -85,8 +85,9 @@ import {
 import {
   closestAcross,
   isElement,
+  eachRenderedElement,
+  openRoot,
   skipped,
-  treesUnder,
   under,
   renderedUnder,
   renderedParent,
@@ -134,7 +135,8 @@ const current = (region) => regions.get(region.id) === region && live(region);
 function* regionsAround(node, index) {
   readMarks();
   for (let at = node; at; at = renderedParent(at))
-    if (isElement(at)) yield* (index.get(at) ?? []).filter(current);
+    if (isElement(at))
+      for (const region of index.get(at) ?? []) if (current(region)) yield region;
 }
 
 // Three questions about a region's visibility, each asked where its cost and answer fit:
@@ -560,12 +562,12 @@ export function regionsSettled(at = []) {
       asSeen(region, effectiveScroller(region), region.host.offsetWidth)
     )
       return false;
-    unannounced.add(region.host);
+    unannounced.add(region);
     announcing ||= nextRender(() => {
       announcing = 0;
-      const hosts = [...unannounced];
+      const owed = [...unannounced];
       unannounced.clear();
-      measureRegions(hosts);
+      measureRegions(owed);
     });
     return true;
   };
@@ -580,12 +582,15 @@ export function regionsSettled(at = []) {
 // Each shown region's scroller and width as last seen, and the page's geometry, so a
 // size change that hands a region to a different scroller, or rewraps it or the page, is
 // announced once, after layout has produced it. A delivery reads again the regions whose
-// hosts it names, and the regions inside one that changed scroller, since they take
-// their scroller from it. Every shown region is read again where the window's height
-// changed, which shifts them all. A hidden region keeps what was last seen of it and is
-// compared again once it shows. Read on the observer's delivery, which follows layout;
-// nothing here writes a box it observes.
-function measureRegions(resized) {
+// hosts it names and those near the window, so a change near the window that resized no
+// host, as a pane's overflow turning off at a breakpoint, is announced with the layout
+// that came with it. A region that changed scroller has every region its body draws read
+// with it, since those take their scroller from it, and one handoff is announced as one
+// shift. Every shown region is read again where the window's height changed, which
+// shifts them all. A hidden region keeps what was last seen of it and is compared again
+// once it shows. Read on the observer's delivery, which follows layout; nothing here
+// writes a box it observes.
+function measureRegions(asked) {
   const viewportChanged = viewportHeight !== innerHeight;
   viewportHeight = innerHeight;
   const shifted = [];
@@ -612,19 +617,36 @@ function measureRegions(resized) {
     region.away = away;
     return handed;
   };
-  // The regions whose bodies stand inside `region`'s, in its tree and the stages under it.
-  const inside = (region) =>
-    treesUnder(region.body, stageOf).flatMap((tree) =>
-      [...tree.querySelectorAll(`[${BODY}]`)].flatMap((body) => byBody.get(body) ?? []),
-    );
-  const measureWith = (list) => {
-    for (const region of list) if (measure(region)) measureWith(inside(region));
+  // The regions whose bodies `body` draws, slotted ones and those in stages included, as
+  // `effectiveScroller` climbs to it.
+  const inside = (body) => {
+    const found = [];
+    const visit = (node) =>
+      eachRenderedElement(
+        node,
+        (child) => {
+          found.push(...(byBody.get(child) ?? []));
+          visit(child);
+        },
+        stagedRoot,
+      );
+    visit(body);
+    return found;
   };
-  if (viewportChanged || !resized)
+  if (viewportChanged || !asked)
     for (const region of registered().values()) measure(region);
   else {
     readMarks();
-    for (const host of resized) measureWith(byHost.get(host) ?? []);
+    const covered = new Set();
+    for (const region of [
+      ...asked,
+      ...[...nearby].flatMap((body) => byBody.get(body) ?? []),
+    ])
+      if (measure(region) && !covered.has(region))
+        for (const inner of inside(region.body)) {
+          covered.add(inner);
+          measure(inner);
+        }
   }
   const now = pageGeometry();
   const previousPage = pageSeen;
@@ -633,8 +655,9 @@ function measureRegions(resized) {
   pageSeen = now;
   if (shifted.length) notify({ phase: "shift", shifted });
 }
+const stagedRoot = (host) => stageOf(host) ?? openRoot(host);
 const sizes = sizeObserver((entries) =>
-  measureRegions(entries.map(({ target }) => target)),
+  measureRegions(entries.flatMap(({ target }) => byHost.get(target) ?? [])),
 );
 sizes.observe(pageScroller);
 // A flowing region need not resize when only the window's height changes.

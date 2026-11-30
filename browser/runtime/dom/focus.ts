@@ -114,18 +114,18 @@ type FocusRestore = (...standIns: StandIn[]) => boolean | PromiseLike<boolean>;
 // element, Tab stops over a long listing take Firefox longer than with the array. A
 // walk given `until` stops at the first element it answers true for, and says whether it
 // met one.
+const outOfOrder = (host: Element) => {
+  const tabIndex = host.getAttribute("tabindex");
+  return host.shadowRoot !== null && tabIndex !== null && parseInt(tabIndex) < 0;
+};
 function walkRendered(
   node: Element | Document | ShadowRoot,
   until: (child: Element) => boolean,
 ): boolean {
-  return eachRenderedElement(node, (child) => {
-    if (until(child)) return true;
-    const tabIndex = child.getAttribute("tabindex");
-    return (
-      !(child.shadowRoot && tabIndex !== null && parseInt(tabIndex) < 0) &&
-      walkRendered(child, until)
-    );
-  });
+  return eachRenderedElement(
+    node,
+    (child) => until(child) || (!outOfOrder(child) && walkRendered(child, until)),
+  );
 }
 function renderedElements(node: Element | Document | ShadowRoot) {
   const into: Element[] = [];
@@ -154,10 +154,19 @@ const takesTabStop = (node: Element) =>
 // rendered.
 export const tabStops = (root: Element | Document | ShadowRoot) =>
   renderedElements(root).filter(takesTabStop);
-// Whether any control inside `root` takes a Tab stop right now, asked of its controls only
-// until one does, so a box holding many widgets is asked as few as precede its first stop.
-export const holdsTabStop = (root: Element | Document | ShadowRoot) =>
-  walkRendered(root, takesTabStop);
+// Whether any control inside `root` takes a Tab stop right now. The control holding focus
+// answers first where it is one and stands in `root` as the walk reaches it, as it does
+// when a keystroke in it brings the question; otherwise the walk asks the controls only
+// until one does.
+export function holdsTabStop(root: Element) {
+  const at = deepFocus();
+  if (at && takesTabStop(at))
+    for (let up = renderedParent(at); up; up = renderedParent(up)) {
+      if (up === root) return true;
+      if (outOfOrder(up)) break;
+    }
+  return walkRendered(root, takesTabStop);
+}
 
 // Put the user on an element, saying what moved them there. Every focus the runtime and
 // the packages place goes through here (the lint `architecture/placements` refuses a

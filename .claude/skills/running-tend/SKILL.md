@@ -406,9 +406,9 @@ and run `pnpm install`:
   lets Leaf delete code, and adapt callers to type or API changes.
 - Run `pnpm run build:browser`, `pnpm run check`, and focused browser tests for
   surfaces the upgrade or simplifications touch.
-- Push to the open bot pull request, or open one where none is open, naming `main`'s
-  SHA and the new one, a compare link between them, the `packages/ui` changes in that
-  range relevant to Leaf, any simplifications made, and the checks run. Where an
+- Push to the open bot pull request, or open one where none is open, naming Leaf's
+  `main` pin and the new SHA, a compare link between them, the `packages/ui` changes in
+  that range relevant to Leaf, any simplifications made, and the checks run. Where an
   upstream change introduces a tradeoff or regression that needs a maintainer call,
   assign the maintainer instead of working around it.
 

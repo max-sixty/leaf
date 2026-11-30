@@ -950,7 +950,8 @@ summary {
      the work ends. */
   color: color-mix(in srgb, var(--lf-ink) 50%, transparent);
 }
-.lf-thread-working[data-lf-live] .lf-thread-working-words {
+.lf-thread-working[data-lf-live] .lf-thread-working-words,
+.lf-thread-name-pending {
   animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
 }
 /* A thread's name while its title is on its way (records/thread/messages.js, `threadHeading`):
@@ -959,7 +960,6 @@ summary {
 .lf-thread-name-pending {
   font-weight: 400;
   color: color-mix(in srgb, var(--lf-ink) 50%, transparent);
-  animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
 }
 /* Untitled, on the head line of a thread no title is coming to (`viewHeading`): Leaf's
    words, in the ink of words that stand in for what isn't there yet. */
@@ -1145,11 +1145,6 @@ summary {
 .lf-thread-jump:focus {
   opacity: 1;
   visibility: visible;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lf-thread-jump[data-lf-jump] {
-    transition: none;
-  }
 }
 .lf-thread-meta-actions {
   display: inline-flex;

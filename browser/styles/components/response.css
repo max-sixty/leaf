@@ -682,8 +682,10 @@ leaf-composition-field,
    the symbol's face, Save in its press's accent (input.js, `data-lf-tone`). */
 .lf-msg-controls:has(> .lf-msg-edit-actions)::before {
   opacity: 1;
+  transition: none;
 }
 .lf-msg-edit-actions {
+  --lf-msg-control-fade: none;
   display: flex;
   gap: var(--lf-msg-edit-gap);
   font: var(--lf-font-small);

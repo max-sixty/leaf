@@ -780,23 +780,33 @@ test("a shadow widget shows its authored children until its root draws, on each 
   try {
     // The host answered and has not set `state`, so the root waits for it.
     document.body.append(el);
+    // A theme style inserted beside the widget's box survives waiting, mounting,
+    // teardown and reconnection without being cleared by Effect UI.
+    const style = document.createElement("style");
+    style.setAttribute("data-lf-gen", "1");
+    el.shadowRoot?.prepend(style);
     assert.equal(shown(el), undefined);
     assert.equal(waiting(), 1);
+    assert.equal(style.parentNode, el.shadowRoot);
     el.state = { decide: { value: "ship" } };
     await Promise.all(pending.splice(0));
     assert.equal(shown(el), "ship");
-    // The root's drawing takes the waiting slot's place.
+    // The root's drawing takes the waiting slot's place and leaves the theme sibling.
     assert.equal(waiting(), 0);
+    assert.equal(style.parentNode, el.shadowRoot);
     // Away long enough for its root to close, it waits again as it returns.
     el.remove();
     await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(style.parentNode, el.shadowRoot);
     document.body.append(el);
     assert.equal(shown(el), undefined);
     assert.equal(waiting(), 1);
+    assert.equal(style.parentNode, el.shadowRoot);
     el.state = { decide: { value: "hold" } };
     await Promise.all(pending.splice(0));
     assert.equal(shown(el), "hold");
     assert.equal(waiting(), 0);
+    assert.equal(style.parentNode, el.shadowRoot);
   } finally {
     document.removeEventListener("lf-connect", answer);
     el.remove();

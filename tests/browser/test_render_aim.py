@@ -657,7 +657,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
 SIDE_COMMENT = """() => {
   const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
   const field = document.querySelector('.lf-fab-input');
-  const send = document.querySelector('.lf-fab-bar .lf-compose-field > button:not([hidden])');
+  const send = document.querySelector('.lf-fab-bar .lf-compose-submit');
   return {top: bar.top, bottom: bar.bottom, field: field.getBoundingClientRect().top,
           height: field.getBoundingClientRect().height, scrolled: field.scrollTop,
           send: send.getBoundingClientRect().top};
@@ -904,7 +904,6 @@ def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(
     page.keyboard.press("Tab")
     expect(field).not_to_be_focused()
     assert box.evaluate("node => getComputedStyle(node, '::after').content") == "none"
-    page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+Tab")
     expect(field).to_be_focused()
     assert page.evaluate("() => __lfHeld.some(motion => motion.playState === 'paused')")

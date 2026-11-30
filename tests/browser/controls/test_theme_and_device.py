@@ -185,6 +185,32 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
         "fold": 170,
         "agent": 910,
     }
+    # Under reduced motion, state.css collapses durations to 0.01ms without setting
+    # `animation: none` (so `animationend` cleanup still fires) and preserves anti-flicker
+    # delays such as `[aria-busy="true"]`'s 200ms grace period.
+    page.emulate_media(reduced_motion="reduce")
+    reduced = page.evaluate("""() => {
+      const chrome = document.querySelector('.lf-chrome');
+      const arrival = document.createElement('button');
+      arrival.className = 'lf-margin-face';
+      arrival.dataset.lfAgentArrival = '1';
+      const busy = document.createElement('button');
+      busy.setAttribute('aria-busy', 'true');
+      chrome.append(arrival, busy);
+      const arrivalStyle = getComputedStyle(arrival);
+      const busyStyle = getComputedStyle(busy);
+      const out = {
+        name: arrivalStyle.animationName,
+        duration: Number.parseFloat(arrivalStyle.animationDuration),
+        busyDelay: busyStyle.animationDelay,
+      };
+      arrival.remove();
+      busy.remove();
+      return out;
+    }""")
+    assert reduced["name"] != "none", reduced
+    assert 0 < reduced["duration"] <= 0.001, reduced
+    assert reduced["busyDelay"] == "0.2s", reduced
 
 
 def test_motion_preference_changes_are_heard_without_reloading(browser, serve):

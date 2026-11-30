@@ -6885,7 +6885,10 @@ def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
           return false;
         }"""
     )
+    # The count stays busy while the search still finds, and says so no longer once
+    # it ends, so a listener hears it once.
     expect(status).to_have_text("1 of 1")
+    expect(status).to_have_attribute("aria-busy", "true")
     page.keyboard.press("Shift+Tab")
     expect(status).to_have_text("1 of 1")
     expect(page.locator(".lf-live")).to_have_text("Searching")
@@ -6901,6 +6904,7 @@ def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
         }"""
     )
     expect(status).to_have_text("2 of 4")
+    expect(status).not_to_have_attribute("aria-busy", re.compile(".*"))
 
 
 def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser, serve):

@@ -4,10 +4,11 @@
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
    owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
    services, under a scope of its own, and reports a root that fails, and each later
-   one gives the root its props. Every draw keeps the user's place in the view
+   one gives the root its props. Every draw holds the user's place in the view
    (`keepAcross`), and so does every draw a widget's element starts (effect-widget.ts),
-   so a redraw that takes away the control the user is on hands them on, whichever
-   view it is.
+   so the user stays on a control a redraw keeps, whichever view it is, and one that
+   takes their control away hands them to what its owner names: the node its key now
+   marks, or a stand-in.
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container`, an empty node the caller owns, with

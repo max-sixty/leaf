@@ -308,7 +308,8 @@ lf-text-document iframe.lf-text-document-preview {
   inline-size: 100%;
   block-size: var(--lf-bound, 28rem);
   border: 0;
-  background: white;
+  color-scheme: light;
+  background: Canvas;
 }
 @media screen {
   lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]) {

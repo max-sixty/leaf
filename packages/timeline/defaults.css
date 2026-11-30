@@ -168,7 +168,7 @@ lf-event::before {
   inset-block-end: 6px;
   block-size: 10px;
   inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-axis-edge)));
-  border-radius: 3px;
+  border-radius: var(--lf-r-s);
   border: 1px solid var(--lf-timeline-tone);
   box-sizing: border-box;
   /* Done up to the playhead, open after it. */

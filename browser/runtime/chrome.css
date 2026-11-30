@@ -86,7 +86,8 @@
    aria-busy also marks reading content (messages, drafts, and uploading editors):
    their text stays readable, and their receipt or progress cursor carries the wait. */
 :is(button, [role="button"])[aria-busy="true"] {
-  animation: lf-runtime-4f3c2a8d-working 140ms linear 200ms both;
+  animation: lf-runtime-4f3c2a8d-working var(--lf-motion-working) linear
+    var(--lf-motion-working-delay) both;
 }
 /* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, surfaces.css)
    answers which item a press takes, and the hand over it that a press takes one.
@@ -141,6 +142,7 @@ html[data-lf-draw-mode] {
   :scope {
     --lf-motion-box-resize: 300ms;
     --lf-motion-hint-confirm: 160ms;
+    --lf-motion-preview-in: 90ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
      its outline grown by its shadow's reach, holding a ring and a fill inside it cut to
@@ -187,7 +189,6 @@ html[data-lf-draw-mode] {
     pointer-events: none;
     overflow: hidden;
     color: var(--lf-ink);
-    --lf-region-dim: rgb(0 0 0 / 40%);
   }
   /* The box is the exact crop; its outline paints outside those pixels, in the
      user's ink, since the user draws it. Until a drag or an arrow key draws one, the
@@ -476,7 +477,7 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer-head {
     position: relative;
-    z-index: 1501;
+    z-index: 1;
     background: var(--lf-card);
     display: flex;
     align-items: center;
@@ -543,7 +544,7 @@ html[data-lf-draw-mode] {
   }
   .lf-media-viewer-caption {
     position: relative;
-    z-index: 1501;
+    z-index: 1;
     background: var(--lf-card);
     max-width: none;
     text-align: center;
@@ -1059,7 +1060,7 @@ html[data-lf-draw-mode] {
   :is(.lf-at-work-bar, .lf-change-bar) {
     position: absolute;
     pointer-events: none;
-    border-radius: 1.5px;
+    border-radius: 999px;
   }
   .lf-at-work-bar {
     background: var(--lf-accent);
@@ -1321,7 +1322,7 @@ html[data-lf-draw-mode] {
     overflow-wrap: anywhere;
   }
   .lf-preview[data-lf-fade] > .lf-preview-face {
-    transition: opacity 90ms ease;
+    transition: opacity var(--lf-motion-preview-in) ease;
     @starting-style {
       opacity: 0;
     }

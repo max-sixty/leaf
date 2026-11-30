@@ -589,9 +589,11 @@ holds the measurement.
   attributes, stay the library's.
   Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,
   `test_the_kernel_styles_no_class_a_page_coins`.
-- **A face used twice is a token or a shared rule.** A lift names one of the theme's
-  heights, `--lf-raise-1` to `--lf-raise-3` (`styles/tokens.css`). Check:
-  `test_every_lift_names_one_of_the_theme_s_heights_cast_in_the_scheme_s_ink`.
+- **A face used twice is a token or a shared rule.** Colours, corner radii, motion
+  timings, page-layer `z-index` values and lifts (`--lf-raise-1` to `--lf-raise-3`)
+  name tokens in `styles/tokens.css` rather than raw values or call-site
+  `prefers-color-scheme` overrides. Checks: `tests/model/test_theme_tokens.py` and
+  `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
 - **Words share a baseline by layout alone.** A row whose words must stand on one
   baseline aligns its items by baseline or sets the words in one face. A row that
   centres words of two sizes leaves their baselines apart by a fraction of the

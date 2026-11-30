@@ -93,6 +93,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
+import { overlaps } from "../../dom/rect.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -126,7 +127,7 @@ import { readReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -511,7 +512,9 @@ export function createGoToSequence({
   );
   const GO_TO_HINT_KEYS = HINT_KEYS.filter((key) => !STRUCTURAL_KEYS.has(key));
   // The page keys targets have worn as their codes since the sequence armed
-  // (`namedKey`), which the map answers beside its letters (`navigation.target`).
+  // (`namedKey`), which the map answers beside its letters (`navigation.target`). Until
+  // the map is read none is (hints.js, `arm`), so one typed sooner closes the sequence
+  // and does on the page what taking the target that wears it would do.
   /** @type {string[]} */
   let pageCodes = [];
   // The keys that reach the page's controls and commands from where the user stood as
@@ -563,16 +566,40 @@ export function createGoToSequence({
           .filter(Boolean)
           .join(" ")
       : "";
+  // What the walk says a target is (`describe`): the label its author or the platform
+  // gives it, else its words, else its kind. Read as the walk reaches the target rather
+  // than as the map is read, since reading words can walk the passage a target stands
+  // in, and the map is read on every press of `g`.
+  /** @param {{member: Element, kind: string}} candidate */
+  const saysOf = ({ member, kind }) =>
+    member.getAttribute("aria-label")?.trim() ||
+    nativeLabelWords(member) ||
+    waLabelWords(member) ||
+    addressableSays(member) ||
+    placeholderWords(member) ||
+    visibleWords(member) ||
+    kind;
 
   function visibleCandidates() {
     standPageJumps();
     const placement = keyBadgePlacement();
+    const view = layoutWindow();
     /** @type {Set<Element>} */
     const seen = new Set();
     const found = [];
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
+        // A member whose box shares no pixel with the window is unseen, as `badgeBox`
+        // would find, and reading its box costs less than any test below, each of which
+        // reads its ancestors or the rendered stack: so those tests run for what the
+        // window shows, not for every member of the page. Its box is read at once rather
+        // than from an observer, which answers a frame late for a member shown in this
+        // very reading, as a page jump standing again here is. A member in content the
+        // browser skips, as in a closed tab, is unseen too, and is asked first, since
+        // reading its box would make the browser lay out what it skips
+        // (lib/shadow-tree.js, `drawn`).
+        if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
         // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
         // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's
@@ -600,16 +627,8 @@ export function createGoToSequence({
             ? fieldAnchor(member, rect)
             : (drawnBox(member, rect) ?? rect);
         seen.add(member);
-        const says =
-          member.getAttribute("aria-label")?.trim() ||
-          nativeLabelWords(member) ||
-          waLabelWords(member) ||
-          addressableSays(member) ||
-          placeholderWords(member) ||
-          visibleWords(member) ||
-          candidate.kind;
         const named = namedKey(member, candidate.presses);
-        found.push({ ...candidate, order, rect, at: { left, top }, says, named });
+        found.push({ ...candidate, order, rect, at: { left, top }, named });
       }
     /** @typedef {{rect: {top: number, left: number}, order: number}} Placed
      * @param {Placed} left @param {Placed} right */
@@ -766,7 +785,7 @@ export function createGoToSequence({
       candidate.go();
     },
     words: {
-      describe: (candidate) => `${candidate.kind}, ${candidate.says}`,
+      describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
       all: "All go-to hints.",
     },
   };
@@ -791,11 +810,14 @@ export function createGoToSequence({
     goToActive = on;
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter = null;
+    // The page's jumps stand as the sequence arms and go as it rests, so the map read
+    // for a key before the scene is drawn (hints.js, `arm`) moves none: a key that read
+    // and took a target in one press would stand a jump and put it away again.
+    standPageJumps();
     if (!on) {
       pageKeys = null;
       pageCodes = [];
       hints.disarm();
-      standPageJumps();
       return repaint();
     }
     // The chips are the eye's copy; the sequence itself is spoken, or the context change is silent
@@ -835,11 +857,12 @@ export function createGoToSequence({
   // Hint chips show the eye that the sequence waits for a key. Where none shows, the
   // page's targets or a filter's being out of view, the field says so for as long as
   // the sequence waits, which is useful state, not a four-second event; without it the
-  // next key would go to Go-to with nothing on screen saying so. The candidate map is
-  // the reading the hint session already holds; using it here keeps the shortcut repaint
-  // out of the expensive visibility and hit-test pass.
+  // next key would go to Go-to with nothing on screen saying so. Whether the map holds a
+  // member is the hint session's answer from the reading it already holds, which keeps
+  // the shortcut repaint out of the expensive visibility and hit-test pass; until the
+  // map is read the answer is that it may (`offered`), so the field says nothing yet.
   function goToStatus() {
-    if (!goToActive || hints.candidates().length) return null;
+    if (!goToActive || hints.offered()) return null;
     return `No visible ${targetFilter ? targetFilter.words[1] : "targets"}`;
   }
 
@@ -967,7 +990,7 @@ export function createGoToSequence({
       },
       ...hints.walkRows({
         id: "navigation.target",
-        when: () => (goToActive ? hints.candidates().length > 0 : targetCapability()),
+        when: () => (goToActive ? hints.offered() : targetCapability()),
         choose: {
           title: "go to target",
         },

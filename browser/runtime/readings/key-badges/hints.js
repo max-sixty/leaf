@@ -164,7 +164,7 @@ function nearestOpenTop(box, preferred, barriers, top, bottom, gap, admits) {
 // place `at` its seat is drawn from; each face is read there, and the answer is where
 // each seat stands (chip-seats.js), its `box` a barrier for a following pass. A chip
 // withheld for want of a seat that reads as its target's stays where it was drawn, its
-// seat hidden rather than removed (`reveal`), so a pass that changes nothing moves
+// seat hidden rather than removed (`revealed`), so a pass that changes nothing moves
 // nothing. `placement` chooses the corner, before or above the target (`seatHints`).
 function spreadHints(seats, hints) {
   const band =
@@ -652,6 +652,8 @@ export function createHintSession({
   // Where the audible walk stands in `hinted()`, or -1 when no hint has been heard.
   let at = -1;
   let stale = false;
+  // Whether an armed map is yet to be read (`arm`).
+  let unread = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
   let mapped = [];
   // What the seats were measured against, until a new reading: the chrome's barriers,
@@ -738,6 +740,7 @@ export function createHintSession({
     return animateConfirm(ghost, putAway, duration);
   }
 
+  // A map not yet read has no chip seated to flash, so it finds no match.
   function confirm(code) {
     const match = hinted().find((candidate) => candidate.code === code);
     return Boolean(match && flashChip(match));
@@ -779,8 +782,18 @@ export function createHintSession({
     return animateConfirm(ghost, putAway, duration);
   }
 
-  const members = () => mapped;
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
+  // Reads a map armed but not yet read, for a key that needs it before the scene arming
+  // paints has been drawn (`arm`).
+  const ready = () => {
+    if (!unread) return;
+    unread = false;
+    hold(read());
+  };
+  // Whether the map may hold a member: until it is read, it may, so a caller's rows and
+  // words stand as they will for a map that holds members, and change only where the
+  // reading finds none.
+  const offered = () => unread || mapped.length > 0;
   const enabled = (candidate) => [...candidate.code].every(bindingEnabled);
   // Whether a plan's chip shows, the walk standing on `heard`.
   const shown = (plan, heard) => enabled(plan.candidate) || plan.candidate === heard;
@@ -830,16 +843,22 @@ export function createHintSession({
   // cover, and Tab would walk to it. Arming changes the scene too, in the frame it
   // paints: a decision's picks show again once their digits go. A panel view the user
   // opened as they pressed shows all its controls only once its fade has begun and the
-  // panel's box has reached its new size (`arriving`). Armed before then, the map is read
-  // at once, for a key typed meanwhile, and shows no chip (`paint`); it is read again
-  // once that scene is drawn and has arrived, unless a letter typed meanwhile holds it,
-  // so no code the user sees changes as the map settles. `then` hears what the map found
-  // then, unless the user has typed or walked meanwhile.
+  // panel's box has reached its new size (`arriving`). So the map is read once that scene
+  // is drawn and has arrived, and shows no chip before then (`paint`). A key typed
+  // meanwhile reads it at once (`ready`), and it is read again once the scene has
+  // arrived unless a letter typed meanwhile holds it, so no code the user sees changes
+  // as the map settles. Until it is read, the map may hold members (`offered`), so a
+  // caller's rows and words change once, where the reading finds none, rather than going
+  // as `g` is pressed and coming back as the chips show. `then` hears what the map found,
+  // unless the user has typed or walked meanwhile. Rejected: reading the map as it is
+  // armed as well, for a key typed in those frames, which tested every member in view
+  // twice on each arming.
   let reading = null;
   function arm(then = () => {}) {
     clearConfirm();
     armed = true;
-    hold(read());
+    hold([]);
+    unread = true;
     const drawn = (reading = armingDrawn(() => armed && reading === drawn));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
@@ -847,7 +866,8 @@ export function createHintSession({
       // A letter or a walk meanwhile has answered in its own words, which the map's
       // would cut off.
       const answered = prefix !== "" || at >= 0;
-      if (!prefix) readAgain();
+      if (unread) ready();
+      else if (!prefix) readAgain();
       if (!answered) then(candidates);
       repaint();
     });
@@ -856,6 +876,7 @@ export function createHintSession({
   function disarm() {
     armed = false;
     reading = null;
+    unread = false;
     hold([]);
     seats.clear();
   }
@@ -864,6 +885,7 @@ export function createHintSession({
   // its reading and its seats, and shows the members `kept` keeps with no letters typed.
   // It answers them, for a caller that speaks their number in this press.
   function narrow() {
+    ready();
     clearMiss();
     prefix = "";
     at = -1;
@@ -896,8 +918,9 @@ export function createHintSession({
   }
 
   function type(key) {
+    ready();
     const next = prefix + key;
-    if (!members().some(({ code }) => code.startsWith(next))) {
+    if (!mapped.some(({ code }) => code.startsWith(next))) {
       const stamp = miss.peek() + 1;
       miss.value = stamp;
       announce(`No hint ${next}. The current hints are unchanged.`);
@@ -918,6 +941,7 @@ export function createHintSession({
   }
 
   function walk(direction) {
+    ready();
     const targets = hinted();
     if (!hasRows(targets)) return;
     clearMiss();
@@ -947,7 +971,7 @@ export function createHintSession({
   // The walk's own rows, so both vocabularies offer Tab, Shift+Tab and Enter as one
   // declaration: each caller names them under `id`, says what taking a member does in
   // `choose`, and decides `when` the walk is offered.
-  function walkRows({ id, when = () => members().length > 0, choose }) {
+  function walkRows({ id, when = offered, choose }) {
     choosing = [
       {
         id: `${id}.choose`,
@@ -983,25 +1007,24 @@ export function createHintSession({
   }
 
   // Seats every member's chip where the seating puts it, whatever narrowing or character
-  // routes leave showing, and shows those that show (`reveal`), so a walk or a letter
+  // routes leave showing, and shows those that show (`revealed`), so a walk or a letter
   // that shows another chip finds it seated and drawn. A chip whose seat stood draws its
   // new face in Effect UI's flush (chip-seats.js), so the chips are measured once that
   // draw has committed, before the frame paints.
   function draw(plans, barriers) {
     const browsed = hinted()[at];
-    const drawn = plans.map((plan) => {
-      const seat = seats.draw(plan.face.key, chip(plan, browsed));
-      const element = identity(plan.candidate);
-      return {
-        seat,
-        element,
-        at: { left: plan.left, top: plan.top },
-        target: plan.target,
-        placement: plan.placement,
-        barriers: coverBoxes(element),
-        browsed: plan.candidate === browsed,
-      };
-    });
+    // What each member keeps clear of is read before any chip draws, so the reads share
+    // the layout the paint began with rather than each forcing one after a chip's write.
+    const kept = plans.map((plan) => coverBoxes(identity(plan.candidate)));
+    const drawn = plans.map((plan, index) => ({
+      seat: seats.draw(plan.face.key, chip(plan, browsed)),
+      element: identity(plan.candidate),
+      at: { left: plan.left, top: plan.top },
+      target: plan.target,
+      placement: plan.placement,
+      barriers: kept[index] ?? [],
+      browsed: plan.candidate === browsed,
+    }));
     drawnCurrent = browsed;
     const pass = (seatingDrawn = {});
     afterDraw(() => {
@@ -1009,7 +1032,6 @@ export function createHintSession({
       seatingDrawn = null;
       // The coded map is spread around the fixed chrome.
       const placed = plans.length ? spreadHints(seats, drawn) : [];
-      seats.place(placed);
       seating = {
         barriers,
         withheld: new Set(
@@ -1018,7 +1040,7 @@ export function createHintSession({
           ),
         ),
       };
-      reveal(showable(plans));
+      seats.place(placed, revealed(showable(plans)));
     });
   }
 
@@ -1064,18 +1086,20 @@ export function createHintSession({
     reveal(showing);
   }
 
-  // Shows the seats of `plans` but those withheld for want of a seat that reads as
-  // their targets' (`seatHints`), which stay where they were drawn, and hides every
-  // other.
-  function reveal(plans) {
+  // The keys of the seats that show: those of `plans` but those withheld for want of a
+  // seat that reads as their targets' (`seatHints`), which stay where they were drawn.
+  function revealed(plans) {
     const withheld = seating?.withheld;
-    seats.keepOnly(
-      new Set(
-        plans.flatMap(({ candidate, face }) =>
-          withheld?.has(candidate) ? [] : [face.key],
-        ),
+    return new Set(
+      plans.flatMap(({ candidate, face }) =>
+        withheld?.has(candidate) ? [] : [face.key],
       ),
     );
+  }
+
+  // Shows the seats of `plans` that show (`revealed`), and hides every other.
+  function reveal(plans) {
+    seats.keepOnly(revealed(plans));
   }
 
   function paint() {
@@ -1086,7 +1110,7 @@ export function createHintSession({
     // A page in flight, or a map whose arming hasn't yet been drawn (`arm`).
     const moving = scrolling() || scrollDrawn() !== null || reading !== null;
     const wasWalking = at >= 0;
-    const emptyBefore = mapped.length === 0;
+    const offeredBefore = offered();
     const detached = candidates.some((candidate) => !identity(candidate).isConnected);
     const barriers = coverBoxes();
     // Chrome the user has opened over the page, such as a panel view, covers other boxes
@@ -1104,7 +1128,7 @@ export function createHintSession({
     if (moving) return;
     // The keys were painted before a reading retired the browsed hint, and a map that
     // has just emptied or filled changes which of the caller's rows stand.
-    if ((wasWalking && at < 0) || emptyBefore !== (mapped.length === 0)) repaint();
+    if ((wasWalking && at < 0) || offeredBefore !== offered()) repaint();
   }
 
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
@@ -1131,13 +1155,13 @@ export function createHintSession({
     arm,
     armed: () => armed,
     backOneLetter,
-    candidates: members,
     confirm,
     confirmChord,
     disarm,
     invalidate,
     mount,
     narrow,
+    offered,
     paint,
     prefix: () => prefix,
     type,

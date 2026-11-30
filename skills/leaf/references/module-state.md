@@ -66,12 +66,12 @@ tells the widget of a change, so the current choice is in the component's Model,
 disclosure's fold, stays in the browser, and Leaf keeps it (below).
 
 A native `<details>` a widget draws holds its own fold, and Leaf keeps that fold for the
-tab where the view gives the disclosure `data-lf-open-key` as it creates it. The key is
-nonempty and used by no other value in this tab's store, such as the widget's id joined
-to the part the disclosure folds, and the view gives the same key whenever it draws that
-fold again. Leaf reads the key once, as it first sees the disclosure. Leave the key out
-where nothing makes it unique, as for a widget with no id. Page markup refuses the
-attribute: it is for disclosures a widget draws.
+tab where the view gives the disclosure `data-lf-open-key` as it creates it. The key
+is nonempty and names the fold among the disclosures the widget draws, such as the part
+it folds, and the view gives the same key whenever it draws that fold again. Leaf keeps
+it under the element of the widget that drew it, apart from the choices `KeepInTab`
+keeps, so it keeps nothing for a widget with no `id`. Leaf reads the key once, as it first sees the disclosure. Page markup refuses
+the attribute: it is for disclosures a widget draws.
 
 Leaf keeps the fold of a disclosure drawn as Leaf starts its widgets or later, which is
 every disclosure a widget draws, and restores it before the disclosure first paints,

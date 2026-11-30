@@ -782,6 +782,8 @@ class WebsiteCodexHarness:
         self.waiter_leases = {}
         self.stop_event = threading.Event()
         self.following_threads: set[str] = set()
+        # Each turn's follower while it runs, which `close` waits for.
+        self.followers: set[threading.Thread] = set()
 
     def prewarm(self) -> threading.Thread:
         """Start App Server behind HTTP readiness instead of the first agent request."""
@@ -853,14 +855,20 @@ class WebsiteCodexHarness:
         self.waiter_leases[thread_id] = lease
 
     def close(self) -> None:
-        """Stop the App Server and release this harness's listening proof."""
+        """Stop the App Server and release this harness's listening proof, and return
+        once each turn it followed has ended. A turn the stop cuts off receipts its
+        move as it ends, and the server's stop publishes the page only after this
+        returns (`close_on_signal`), so the receipt reaches the page store."""
         self.stop_event.set()
         with self.lock:
             for lease in self.waiter_leases.values():
                 release_lease(lease)
             self.waiter_leases.clear()
             self.process = None
+            followers = list(self.followers)
         self.server_resources.close()
+        for follower in followers:
+            follower.join()
 
     def _ensure_server(self) -> subprocess.Popen:
         if self.stop_event.is_set():
@@ -906,13 +914,17 @@ class WebsiteCodexHarness:
         return socket, result, pending
 
     def _follow(self, turn: HostedTurn, resources: ExitStack) -> None:
-        """Transfer the request's subscription to the turn's background follower."""
+        """Transfer the request's subscription to the turn's background follower.
+        The caller holds `self.lock` (`attach`)."""
         self.following_threads.add(turn.session_id)
+        follower = threading.Thread(
+            target=self._run_follow_turn, args=(turn,), daemon=True
+        )
+        self.followers.add(follower)
         try:
-            threading.Thread(
-                target=self._run_follow_turn, args=(turn,), daemon=True
-            ).start()
+            follower.start()
         except BaseException:
+            self.followers.discard(follower)
             self.following_threads.discard(turn.session_id)
             self._interrupt(turn.session_id, "", **agent_event_fields(turn.event_ids))
             close_session_turn(turn.session_id)
@@ -937,6 +949,8 @@ class WebsiteCodexHarness:
             completed = True
         finally:
             turn.record(HOSTED_TURN_RECORDS["following"], completed=completed)
+            with self.lock:
+                self.followers.discard(threading.current_thread())
 
     def _continue_page(self, page_dir: Path, excluding: tuple[str, ...]) -> None:
         """Start the page's next unanswered move, receipting each start that cannot.

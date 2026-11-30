@@ -22,8 +22,7 @@
  * widget's own folds through their nodes, and names its control Expand all while any
  * root is closed and Collapse all otherwise. A capture that keeps a root keeps its
  * node, and its fold. Leaf keeps
- * each root's fold for the tab, keyed by the widget's id and the root's key
- * (`data-lf-open-key`, module-state.md, "State only this tab keeps"), so a root that
+ * each root's fold for the tab under the root's key (`data-lf-open-key`, module-state.md, "State only this tab keeps"), so a root that
  * arrives again, after a reload, a thread view's reopen or a capture that took it
  * away, first paints folded as the reader left it.
  * Rows are keyed by call within their root, so a row the next capture keeps under the
@@ -167,7 +166,6 @@ const Document = Schema.declare(
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Document)),
-  id: Schema.String,
   diff: Schema.String,
 });
 
@@ -425,11 +423,7 @@ export const CallDiff = Html.component({
               .key(`group:${root.key}`)
               .class("lf-call-group")
               .attr("data-lf-call-group", root.key)
-              // Call diffs with no id would share keys, so one with no id gets none.
-              .attr(
-                "data-lf-open-key",
-                h.props.id ? `call-diff:${h.props.id}:${root.key}` : undefined,
-              )
+              .attr("data-lf-open-key", root.key)
               // Every root opens as it arrives, and Leaf restores the fold the tab
               // kept before it paints; no draw writes `open` again (`Folds`).
               .attr("open", "")
@@ -460,5 +454,5 @@ export const CallDiff = Html.component({
 
 defineWidget("lf-call-diff", CallDiff, {
   properties: ["value"],
-  inputs: (element) => ({ id: element.id, diff: element.getAttribute("diff") ?? "" }),
+  inputs: (element) => ({ diff: element.getAttribute("diff") ?? "" }),
 });

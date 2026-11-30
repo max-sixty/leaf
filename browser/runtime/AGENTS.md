@@ -20,12 +20,12 @@ bindings and scopes live in `dom/keyboard/AGENTS.md`.
 
 `../leaf.js` only boots the page: it imports the owner modules, each of which exports its
 capability, and starts them in the order "Startup and presentation" lists. Classic
-scripts run before any module. `runtime/prepaint.js` runs inline in every document,
+scripts run before any module. `prepaint.js` runs inline in every document,
 served or exported. It marks the interactive document, restores native reading state
 and reports startup failures. Content remains readable while modules load; controls
 activate through their owning widget lifecycle. A failure removes the interactive mark
 and names the reason in `data-lf-startup-error`.
-`runtime/bootstrap.js` runs in a served page only, stands the floating panel's row from
+`bootstrap.js` runs in a served page only, stands the floating panel's row from
 the first paint, holds keys pressed before upgrade and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
@@ -44,8 +44,8 @@ question", below, indexes the owners a caller asks, and `dom/keyboard/AGENTS.md`
 covers the keyboard's, in `dom/keyboard/`, `readings/key-badges/` and
 `panel/page-keys/`.
 
-`runtime/lib/frame-pass.js` runs every rendering callback in one pass per frame, the
-runtime's and each package's alike, and `runtime/base/rendering.js` counts that work in the
+`lib/frame-pass.js` runs every rendering callback in one pass per frame, the
+runtime's and each package's alike, and `base/rendering.js` counts that work in the
 settled reading. Schedule through the pass's `nextRender`, `nextFrame`, `cancelRender`
 and `sizeObserver`; lint refuses the browser's own, except `requestAnimationFrame` in a
 package, which is for motion that may run until the user stops it, such as playback,
@@ -68,7 +68,7 @@ that follows whether focus is in sight (`readings/user-place.js`, through `dom/g
 `whenChanges`).
 
 Lit owns template bindings and skips unchanged values. For imperative writes outside
-those bindings, use `keeps` in `runtime/lib/keeps.js`, whose header says what a redundant
+those bindings, use `keeps` in `lib/keeps.js`, whose header says what a redundant
 write costs. Give each value one writer, since two owners that set it in turn rewrite
 it whenever either paints. Checks: `tests/write_watch.js`
 fails a write that changes nothing, and `scroll_findings` in `test_page_fixture_renders` fails a
@@ -87,7 +87,7 @@ these rules on every corpus page.
 
 The runtime's modules stand in import layers, and a module names only modules of its
 own layer and of the layers below it, whether it imports them or names their types.
-Each layer is a directory of `runtime/`, apart from two. The entry points form the top
+Each layer is a directory of `browser/runtime/`, apart from two. The entry points form the top
 layer at the runtime's top level, since pages, packages and the server load them by
 served path. The library (`lib/`) keeps its served path and belongs to the bottom layer.
 `runtimeLayers` in `../../eslint.config.mjs` lists the layers and says what to do when a
@@ -97,7 +97,7 @@ module names one above its own.
 
 Web code that packages share with one another or with the runtime has one home that
 any of them can import, so that no package copies it and it adds nothing to Leaf's
-interface. `runtime/lib/` is that home. It holds code that keeps none of the page's
+interface. `lib/` is that home. It holds code that keeps none of the page's
 state and calls nothing of Leaf's, such as a time axis's ticks or the words for a
 thrown value. A function that reads the page's state, the registry or anything else
 Leaf composes into a page is not library code, and stays in its owner behind
@@ -110,7 +110,7 @@ Leaf", says.
   helper's module joins the library, and the runtime imports the helper from there.
 - The runtime imports a library module by relative path. A package, a page and a
   render check import it by its served path, `/runtime/lib/<module>.js`.
-  `$public-modules` in `runtime/kernel-registry.json` admits a package's or a page's
+  `$public-modules` in `kernel-registry.json` admits a package's or a page's
   import, and lists every module of the directory
   (`../../tests/runtime/widget-api.test.mjs`).
 - A module holds one concern, and each importer names the module that holds what it
@@ -142,7 +142,7 @@ reads (root `AGENTS.md`, "The document starts state; the log changes it"):
 | the machine's other live pages                                                                                 | the server's `/api/pages` answer, read again only when a news look names another pages reading than the one last asked for (`host/live-leaves.js`, `hearPages`); it keeps no consistency with the page's own reading, and nothing this page reads waits for it                                                                                                                                |
 | the user's unsent drafts                                                                                       | the page server's drafts (`src/leaf/serving/drafts.py`), read again when a news look names another drafts store or version than the tab holds (`records/drafts.js`, `hearDrafts`); the tab's own copy holds only words the server hasn't taken yet                                                                                                                                            |
 | what the DOM shows                                                                                             | the presentation coordinator's renderer tickets and preparation regions                                                                                                                                                                                                                                                                                                                       |
-| when a document-wide renderer paints                                                                           | the DOM dependencies `PRESENTATION_DOM` in `runtime/state/semantic-state.js` declares                                                                                                                                                                                                                                                                                                         |
+| when a document-wide renderer paints                                                                           | the DOM dependencies `PRESENTATION_DOM` in `state/semantic-state.js` declares                                                                                                                                                                                                                                                                                                                 |
 | where each thread's passage is                                                                                 | `annotations/anchor-placement.js`, resolving its anchor in this version                                                                                                                                                                                                                                                                                                                       |
 | the line inside a target that a comment sits by                                                                | `readings/pointed-place.js` (`placePoints`); presentation only                                                                                                                                                                                                                                                                                                                                |
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                                                                                                                                         |
@@ -326,10 +326,10 @@ A fact Python and the browser both use, such as an event kind or how a page read
 text, has one home. Either one runtime owns it and sends it to the other as data, as
 the server sends its state in `/api/state`, whose type the build generates from
 `served_state/state.schema.json`, or the kernel registry
-(`runtime/kernel-registry.json`) declares it and both read the serving Leaf's copy:
-the browser imports it as a JSON module through `runtime/state/kernel-facts.js`, so no build
+(`kernel-registry.json`) declares it and both read the serving Leaf's copy:
+the browser imports it as a JSON module through `state/kernel-facts.js`, so no build
 stands between an edit and either reader. Only a fact the registry can't settle alone
-is generated, as `build/vendor.mjs` writes `runtime/lib/syntax-languages.js` from
+is generated, as `build/vendor.mjs` writes `lib/syntax-languages.js` from
 `$languages` and the grammars it bundles. Where runtime code must spell a value, a
 generated type such as `ServedWorkKind` makes a misspelling fail the type check. Where only a literal can carry
 the fact, as in a stylesheet's attribute selector, a check holds the spelling to the

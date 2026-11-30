@@ -41,7 +41,8 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { onPress, pressRecords } from "./focus.js";
-import { actionTemplate } from "../lib/icons.js";
+import { showAction } from "../lib/icon-paths.js";
+import { setChildren } from "./dom-children.js";
 import {
   closestAcross,
   isElement,
@@ -52,8 +53,7 @@ import {
   untilFound,
 } from "../lib/shadow-tree.js";
 
-import { keeps } from "../lib/keeps.js";
-import { html, render } from "/vendor/lit.js";
+import { keeps, keepsText } from "../lib/keeps.js";
 import { signal } from "/vendor/signals-core.js";
 import type { Signal } from "@preact/signals-core";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -454,16 +454,25 @@ export function responseAction<T extends HTMLElement>(
     control.setAttribute("aria-expanded", "false");
   if (behavior === "action") control.removeAttribute("aria-expanded");
   if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", label);
-  render(
-    html`${
-        action
-          ? actionTemplate(action)
-          : html`<span class="lf-response-action-glyph" aria-hidden="true"
-              >${glyph}</span
-            >`
-      }<span class="lf-response-action-space" aria-hidden="true"> </span
-      ><span class="lf-response-action-label">${label}</span>`,
-    control,
-  );
+  // The control holds its face alone: the symbol or the glyph, a space and the label,
+  // which the theme hides on a collapsed action. Each part stays once made, so a later
+  // call writes only what moved, as Suggest turning to Comment swaps the symbol and the
+  // words.
+  const part = (name: string, words: string, spoken = false) => {
+    const node =
+      control.querySelector(`:scope > .${name}`) ?? document.createElement("span");
+    keeps(node, "class", name);
+    keeps(node, "aria-hidden", spoken ? null : "true");
+    keepsText(node, words);
+    return node;
+  };
+  if (action) showAction(control, action);
+  setChildren(control, [
+    action
+      ? control.querySelector(":scope > svg[data-lf-icon]")!
+      : part("lf-response-action-glyph", glyph ?? ""),
+    part("lf-response-action-space", " "),
+    part("lf-response-action-label", label, true),
+  ]);
   return control;
 }

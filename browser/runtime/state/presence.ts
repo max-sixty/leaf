@@ -1,5 +1,5 @@
 // Every timestamp the page renders was written by its server. Keep the browser's one
-// measured offset here, beside the two public readings that depend on it, so no seat can
+// measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
 import { computed, signal } from "/vendor/signals-core.js";
 import { tick } from "./version-signal.js";

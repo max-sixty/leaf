@@ -20,7 +20,7 @@ import { commandScope, keys } from "/runtime/dom/keyboard/scopes.js";
 import { liveEl } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { afterDraw } from "/runtime/host/effect-root.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
 
 // Three letters, so a fourth link branches: a, s, da, ds.
 const KEYS = ["a", "s", "d"];

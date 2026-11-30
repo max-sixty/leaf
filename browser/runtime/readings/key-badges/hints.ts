@@ -48,7 +48,7 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { afterDraw } from "../../host/effect-root.js";
+import { afterDraw } from "../effect-root.js";
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { clamp, overlaps, overlapsAcross } from "../../dom/rect.js";
 import { chipSeats } from "./chip-seats.js";
@@ -560,7 +560,7 @@ const HintChipProps = Schema.Struct({
 const TAKE = keySequenceModel([
   { text: spell("Enter"), keys: [spell("Enter")], state: "neutral", spoken: "Enter" },
 ]);
-export const HintChip = Html.component({
+const HintChip = Html.component({
   name: "HintChip",
   props: HintChipProps,
   model: Schema.Struct({}),
@@ -576,10 +576,17 @@ export const HintChip = Html.component({
           .attr("data-lf-hint-native", current ? "Enter" : undefined)
           .children(KeySequence(h, TAKE))
       : h.span
-          .class("lf-key-badge lf-key-hint", className, current && "lf-current", inside && "lf-in")
+          .class(
+            "lf-key-badge lf-key-hint",
+            className,
+            current && "lf-current",
+            inside && "lf-in",
+          )
           .attr("data-lf-hint-code", code)
           .attrs(marks)
-          .children(KeySequence(h, keySequenceModel(progressSteps([...code], [...typed]))));
+          .children(
+            KeySequence(h, keySequenceModel(progressSteps([...code], [...typed]))),
+          );
   },
 });
 
@@ -670,6 +677,8 @@ export function createHintSession<C extends { code: string }>({
   // The draw whose chips are yet to be measured and seated (`draw`), which a newer
   // draw or reading replaces.
   let seatingDrawn: object | null = null;
+  // The member whose chip was last drawn as the one the walk stands on (`show`).
+  let drawnCurrent: C | undefined;
   const seats = chipSeats(layer, HintChip);
   // The row that takes the member the walk stands on (`walkRows`), whose key a heard
   // member says.
@@ -890,6 +899,7 @@ export function createHintSession<C extends { code: string }>({
         browsed: plan.candidate === browsed,
       };
     });
+    drawnCurrent = browsed;
     const pass = (seatingDrawn = {});
     afterDraw(() => {
       if (seatingDrawn !== pass) return;
@@ -934,12 +944,21 @@ export function createHintSession<C extends { code: string }>({
     );
   }
 
-  // Draws the chips of `plans` in the seats they stand in, and shows them (`reveal`).
+  // Draws the chips of the `plans` that show in the seats they stand in, and shows them
+  // (`reveal`). The chip last drawn as the one the walk stands on is drawn again where
+  // the walk has left it, though it no longer shows, so no hidden chip says it is where
+  // the user is.
   function show(plans: ReturnType<typeof layout>) {
     const heard = hinted()[at];
-    for (const plan of plans)
+    const showing = showable(plans);
+    const left =
+      drawnCurrent === heard
+        ? undefined
+        : plans.find(({ candidate }) => candidate === drawnCurrent);
+    for (const plan of left ? [...showing, left] : showing)
       if (seats.seated(plan.face.key)) seats.draw(plan.face.key, chip(plan, heard));
-    reveal(plans);
+    drawnCurrent = heard;
+    reveal(showing);
   }
 
   // Shows the seats of `plans` but those withheld for want of a seat that reads as
@@ -978,7 +997,7 @@ export function createHintSession<C extends { code: string }>({
     // A scroll holds the seats, and so does every paint while they stand, the map the
     // user has read keeping its faces up to date in them as they type or walk it.
     if (!moving && !standing(plans, barriers)) draw(plans, barriers);
-    show(showable(plans));
+    show(plans);
     if (moving) return;
     // The keys were painted before a reading retired the browsed hint, and a map that
     // has just emptied or filled changes which of the caller's rows stand.

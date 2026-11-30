@@ -16,7 +16,7 @@
    Given a chip component, the seats draw each chip with it (`draw`): a seat holds one
    Effect UI root for as long as it stands, mounted into it by its first draw, which
    draws at once, and given props by each later one, which draws in Effect UI's flush,
-   a microtask later (host/effect-root.js), so a caller that measures what a later
+   a microtask later (readings/effect-root.js), so a caller that measures what a later
    draw leaves waits with `afterDraw`. One root over every chip can't hold them, since
    a seat moves between the stands that carry it and out of the document while its
    target is far (`paintSet`). A seat's root closes as the seat goes. A caller that
@@ -24,7 +24,7 @@
 import { Cause, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
-import { mountRoot } from "../../host/effect-root.js";
+import { mountRoot } from "../effect-root.js";
 
 let chipLevel = 0;
 const plane = (target) => {

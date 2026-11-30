@@ -552,8 +552,10 @@ def open_go_to(tab: Tab) -> Goals:
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.page.keyboard.press("g")
     tab.quiet(600)
-    prefix = tab.page.evaluate(f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
-                               ".find((code) => code.length > 1)?.[0] ?? null")
+    prefix = tab.page.evaluate(
+        f"() => {CHIPS}.map((chip) => chip.dataset.lfHintCode ?? '')"
+        ".find((code) => code.length > 1)?.[0] ?? null"
+    )
     if prefix is None:
         raise click.ClickException("Go-to's map on this page holds no two-letter code")
     tab.target = {"prefix": prefix}

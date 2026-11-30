@@ -3,10 +3,10 @@ import test from "node:test";
 import { effect } from "/vendor/signals-core.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
-import { afterDraw } from "/runtime/readings/effect-root.js";
 
-// The card's view draws a microtask after it is presented (thread-view.js).
-const drawn = () => new Promise((committed) => afterDraw(committed));
+// The card's view draws a microtask after it is presented (thread-view.js), so a task
+// later its draws have committed.
+const drawn = () => new Promise((committed) => setTimeout(committed));
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.

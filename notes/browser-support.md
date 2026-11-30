@@ -128,8 +128,9 @@ Left as it is: a resize across the row breakpoint is a rare path, and it costs a
 4.5px gap. Avoiding it would bend the mark's float, which reserves the status band, or
 the floated chips, which align the titles of cards laid across. The gap needs the
 shadow root that #7437 removes. Until then, `CHROMIUM_RESIZE_GAPS` in
-`tests/journeys/test_render_gate.py` lets this one title's box change width by
-up to the space, and nothing else about it, in
+`tests/journeys/test_render_gate.py` lets this one title's box change its width
+(where the title wraps) or its x (where it fits one line, as on macOS) by up to the
+space, and nothing else about it, in
 `test_page_fixture_renders[alert-review]`'s two resize journeys.
 
 Recheck with this page in Playwright's Chromium: read `strong`'s first client rect

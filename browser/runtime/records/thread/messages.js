@@ -90,7 +90,6 @@ import { importWidgets, rememberPassageParts } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
-import { afterDraw } from "../../readings/effect-root.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { agentName, pageClaimed } from "../../state/semantic-state.js";
 
@@ -665,7 +664,7 @@ const authoredMessage = (message
 // reader's view, so opening it empties a thread on the page of its widgets.
 export const HOLDS = Object.freeze({ reader: 4, margin: 3, page: 2, aside: 1 });
 // A drawing of a message: its element, null before its first draw, the reading it drew,
-// and how its owner draws it again.
+// and how its owner draws it again, whose promise is that draw's.
 
 
 
@@ -683,40 +682,39 @@ const hidden = (view                  ) => {
 };
 const outranks = (a                  , b                  ) =>
   (a.model?.authoredRank ?? 0) > (b.model?.authoredRank ?? 0);
-function settleAuthored(key        ) {
+// The draws settling the widgets of `key` asks for.
+function settleAuthored(key        )                     {
   const drawings = authoredDrawings.get(key) ?? new Set();
   const holder = authoredHolders.get(key);
   const held = holder && drawings.has(holder) && !hidden(holder) ? holder : null;
   let best = null;
   for (const view of drawings)
     if (shown(view) && (!best || outranks(view, best))) best = view;
-  if (!best || best === holder || (held && !outranks(best, held))) return;
+  if (!best || best === holder || (held && !outranks(best, held))) return [];
   authoredHolders.set(key, best);
-  best.redraw();
-  if (holder && drawings.has(holder)) holder.redraw();
+  return [best.redraw(), ...(holder && drawings.has(holder) ? [holder.redraw()] : [])];
 }
 // The messages a drawing drew since the holders were last settled, which its owner
 // settles once that draw has committed (`settleDrawn`), since settling reads which
 // drawings are shown.
 const unsettled = new Set        ();
-// The latest settling, which resolves once the drawings it moved widgets between have
-// drawn again (`authoredSettled`).
+// Every settling so far, which resolves once the drawings each moved widgets between
+// have drawn again (`authoredSettled`).
 let settling                = Promise.resolve();
 /** Settle which drawing holds the widgets of each message drawn since the last
- * settling, once the draw its owner just started has committed. Each owner settles the
- * messages it drew, after its own draw. */
-export function settleDrawn() {
+ * settling, once `drawn`, the draw its owner just started, has committed. Each owner
+ * settles the messages it drew, after its own draw. */
+export function settleDrawn(drawn                  ) {
   if (!unsettled.size) return;
   const keys = [...unsettled];
   unsettled.clear();
-  settling = new Promise((settled) =>
-    afterDraw(() => {
-      for (const key of keys) settleAuthored(key);
-      // A drawing that gained or lost widgets asks its owner for a draw a microtask
-      // later (transcript.js), whose commit this waits for.
-      queueMicrotask(() => afterDraw(settled));
-    }),
-  );
+  // A drawing that gained or lost widgets asks its owner for a draw, whose commit this
+  // waits for. Each settling joins those before it, since a later one with no widgets
+  // to move ends sooner.
+  settling = Promise.all([
+    settling,
+    drawn.then(() => Promise.all(keys.flatMap(settleAuthored))),
+  ]).then(() => {});
 }
 /** Resolves once the widgets of every message drawn so far stand in the drawing that
  * holds them, as a reader that lands the user in what it drew waits for. */
@@ -857,13 +855,15 @@ let palettes = 0;
  * (message-edit.js), whether a kept rewrite waits, and whether this drawing holds the
  * message's widgets (`authoredHolders`). The rewrite's editor and the widgets are
  * retained nodes the view places in the boxes it draws for them. `node` finds the
- * message's element in what the view last drew, and `redraw` asks the drawing's owner
+ * message's element in what the view last drew, `redraw` asks the drawing's owner
  * to draw it again from the reading it drew last, as a drawing taking the widgets from
- * another does. */
+ * another does, and `committed` resolves once the draw the owner last started or asked
+ * for has committed. */
 export class MessageHandle                             {
   // The id of the reply's list of reactions, which its trigger names (reaction-strips.js).
            paletteId = `lf-reactions-${++palettes}`;
-           redraw            ;
+           redraw                        ;
+           committed                        ;
 
   #commands;
   #element                     = null;
@@ -879,10 +879,14 @@ export class MessageHandle                             {
 
   constructor(
     commands                                         ,
-    { redraw }                        ,
+    {
+      redraw,
+      committed,
+    }                                                                       ,
   ) {
     this.#commands = commands;
     this.redraw = redraw;
+    this.committed = committed;
   }
 
   // The message's element in what the view last drew, or null before its first draw.
@@ -936,6 +940,7 @@ export class MessageHandle                             {
           land: () => this.#drawn((node) => this.#commands.edit.land(node)),
           saved: () => this.#drawn((node) => this.#commands.edit.saved(node)),
           paint: () => this.#drawn((node) => this.#commands.edit.paint(node)),
+          committed: this.committed,
           previous: () => this.#commands.edit.previous(model.id),
           reveal: (caretLine) =>
             this.#drawn((node) => this.#commands.edit.reveal(node, caretLine)),
@@ -1007,7 +1012,7 @@ export class MessageHandle                             {
       ) {
         authoredHolders.set(key, this);
         // The drawing these widgets left draws the way here instead.
-        if (holding) holder.redraw();
+        if (holding) void holder.redraw();
       }
       unsettled.add(key);
     }
@@ -1036,7 +1041,7 @@ export class MessageHandle                             {
     }
     this.#commands.edit.opening(model, this);
     this.#drawn((node) => this.#commands.edit.paint(node));
-    afterDraw(() => {
+    void this.committed().then(() => {
       if (this.#editor) this.#editor.enter({ walked });
       else noRewrite(model.id);
     });

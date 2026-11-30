@@ -212,7 +212,7 @@ import {
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
-import { afterDraw, mountChrome } from "../readings/effect-root.js";
+import { mountChrome } from "../readings/effect-root.js";
 import { ErrorsList } from "./errors-list.js";
 import { VersionsList } from "./versions-list.js";
 import { el } from "../lib/elements.js";
@@ -314,6 +314,7 @@ import {
   tellDraft,
 } from "../records/drafts.js";
 import { textField } from "../annotations/composing/text-field.js";
+import { hint } from "../annotations/composing/field-frame.js";
 import {
   draftOf,
   standsAtItsBox,
@@ -1153,8 +1154,9 @@ export function createFloatingPanel({
   const status = () => statusReading() ?? CONNECTING;
   // Words drawn in their speakers' faces (base/voice.js), where the agent's sentence alone
   // carries response identity. Its renderer ref registers and retires that exact node
-  // with the shared exposure owner, wherever status stands: the field's placeholder
-  // slot, the menu, or the folded leaf's peek.
+  // with the shared exposure owner. This Lit form stands only while the panel's own Lit
+  // menu draws the status; the field's placeholder and the leaf's preview take the
+  // Effect UI form below (`statusNodes`).
   /** @param {import("../state/activity-words.js").Words} words */
   const statusParts = (words) =>
     [words].flat().map((part) => {
@@ -1180,11 +1182,12 @@ export function createFloatingPanel({
         >${part.text}</span
       >`;
     });
-  // The same words as the leaf's preview draws them, with its face's builder, the
-  // agent's sentence on a node whose exposure reports as the panel's own does.
-  /** @param {import("../state/activity-words.js").Words} words
-   * @returns {import("../base/preview-declaration.js").Draw} */
-  const previewedStatus = (words) => (h) =>
+  // The same words as an Effect UI view draws them, as the leaf's preview and the
+  // field's placeholder do, the agent's sentence on a node whose exposure reports as the
+  // panel's own does.
+  /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
+   * @param {import("../state/activity-words.js").Words} words */
+  const statusNodes = (h, words) =>
     [words].flat().flatMap((part) =>
       typeof part === "string" || !part.source
         ? voicedNodes(h, part)
@@ -1206,8 +1209,8 @@ export function createFloatingPanel({
               .children(part.text),
           ],
     );
-  // Each node of the agent's sentence is observed while the preview draws it, and let
-  // go as it stops.
+  // Each node of the agent's sentence is observed while a view draws it, and let go as
+  // it stops.
   const ObserveFeedback = Mount.make(
     "FloatingPanel.observeFeedback",
     {
@@ -1346,6 +1349,9 @@ export function createFloatingPanel({
   /** @param {HeldWords} words */
   const heldText = (words) =>
     words.map((part) => (typeof part === "string" ? part : part.key)).join("");
+  // The held keys as chips among Leaf's words. This Lit form stands only while the
+  // panel's own Lit mode chip and peek draw them; the field's placeholder takes the
+  // Effect UI form (`fieldHint`).
   /** @param {HeldWords} words */
   const heldParts = (words) =>
     words.map((part) =>
@@ -1500,10 +1506,13 @@ export function createFloatingPanel({
   // The thread's word is the one its view draws (`drawn`), held news included, as its
   // Resolve says it. The stance the user is in stands in the mode chip, beside its ✕
   // (`panelTemplate`).
+  // The editor draws it from its data (`leadNodes`); null, where the field says no
+  // turn, draws nothing.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn */
+   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn
+   * @returns {import("../records/composition-input.js").Hint | null} */
   function turnLead(key, input, drawn) {
-    if (fieldReading(key, input).says !== "turn") return "";
+    if (fieldReading(key, input).says !== "turn") return null;
     const thread = threadByKey(key);
     const { walk } = statusContextReading();
     const position = !walk
@@ -1517,9 +1526,35 @@ export function createFloatingPanel({
     const away = Boolean(position) && !currentLocationIn(host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
-    if (!word) return position && voiced(leafSays(position));
-    return voiced([word, ...(position ? [leafSays(` · ${position}`)] : [])]);
+    const lead = !word
+      ? position && leafSays(position)
+      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
+    return lead ? hint(leadNodes, lead) : null;
   }
+  // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
+  // `turnLead`): each drawing is one function for the panel's life, so a paint that
+  // gives equal data draws nothing.
+  /** @type {import("../records/composition-input.js").HintView<import("../state/activity-words.js").Words>} */
+  const leadNodes = (h, lead) => voicedNodes(h, lead);
+  /** @type {import("../records/composition-input.js").HintView<HeldWords>} */
+  const heldNodes = (h, held) => {
+    /** @type {(string | import("@effect/ui").View.Content<never>)[]} */
+    const nodes = [];
+    for (const part of held)
+      if (typeof part === "string") nodes.push(...statusNodes(h, leafSays(part)));
+      else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
+    return nodes;
+  };
+  /** @type {import("../records/composition-input.js").HintView<{standing: readonly (string | import("../base/voice.js").Said)[], rest: import("../state/activity-words.js").Words}>} */
+  const standingNodes = (h, { standing, rest }) => [
+    standing.length
+      ? h.span
+          .key("standing")
+          .class("lf-fp-standing")
+          .children(...statusNodes(h, standing))
+      : null,
+    ...statusNodes(h, rest),
+  ];
   // What the focused field says: the word it says at rest, as every comment box does
   // with the caret in, which the user chose over naming where the
   // words go, which a box beside its target or in its card repeats and cuts short. A
@@ -1545,28 +1580,25 @@ export function createFloatingPanel({
     return wordsText(words);
   }
   // The empty words drawn as parts in the editor's light tree, in their speakers'
-  // faces, where the status's exposure registers the agent's sentence (`statusParts`)
+  // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
   // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree. Null, for no
-  // words, leaves the native placeholder.
+  // which reaches the native placeholder inside the editor's closed tree: held keys as
+  // chips, or the status, with where the user stands drawn apart before it, so the ink
+  // a status that asks wears stays the status's (floating-panel.css). The editor draws
+  // them from their data (`heldNodes`, `standingNodes`). Null, for no words, leaves the
+  // native placeholder.
   /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn] */
+   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn]
+   * @returns {import("../records/composition-input.js").Hint | null} */
   function fieldHint(key, input, drawn = null) {
     const { says, words, lead } = fieldReading(key, input, drawn);
     const held = heldWords.value;
-    if (says === "held" && held) return heldParts(held);
+    if (says === "held" && held) return hint(heldNodes, held);
+    if (!wordsText(words)) return null;
     const parts = [words].flat();
-    // Where the user stands, before the status, is drawn apart from it, so the ink a
-    // status that asks wears stays the status's (floating-panel.css).
-    if (says === "status" && lead.length)
-      return standingParts(lead, parts.slice(lead.length));
-    return wordsText(words) ? standingParts([], parts) : null;
+    const standing = says === "status" ? lead : [];
+    return hint(standingNodes, { standing, rest: parts.slice(standing.length) });
   }
-  // One template with or without a stance's lead, so a stance coming or going
-  // updates the status's nodes in place rather than rebuilding equal ones.
-  /** @param {readonly (string | import("../base/voice.js").Said)[]} lead @param {import("../base/voice.js").Words} rest */
-  const standingParts = (lead, rest) =>
-    html`${lead.length ? html`<span class="lf-fp-standing">${statusParts(lead)}</span>` : nothing}${statusParts(rest)}`;
   // The page's own editor: the field where no thread is open.
   /** @type {{box: HTMLDivElement, input: ReturnType<typeof textField>, sync: () => void} | null} */
   let general = null;
@@ -2061,7 +2093,7 @@ export function createFloatingPanel({
    *   seatHeights: Map<string, number>,
    *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
    *   menuLines: { summary: number, explain: number } | null,
-   *   views: Map<string, {node: Element, root: {setProps: (props: any) => void}, close: () => void}>,
+   *   views: Map<string, {node: Element, view: import("../readings/effect-root.js").ChromeView<any, any>}>,
    * }} Opening
    */
   /** @returns {Opening} */
@@ -2090,16 +2122,14 @@ export function createFloatingPanel({
   /** @param {string} name @param {any} component @param {unknown} props
    * @param {(event: any) => void} onEmit */
   function drawnView(name, component, props, onEmit) {
-    const kept = opening.views.get(name);
-    if (kept) {
-      kept.root.setProps(props);
-      redrawn = true;
-      return kept.node;
-    }
-    const node = document.createElement("div");
-    const { root, close } = mountChrome(component, props, node, { onEmit });
-    opening.views.set(name, { node, root, close });
-    return node;
+    let kept = opening.views.get(name);
+    if (!kept) {
+      const node = document.createElement("div");
+      kept = { node, view: mountChrome(component, node, { onEmit }) };
+      opening.views.set(name, kept);
+    } else redrawn = true;
+    void kept.view.draw(props);
+    return kept.node;
   }
 
   // ---------- navigation ----------
@@ -2784,7 +2814,7 @@ export function createFloatingPanel({
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
     if (changed) {
-      for (const view of opening.views.values()) view.close();
+      for (const { view } of opening.views.values()) view.close();
       opening = freshOpening();
     }
     // Taking the panel away from a thread ends the editing session of its reply, as a
@@ -5409,9 +5439,9 @@ export function createFloatingPanel({
     // Geometry, native focus and reading regions consume the committed tree.
     for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
     // A view Effect UI draws (`drawnView`) commits its first draw as it mounts and the
-    // props a later paint gives it a microtask later, so where this paint gave a
+    // props a later paint gives it in Effect UI's flush, so where this paint gave a
     // standing one new props, the hold puts the user back, and the rows take their one
-    // stop, once that draw commits, unless the view has gone by then (`settle`).
+    // stop, once that draw commits, unless the view has gone by then.
     const settles = redrawn;
     redrawn = false;
     const restoreHold = () => {
@@ -5450,7 +5480,9 @@ export function createFloatingPanel({
     const painted = opening;
     if (!settles) roveRows();
     else
-      afterDraw(() => {
+      void Promise.all(
+        [...painted.views.values()].map(({ view }) => view.committed()),
+      ).then(() => {
         if (opening !== painted) return;
         restoreHold();
         roveRows();
@@ -5604,10 +5636,18 @@ export function createFloatingPanel({
       };
     if (passing()) return false;
     const fold = commandSteps(FOLD);
+    // The status as the preview reads it now, which its drawing keeps however late it
+    // draws.
+    const explained = status().explanationParts;
     return {
       name: "Unfold Leaf",
       keys: fold.length ? [fold] : [],
-      detail: [counts, pagePresented() && previewedStatus(status().explanationParts)],
+      detail: [
+        counts,
+        pagePresented() &&
+          ((/** @type {import("/vendor/effect-ui.js").Html.H<never>} */ h) =>
+            statusNodes(h, explained)),
+      ],
     };
   }
   // What stands open above the row, the menu as any view, is a step of the page's Escape,

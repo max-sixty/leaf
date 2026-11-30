@@ -1,6 +1,9 @@
-/** CodeMirror owns editing, selection, history and conflict presentation.
+/* Compiled from editor.ts by build/typescript.mjs; edit that file. */ /** CodeMirror owns editing, selection, history and conflict presentation.
  * The surrounding widget alone owns file revisions and disk writes.
  */
+
+
+
 import { langForPath, leafEditorView } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { syntaxNow } from "/runtime/lib/syntax-tokens.js";
@@ -49,8 +52,7 @@ import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
 const LeafEditorView = leafEditorView(codemirror);
 // Put the editor's scroller where a file was left, unless it stands there.
-/** @param {Element} port @param {{top: number, left: number}} at */
-const placeScroll = (port, at) => {
+const placeScroll = (port         , at                               ) => {
   if (scrollMoves(port, at)) port.scrollTo({ ...at, behavior: "instant" });
 };
 
@@ -128,40 +130,35 @@ const theme = EditorView.theme({
 // or a font style, is a tag, and a token takes the tags its style holds, which the
 // editor's highlighter styles as the theme does. A language loads with its grammar the
 // first time a file of it opens; a file in any other language reads as plain text.
-/** @typedef {ReturnType<Awaited<ReturnType<typeof syntaxNow>>["tokenize"]>} Tokenized
- * @typedef {{grammar: Tokenized["state"] | undefined, line: Tokenized["tokens"]}} LineState */
-/** @param {string} lang @returns {Promise<import("@codemirror/state").Extension>} */
-const colouredAs = async (lang) => {
+
+
+
+const colouredAs = async (lang        )                     => {
   const { tokenize, declarations } = await syntaxNow(lang);
   // The tokenizer runs inside CodeMirror's update, where a throw would take the
   // keystroke that reached the line with it, and every one after. A line it fails on
   // stays plain instead, and the failure is said once, where the render gate reads it.
   let failed = false;
-  /** @param {string} line @param {LineState["grammar"]} grammar @returns {Tokenized} */
-  const lineTokens = (line, grammar) => {
+  const lineTokens = (line        , grammar                      )            => {
     try {
       return tokenize(line, grammar);
     } catch (error) {
       if (!failed) console.error(`leaf: the ${lang} tokenizer failed`, error);
       failed = true;
-      return /** @type {Tokenized} */ ({ tokens: [], state: grammar });
+      return { tokens: [], state: grammar }             ;
     }
   };
   const named = new Map(
     declarations.map(([property, value], n) => [`${property}: ${value}`, `t${n}`]),
   );
-  /** @type {Record<string, Tag>} */
-  const tokenTable = {};
+  const tokenTable                      = {};
   for (const name of named.values()) tokenTable[name] = Tag.define();
   return [
     StreamLanguage.define({
       name: lang,
-      /** @returns {LineState} */
-      startState: () => ({ grammar: undefined, line: [] }),
-      /** @param {LineState} state */
-      copyState: ({ grammar, line }) => ({ grammar, line: [...line] }),
-      /** @param {import("@codemirror/language").StringStream} stream @param {LineState} state */
-      token(stream, state) {
+      startState: ()            => ({ grammar: undefined, line: [] }),
+      copyState: ({ grammar, line }           ) => ({ grammar, line: [...line] }),
+      token(stream              , state           ) {
         if (stream.sol())
           ({ tokens: state.line, state: state.grammar } = lineTokens(
             stream.string,
@@ -178,8 +175,7 @@ const colouredAs = async (lang) => {
         );
         return names.filter(Boolean).join(" ") || null;
       },
-      /** @param {LineState} state */
-      blankLine(state) {
+      blankLine(state           ) {
         state.grammar = lineTokens("", state.grammar).state;
       },
       tokenTable,
@@ -187,19 +183,16 @@ const colouredAs = async (lang) => {
     syntaxHighlighting(
       HighlightStyle.define(
         declarations.map(([property, value], n) => ({
-          tag: /** @type {Tag} */ (tokenTable[`t${n}`]),
+          tag: tokenTable[`t${n}`]       ,
           [property]: value,
         })),
       ),
     ),
   ];
 };
-/** @type {Map<string, Promise<import("@codemirror/state").Extension>>} */
-const loading = new Map();
-/** @type {Map<string, import("@codemirror/state").Extension>} */
-const loaded = new Map();
-/** @param {string} name */
-const loadLanguage = (name) => {
+const loading = new Map                            ();
+const loaded = new Map                   ();
+const loadLanguage = (name        ) => {
   let pending = loading.get(name);
   if (!pending) {
     pending = colouredAs(name);
@@ -214,8 +207,7 @@ const loadLanguage = (name) => {
 // line of its own, and in YAML as a new top-level key. The line states its indent
 // (`--lf-code-indent`), which CSS can't read: its leading spaces and tabs, in the
 // columns CodeMirror counts for them.
-/** @param {EditorView} view */
-const indents = (view) => {
+const indents = (view            ) => {
   const marks = [];
   for (const { from, to } of view.visibleRanges)
     for (let at = from; at <= to;) {
@@ -235,12 +227,11 @@ const indents = (view) => {
 };
 const hangs = ViewPlugin.fromClass(
   class {
-    /** @param {EditorView} view */
-    constructor(view) {
+
+    constructor(view            ) {
       this.decorations = indents(view);
     }
-    /** @param {import("@codemirror/view").ViewUpdate} update */
-    update(update) {
+    update(update            ) {
       if (update.docChanged || update.viewportChanged)
         this.decorations = indents(update.view);
     }
@@ -250,9 +241,8 @@ const hangs = ViewPlugin.fromClass(
 // The lines the last write from elsewhere changed, such as an agent's: shown until
 // the next one replaces them, and each until the reader edits that line, so a reader
 // whose file changed under them sees where. A file's first reading marks nothing.
-const fromElsewhere = Annotation.define();
-/** @type {import("@codemirror/state").StateEffectType<import("@codemirror/view").DecorationSet>} */
-const markWritten = StateEffect.define();
+const fromElsewhere = Annotation.define         ();
+const markWritten = StateEffect.define               ();
 const writtenLine = Decoration.line({ class: "lf-written" });
 // Where it took whole lines away: the line after the gap, or the last line where the
 // gap ends the file.
@@ -268,8 +258,7 @@ const written = StateField.define({
     if (transaction.annotation(fromElsewhere)) return marks;
     // The reader's edit takes the mark off each line it touches.
     const doc = transaction.state.doc;
-    /** @type {[number, number][]} */
-    const touched = [];
+    const touched                     = [];
     transaction.changes.iterChangedRanges((_fromA, _toA, from, to) =>
       touched.push([doc.lineAt(from).from, doc.lineAt(to).from]),
     );
@@ -287,15 +276,11 @@ const written = StateField.define({
 // "wo\nt" inserted after the "t" of "three", and one appended below "one" as "\ntwo"
 // after it. So each change is read as the whole lines it touches, before and after,
 // and the lines the two ends of that run share are left unmarked.
-/** @param {ChangeSet} changes @param {import("@codemirror/state").Text} before
- * @param {import("@codemirror/state").Text} after */
-const writtenMarks = (changes, before, after) => {
-  /** @type {Map<number, Decoration>} */
-  const marks = new Map();
-  /** @param {import("@codemirror/state").Text} doc @param {number} from @param {number} to */
-  const linesOf = (doc, from, to) => {
+const writtenMarks = (changes           , before      , after      ) => {
+  const marks = new Map                    ();
+  const linesOf = (doc      , from        , to        ) => {
     const first = doc.lineAt(from).number;
-    const texts = [];
+    const texts           = [];
     for (let n = first; n <= doc.lineAt(to).number; n++) texts.push(doc.line(n).text);
     return { first, texts };
   };
@@ -331,9 +316,11 @@ const undoHistory = new Compartment();
 // elsewhere undid to "agonent", which autosave would write to disk. So the edits before
 // a write from elsewhere belong to the version it replaced, whether the editor follows
 // the write or merges it into a draft, and whether the file is shown or kept.
-/** @param {EditorState} state @param {ChangeSet} changes @param {boolean} [mark]
- * @returns {import("@codemirror/state").TransactionSpec[]} */
-const writeFromElsewhere = (state, changes, mark = true) => [
+const writeFromElsewhere = (
+  state             ,
+  changes           ,
+  mark = true,
+)                    => [
   {
     changes,
     effects: [
@@ -348,12 +335,10 @@ const writeFromElsewhere = (state, changes, mark = true) => [
   },
   { effects: undoHistory.reconfigure(history()) },
 ];
-/** @param {EditorState} state @param {import("@codemirror/state").TransactionSpec[]} specs */
-const applied = (state, specs) =>
+const applied = (state             , specs                   ) =>
   specs.reduce((at, spec) => at.update(spec).state, state);
-/** The changes that turn `from` into `to`, in CodeMirror's terms.
- * @param {string} from @param {string} to */
-const changesBetween = (from, to) =>
+/** The changes that turn `from` into `to`, in CodeMirror's terms. */
+const changesBetween = (from        , to        ) =>
   ChangeSet.of(
     diff(from, to).map((change) => ({
       from: change.fromA,
@@ -363,19 +348,19 @@ const changesBetween = (from, to) =>
     from.length,
   );
 
-/** What the editor holds of one file while another is open (`suspend`).
- * @typedef {{state: import("@codemirror/state").EditorState,
- *   scroll: {top: number, left: number}}} KeptFile */
+/** What the editor holds of one file while another is open (`suspend`). */
+
+
+
+
 
 /** The text after folding `theirs`, a version of `base` written elsewhere, into
  * `ours`, the reader's edit of `base`, where the two changed lines apart from each
  * other; null where they changed the same or adjacent lines, which a line merge leaves
- * for the reader to compare.
- * @param {string} base @param {string} ours @param {string} theirs */
-export function mergeFileText(base, ours, theirs) {
+ * for the reader to compare. */
+export function mergeFileText(base        , ours        , theirs        ) {
   const lines = EditorState.create({ doc: base }).doc;
-  /** @param {string} text */
-  const changes = (text) =>
+  const changes = (text        ) =>
     diff(base, text).map((change) => ({
       from: change.fromA,
       to: change.toA,
@@ -389,7 +374,7 @@ export function mergeFileText(base, ours, theirs) {
     mine.some((a) => other.some((b) => a.first <= b.last + 1 && b.first <= a.last + 1))
   )
     return null;
-  const spec = (/** @type {typeof mine} */ list) =>
+  const spec = (list             ) =>
     ChangeSet.of(
       list.map(({ from, to, insert }) => ({ from, to, insert })),
       base.length,
@@ -401,9 +386,8 @@ export function mergeFileText(base, ours, theirs) {
 }
 
 /** What the editor keeps of a file while another is open, taken to `text`, written
- * elsewhere, as `follow` takes the open file.
- * @param {KeptFile} kept @param {string} text @returns {KeptFile} */
-export function followKept(kept, text) {
+ * elsewhere, as `follow` takes the open file. */
+export function followKept(kept          , text        )           {
   const changes = changesBetween(kept.state.doc.toString(), text);
   return {
     ...kept,
@@ -413,14 +397,9 @@ export function followKept(kept, text) {
 
 /** Create a file editor. External text changes use CodeMirror transactions,
  * mapping selection through the dependency's diff. Taking in text written elsewhere,
- * followed or merged, starts a new undo history (`writeFromElsewhere`).
- * @param {HTMLElement} parent
- * @param {{text?: string, filename?: string, original?: string | null, readOnly?: boolean,
- *   label?: string, description?: string, onChange?: (text: string) => void,
- *   onSave?: () => void}} [options]
- */
+ * followed or merged, starts a new undo history (`writeFromElsewhere`). */
 export function createEditor(
-  parent,
+  parent             ,
   {
     text = "",
     filename = "",
@@ -430,15 +409,23 @@ export function createEditor(
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
     onChange,
     onSave,
-  } = {},
+  }
+
+
+
+
+
+
+
+
+    = {},
 ) {
   const editable = new Compartment(),
     language = new Compartment(),
     hint = new Compartment();
   let shownHint = "";
   let readonly = readOnly,
-    /** @type {string | null | undefined} */
-    shownLanguage = null,
+    shownLanguage                            = null,
     conflict = original,
     replacing = false,
     // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
@@ -456,7 +443,7 @@ export function createEditor(
       ...(readonly ? { tabindex: "0" } : {}),
     }),
   ];
-  const state = (/** @type {string} */ value) =>
+  const state = (value        ) =>
     EditorState.create({
       doc: value,
       extensions: [
@@ -530,15 +517,13 @@ export function createEditor(
     });
   // Highlight in `name`'s language: at once where it has loaded, else plain until it
   // has, unless the editor has moved on to another file's language by then.
-  /** @param {string | null | undefined} name */
-  const showLanguage = (name) => {
+  const showLanguage = (name                           ) => {
     if (name === shownLanguage) return;
     view.dispatch({ effects: languageEffect(name) });
   };
   // The effect that gives the state shown `name`'s language where it has loaded, or
   // none until then, loading it to follow.
-  /** @param {string | null | undefined} name */
-  const languageEffect = (name) => {
+  const languageEffect = (name                           ) => {
     shownLanguage = name;
     const ready = name && loaded.get(name);
     if (name && !ready)
@@ -549,8 +534,7 @@ export function createEditor(
     return language.reconfigure(ready || []);
   };
   // Take the text through `changes`, written elsewhere (`writeFromElsewhere`).
-  /** @param {ChangeSet} changes @param {boolean} [mark] */
-  const write = (changes, mark) => {
+  const write = (changes           , mark          ) => {
     replacing = true;
     try {
       for (const spec of writeFromElsewhere(view.state, changes, mark))
@@ -561,8 +545,7 @@ export function createEditor(
   };
   // Adopt `value` as the file's text; `mark` marks the lines it changed as written
   // elsewhere, and otherwise every mark goes.
-  /** @param {string} value @param {boolean} mark */
-  const adopt = (value, mark) => {
+  const adopt = (value        , mark         ) => {
     if (value === view.state.doc.toString()) return;
     write(changesBetween(view.state.doc.toString(), value), mark);
   };
@@ -585,30 +568,25 @@ export function createEditor(
       : null;
   resize?.observe(view.scrollDOM);
   return {
-    /** @param {string} value */
-    set value(value) {
+    set value(value        ) {
       adopt(value, false);
     },
     // Take the text to `value`, a version written elsewhere, as `value` does, and mark
     // the lines it changed (`written`).
-    /** @param {string} value */
-    follow(value) {
+    follow(value        ) {
       adopt(value, true);
     },
     // What the editor would keep of `text` read afresh, for a file not yet shown.
-    /** @param {string} text @returns {KeptFile} */
-    keep(text) {
+    keep(text        )           {
       return { state: state(text), scroll: { top: 0, left: 0 } };
     },
     // Words an empty editor shows in place of the file, such as why no file is there.
-    /** @param {string} text */
-    set placeholder(text) {
+    set placeholder(text        ) {
       if (shownHint === text) return;
       shownHint = text;
       view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
     },
-    /** @param {boolean} value */
-    set readOnly(value) {
+    set readOnly(value         ) {
       if (readonly === value) return;
       readonly = value;
       view.dispatch({ effects: editable.reconfigure(readonlyExtension()) });
@@ -616,12 +594,10 @@ export function createEditor(
     get contentDOM() {
       return view.contentDOM;
     },
-    /** @param {string} label */
-    setLabel(label) {
+    setLabel(label        ) {
       showLanguage(langForPath(label));
     },
-    /** @param {string} value */
-    setConflict(value) {
+    setConflict(value        ) {
       if (conflict === value) return;
       conflict = value;
       const originalLength = getOriginalDoc(view.state).length;
@@ -633,16 +609,13 @@ export function createEditor(
     },
     // Everything the editor holds of one file, its text, selection, undo history and
     // scroll, for `resume` to put back when the reader returns to that file.
-    /** @returns {KeptFile} */
-    suspend() {
+    suspend()           {
       const { scrollTop, scrollLeft } = view.scrollDOM;
       return { state: view.state, scroll: { top: scrollTop, left: scrollLeft } };
     },
     // Show another file: what `suspend` kept of it, or else `text` with a history of
     // its own, read from the top. Neither is an edit, so neither reports a change.
-    /** @param {KeptFile | null} kept
-     * @param {string} text @param {string} name */
-    resume(kept, text, name) {
+    resume(kept                 , text        , name        ) {
       const next = kept?.state ?? state(text);
       const scroll = kept?.scroll ?? { top: 0, left: 0 };
       centred = -1;
@@ -660,8 +633,7 @@ export function createEditor(
     },
     // Put the caret at the start of line `number`, or the last line where the file is
     // shorter, and bring that line to the middle of the editor's view.
-    /** @param {number} number */
-    goToLine(number) {
+    goToLine(number        ) {
       const doc = view.state.doc;
       const { from } = doc.line(Math.min(Math.max(1, number), doc.lines));
       centred = from;
@@ -672,8 +644,7 @@ export function createEditor(
     },
     // Whether the caret stands on line `number`, or on the last line where the file is
     // shorter, as `goToLine` would put it.
-    /** @param {number} number */
-    caretOn(number) {
+    caretOn(number        ) {
       const { doc, selection } = view.state;
       return (
         doc.lineAt(selection.main.head).number ===

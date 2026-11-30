@@ -13,7 +13,7 @@ import { offerAction } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 
 import {
   contextAround,
@@ -68,7 +68,6 @@ import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Signal } from "@preact/signals-core";
-import type { Renderer } from "@effect/ui";
 import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
 import type { HintSessionOptions } from "../../readings/key-badges/hints.js";
@@ -249,7 +248,7 @@ export function createTargetPicker({
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
   // The search's count, once `mount` has mounted it.
-  let count: Renderer.Root<object, never, typeof SearchCountProps.Type> | null = null;
+  let count: ChromeView<typeof SearchCountProps.Type> | null = null;
 
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
@@ -444,7 +443,7 @@ export function createTargetPicker({
   }
 
   function presentSearchStatus() {
-    count?.setProps({
+    void count?.draw({
       query: searchQuery() !== "",
       total: matches.value.length,
       active,
@@ -1019,11 +1018,8 @@ export function createTargetPicker({
 
   function mount() {
     // The count stands for the page's life, and its root with it.
-    count = mountChrome(
-      SearchCount,
-      { query: false, total: 0, active: -1, finding: false },
-      pageSearchCount,
-    ).root;
+    count = mountChrome(SearchCount, pageSearchCount);
+    void count.draw({ query: false, total: 0, active: -1, finding: false });
     // Connect the native input at startup, hidden in the panel, so its first shadow
     // render is ready before a search gesture asks for focus (including on a phone).
     presentSearchField();

@@ -996,6 +996,7 @@ export function createGoToSequence({
             touch: false,
             when: () => atGoToTargets() && live(destination),
             runKey: (binding) => {
+              hints.confirm(spell(binding));
               setGoToSequence(false);
               commandRun(destination, binding)?.();
             },
@@ -1019,7 +1020,10 @@ export function createGoToSequence({
         // edge moves what `u` and `d` move, chosen and chained the same way.
         runKey: (binding) => {
           const edge = PAGE_EDGES.find((one) => one.binding === binding);
-          if (edge) goToEdge(edge);
+          if (edge) {
+            hints.confirm(spell(binding));
+            goToEdge(edge);
+          }
         },
       },
       {

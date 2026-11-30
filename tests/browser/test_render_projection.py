@@ -385,13 +385,15 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
     browser, serve, tmp_path, monkeypatch
 ):
-    """The premise the test below rests on, stated where it can fail on its own.
+    """The premise `tests/journeys/test_render_projection.py`'s
+    `test_the_render_gate_reads_a_page_that_has_finished_arriving` rests on, stated
+    where it can fail on its own.
 
     With nothing in the log to settle it, <lf-drift> keeps the offset its markup
     states for as long as the page is open, and its words sit over the paragraphs
-    under it. That is a page the covered-words reading reports — so the test below,
-    which serves this same markup and expects nothing, is measuring the gate's
-    patience rather than a page that was never broken."""
+    under it. That is a page the covered-words reading reports, so that test, which
+    serves this same markup and expects nothing, is measuring the gate's patience
+    rather than a page that was never broken."""
     url = serve(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )

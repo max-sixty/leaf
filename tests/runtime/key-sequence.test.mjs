@@ -7,7 +7,7 @@ import test from "node:test";
 import { Locator, Scene } from "@effect/ui/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { render } from "/vendor/lit.js";
-import { mountRoot } from "/runtime/host/effect-root.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
 import {
   KeySequence,
   keySequenceModel,

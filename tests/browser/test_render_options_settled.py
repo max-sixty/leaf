@@ -78,8 +78,8 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
 def test_a_comparison_mark_that_failed_on_return_keeps_following_the_comparison(
     browser, serve
 ):
-    """A tab strip whose render throws on its return reports that once
-    and still paints the next comparison: the failed reading stands, not the failure."""
+    """A tab set whose reading throws on its return reports that once and still
+    paints the next comparison: the failed reading stands, not the failure."""
     first = SETTLED_PAGE.replace(
         '<section id="transport-decision">',
         '<lf-tabs id="views"><lf-tab id="decision" label="Decision">'
@@ -104,14 +104,14 @@ def test_a_comparison_mark_that_failed_on_return_keeps_following_the_comparison(
     expect(mark).to_have_text("Δ1")
     # Turn off the settled comparison while the tabs are away. Returning to that
     # changed reading throws once; the next comparison must still update its mark.
+    # The tab set reads each tab's `summary` as it reads its inputs, so the first
+    # reading on return throws, and the next one, which the comparison starts, reads.
     page.evaluate("""() => {
         const views = document.getElementById('views');
-        const render = views.render;
-        views.render = function () {
-          // Subscribe before the deliberate failure so the next comparison can
-          // retry this same Lit element through its normal render boundary.
-          render.call(this);
-          delete this.render;
+        const tab = document.getElementById('decision');
+        tab.getAttribute = function (name) {
+          if (name !== 'summary') return Element.prototype.getAttribute.call(this, name);
+          delete this.getAttribute;
           throw new Error('the marks failed once');
         };
         window.detachedViews = views;

@@ -681,21 +681,25 @@ visible change").
 ## Renderers
 
 Leaf is moving everything it draws to Effect UI, so that every view is written,
-tested and maintained one way, and Lit and `LeafElement` leave the tree. Every widget,
-Leaf's bundled widgets and other authors' alike, is its declaration, plus an Effect UI
-component defined with `defineWidget` (`runtime/effect-widget.js`) if it draws
-anything. A widget that draws nothing, such as a group that only names what it holds,
+tested and maintained one way, and Lit and `LeafElement` leave the tree. Every content
+widget, Leaf's bundled widgets and other authors' alike, is its declaration, plus an
+Effect UI component defined with `defineWidget` (`runtime/effect-widget.js`) if it
+draws anything. A widget that draws nothing, such as a group that only names what it holds,
 has no module: Leaf sets on its element what its declaration states, such as its role
 and name. So the package interface holds one way to write a widget, and a new widget
-is written that way. Leaf's chrome,
+is written that way. Leaf's own elements that draw no view but act on the author's
+nodes, as `lf-suggestion` marks its slots and offers margin entries, stay plain custom
+elements on the protocol `runtime/host/element-integration.ts` states, since `Margin`
+couldn't carry what they offer without growing the package interface
+(`widgets/lf-suggestion.js` says what). Leaf's chrome,
 the views the runtime draws itself, such as the floating panel and Threads, moves too,
 one component at a time, since each component keeps one renderer (below). A chrome
 component has no element of its own: its owner mounts it into a node the runtime owns
 with `mountChrome` (`readings/effect-root.ts`; a widget's element mounts with
 `mountRoot`), gives it props, and hears what the user did from its events, as the Page
-Map does (`panel/page-map-dialog.ts`). Until the
-move ends, a widget may still be a `LeafElement` (`runtime/lib/leaf-element.js`),
-which draws with Lit, or a plain custom element, and the chrome still draws with Lit.
+Map does (`panel/page-map-dialog.ts`). Until the move ends, a widget with a view may
+still be a `LeafElement` (`runtime/lib/leaf-element.js`), which draws with Lit, or a
+plain custom element, and the chrome still draws with Lit.
 Each module's header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it

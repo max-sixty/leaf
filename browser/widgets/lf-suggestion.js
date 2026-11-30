@@ -19,21 +19,16 @@
  * reads rendered descendants when a project makes the target `display: contents`. A suggestion never creates a second RHS surface or
  * geometry model of its own.
  *
- * It is a plain custom element, since it draws no node of its own: its words are the
- * author's two slots, which the theme paints from the marks this module writes on them,
- * its controls are entries the margin draws, and its emphasis is highlight ranges. As
- * an Effect UI widget it would draw an empty box inside the author's inline content and
- * do all of this from Mounts on nodes its view never drew, and `Margin`
- * (effect-widget.ts) stands a contribution on its widget's element alone, where this
- * one perches on the containing passage once an accepted deletion leaves layout and
- * hands the user from the decision they pressed to its Undo.
- *
- * It speaks the widget protocol itself (module-widgets.md). It says `lf-connect` as it
- * connects, inside which Leaf sets its `state`. Each set of `state` draws at once, in
- * the setter, a press's included, since Leaf sets the reading that holds the press
- * before `lf-action` returns; so it says no `pending-task`, and a setter that throws is
- * Leaf's to report, with the failure shown after the slots. It records with `lf-action`
- * and `lf-undo`, and says `lf-commands` as what its keys offer moves. */
+ * It draws no view: its words are the author's two slots, which the theme paints from
+ * the marks this module writes on them, its controls are entries the margin draws, and
+ * its emphasis is highlight ranges. So it is a plain custom element on the protocol
+ * host/element-integration.ts states, not an Effect UI widget (browser/AGENTS.md,
+ * "Renderers"): `Margin` (effect-widget.ts) stands entries on the widget's element and
+ * hands focus nowhere, where this contribution perches on the containing passage once
+ * an accepted deletion leaves layout (`#offer`) and takes the user from the decision
+ * they pressed to its Undo (`#decide`). Each set of `state` draws in the setter, a
+ * press's included, since Leaf sets the reading that holds the press before
+ * `lf-action` returns. */
 import { keeps } from "/runtime/lib/keeps.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 import { foldBlock } from "../runtime/dom/motion.js";
@@ -520,6 +515,8 @@ customElements.define(
       for (const slot of this.querySelectorAll(":scope > lf-old, :scope > lf-new"))
         for (const animation of slot.getAnimations()) animation.cancel();
       this.#presentedOutcome = null;
+      // The page's settlement paint (paintSettlements) writes the same marks, but only
+      // in a later pass, so an Undo pressed here shows the slots in the press's task.
       this.removeAttribute("data-lf-state");
       renderRetired(this, null);
       this.#voice();

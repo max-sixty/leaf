@@ -755,7 +755,12 @@ function containsRawColour(tokens, lexer) {
     }
     if (token.type === "function") {
       if (token.lowerName === "url") continue;
-      if (!lexer.matchType("color", token.raw).error) return true;
+      if (
+        !/currentcolor/i.test(token.raw) &&
+        !lexer.matchType("color", token.raw).error
+      ) {
+        return true;
+      }
       if (containsRawColour(token.arguments, lexer)) return true;
       continue;
     }

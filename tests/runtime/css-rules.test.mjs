@@ -2,6 +2,8 @@
    `.config/eslint-css-rules.mjs`. */
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -40,6 +42,8 @@ test("theme-colours refuses raw colours and prefers-color-scheme while allowing 
       background: color-mix(in oklch, var(--lf-paper) 90%, var(--lf-accent));
       border-color: oklch(from var(--lf-accent) calc(l - 0.1) c h);
       outline-color: currentColor;
+      box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 72%, transparent);
+      text-decoration-color: rgb(from currentColor r g b / 30%);
       fill: transparent;
       mask-image: linear-gradient(to right, transparent, black 8px);
       --lf-mask: linear-gradient(to bottom, transparent, black);
@@ -54,9 +58,10 @@ test("theme-colours refuses raw colours and prefers-color-scheme while allowing 
     .named { background: white; }
     .rgb { border-color: rgba(0, 0, 0, 0.2); }
     .mixed { background: color-mix(in srgb, var(--lf-paper) 95%, white); }
+    .mixed-current { background: color-mix(in srgb, currentColor 50%, red); }
     @media (prefers-color-scheme: dark) { .dark { color: var(--lf-ink); } }
   `;
-  assert.equal(reports("theme-colours", bad).length, 5);
+  assert.equal(reports("theme-colours", bad).length, 6);
 });
 
 test("theme-radii refuses raw lengths while allowing tokens, pills, circles and traced local vars", () => {
@@ -349,4 +354,36 @@ test("kernel-no-package-tag, kernel-no-coined-class, and layout-style-isolation 
     }).length,
     1,
   );
+});
+
+test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", () => {
+  const repoRoot = file("");
+  const htmlFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".html")) htmlFiles.push(full);
+    }
+  };
+  walk(path.join(repoRoot, "docs"));
+  walk(path.join(repoRoot, "examples"));
+  const findings = [];
+  let checked = 0;
+  for (const htmlFile of htmlFiles.sort()) {
+    const html = fs.readFileSync(htmlFile, "utf8");
+    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(
+      (m) => m[1],
+    );
+    if (styles.length === 0) continue;
+    checked++;
+    const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");
+    for (const msg of reports("no-rounded-side-edge", styles.join("\n"), {
+      filename: `${htmlFile}.css`,
+    })) {
+      findings.push(`${rel}: ${msg}`);
+    }
+  }
+  assert.ok(checked > 0, "expected authored HTML pages with inline <style> blocks");
+  assert.deepEqual(findings, []);
 });

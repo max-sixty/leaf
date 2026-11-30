@@ -82,11 +82,8 @@ from leaf.source.registry.contract import (
     complete_declarations,
     stamp_grammars,
 )
-from leaf_dev.docs import product_sources
 from leaf_dev.example_data import (
-    authored_sources,
     data_file,
-    example_versions,
     named_source,
 )
 
@@ -1790,61 +1787,6 @@ def test_the_face_reading_refuses_what_restyles_a_press(tmp_path):
         ),
         ("widget.css", ".lf-icon-action::before", "away from its role's rules"),
     ]
-
-
-def test_no_rule_rounds_a_box_edged_on_one_side(tmp_path):
-    """Inline `<style>` blocks in authored HTML pages follow the same rule ESLint
-    (`leaf-css/no-rounded-side-edge`) enforces on every `.css` stylesheet: a box marked
-    by a thick edge on one side is not also rounded."""
-    sides = re.compile(
-        r"border-(?:left|right|top|bottom|inline-start|inline-end|block-start|"
-        r"block-end)(?:-width)?"
-    )
-    inset = re.compile(r"(?:^|,)\s*inset\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+0")
-
-    def thick(value):
-        return "transparent" not in value and any(
-            float(px) >= 2 for px in re.findall(r"([\d.]+)px", value)
-        )
-
-    def edged(declarations):
-        return any(
-            (sides.fullmatch(name) and thick(value))
-            or (
-                name == "box-shadow"
-                and any(
-                    (abs(float(x)) >= 2) != (abs(float(y)) >= 2)
-                    for x, y in inset.findall(value)
-                )
-            )
-            for name, value in declarations
-        )
-
-    def rounded(declarations):
-        return any(
-            re.fullmatch(r"border(?:-[a-z-]+)?-radius", name)
-            and not re.fullmatch(r"(0(px)?\s*)+", value)
-            for name, value in declarations
-        )
-
-    authored = authored_sources()
-    versions = [version for source in authored for version in example_versions(source)]
-    sheets = []
-    for page in sorted([*product_sources(), *versions]):
-        styles = re.findall(r"<style[^>]*>(.*?)</style>", page.read_text(), re.DOTALL)
-        if styles:
-            sheet = tmp_path / page.relative_to(ROOT).with_suffix(".css")
-            sheet.parent.mkdir(parents=True, exist_ok=True)
-            sheet.write_text("\n".join(styles))
-            sheets.append((page.relative_to(ROOT), sheet))
-    assert sheets, "no authored HTML `<style>` blocks found"
-    found = [
-        f"{where}: {selector}"
-        for where, sheet in sheets
-        for _conditions, _enclosing, selector, declarations in _style_rules(sheet)
-        if edged(declarations) and rounded(declarations)
-    ]
-    assert not found, "a rounded box edged on one side:\n" + "\n".join(found)
 
 
 def test_every_token_a_sheet_reads_is_set_somewhere():

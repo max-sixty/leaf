@@ -1633,6 +1633,11 @@ export default [
       "browser/vendor/**",
       "packages/*/vendor/**",
       "browser/types/**/*.d.ts",
+      // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
+      // the browser/packages Babel ESLint config below.
+      "hooks/**/*.ts",
+      "worker/**/*.ts",
+      "oxfmt.config.ts",
       "evals/ui-review-detection/fixtures/**",
       ...compiledJs,
     ],
@@ -2329,8 +2334,12 @@ export default [
   },
   {
     // Page-side sheets composed into documents (`browser/AGENTS.md`, "A rule costs only
-    // the elements it could style").
+    // the elements it could style"), including imported vendor sheets such as
+    // `browser/styles/vendor/webawesome-theme.css` and `page-controls.css`.
     files: PAGE_SIDE_SHEETS,
+    plugins: { css, "leaf-css": cssPlugin },
+    language: "css/css",
+    languageOptions: cssLanguageOptions,
     rules: { "leaf-css/selector-subject-key": "error" },
   },
   {

@@ -364,8 +364,8 @@ directly as in a terminal").
   drag placeholder. One contour shows one control state, and a segmented group shares
   one-pixel seams. A box edged on one side is never rounded: mark a state with a
   whole contour, or a stripe on a square box. Avoid reflexive cards, tints, gradients and
-  soft shadows. Checks: `leaf-css/no-rounded-side-edge` (ESLint) for stylesheets and
-  `test_no_rule_rounds_a_box_edged_on_one_side` for inline HTML `<style>` blocks.
+  soft shadows. Check: `leaf-css/no-rounded-side-edge` (ESLint, plus inline HTML
+  `<style>` blocks in `tests/runtime/css-rules.test.mjs`).
 - **A box inside a frame either meets its edge or stands clear of it.** A box that
   meets its frame's edge, as the floating panel's field and a thread card's reply box
   do, takes the frame's rounding at the corners they share and is square at the

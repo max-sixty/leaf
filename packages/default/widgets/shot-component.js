@@ -796,8 +796,7 @@ export const Shot = Html.component({
   // while they load (`dropPrevious`). While the markup names another pair, a second set
   // loads it, and each of its results settles whether it shows yet. The cache answers
   // the shown pair's queries at the new pair's args once it shows, so nothing on screen
-  // flashes as it swaps. Masks are computed only once Pixels shows, and the shown
-  // pair's then stands across views.
+  // flashes as it swaps. Masks are computed only while Pixels shows.
   queries: {
     shownCapture: {
       query: LoadCapture,
@@ -815,7 +814,7 @@ export const Shot = Html.component({
       query: DrawMask,
       dropPrevious: true,
       args: ({ model, queries }) =>
-        model.pixelsVisited ? loadedPair(queries.shownCapture) : undefined,
+        model.view === "pixels" ? loadedPair(queries.shownCapture) : undefined,
       onChange: refuses,
     },
     capture: {

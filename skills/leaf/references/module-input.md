@@ -445,7 +445,9 @@ type no smaller than `--lf-entry-floor`, so a widget that shows words and then o
 field on them sets those words' `font-size` to `max(var(--lf-entry-floor), 1em)`, and
 the two sizes agree.
 
-Wire the box with `wireInput(box, options)`. Enter sends on a physical keyboard,
+Wire the box with `wireInput(box, options)` once it stands in its container, which
+may still be out of the page; the frame draws as the container arrives. Enter sends on
+a physical keyboard,
 Shift+Enter writes a newline, and Mod+Enter sends anywhere; on a touch screen the
 visible control sends. A box for one line, such as a name, carries the boolean
 attribute `one-line` before it is wired: Enter then sends from every keyboard, a
@@ -458,7 +460,8 @@ before wiring it.
 
 `wireInput` returns `sync`, which reads or sets the whole draft, a pasted image
 included: `sync.value()` reads it, `sync.load(value)` replaces it, and `sync()` repaints
-after the box's state changes. `sync.button` is the generated send control.
+after the box's state changes. `sync.button()` returns the generated send control as
+the box draws it now, or null; read it when it is needed.
 
 `wireInput` stands the box in a frame, `.lf-compose-field`, with its send control and,
 while a send is refused, the reason, `.lf-compose-error`. The box's hint is

@@ -51,6 +51,8 @@ export type InputOptions = {
   rows?: readonly Command[];
   submitIn?: HTMLElement | null;
   sentMedia?: boolean;
+  fieldNodes?: readonly Element[];
+  lasting?: boolean;
 };
 export type InputSync = {
   (): void;
@@ -60,8 +62,8 @@ export type InputSync = {
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string) => void;
-  button: HTMLButtonElement | null;
-  composition: () => { field: HTMLElement; frame: HTMLElement };
+  button: () => HTMLButtonElement | null;
+  composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
   writing: () => boolean;
   covered: () => { frame: HTMLElement; key: HTMLElement } | null;

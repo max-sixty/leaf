@@ -1583,6 +1583,8 @@ export function createFloatingPanel({
     // The first Lit render reads this editor through the panel's field selectors.
     general = { box, input, sync: () => sync() };
     const sync = wireInput(input, {
+      // The page's own field stands for the panel's life.
+      lasting: true,
       hint: () => saying(null, input),
       hintParts: () => fieldHint(null, input),
       // The one press the moment offers at the field's end (field-readings.js, `end`).

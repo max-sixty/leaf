@@ -6434,3 +6434,40 @@ def test_real_floating_plane_retains_local_motion(
         ), comparisons
     else:
         assert errors == [], errors
+
+
+@pytest.mark.parametrize("display", ["block", "grid", "flex"])
+def test_a_native_closure_carries_each_block_level_box_after_it(browser, display):
+    """A closing disclosure's `::details-content` shrinks on its own clock after the
+    press's rendering ends, and carries every block-level box that follows it in the
+    flow up with it, whatever the box lays out inside: a grid row, as each later root's
+    location in a call diff is, moves whole like a block."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><style>body{margin:0}"
+            "#fold{interpolate-size:allow-keywords}"
+            "#fold::details-content{block-size:auto;overflow:clip;"
+            "transition:block-size 600ms linear,content-visibility 600ms allow-discrete}"
+            "#fold:not([open])::details-content{block-size:0}</style>"
+            '<details id="fold" open><summary>Fold</summary>'
+            '<div style="height:200px">Folded lines</div></details>'
+            f'<div id="after" style="display:{display}"><a href="#">after.py:10</a></div>'
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    top = page.locator("#after").evaluate("node => node.getBoundingClientRect().top")
+    page.locator("#fold > summary").click()
+    page.wait_for_function(
+        "top => document.querySelector('#after').getBoundingClientRect().top < top - 150",
+        arg=top,
+    )
+    page.wait_for_function(
+        """() => getComputedStyle(document.querySelector('#fold'), '::details-content')
+          .contentVisibility === 'hidden'"""
+    )
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []

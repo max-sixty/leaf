@@ -6,8 +6,8 @@
  * the widget, such as a tab's panel, or else the `main` holding it, or for contents
  * beside the page's main, that main. Scope follows document ownership, not visibility:
  * a closed disclosure still contributes headings a native fragment link can reveal. It
- * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, the
- * first h1 as the start row, and each row's destination (`destinationFor`), and reads
+ * lists the h2–h6 headings outside Leaf's chrome (`.lf-chrome`) down to `max-level`, a
+ * start row named for the document, and each row's destination (`destinationFor`), and reads
  * them again as a revision settles the page's interface (`lf-page-interface`) and as a
  * destination's id changes. Rows are keyed by their heading, so a revision that keeps a
  * heading, or replaces it with one of the same authored id or in the same identified
@@ -95,6 +95,7 @@ import {
   keptInTab,
   landingInsets,
   named,
+  nameOf,
   readObligations,
   readThreads,
   scrollerFor,
@@ -118,9 +119,11 @@ const NO_MARKS = { threads: 0, onMe: 0, changes: 0 };
 // The outline
 // ---------------------------------------------------------------------------
 
+const VIEW_MEMBER = "[data-lf-views] > *";
+
 /** The document the outline of the contents `host` covers. */
 const outlineDocument = (host) =>
-  host.closest("[data-lf-views] > *, main") ??
+  host.closest(`${VIEW_MEMBER}, main`) ??
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 
@@ -196,6 +199,10 @@ export function readOutline(host, label) {
     .filter((item) => item.label);
   if (!headings.length) return { main, sections: [] };
   const title = [...main.querySelectorAll("h1")].find((h1) => !chrome(h1)) ?? null;
+  // The start row names the document: its title, else the name a view declares, as a
+  // part's `label`, since a page of parts keeps its one title outside every part.
+  const name =
+    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(main) : "");
   const href = (destination) => `#${destination.id}`;
   const startDestination = title
     ? destinationFor(host, main, title, 0)
@@ -205,7 +212,7 @@ export function readOutline(host, label) {
   const sections = [
     {
       key: "start",
-      label: (title ? label(title) : "") || "Top",
+      label: name || "Top",
       href: href(startDestination),
       depth: 0,
       heading: title,

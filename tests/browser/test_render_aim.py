@@ -2328,7 +2328,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     ],
 )
 def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode, route):
-    """Target selection nests inside Design; Draw retains the page for ink."""
+    """Target selection nests inside Design and replaces Draw mode."""
     page = open_page(
         browser,
         serve(
@@ -2341,11 +2341,9 @@ def test_target_picker_selects_in_the_current_comment_mode(browser, serve, mode,
         page.keyboard.press(mode)
     page.keyboard.press("s")
     hints = page.locator(".lf-target-picker-hint")
-    if mode == "w":
-        expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-        expect(hints).to_have_count(0)
-        return
     expect(hints.first).to_be_visible()
+    if mode == "w":
+        expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     if mode == "l":
         expect(
             page.locator('.lf-legend-box[data-lf-for="subject"] .lf-legend-tag')
@@ -3254,10 +3252,12 @@ def test_the_legend_follows_the_page_it_is_a_reading_of(browser, serve):
     expect(page.locator(".lf-inspect")).to_have_text("paragraph · p20")
     expect(page.locator("[data-lf-aimed]")).to_have_id("p20")
     _label_stands_on_the_aim(page, p)
-    # Threads opens over the page. Opened by key.
+    # The panel opens over the page. Versions opens by key and, as a launcher, keeps
+    # Design mode standing, where Threads would leave it.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+T")
-    panel_settled(page, view="threads")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    expect_design_mode(page)
     page.wait_for_function(LEGEND_TRUE)
     # The legend's repaint above consumed the reflow's edge, and the aim was refreshed
     # in the same pageShifted, so one plain read is the settled answer: the pointer

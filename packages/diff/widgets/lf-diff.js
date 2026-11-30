@@ -1309,14 +1309,6 @@ function placeNotes(notes, entries) {
 
 const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "wa-input");
-// A file's entry under the diff's body. Each entry is drawn by a component of its own
-// (`DiffFile`), and a ref resolves only within the instance that drew it, so the
-// diff's Commands find a file's nodes here. The path is compared as written, since a
-// selector can't name every path a document may carry, such as one holding a NUL.
-const fileIn = (body, path) =>
-  [...(body?.querySelectorAll(".lf-diff-file") ?? [])].find(
-    (file) => file.dataset.lfPath === path,
-  ) ?? null;
 const SearchField = Html.customElement({ tag: "wa-input" });
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
@@ -1375,14 +1367,23 @@ function land(box, node) {
   focusDestination(node, "move");
 }
 
+// The files' entries, the body's children, those the filter hides included where
+// `every` is set.
 const filesIn = (body, every) =>
   [...body.querySelectorAll(":scope > .lf-diff-file")].filter(
     (file) => every || !file.hidden,
   );
 
+// A file's entry. Each entry is drawn by a component of its own (`DiffFile`), and a
+// ref resolves only within the instance that drew it, so the diff's Commands find a
+// file's nodes here. The path is compared as written, since a selector can't name
+// every path a document may carry, such as one holding a NUL.
+const fileIn = (body, path) =>
+  (body && filesIn(body, true).find((file) => file.dataset.lfPath === path)) ?? null;
+
 /** Land on the hunk head `key` or the file `path` heads, and say where. */
 function landOn(body, unit, path, key, every) {
-  const file = filesIn(body, true).find((node) => node.dataset.lfPath === path);
+  const file = fileIn(body, path);
   if (!file) return null;
   if (unit === "hunk") {
     const stops = headsIn(file);
@@ -1499,8 +1500,12 @@ export const FoldAll = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
+      // One pass over the entries, rather than one for each path.
+      const files = new Map(
+        (body ? filesIn(body, true) : []).map((file) => [file.dataset.lfPath, file]),
+      );
       const folds = paths.flatMap((path) => {
-        const fold = fileIn(body, path)?.querySelector(":scope > details.lf-diff-fold");
+        const fold = files.get(path)?.querySelector(":scope > details.lf-diff-fold");
         return fold ? [fold] : [];
       });
       const open = folds.some((fold) => !fold.open);
@@ -1661,10 +1666,7 @@ const Connect = Mount.makeStream(
           const entry = findDiffFile(current.files, coordinate);
           return coordinate && entry ? { coordinate, entry } : null;
         };
-        const fileNode = (path) =>
-          [...body.querySelectorAll(":scope > .lf-diff-file")].find(
-            (node) => node.dataset.lfPath === path,
-          ) ?? null;
+        const fileNode = (path) => fileIn(body, path);
         const lineNode = (path, coordinate) => {
           const rows = [
             ...(fileNode(path)?.querySelectorAll(

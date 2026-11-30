@@ -72,12 +72,16 @@ function hintMap(t, names) {
   let covers = [];
   let keep = () => true;
   let boxReads = 0;
+  // How many times the session has read the scene, and what it read last.
+  let reads = 0;
+  let lastRead = [];
   const taken = [];
   const session = createHintSession({
     layer,
     walk: `hint-session-${++sessions}`,
     read: () => {
-      return codedHints(
+      reads += 1;
+      lastRead = codedHints(
         inView
           .filter((name) => !covered.has(name))
           .map((name) => ({
@@ -87,6 +91,7 @@ function hintMap(t, names) {
           })),
         KEYS.join(""),
       );
+      return lastRead;
     },
     identity: (candidate) => candidate.member,
     kept: (candidate) => keep(candidate),
@@ -146,6 +151,9 @@ function hintMap(t, names) {
       });
     },
     boxReads: () => boxReads,
+    reads: () => reads,
+    // The members the scene's last reading named, with their codes.
+    reading: () => lastRead.map(({ name, code }) => [name, code]),
     filter: (matches) => {
       keep = matches;
       return session.narrow();
@@ -189,6 +197,38 @@ const scrollStarts = (t) => {
   t.after(scrollEnds);
 };
 const scrollEnds = () => document.dispatchEvent(new Event("scrollend"));
+
+test("arming reads the scene once it is drawn, and offers the map's rows until then", async (t) => {
+  const map = hintMap(t, ["one", "two"]);
+  const armed = map.session.arm();
+  assert.equal(map.reads(), 0);
+  assert.equal(map.session.offered(), true);
+  await armed;
+  assert.equal(map.reads(), 1);
+  await map.paint();
+  assert.deepEqual(map.shown(), ["a", "s"]);
+  assert.equal(map.reads(), 1);
+});
+
+test("a map whose reading finds no member stops offering its rows once read", async (t) => {
+  const map = hintMap(t, []);
+  const armed = map.session.arm();
+  assert.equal(map.session.offered(), true);
+  await armed;
+  assert.equal(map.session.offered(), false);
+});
+
+test("a letter typed before the scene is drawn reads the map at once, and holds it", async (t) => {
+  const map = hintMap(t, ["one", "two", "three", "four"]);
+  const armed = map.session.arm();
+  map.session.type("d");
+  assert.equal(map.reads(), 1);
+  assert.equal(map.heard(), "2 targets remain.");
+  await armed;
+  assert.equal(map.reads(), 1);
+  await map.paint();
+  assert.deepEqual(map.shown(), ["da", "ds"]);
+});
 
 test("a letter narrows the map, one that names nothing changes nothing, and the letter that completes a code takes it", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
@@ -286,14 +326,11 @@ test("a target that left the scene is not taken by its stale code", async (t) =>
   assert.equal(map.heard(), "That target is no longer visible. The hints are reset.");
   assert.deepEqual(map.taken, []);
   assert.equal(map.session.prefix(), "");
-  assert.deepEqual(
-    map.session.candidates().map(({ name, code }) => [name, code]),
-    [
-      ["one", "a"],
-      ["two", "s"],
-      ["four", "d"],
-    ],
-  );
+  assert.deepEqual(map.reading(), [
+    ["one", "a"],
+    ["two", "s"],
+    ["four", "d"],
+  ]);
 });
 
 test("a whole map is read again when a member leaves the document", async (t) => {
@@ -305,7 +342,7 @@ test("a whole map is read again when a member leaves the document", async (t) =>
   await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.deepEqual(
-    map.session.candidates().map(({ name }) => name),
+    map.reading().map(([name]) => name),
     ["one", "three"],
   );
 });
@@ -362,7 +399,7 @@ test("a map armed while the page is in flight shows nothing until the scroll set
   await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.deepEqual(
-    map.session.candidates().map(({ name }) => name),
+    map.reading().map(([name]) => name),
     ["two", "three"],
   );
 });
@@ -548,13 +585,10 @@ test("a target the chrome comes to cover leaves the map", async (t) => {
   assert.equal(map.current(), "a");
   map.cover(["three"]);
   await map.paint();
-  assert.deepEqual(
-    map.session.candidates().map(({ name, code }) => [name, code]),
-    [
-      ["one", "a"],
-      ["two", "s"],
-    ],
-  );
+  assert.deepEqual(map.reading(), [
+    ["one", "a"],
+    ["two", "s"],
+  ]);
   assert.deepEqual(map.shown(), ["a", "s"]);
   assert.equal(map.current(), "a");
 });

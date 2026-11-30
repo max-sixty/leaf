@@ -379,7 +379,9 @@ class MapFit {
   // its marker's stretch of the spine, from it to the next marker or the map's end, on
   // the scale the lens shares, where a changed section is drawn (toc.css). A row off
   // the map wears `data-lf-toc-off`, which keeps its label's measure, hidden, so the
-  // next fit reads it as it reads the rest.
+  // next fit reads it as it reads the rest. A label on the map wears `data-lf-toc-on`,
+  // which the rules that reveal the map name, so revealing it restyles those labels
+  // alone (toc.css).
   #write() {
     const nodes = this.#nodes();
     const offMap: number[] = [];
@@ -391,6 +393,7 @@ class MapFit {
       if (off) offMap.unshift(index);
       for (const node of [link, marker])
         if (node) keeps(node, "data-lf-toc-off", off ? "" : null);
+      if (link) keeps(link, "data-lf-toc-on", measured?.shown ? "" : null);
       const at = measured?.mapPosition;
       if (at === undefined) {
         for (const node of [row, marker]) node?.style.removeProperty("--lf-toc-at");

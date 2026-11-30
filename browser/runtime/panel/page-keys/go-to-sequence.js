@@ -852,11 +852,12 @@ export function createGoToSequence({
   // Hint chips show the eye that the sequence waits for a key. Where none shows, the
   // page's targets or a filter's being out of view, the field says so for as long as
   // the sequence waits, which is useful state, not a four-second event; without it the
-  // next key would go to Go-to with nothing on screen saying so. The candidate map is
-  // the reading the hint session already holds; using it here keeps the shortcut repaint
-  // out of the expensive visibility and hit-test pass.
+  // next key would go to Go-to with nothing on screen saying so. Whether the map holds a
+  // member is the hint session's answer from the reading it already holds, which keeps
+  // the shortcut repaint out of the expensive visibility and hit-test pass; until the
+  // map is read the answer is that it may (`offered`), so the field says nothing yet.
   function goToStatus() {
-    if (!goToActive || hints.candidates().length) return null;
+    if (!goToActive || hints.offered()) return null;
     return `No visible ${targetFilter ? targetFilter.words[1] : "targets"}`;
   }
 
@@ -984,7 +985,7 @@ export function createGoToSequence({
       },
       ...hints.walkRows({
         id: "navigation.target",
-        when: () => (goToActive ? hints.candidates().length > 0 : targetCapability()),
+        when: () => (goToActive ? hints.offered() : targetCapability()),
         choose: {
           title: "go to target",
         },

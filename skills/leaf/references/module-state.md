@@ -293,15 +293,28 @@ and the marks mean nothing.
 
 ### Asynchronous reads
 
-A value the view draws that an asynchronous read gives is an Effect UI query, named in
-`queries` and drawn from `h.queries`. Its args hold all the result depends on, such as
-the text to highlight, or a file's revision beside its path, since a query answers equal
-args from its cache. Effect UI drops a read that newer args replace and keeps the last
-success while they load, so the Model holds no request number, stale check or copy of
-the result, only what the user did with it, such as a draft and its base. While the
-result is `waiting`, the view issues `HoldPresentation` from `/runtime/effect-widget.js`
-on a node it draws, which holds the page's presentation from before that draw commits
-until a draw removes the node:
+A read whose result the widget follows for its current inputs is an Effect UI query, as
+lf-code follows the coloring of its source and language. The component names it in
+`queries`, the view reads it from `h.queries`, and `update` may consult it through
+`$.queries`. The args tell one cache entry from another, such as one entry per source
+and language, and Effect UI keeps each result beside the Model, so the Model holds no
+request number or copy of the result. While new args load, the result keeps the
+previous success with `waiting` set, so a view that would mislead by drawing it, as
+lf-code would draw an old source's colors, checks `waiting` first.
+
+A read is a Command instead where that particular read must complete as a step of an
+operation on the user's own work, and `update` applies its answer to the Model as it
+stands when the answer arrives. The file editor's `Read` message carries the snapshot
+`ReadFile` returns ("Editing a bound file"). The editor adopts the disk text, or
+merges it with the current draft against the draft's base version, and where the edits
+conflict it keeps both versions for the reader to compare. The editor runs one read or
+save of a file at a time. A read started before a save could otherwise return the
+pre-save text after the save finishes, and the editor could take that text for a write
+from elsewhere.
+
+While a query's result is `waiting`, the view issues `HoldPresentation` from
+`/runtime/effect-widget.js` on a node it draws, which holds the page's presentation from
+before that draw commits until a draw removes the node:
 
 ```js
 import {

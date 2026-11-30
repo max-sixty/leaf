@@ -11,9 +11,10 @@
    stands (`Adopt`). A view function that throws, or a word of no kind, is reported and
    draws nothing, as a declaration that throws shows nothing, so the rest of the reading
    still draws, where a throw in the view would end the face and its preview. */
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import type { View } from "@effect/ui";
 import { voicedNodes } from "../base/voice.js";
+import { Adopt, isNode } from "../readings/effect-root.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -66,8 +67,7 @@ export function countOf(list: List, count: number): Words | null {
 // What the owner derives, which no one decodes, so each Schema checks only its shape.
 // Effect UI compares props that differ by reference with `Equal.equals`, which would
 // walk the elements a reading holds, so the owner marks each reading and fit it gives
-// to compare as itself (`Equal.byReferenceUnsafe`), and a node in a Mount's args
-// compares as itself by its Schema.
+// to compare as itself (`Equal.byReferenceUnsafe`).
 const isObject = <T>(value: unknown): value is T =>
   typeof value === "object" && value !== null;
 const PreviewFaceProps = Schema.Struct({
@@ -76,52 +76,15 @@ const PreviewFaceProps = Schema.Struct({
   ),
   fit: Schema.declare<Fit>(isObject),
 });
-const itself = <T>(guard: (value: unknown) => value is T) =>
-  Schema.declare<T>(guard).annotate({ toEquivalence: () => (a: T, b: T) => a === b });
 export type PreviewFaceProps = typeof PreviewFaceProps.Type;
 type H = Html.H<never>;
 
 // A node a declaration gives as a word is the declarer's, which the face moves to where
-// the word stands, into a box of the face's own, rather than copying it, which would
-// repeat its ids and drop its listeners; a fragment moves its children there. They leave
-// the box as the word does, back to no parent, and whatever the face draws in the box
-// after them stays. A node that can't stand there, as an attribute or a node holding the
-// face, is reported and the box stays empty. A node made in another window is a node
-// too.
-const isNode = (value: unknown): value is Node =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as Node).nodeType === "number" &&
-  typeof (value as Node).cloneNode === "function";
-export const Adopt = Mount.make(
-  "PreviewFace.adopt",
-  { args: { node: itself(isNode) }, beforeCommit: true },
-  (box: HTMLElement, _args: unknown, changes: Stream.Stream<{ node: Node }>) => {
-    // The word, and the nodes it put in the box: itself, or a fragment's children.
-    let word: Node | null = null;
-    let placed: Node[] = [];
-    const release = () => {
-      for (const node of placed) if (node.parentNode === box) box.removeChild(node);
-      word = null;
-      placed = [];
-    };
-    return Stream.runForEach(changes, ({ node }) =>
-      Effect.sync(() => {
-        if (node === word) return;
-        release();
-        const nodes =
-          node.nodeType === node.DOCUMENT_FRAGMENT_NODE ? [...node.childNodes] : [node];
-        try {
-          box.append(node);
-          word = node;
-          placed = nodes;
-        } catch (error) {
-          queueMicrotask(() => reportError(error));
-        }
-      }),
-    ).pipe(Effect.ensuring(Effect.sync(release)), Effect.as(Component.noop));
-  },
-);
+// the word stands, into a box of the face's own (readings/effect-root.ts, `Adopt`),
+// rather than copying it, which would repeat its ids and drop its listeners; a fragment
+// moves its children there. They leave the box as the word does, back to no parent. A
+// node that can't stand there, as an attribute or a node holding the face, is reported
+// and the box stays empty. A node made in another window is a node too.
 
 const isRun = (words: Line): words is readonly Words[] => Array.isArray(words);
 const isSaid = (words: object): words is Said => "voice" in words && "text" in words;
@@ -129,7 +92,7 @@ function drawn(h: H, words: Line): View.Input<never>[] {
   if (!words) return [];
   if (isRun(words)) return words.flatMap((word) => drawn(h, word));
   if (typeof words === "string") return [words];
-  if (isNode(words)) return [h.span.onMount(Adopt({ node: words }))];
+  if (isNode(words)) return [h.span.onMount(Adopt({ nodes: [words] }))];
   try {
     if (typeof words === "function") return [words(h)];
     if (isSaid(words)) return voicedNodes(h, words);

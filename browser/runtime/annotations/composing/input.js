@@ -54,10 +54,21 @@
 // (`unshown`). Every box takes this from here, the floating panel's field and a
 // passage's comment box alike, and a passed error waits in the leaf's menu.
 //
-// Lit owns the generated field, hint, errors and action controls. The native editor is
-// retained as a Node part: rendering chrome never replaces its words, caret or history.
-// Local draft and dictation callbacks request Lit updates; shared readings subscribe
-// through SignalWatcher, including focus and errors, without a repaint registry.
+// One Effect UI component draws the box's frame, its shelf and its controls
+// (field-frame.js, `CompositionFrame`), mounted for the box's life into a seat that
+// stands where the editor stood, and Send in the group a caller seats it in
+// (`SendSeat`). This module is their owner: it reads the draft, the page and the
+// caller's options into props in one paint, and decides what each press the components
+// report does. The editor is the box's own node, which the frame adopts and never draws,
+// so no paint replaces its words, caret or history. A paint follows every signal it
+// reads, focus and errors included, and runs once in each microtask that asks for it, as
+// a Lit view's update did, so a script's changes paint once, as they end; the box's own
+// changes ask too (`refresh`). A box out of the document follows nothing and paints as
+// it comes back. The frame, its Send and its microphone stand for the box's life, so
+// this module declares their keys and Send's preview on them once, after the first
+// draw.
+// The placeholder's rich words and the box's press at rest are still drawn with Lit
+// into the editor's slots.
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/drafts.js";
@@ -75,7 +86,7 @@ import {
   writeAttachedMedia,
 } from "../../records/media.js";
 import { announce, keepsNotice } from "../../transport/notifications.js";
-import { offeredAction, selectableOffered } from "../../lib/controls.js";
+import { selectableOffered } from "../../lib/controls.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -83,8 +94,12 @@ import {
   neutralSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import { LitElement, html, render, nothing, guard, ref } from "/vendor/lit.js";
-import { SignalWatcher, signal, computed, untracked } from "/vendor/signals-core.js";
+import { CompositionFrame, SendSeat } from "./field-frame.js";
+
+import { html, render, nothing } from "/vendor/lit.js";
+import { Equal } from "/vendor/effect-ui.js";
+import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
+import { afterDraw, mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import {
@@ -92,8 +107,10 @@ import {
   focusDestination,
   focused,
   focusRevision,
+  holdFocus,
 } from "../../dom/focus.js";
-import { whileConnected } from "../../dom/arrivals.js";
+
+import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
@@ -102,141 +119,14 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { PRESS } from "../../lib/keys.js";
-import { restArming } from "../../lib/rest-arming.js";
 
 const INPUT_DRAFT = Symbol("composition draft");
 // What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it.
 const NEW_LINE = "New line";
 
-/** For its tag. */
-
-class CompositionField extends SignalWatcher(LitElement) {
-  createRenderRoot() {
-    return this;
-  }
-  // A send can settle after its row left. Do not reconnect signal subscriptions
-  // for a detached view; connection requests the next draw when it returns.
-  shouldUpdate() {
-    return this.isConnected || !this.hasUpdated;
-  }
-
-  // Wiring configures Lit's hooks and flushes the initial controls before returning.
-  render() {
-    return super.render();
-  }
-  updated() {}
-  performUpdate() {
-    super.performUpdate();
-  }
-}
-customElements.define("leaf-composition-field", CompositionField);
-
 // Another tab's copy of a drawing is a different object holding the same strokes.
 const sameDrawing = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 let thumbnailVersion = 0;
-
-// What the draft carries beside its words: the drawing a stroke attached, then each attached
-// image. Each shows itself rather than its transport and each comes off with its own
-// control, so nothing rides along with a comment unseen or beyond the user's reach. The
-// drawing also takes back its last stroke here: the route a pointer or a finger has to
-// that, wherever the composer stands.
-function mediaTemplate({ drawing, media, sent, removeMedia }) {
-  const strokes = drawing?.record.strokes.length ?? 0;
-  return [
-    drawing
-      ? html`
-          <span class="lf-composer-media-item lf-composer-drawing">
-            <button
-              type="button"
-              ${offeredAction("picture", "lf-media-open lf-composer-media-open")}
-              data-lf-frame
-              data-lf-media-canvas
-              aria-label=${`Inspect drawing, ${counted(strokes, "stroke")}`}
-              title="Inspect drawing"
-              @click=${(event) => {
-                const canvas = event.currentTarget.firstElementChild;
-                keeps(
-                  event.currentTarget,
-                  "data-lf-media-alt",
-                  canvas.dataset.lfDrawingContext === "ready"
-                    ? "Drawing over its frozen page context"
-                    : "Drawing",
-                );
-                keeps(
-                  event.currentTarget,
-                  "data-lf-media-caption",
-                  canvas.dataset.lfDrawingContext === "ready"
-                    ? ""
-                    : canvas.dataset.lfDrawingContext === "pending"
-                      ? "Drawing only; page preview was not ready when opened."
-                      : "Drawing only; page preview unavailable.",
-                );
-              }}
-            >
-              ${guard([JSON.stringify(drawing.record), drawing.target], () => {
-                const canvas = drawingThumbnail(drawing.record, drawing.target);
-                // Pixels do not appear in markup. Give each new picture an identity
-                // so DOM readers distinguish its changed ink.
-                canvas.dataset.lfDrawingVersion = String(++thumbnailVersion);
-                return canvas;
-              })}
-            </button>
-            <button
-              ${offeredAction("mark", "lf-composer-drawing-undo", "Undo last stroke", {
-                action: "undo",
-              })}
-              data-lf-corner
-              @mousedown=${(event) => event.preventDefault()}
-              @click=${drawing.undoStroke}
-            ></button>
-            <button
-              ${offeredAction("mark", "", "Remove drawing", { action: "remove" })}
-              data-lf-corner
-              @mousedown=${(event) => event.preventDefault()}
-              @click=${drawing.removeDrawing}
-            ></button>
-          </span>
-        `
-      : null,
-    media.map(({ index, url }) => {
-      const remove = html`<button
-        ${offeredAction(
-          "mark",
-          "lf-composer-media-remove",
-          `Remove attached image ${index + 1}`,
-          { action: "remove" },
-        )}
-        data-lf-corner
-        @click=${() => removeMedia(index)}
-      ></button>`;
-      // A sent message's picture is the one its message draws (records/page-markdown.js,
-      // `pageLinks`), in a paragraph of its own as the message sets it, with the removal
-      // mark a rewrite adds.
-      return sent
-        ? html`<p class="lf-composer-media-item">
-            <button
-              type="button"
-              ${offeredAction("picture", "lf-media-open lf-message-media")}
-              data-lf-media-url=${url}
-              aria-label=${`View attached image ${index + 1}`}
-            >
-              <img src=${url} alt="" /></button
-            >${remove}
-          </p>`
-        : html`<span class="lf-composer-media-item">
-            <button
-              type="button"
-              ${offeredAction("picture", "lf-media-open lf-composer-media-open")}
-              data-lf-frame
-              data-lf-media-url=${url}
-              aria-label=${`View attached image ${index + 1}`}
-            >
-              <img src=${url} alt="" /></button
-            >${remove}
-          </span>`;
-    }),
-  ];
-}
 
 // A wired field's visible value omits generated image Markdown. Readers outside
 // this module ask through this seam for the complete draft; an unwired box keeps
@@ -310,9 +200,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     const hint = inputHint();
     hintedBox.value = hint?.box ?? null;
     hintLabel.value = hint?.label ?? "";
-    for (const [field, moved] of pressing)
-      if (!field.isConnected) pressing.delete(field);
-      else if (moved()) field.requestUpdate();
+    for (const [seat, { moved, refresh }] of pressing)
+      if (!seat.isConnected) pressing.delete(seat);
+      else if (moved()) refresh();
   };
   // `sends` states the box's own submit action, and `action` the symbol its control
   // shows. Composers send by default; a caller whose action differs, such as adding an
@@ -381,8 +271,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       sentMedia = false,
     },
   ) {
-    const field = document.createElement("leaf-composition-field");
-    ta.before(field);
+    // The seat the frame draws in, where the editor stood, which takes no box of its
+    // own (response.css).
+    const seat = document.createElement("div");
+    seat.className = "lf-compose-seat";
+    ta.before(seat);
+    // The frame adopts the editor, which compares as itself among its props.
+    Equal.byReferenceUnsafe(ta);
     // Changes elsewhere in the page reach a field only when its own reading changes.
     const focusedHere = computed(() => {
       focusRevision();
@@ -390,7 +285,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     });
     const focusInBox = computed(() => {
       focusRevision();
-      return currentLocationIn(field);
+      return currentLocationIn(seat);
     });
     const enteringHint = computed(() =>
       hintedBox.value === ta ? hintLabel.value : "",
@@ -404,12 +299,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // Where Return sends a box that holds lines, Shift+Return makes one.
     const lineKeyOf = (sendKeys) =>
       sendKeys === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
-    // The editor is kept whole in Lit's Node part. A rewrite's submit root sits
-    // beside its existing Discard control, without an extra layout box.
-    const submitEnd = document.createComment("");
-    if (submitIn) submitIn.append(submitEnd);
-    let sendBtn = null;
-    let mic = null;
+    // A rewrite's Send draws in a seat of its own after the group's own controls, as
+    // its Discard, which takes no box of its own.
+    const sendSeat = submitIn && document.createElement("span");
+    if (sendSeat) {
+      sendSeat.className = "lf-compose-seat";
+      submitIn?.append(sendSeat);
+    }
     let composing = false;
     // Firefox lacks speech recognition; WebKit has it only under its prefix.
     const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -439,7 +335,6 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       focusDestination(ta, "move", { caret: [end, end] });
     };
     const held = () => busy() || inputError.value !== null;
-    let mediaShelf;
     let attachedMedia = [];
     const draftValue = () => writeAttachedMedia(ta.value, attachedMedia);
     const removeMedia = (index) => {
@@ -530,31 +425,74 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     if (initialName) keeps(ta, "aria-label", initialName);
     const sendWord = () => (typeof sends === "function" ? sends() : sends);
     const sendLabel = () => capitalized(sendWord());
-    // Once words reach Send's corner, Send shows there as the pointer comes to it, and
-    // takes presses only once the pointer has rested on it (`restArming`,
-    // response.css), so a quick press at the words' end places the caret. Typing, or a
-    // press on the words, puts Send away until the pointer next comes to it, so a
-    // second press of a double-click selects rather than sends.
-    const sendArming = restArming(() => sendBtn, {
-      point: () => ta.parentElement?.setAttribute("data-lf-send-pointed", ""),
-      arm: () => ta.parentElement?.setAttribute("data-lf-send-armed", ""),
-      unpoint: () => {
-        ta.parentElement?.removeAttribute("data-lf-send-pointed");
-        ta.parentElement?.removeAttribute("data-lf-send-armed");
-      },
-    });
-    const point = sendArming.move;
-    const unpoint = sendArming.reset;
     let sending = false;
     let uploading = false;
     const canSend = () => !sending && !uploading && !held() && hasContent(draftValue());
     // These are values of native editor state, rather than generated DOM. The
-    // placeholder's rich projection and every action's attributes belong to Lit.
+    // placeholder's rich projection is Lit's, and every control's attributes the frame's.
     const watchError = sizeObserver(() => {
       if (!ta.isConnected || !ta.checkVisibility()) passErrorsAt(ta);
     });
     let watchedError = false;
-    field.render = () => {
+    // The drawing's thumbnail, made once per drawing and target, and how far it has got
+    // with the page behind its ink (drawing-context.js, `drawingThumbnail`).
+    let thumbnail = null;
+    const thumbnailOf = (drawn, target) => {
+      const record = JSON.stringify(drawn);
+      if (thumbnail?.record !== record || thumbnail.target !== target) {
+        const made = {
+          record,
+          target,
+          context: "pending",
+          canvas: drawingThumbnail(drawn, target, (context) => {
+            made.context = context;
+            if (thumbnail === made) refresh();
+          }),
+        };
+        // Pixels do not appear in markup. Give each new picture an identity so DOM
+        // readers distinguish its changed ink.
+        made.canvas.dataset.lfDrawingVersion = String(++thumbnailVersion);
+        Equal.byReferenceUnsafe(made.canvas);
+        thumbnail = made;
+      }
+      return {
+        strokes: drawn.strokes.length,
+        canvas: thumbnail.canvas,
+        context: thumbnail.context,
+      };
+    };
+    // The frame and the rewrite's Send, mounted by the first paint.
+    let frame = null;
+    let seatedSend = null;
+    const mountFrame = (props) =>
+      mountChrome(CompositionFrame, props, seat, { onEmit: heard });
+    const mountSend = (props, into) =>
+      mountChrome(SendSeat, props, into, { onEmit: () => pressed() });
+    function heard(event) {
+      if (event._tag === "RequestedSend") pressed(event.alternate);
+      else if (event._tag === "RequestedUncover") uncover();
+      else if (event._tag === "RequestedRemoveMedia") removeMedia(event.index);
+      else if (event._tag === "RequestedUndoStroke") mediaActions?.undoStroke();
+      else mediaActions?.removeDrawing();
+    }
+    // Once the draw a paint started has committed: a control of the box the user was on
+    // that the draw hid or took away hands them back to the words (`held`, taken before
+    // the paint gave the draw its props), the keys the draw's controls carry are painted
+    // again, and work waiting on the draw runs (`whenDrawn`).
+    let drawnWork = [];
+    const whenDrawn = (work) => drawnWork.push(work);
+    const afterPaint = (held) =>
+      afterDraw(() =>
+        untracked(() => {
+          held?.(ta);
+          paintKeysWithin(seat);
+          if (submitIn) paintKeysWithin(submitIn);
+          const work = drawnWork;
+          drawnWork = [];
+          for (const each of work) each();
+        }),
+      );
+    const paint = () => {
       const hasWords = hasContent(draftValue());
       const advertising = advertisesKeys();
       const sendKeys = advertising ? sendKey() : "";
@@ -584,8 +522,9 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       const pressText = press ? said(press) : "";
       // The press as drawn, whose keys its owner reads at each ask, so the recheck
       // costs that reading alone rather than the box's words.
-      if (press) pressing.set(field, () => said(press) !== pressText);
-      else pressing.delete(field);
+      if (press)
+        pressing.set(seat, { moved: () => said(press) !== pressText, refresh });
+      else pressing.delete(seat);
       const shown = pressText ? press : null;
       // A box whose words are all at its end, as an open thread's Reply is in the
       // panel, starts with them.
@@ -638,139 +577,99 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         if (error) watchError.observe(ta);
         else watchError.unobserve(ta);
       }
-      const action = sendLabel();
       const phase = dictationPhase();
       const live = phase === "starting" || phase === "listening";
       const failed = loadingFailure || dictation?.failure;
       const corner = cornerAtRest() || writing();
       const micShown =
         offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
-      const micAction = live
-        ? "Stop dictation"
-        : phase === "stopping"
-          ? "Finishing dictation"
-          : failed
-            ? "Retry dictation"
-            : "Dictate";
-      const submitControl = html`<button
-        type="button"
-        ${offeredAction("symbol", `${sendClass} lf-compose-submit`.trim(), action, {
-          action: actionWord(),
-        })}
-        ?data-lf-disc=${!submitIn}
-        data-lf-tone="accent"
-        aria-disabled=${String(!canSend())}
-        ?data-lf-empty=${!hasWords}
-        ?hidden=${micShown || shut || (!corner && !(hasWords && ownWords))}
-        aria-keyshortcuts=${sendBindings().flatMap(ariaBindings).join(" ")}
-        @mousedown=${keepEditing}
-        @click=${() => pressed()}
-      ></button>`;
-      if (submitIn) render(submitControl, submitIn, { renderBefore: submitEnd });
+      const sendProps = {
+        label: sendLabel(),
+        action: actionWord(),
+        className: sendClass,
+        disabled: !canSend(),
+        hidden: micShown || shut || (!corner && !(hasWords && ownWords)),
+        empty: !hasWords,
+        keys: sendBindings().flatMap(ariaBindings).join(" "),
+        composing,
+      };
       const drawn = drawing?.read() ?? null;
-      const media = mediaTemplate({
-        drawing:
-          drawn && mediaActions
-            ? {
-                record: drawn,
-                target: mediaActions.target(),
-                undoStroke: mediaActions.undoStroke,
-                removeDrawing: mediaActions.removeDrawing,
-              }
-            : null,
-        media: attachedMedia.map((path, index) => ({
-          index,
-          url: scopedMediaUrl(path),
-        })),
-        sent: sentMedia,
-        removeMedia,
-      });
-      const shelf = html`<div
-        class=${sentMedia ? "lf-msg-media" : "lf-composer-media"}
-        ?data-lf-scroll=${!sentMedia}
-        role="group"
-        aria-label="Attachments"
-        ?hidden=${!drawn && attachedMedia.length === 0}
-        ${ref((node) => {
-          mediaShelf = node;
-        })}
-      >
-        ${media}
-      </div>`;
-      const dictationState =
-        phase !== "idle"
-          ? phase
-          : failed && dictation?.failure?.error !== "no-speech"
-            ? "failed"
-            : nothing;
-      const dictationControl = offersDictation
-        ? html`<button
-            type="button"
-            ${offeredAction("symbol", "lf-compose-dictate", micAction, {
-              action: "dictate",
-            })}
-            ?hidden=${!micShown}
-            data-lf-disc
-            data-lf-tone=${dictationState === "failed" ? "negative" : nothing}
-            data-lf-dictation=${dictationState}
-            aria-pressed=${String(live)}
-            aria-description=${status || nothing}
-            @mousedown=${(event) => event.preventDefault()}
-          ></button>`
-        : nothing;
-      const content = html`
-        ${ta}${sentMedia ? shelf : nothing} ${submitIn ? nothing : submitControl}
-        ${dictationControl}
-        <kbd
-          class="lf-key-badge lf-binding-seat lf-compose-key"
-          aria-hidden="true"
-        ></kbd>
-        <p
-          class="lf-compose-error"
-          aria-hidden="true"
-          ?hidden=${!error}
-          .lfPreview=${() => (error ? { name: error.message } : null)}
-          @pointerdown=${(event) => {
-            event.preventDefault();
-            uncover();
-          }}
-        >
-          <span>${error?.message ?? ""}</span>
-        </p>
-      `;
       const altWord = typeof altLabel === "function" ? altLabel() : altLabel;
-      const alternate = altWord
-        ? html`<button
-            type="button"
-            ${offeredAction("word", "lf-compose-alt")}
-            aria-disabled=${String(!canSend())}
-            @mousedown=${keepEditing}
-            @click=${() => pressed(true)}
-          >
-            ${altWord}
-          </button>`
-        : nothing;
-      return html`${sentMedia ? nothing : shelf}
-        <div
-          class="lf-compose-field"
-          ?data-lf-words=${hasWords}
-          @pointermove=${point}
-          @pointerleave=${point}
-          @pointerdown=${(event) => {
-            if (!event.composedPath().some((node) => node === sendBtn)) unpoint();
-          }}
-        >
-          ${content}
-        </div>
-        ${alternate}`;
+      const props = {
+        editor: ta,
+        send: submitIn ? null : sendProps,
+        words: hasWords,
+        sentMedia,
+        dictation: offersDictation
+          ? {
+              label: live
+                ? "Stop dictation"
+                : phase === "stopping"
+                  ? "Finishing dictation"
+                  : failed
+                    ? "Retry dictation"
+                    : "Dictate",
+              state:
+                phase !== "idle"
+                  ? phase
+                  : failed && dictation?.failure?.error !== "no-speech"
+                    ? "failed"
+                    : null,
+              live,
+              status,
+              hidden: !micShown,
+            }
+          : null,
+        error: error?.message ?? null,
+        alternate: altWord ? { word: altWord, disabled: !canSend(), composing } : null,
+        drawing:
+          drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
+        media: attachedMedia.map((path) => scopedMediaUrl(path)),
+      };
+      // A drawing taken off lets its thumbnail go.
+      if (!props.drawing) thumbnail = null;
+      const on = focused();
+      const held =
+        on && on !== ta
+          ? (holdFocus(seat) ?? (sendSeat ? holdFocus(sendSeat) : null))
+          : null;
+      if (frame) frame.root.setProps(props);
+      else frame = mountFrame(props);
+      if (sendSeat) {
+        if (seatedSend) seatedSend.root.setProps(sendProps);
+        else seatedSend = mountSend(sendProps, sendSeat);
+      }
+      afterPaint(held);
     };
-    field.updated = () =>
-      untracked(() => {
-        if (sendBtn?.hidden && focused() === sendBtn) focusDestination(ta, "return");
-        if (mic?.hidden && focused() === mic) focusDestination(ta, "return");
-        paintKeysWithin(field);
-        if (submitIn) paintKeysWithin(submitIn);
+    // The box paints once in each microtask that asks for it, as a Lit view updates, so
+    // the changes a script makes paint once, as they end. A signal the last paint read
+    // asks, and so does `refresh`, for what no signal carries, such as the draft, a
+    // send under way or a dictation's phase. The box follows signals only while it is
+    // in the document, and paints as it comes back.
+    let connected = false;
+    let asked = false;
+    let following = null;
+    const repaint = () => {
+      asked = false;
+      // A script that asked for the box and then took it out of the document leaves
+      // the batch that says so still to run, so this runs it (dom/arrivals.js): the box
+      // follows nothing until it comes back, and its return follows again.
+      if (connected && !seat.isConnected) connectOwner(seat);
+      following?.();
+      following = null;
+      if (!connected) return;
+      let first = true;
+      following = effect(() => {
+        if (!first) return ask();
+        first = false;
+        paint();
       });
+    };
+    const ask = () => {
+      if (asked || !connected) return;
+      asked = true;
+      queueMicrotask(repaint);
+    };
     const refresh = () => {
       dictating.value = dictationPhase() !== "idle";
       if (dictationPhase() === "idle") {
@@ -778,7 +677,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         stopDictationRevision = null;
       }
       recordMedia();
-      field.requestUpdate();
+      ask();
     };
     const draftChanged = () => {
       ownWords = hasContent(draftValue());
@@ -819,17 +718,32 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       refresh();
     };
     ta[INPUT_DRAFT] = sync;
-    // The box's first paint names its send button and placeholder, and keeps the focus
-    // bookkeeping if a caller wires one the user is already in.
-    refresh();
-    // Wiring needs actual controls for their keyboard declarations. First render is
-    // synchronous; subsequent updates use Lit's microtask batching.
-    field.performUpdate();
-    const visualField = field.querySelector("div.lf-compose-field");
-    if (!visualField) throw new Error("Composition template has no field frame");
-    sync.composition = () => ({ field: visualField, frame: field });
+    // The box's first paint draws its controls at once, since wiring declares their
+    // keys, names its send button and placeholder, and keeps the focus bookkeeping if a
+    // caller wires one the user is already in. A box in the document paints as it
+    // starts following; one wired out of it paints once here.
+    recordMedia();
+    whileConnected(seat, (signal) => {
+      coarsePointer.addEventListener("change", refresh, { signal });
+      connected = true;
+      repaint();
+      return () => {
+        connected = false;
+        repaint();
+        watchError.disconnect();
+        watchedError = false;
+        passErrorsAt(ta);
+      };
+    });
+    if (!frame) untracked(paint);
+    const visualField = seat.querySelector(
+      ":scope > leaf-composition-field > div.lf-compose-field",
+    );
+    if (!visualField) throw new Error("Composition frame has no field frame");
+    // The frame is the seat, which stands where the editor stood.
+    sync.composition = () => ({ field: visualField, frame: seat });
     const boxKey = visualField.querySelector(":scope > .lf-compose-key");
-    if (!boxKey) throw new Error("Composition template has no box key");
+    if (!boxKey) throw new Error("Composition frame has no box key");
     sync.covered = () =>
       focused() !== ta && hasContent(draftValue())
         ? { frame: visualField, key: boxKey }
@@ -859,7 +773,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         },
       },
     ]);
-    sendBtn = (submitIn ?? field).querySelector("button.lf-compose-submit");
+    const sendBtn = (sendSeat ?? visualField).querySelector("button.lf-compose-submit");
     // The key that sends from the box is the box's own `text.send`, which sends rather
     // than pressing Send, so the box says it beside Send: as a key chip in Send's
     // preview (annotations/preview.js), with the key that makes a new line where Return sends, and
@@ -878,16 +792,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
           ],
         };
       };
-    mic = field.querySelector("button.lf-compose-dictate");
+    const mic = visualField.querySelector("button.lf-compose-dictate");
     sync.button = sendBtn;
-    whileConnected(field, (signal) => {
-      coarsePointer.addEventListener("change", refresh, { signal });
-      return () => {
-        watchError.disconnect();
-        watchedError = false;
-        passErrorsAt(ta);
-      };
-    });
     const submit = async (alternate = false) => {
       if (sending || uploading || held()) return;
       cancelDictation();
@@ -908,7 +814,6 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       }
     };
     ta.addEventListener("input", () => {
-      unpoint();
       loadingFailure = "";
       dictation?.edited();
       // A user's edit also retires a microphone press still loading its module.
@@ -1064,15 +969,19 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         // of view: it is the attachment's result, so it comes into view once it has its
         // size, unless the user has moved on meanwhile.
         if (sentMedia) {
-          // This command reveals the attachment it just added, after its Lit commit.
-          field.performUpdate();
-          const added = mediaShelf?.lastElementChild;
+          // This command reveals the attachment it just added, once the frame has
+          // drawn it.
           const mayReveal = retainUserIntent();
-          void added
-            ?.querySelector("img")
-            ?.decode()
-            .catch(() => {})
-            .then(() => mayReveal() && scrollIntoView(added, { block: "nearest" }));
+          whenDrawn(() => {
+            const added = visualField.querySelector(
+              ":scope > .lf-msg-media > :last-child",
+            );
+            void added
+              ?.querySelector("img")
+              ?.decode()
+              .catch(() => {})
+              .then(() => mayReveal() && scrollIntoView(added, { block: "nearest" }));
+          });
         }
         announce(images.length === 1 ? "Image added" : `${images.length} images added`);
         return true;
@@ -1144,8 +1053,14 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // are committed before the click sends them. Held in the box, they would be sent
     // unfinished, and the input method's later commit would write them back into the box
     // the send just emptied. Enter never meets this, since the input method takes Enter.
-    ta.addEventListener("compositionstart", () => (composing = true));
-    ta.addEventListener("compositionend", () => (composing = false));
+    ta.addEventListener("compositionstart", () => {
+      composing = true;
+      refresh();
+    });
+    ta.addEventListener("compositionend", () => {
+      composing = false;
+      refresh();
+    });
     // A send key, or Send reached by the keyboard, in a covered box lifts the cover and
     // sends nothing (`uncover`).
     const pressed = (alternate = false) => {
@@ -1155,10 +1070,6 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       if (from !== ta && focused() === from) focusDestination(ta, "return");
     };
     return sync;
-
-    function keepEditing(event) {
-      if (!composing) event.preventDefault();
-    }
 
     function cancelDictation() {
       stopDictationRevision?.();

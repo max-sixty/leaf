@@ -224,8 +224,11 @@ registerHooks({
     // An unanswered one falls through, so it reads as the module Node could not find
     // rather than as a missing file at a path the layer would never have served it at.
     const file = served(specifier, context.parentURL);
-    if (file === BUNDLE) return { url: EFFECT_UI, shortCircuit: true };
-    if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
+    if (file)
+      return {
+        url: file === BUNDLE ? EFFECT_UI : pathToFileURL(file).href,
+        shortCircuit: true,
+      };
     return next(specifier, {
       ...context,
       conditions: [...context.conditions, "production"],

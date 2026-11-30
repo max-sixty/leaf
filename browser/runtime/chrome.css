@@ -140,6 +140,7 @@ html[data-lf-draw-mode] {
      best motion for a box growing as the words do (15 October). */
   :scope {
     --lf-motion-box-resize: 300ms;
+    --lf-motion-hint-confirm: 350ms;
   }
   /* A floating box's surface (runtime/dom/box-motion.js): a layer behind the box, cut to
      its outline grown by its shadow's reach, holding a ring and a fill inside it cut to
@@ -1006,6 +1007,14 @@ html[data-lf-draw-mode] {
   :is(.lf-target-picker-hints, .lf-go-to-hints) .lf-key-hint.lf-current {
     font-weight: 600;
     box-shadow: var(--lf-focus-shadow);
+  }
+  /* An ephemeral afterimage of a taken hint chip (readings/key-badges/hints.ts,
+     `flashChip`), held at the chip's viewport seat while the action runs immediately. */
+  .lf-hint-confirm {
+    position: fixed;
+    pointer-events: none;
+    z-index: var(--lf-z-key-badges);
+    transform-origin: center center;
   }
   /* The page's jumps to its top and bottom, while Go-to stands (go-to-sequence.js,
      `standPageJumps`): each in its corner of what the window shows of the box its step

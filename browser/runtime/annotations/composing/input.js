@@ -88,13 +88,17 @@ import {
 import { announce, keepsNotice } from "../../transport/notifications.js";
 import { selectableOffered } from "../../lib/controls.js";
 import {
-  KeySequence,
   keySequenceModel,
   keySequenceTemplate,
   neutralSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import { CompositionFrame, SendSeat } from "./field-frame.js";
+import {
+  attachedPicture,
+  CompositionFrame,
+  NEW_LINE,
+  SendSeat,
+} from "./field-frame.js";
 
 import { html, render, nothing } from "/vendor/lit.js";
 import { Equal } from "/vendor/effect-ui.js";
@@ -116,14 +120,10 @@ import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
-import { scrollIntoView } from "../../readings/landing-scroll.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { PRESS } from "../../lib/keys.js";
 
 const INPUT_DRAFT = Symbol("composition draft");
-// What Shift+Return does in a box that holds lines, as its hint and Send's tooltip say it.
-const NEW_LINE = "New line";
 
 // Another tab's copy of a drawing is a different object holding the same strokes.
 const sameDrawing = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -481,18 +481,13 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     }
     // Once the draw a paint started has committed: a control of the box the user was on
     // that the draw hid or took away hands them back to the words (`held`, taken before
-    // the paint gave the draw its props), the keys the draw's controls carry are painted
-    // again, and work waiting on the draw runs (`whenDrawn`).
-    let drawnWork = [];
-    const whenDrawn = (work) => drawnWork.push(work);
+    // the paint gave the draw its props), and the keys the draw's controls carry are
+    // painted again.
     const afterPaint = (held) =>
       afterDraw(() => {
         held?.(ta);
         paintKeysWithin(seat);
         if (submitIn) paintKeysWithin(submitIn);
-        const work = drawnWork;
-        drawnWork = [];
-        for (const each of work) each();
       });
     const paint = () => {
       const hasWords = hasContent(draftValue());
@@ -580,8 +575,6 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         else watchError.unobserve(ta);
       }
       const phase = dictationPhase();
-      const live = phase === "starting" || phase === "listening";
-      const failed = loadingFailure || dictation?.failure;
       const corner = cornerAtRest() || writing();
       const micShown =
         offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
@@ -593,6 +586,8 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         hidden: micShown || shut || (!corner && !(hasWords && ownWords)),
         empty: !hasWords,
         keys: sendBindings().flatMap(ariaBindings).join(" "),
+        binding: sendBindings()[0] ?? "",
+        line: advertising ? lineKeyOf(sendKey()) : "",
         composing,
       };
       const drawn = drawing?.read() ?? null;
@@ -604,22 +599,11 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         sentMedia,
         dictation: offersDictation
           ? {
-              label: live
-                ? "Stop dictation"
-                : phase === "stopping"
-                  ? "Finishing dictation"
-                  : failed
-                    ? "Retry dictation"
-                    : "Dictate",
-              state:
-                phase !== "idle"
-                  ? phase
-                  : failed && dictation?.failure?.error !== "no-speech"
-                    ? "failed"
-                    : null,
-              live,
+              phase,
+              failure: loadingFailure ? "start" : (dictation?.failure?.error ?? null),
               status,
               hidden: !micShown,
+              keys: dictateKeys,
             }
           : null,
         error: error?.message ?? null,
@@ -627,6 +611,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         drawing:
           drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
         media: attachedMedia.map((path) => scopedMediaUrl(path)),
+        keys: boxKeys,
       };
       // A drawing taken off lets its thumbnail go.
       if (!props.drawing) thumbnail = null;
@@ -720,6 +705,107 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       refresh();
     };
     ta[INPUT_DRAFT] = sync;
+    // The keys the frame answers while the user stands on it rather than in its words, as
+    // a walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
+    // `c` or Enter into its words, with the caret after them. It keeps its resting edge
+    // (response.css) and says `c` in its own corner (its key, the badge), since its words
+    // cover the placeholder, as every box whose words do says the key that enters it
+    // (`coveredBox`). The user chose this. Rejected: the key after the words, where the
+    // caret will stand, which has no room where the last line runs to the box's end, as a
+    // one-line comment's does in a wide window; the key in the panel's walk status, away
+    // from the box the user is reading; and the words greyed until the caret enters,
+    // which reads as a placeholder. The frame declares them from its key (field-frame.js,
+    // `DeclareKeys`).
+    const boxKeys = (key) => {
+      const box = key.parentElement ?? key;
+      return {
+        at: box,
+        title: "On a text box",
+        rows: [
+          {
+            id: "text.enter",
+            touch: false,
+            keys: ["c", "Enter"],
+            title: "write",
+            control: box,
+            bindingBadge: key,
+            when: () => focused() === box,
+            run: () => {
+              const end = ta.value.length;
+              focusDestination(ta, "move", { caret: [end, end] });
+            },
+          },
+        ],
+      };
+    };
+    const activateDictation = async () => {
+      if (!Recognition) return;
+      if (dictationPhase() === "stopping" || sending || uploading || held()) return;
+      if (loadingDictation) {
+        cancelDictation();
+        return;
+      }
+      if (dictation && dictation.phase !== "idle") {
+        dictation.stop();
+        return;
+      }
+      focusDestination(ta, "return");
+      const revision = applicationState.read().document.revision;
+      if (!stopDictationRevision)
+        stopDictationRevision = applicationState
+          .select((root) => root.document.revision)
+          .subscribe((next) => {
+            if (next !== revision) cancelDictation();
+          });
+      if (!dictation) {
+        const generation = ++dictationGeneration;
+        loadingDictation = true;
+        loadingFailure = "";
+        refresh();
+        let createDictation;
+        try {
+          ({ createDictation } = await import("./dictation.js"));
+        } catch (error) {
+          if (generation !== dictationGeneration) return;
+          loadingDictation = false;
+          loadingFailure = "Dictation couldn’t start";
+          refresh();
+          announce(loadingFailure);
+          throw error;
+        }
+        if (generation !== dictationGeneration || !ta.isConnected) return;
+        loadingDictation = false;
+        dictation = createDictation({
+          Recognition,
+          language: document.documentElement.lang || navigator.language,
+          read: () => ta.value,
+          write: (words) => ta.edit(words),
+          changed: refresh,
+          announce,
+        });
+      }
+      dictation.start();
+    };
+    // The microphone's press, which the frame declares on the microphone it draws.
+    const dictateKeys = (mic) => ({
+      at: mic,
+      title: "Dictation",
+      rows: [
+        {
+          id: "text.dictate",
+          keys: PRESS,
+          control: mic,
+          title: () => (dictationPhase() === "idle" ? "dictate" : "stop dictation"),
+          when: () =>
+            !mic.hidden &&
+            dictationPhase() !== "stopping" &&
+            !sending &&
+            !uploading &&
+            !held(),
+          run: () => void activateDictation(),
+        },
+      ],
+    });
     // The box's first paint draws its controls at once, since wiring declares their
     // keys, names its send button and placeholder, and keeps the focus bookkeeping if a
     // caller wires one the user is already in. A box in the document paints as it
@@ -750,51 +836,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
       focused() !== ta && hasContent(draftValue())
         ? { frame: visualField, key: boxKey }
         : null;
-    // A box the user stands on rather than in, as a walk's stop at a kept comment
-    // leaves them (features/anchor-travel.js, `onFrame`), takes `c` or Enter into its
-    // words, with the caret after them. It keeps its resting edge (response.css) and
-    // says `c` in its own corner (`bindingBadge`), since its words cover the
-    // placeholder, as every box whose words do says the key that enters it
-    // (`coveredBox`). The user chose this. Rejected: the key after the words, where the
-    // caret will stand, which has no room where the last line runs to the box's end,
-    // as a one-line comment's does in a wide window; the key in the panel's walk
-    // status, away from the box the user is reading; and the words greyed until the
-    // caret enters, which reads as a placeholder.
-    keys(visualField, "On a text box", [
-      {
-        id: "text.enter",
-        touch: false,
-        keys: ["c", "Enter"],
-        title: "write",
-        control: visualField,
-        bindingBadge: boxKey,
-        when: () => focused() === visualField,
-        run: () => {
-          const end = ta.value.length;
-          focusDestination(ta, "move", { caret: [end, end] });
-        },
-      },
-    ]);
     const sendBtn = (sendSeat ?? visualField).querySelector("button.lf-compose-submit");
-    // The key that sends from the box is the box's own `text.send`, which sends rather
-    // than pressing Send, so the box says it beside Send: as a key chip in Send's
-    // preview (annotations/preview.js), with the key that makes a new line where Return sends, and
-    // in its `aria-keyshortcuts`, both from `sendBindings`.
-    if (sendBtn)
-      sendBtn.lfPreview = () => {
-        const line = advertisesKeys() ? lineKeyOf(sendKey()) : "";
-        return {
-          keys: [sendBindings().slice(0, 1)],
-          detail: [
-            line &&
-              ((h) => [
-                `${NEW_LINE} `,
-                KeySequence(h, keySequenceModel(neutralSteps([line]))),
-              ]),
-          ],
-        };
-      };
-    const mic = visualField.querySelector("button.lf-compose-dictate");
     sync.button = sendBtn;
     const submit = async (alternate = false) => {
       if (sending || uploading || held()) return;
@@ -849,69 +891,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
     // sent unseen and the next press sends. A modifier alone, Tab and Escape neither
     // edit nor move the caret, so none of them lifts it.
     ta.addEventListener("lf-caret-move", () => passErrorsAt(ta));
-    if (mic && Recognition) {
-      const activateDictation = async () => {
-        if (dictationPhase() === "stopping" || sending || uploading || held()) return;
-        if (loadingDictation) {
-          cancelDictation();
-          return;
-        }
-        if (dictation && dictation.phase !== "idle") {
-          dictation.stop();
-          return;
-        }
-        focusDestination(ta, "return");
-        const revision = applicationState.read().document.revision;
-        if (!stopDictationRevision)
-          stopDictationRevision = applicationState
-            .select((root) => root.document.revision)
-            .subscribe((next) => {
-              if (next !== revision) cancelDictation();
-            });
-        if (!dictation) {
-          const generation = ++dictationGeneration;
-          loadingDictation = true;
-          loadingFailure = "";
-          refresh();
-          let createDictation;
-          try {
-            ({ createDictation } = await import("./dictation.js"));
-          } catch (error) {
-            if (generation !== dictationGeneration) return;
-            loadingDictation = false;
-            loadingFailure = "Dictation couldn’t start";
-            refresh();
-            announce(loadingFailure);
-            throw error;
-          }
-          if (generation !== dictationGeneration || !ta.isConnected) return;
-          loadingDictation = false;
-          dictation = createDictation({
-            Recognition,
-            language: document.documentElement.lang || navigator.language,
-            read: () => ta.value,
-            write: (words) => ta.edit(words),
-            changed: refresh,
-            announce,
-          });
-        }
-        dictation.start();
-      };
-      keys(mic, "Dictation", [
-        {
-          id: "text.dictate",
-          keys: PRESS,
-          control: mic,
-          title: () => (dictationPhase() === "idle" ? "dictate" : "stop dictation"),
-          when: () =>
-            !mic.hidden &&
-            dictationPhase() !== "stopping" &&
-            !sending &&
-            !uploading &&
-            !held(),
-          run: () => void activateDictation(),
-        },
-      ]);
+    if (offersDictation) {
       whileConnected(ta, (signal) => {
         window.addEventListener("pagehide", cancelDictation, { signal });
         return cancelDictation;
@@ -970,21 +950,7 @@ export function createCompositionInputs({ uploadMedia, inputHint }) {
         // A sent message's pictures stand under its words, where a new one can arrive out
         // of view: it is the attachment's result, so it comes into view once it has its
         // size, unless the user has moved on meanwhile.
-        if (sentMedia) {
-          // This command reveals the attachment it just added, once the frame has
-          // drawn it.
-          const mayReveal = retainUserIntent();
-          whenDrawn(() => {
-            const added = visualField.querySelector(
-              ":scope > .lf-msg-media > :last-child",
-            );
-            void added
-              ?.querySelector("img")
-              ?.decode()
-              .catch(() => {})
-              .then(() => mayReveal() && scrollIntoView(added, { block: "nearest" }));
-          });
-        }
+        frame?.root.send(attachedPicture(attachedMedia.length - 1));
         announce(images.length === 1 ? "Image added" : `${images.length} images added`);
         return true;
       } catch (error) {

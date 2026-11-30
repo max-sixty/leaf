@@ -27,10 +27,14 @@
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
    stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -39,6 +43,24 @@ import { Adopt, SameNode } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
 import { restArming } from "../../lib/rest-arming.js";
+import { keys } from "../../dom/keyboard/scopes.js";
+import {
+  KeySequence,
+  keySequenceModel,
+  neutralSteps,
+} from "../../dom/keyboard/key-sequence.js";
+import { retainUserIntent } from "../../dom/user-intent.js";
+import { scrollIntoView } from "../../readings/landing-scroll.js";
+
+/** What Shift+Return does in a box that holds lines, as its hint and Send's preview say it. */
+export const NEW_LINE = "New line";
+
+/** The keys a box declares on a node the frame drew, given that node: where the scope
+ *  stands, and its rows. The box's owner makes each once, and the frame declares them
+ *  on each node it draws for them (`DeclareKeys`). */
+
+// A function compares as itself (`Equal.equals`).
+const DeclaredKeysSchema = Schema.declare((value) => typeof value === "function");
 
 /** How far a drawing's thumbnail has got with the page behind its ink. */
 
@@ -50,9 +72,13 @@ const SendProps = Schema.Struct({
   // Whether a press would send now (`aria-disabled`), and whether Send stands.
   disabled: Schema.Boolean,
   hidden: Schema.Boolean,
-  // Whether the box is empty (`data-lf-empty`), and the keys that send it.
+  // Whether the box is empty (`data-lf-empty`), and the keys that send it: all of them
+  // for `aria-keyshortcuts`, the one its preview shows as a chip, and where Return
+  // sends a box that holds lines, the key for a new line, which the preview says too.
   empty: Schema.Boolean,
   keys: Schema.String,
+  binding: Schema.String,
+  line: Schema.String,
   // Whether an input method holds unfinished words, which a press on Send finishes by
   // taking the focus.
   composing: Schema.Boolean,
@@ -66,14 +92,17 @@ const FrameProps = Schema.Struct({
   // A rewrite's pictures stand in the frame under its words, as its message draws
   // them; a new draft's in a shelf over the frame.
   sentMedia: Schema.Boolean,
+  // The microphone: where a dictation stands (dictation.js), and the error it last
+  // failed with, if any, `no-speech` where it heard nothing, which the microphone says
+  // no more of than Retry; the words it says meanwhile; whether it stands; and the keys
+  // that press it.
   dictation: Schema.NullOr(
     Schema.Struct({
-      label: Schema.String,
-      // `starting`, `listening` or `stopping` while it runs, `failed`, or null.
-      state: Schema.NullOr(Schema.String),
-      live: Schema.Boolean,
+      phase: Schema.Literals(["idle", "starting", "listening", "stopping"]),
+      failure: Schema.NullOr(Schema.String),
       status: Schema.String,
       hidden: Schema.Boolean,
+      keys: DeclaredKeysSchema,
     }),
   ),
   error: Schema.NullOr(Schema.String),
@@ -92,6 +121,9 @@ const FrameProps = Schema.Struct({
     }),
   ),
   media: Schema.Array(Schema.String),
+  // The keys the frame answers while the user stands on it, which take its key as their
+  // badge.
+  keys: DeclaredKeysSchema,
 });
 
 const FrameModel = Schema.Struct({
@@ -109,7 +141,48 @@ const FrameMessage = UiSchema.TaggedEnum({
   PointedSend: {},
   ArmedSend: {},
   LeftSend: {},
+  // The box's owner attached the picture at `index` to a sent message's pictures.
+  AttachedPicture: { index: Schema.Number },
 });
+
+/** What the box's owner tells the frame. */
+export const attachedPicture = (index) => FrameMessage.AttachedPicture({ index });
+
+// A sent message's picture, by its place among them.
+const SentPicture = Html.ref("CompositionFrame.sentPicture", "p");
+// A picture attached to a sent message stands under its words, where it can arrive out
+// of view: it is the attachment's result, so it comes into view once it has its size,
+// unless the user has moved on meanwhile.
+const RevealPicture = Command.make(
+  "RevealPicture",
+  { args: { index: Schema.Number } },
+  ({ index }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const picture = Option.getOrNull(
+        yield* refs.lookup(SentPicture.at(String(index))),
+      );
+      if (!picture) return Component.noop;
+      const mayReveal = retainUserIntent();
+      yield* Effect.promise(() =>
+        (picture.querySelector("img")?.decode() ?? Promise.resolve()).catch(() => {}),
+      );
+      if (mayReveal()) scrollIntoView(picture, { block: "nearest" });
+      return Component.noop;
+    }),
+);
+
+// Declares a box's keys on the node the view drew for them, for as long as it stands.
+export const DeclareKeys = Mount.make(
+  "DeclareKeys",
+  { args: { declared: DeclaredKeysSchema } },
+  (node, { declared }) =>
+    Effect.sync(() => {
+      const { at, title, rows } = declared(node);
+      keys(at, title, rows);
+      return Component.noop;
+    }),
+);
 
 /** What the user asked of the box, which its owner decides on. */
 const FrameEvent = UiSchema.TaggedEnum({
@@ -174,6 +247,19 @@ const sendPress = (h, send, inFrame, pressed) =>
     .attr("data-lf-empty", send.empty ? "" : undefined)
     .attr("hidden", send.hidden ? "" : undefined)
     .attr("aria-keyshortcuts", send.keys)
+    // The key that sends from the box is the box's own, which sends rather than pressing
+    // Send, so the box says it beside Send, with the key that makes a new line where
+    // Return sends (annotations/preview.js).
+    .prop("lfPreview", () => ({
+      keys: [[send.binding]],
+      detail: [
+        send.line &&
+          ((h) => [
+            `${NEW_LINE} `,
+            KeySequence(h, keySequenceModel(neutralSteps([send.line]))),
+          ]),
+      ],
+    }))
     .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
     .on("click", pressed);
 
@@ -253,7 +339,7 @@ const mediaItem = (h, url, index, sent, key) => {
   )
     .attr("data-lf-corner", "")
     .on("click", FrameMessage.PressedMediaRemove({ index }));
-  return (sent ? h.p : h.span)
+  return (sent ? h.p.ref(SentPicture.at(String(index))) : h.span)
     .key(key)
     .class("lf-composer-media-item")
     .children(open, remove);
@@ -285,6 +371,36 @@ const shelf = (h, { drawing, media, sentMedia }) => {
     );
 };
 
+// The microphone, which says what a press on it does now: start a dictation, stop the
+// one listening, wait for one stopping, or try again after one failed. A dictation that
+// failed hearing nothing says no more than Retry.
+const microphone = (h, dictation) => {
+  const { phase, failure, status, hidden } = dictation;
+  const live = phase === "starting" || phase === "listening";
+  const state =
+    phase !== "idle"
+      ? phase
+      : failure !== null && failure !== "no-speech"
+        ? "failed"
+        : null;
+  const label = live
+    ? "Stop dictation"
+    : phase === "stopping"
+      ? "Finishing dictation"
+      : failure !== null
+        ? "Retry dictation"
+        : "Dictate";
+  return actionPress(h, "symbol", "lf-compose-dictate", label, { action: "dictate" })
+    .attr("hidden", hidden ? "" : undefined)
+    .attr("data-lf-disc", "")
+    .attr("data-lf-tone", state === "failed" ? "negative" : undefined)
+    .attr("data-lf-dictation", state ?? undefined)
+    .attr("aria-pressed", live ? "true" : "false")
+    .attr("aria-description", status || undefined)
+    .on("mousedown", () => undefined, keepsFocus)
+    .onMount(DeclareKeys({ declared: dictation.keys }));
+};
+
 export const CompositionFrame = Html.component({
   name: "CompositionFrame",
   props: FrameProps,
@@ -304,6 +420,8 @@ export const CompositionFrame = Html.component({
     PointedSend: ($) => $.evolve({ send: "pointed" }),
     ArmedSend: ($) => $.evolve({ send: "armed" }),
     LeftSend: ($) => $.evolve({ send: "away" }),
+    AttachedPicture: ($, { index }) =>
+      $.props.sentMedia ? $.run(RevealPicture.make({ index })) : $,
   },
   view: (h, model) => {
     const props = h.props;
@@ -321,24 +439,11 @@ export const CompositionFrame = Html.component({
           send
             ? sendPress(h, send, true, FrameMessage.PressedSend()).onMount(ArmSend({}))
             : null,
-          dictation
-            ? actionPress(h, "symbol", "lf-compose-dictate", dictation.label, {
-                action: "dictate",
-              })
-                .attr("hidden", dictation.hidden ? "" : undefined)
-                .attr("data-lf-disc", "")
-                .attr(
-                  "data-lf-tone",
-                  dictation.state === "failed" ? "negative" : undefined,
-                )
-                .attr("data-lf-dictation", dictation.state ?? undefined)
-                .attr("aria-pressed", dictation.live ? "true" : "false")
-                .attr("aria-description", dictation.status || undefined)
-                .on("mousedown", () => undefined, keepsFocus)
-            : null,
+          dictation ? microphone(h, dictation) : null,
           h.kbd
             .class("lf-key-badge lf-binding-seat lf-compose-key")
-            .attr("aria-hidden", "true"),
+            .attr("aria-hidden", "true")
+            .onMount(DeclareKeys({ declared: props.keys })),
           h.p
             .class("lf-compose-error")
             .attr("aria-hidden", "true")

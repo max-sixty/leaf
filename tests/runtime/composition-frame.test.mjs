@@ -11,9 +11,13 @@ import { Adopt } from "/runtime/readings/effect-root.js";
 import {
   ArmSend,
   CompositionFrame,
+  DeclareKeys,
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
+// The keys a box declares, which the scenes never read.
+const boxKeys = () => ({ at: editor, title: "", rows: [] });
+const micKeys = () => ({ at: editor, title: "", rows: [] });
 const send = {
   label: "Comment",
   action: "send",
@@ -22,6 +26,8 @@ const send = {
   hidden: false,
   empty: false,
   keys: "Enter",
+  binding: "Enter",
+  line: "",
   composing: false,
 };
 const props = {
@@ -34,6 +40,7 @@ const props = {
   alternate: null,
   drawing: null,
   media: [],
+  keys: boxKeys,
 };
 
 /** @param {(s: any) => void} steps */
@@ -47,7 +54,9 @@ const scene = (given, read) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
     s.expectMount(Adopt({ nodes: [editor] }));
+    s.expectMount(DeclareKeys({ declared: boxKeys }));
     if (given.send !== null) s.expectMount(ArmSend({}));
+    if (given.dictation) s.expectMount(DeclareKeys({ declared: micKeys }));
     return read(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -80,11 +89,11 @@ test("an empty box offering dictation stands the microphone in Send's place", ()
       words: false,
       send: { ...send, hidden: true, empty: true, disabled: true },
       dictation: {
-        label: "Dictate",
-        state: null,
-        live: false,
+        phase: "idle",
+        failure: null,
         status: "",
         hidden: false,
+        keys: micKeys,
       },
     },
     (s) => {
@@ -96,6 +105,7 @@ test("an empty box offering dictation stands the microphone in Send's place", ()
       const mic = s.get(Locator.className("lf-compose-dictate"));
       assert.equal(mic.attrs?.hidden, undefined);
       assert.equal(mic.attrs?.["aria-pressed"], "false");
+      assert.equal(mic.attrs?.["aria-label"], "Dictate");
     },
   ));
 

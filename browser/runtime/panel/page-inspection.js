@@ -19,11 +19,12 @@
    opening; Retry fetches it again. The component's Model is how the head's copy of
    the whole report went, which it says beside that copy.
 
-   Every read-only text brings Leaf's copy control (transport/copy-control.js), which a
-   Mount builds into a box the view draws beside the text's name (`CopyableText`), so a
-   refused clipboard leaves the text to select. Each line stands in a box of its own,
-   as a page's code block's do (readings/code-lines.js), so a row a long line wraps
-   onto hangs from its indent behind the face's mark.
+   Every read-only text brings Leaf's copy control (transport/copy-control.js): the
+   view draws Web Awesome's copy button beside the text's name with what it copies
+   (`CopyableText`), and a Mount makes it Leaf's control, so a refused clipboard leaves
+   the text to select. Each line stands in a box of its own, as a page's code block's
+   do (readings/code-lines.js), so a row a long line wraps onto hangs from its indent
+   behind the face's mark.
 
    A press on an observation's Show on page tells the owner, which holds the places it
    found: it closes the dialog and takes the user there, or, where the page has moved
@@ -33,16 +34,13 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
   Option,
   Query,
-  Queue,
   Renderer,
   Schema,
-  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
@@ -53,7 +51,6 @@ import { copyControl } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
-  currentLocationIn,
   focusDestination,
   handBack,
   openLayer,
@@ -67,14 +64,13 @@ import { scrollBehavior } from "../dom/motion.js";
 import { readCurrentUserView } from "./user-view.js";
 import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";
-import { actionPress, offerAction, pressAttributes } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { indentColumns } from "../readings/code-lines.js";
 import { afterDraw, mountChrome } from "../readings/effect-root.js";
 
 /** Source diagnostics as `page_inspection.inspect_artifact` serves them. */
 
-// What the owner captured, which no one decodes, so each Schema checks only its shape,
-// and which the owner marks to compare as itself (`openPageInspection`).
+// What the owner captured, which no one decodes, so each Schema checks only its shape.
 const ViewSchema = Schema.declare(
   (value) => typeof value === "object" && value !== null,
 );
@@ -156,78 +152,38 @@ const PageInspectionEvents = UiSchema.TaggedEnum({
 
 const CloseRef = Html.ref("PageInspection.close", "button");
 const ReportRef = Html.ref("PageInspection.report", "pre");
-const SourceRef = Html.ref("PageInspection.source", "div");
+// The whole report's id, which the head's copy copies from.
+const REPORT = "lf-inspection-report";
 
 const noop = () => Component.noop;
 
-// Leaf's copy control for one text, in the box the view draws beside its name. A block
-// is keyed by its name, so the control keeps its words and follows the text alone.
-export const SeatCopy = Mount.make(
-  "SeatCopy",
-  { args: { label: Schema.String, value: Schema.String } },
-  (seat, { label }, changes) =>
-    Effect.gen(function* () {
-      const copy = yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const copy = copyControl("", {
-            label: `Copy ${label}`,
-            success: `${capitalized(label)} copied`,
-            error: `${capitalized(label)} not copied · select the text to copy`,
-            role: "symbol",
-          });
-          seat.append(copy);
-          return copy;
-        }),
-        (copy) => Effect.sync(() => copy.remove()),
-      );
-      yield* Stream.runForEach(changes, ({ value }) =>
-        Effect.sync(() => {
-          copy.value = value;
-        }),
+// Web Awesome's copy button, whose value and outcome the view owns.
+export const WaCopyButton = Html.customElement({
+  tag: "wa-copy-button",
+  events: { "wa-copy": Schema.Struct({}), "wa-error": Schema.Struct({}) },
+});
+
+// Leaf's copy control on a copy button the view drew: its name, what it says once
+// pressed, and its face, Leaf's copy symbol or the press the view drew inside it.
+export const PresentCopy = Mount.make(
+  "PresentCopy",
+  {
+    args: {
+      label: Schema.String,
+      success: Schema.String,
+      error: Schema.String,
+      trigger: Schema.Boolean,
+    },
+  },
+  (copy, { trigger, ...words }) =>
+    Effect.sync(() => {
+      copyControl(
+        "",
+        trigger ? { ...words, trigger } : { ...words, role: "symbol" },
+        copy,
       );
       return Component.noop;
     }),
-);
-
-// The head's copy of the whole report, a worded press that Leaf's copy control wraps,
-// which tells `update` how each copy went.
-export const SeatReportCopy = Mount.makeStream(
-  "SeatReportCopy",
-  { args: { value: Schema.String, disabled: Schema.Boolean } },
-  (seat, _args, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        const trigger = offerAction("word", "", "Copy diagnostics");
-        const copy = yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const copy = copyControl("", {
-              label: "Copy diagnostics",
-              success: COPIED,
-              error: NOT_COPIED,
-              trigger,
-            });
-            copy.addEventListener("wa-copy", () =>
-              Queue.offerUnsafe(queue, PageInspectionMessage.CopiedReport()),
-            );
-            copy.addEventListener("wa-error", () =>
-              Queue.offerUnsafe(queue, PageInspectionMessage.FailedCopyingReport()),
-            );
-            seat.append(copy);
-            return copy;
-          }),
-          (copy) => Effect.sync(() => copy.remove()),
-        );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ value, disabled }) =>
-            Effect.sync(() => {
-              copy.value = value;
-              copy.disabled = disabled;
-              trigger.disabled = disabled;
-            }),
-          ),
-        );
-      }),
-    ),
 );
 
 // Selecting the report's text, for a user whose clipboard refused it: the report comes
@@ -250,20 +206,9 @@ export const SelectReport = Command.make("SelectReport", {}, () =>
   }),
 );
 
-// Reading the source again, which takes away what stood in its place, Retry with it,
-// so a user there waits on Close.
-export const RetrySource = Command.make(
-  "RetrySource",
-  { args: { revision: Schema.Number } },
-  ({ revision }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const source = Option.getOrNull(yield* refs.lookup(SourceRef));
-      const close = Option.getOrNull(yield* refs.lookup(CloseRef));
-      if (source && close && currentLocationIn(source)) focusDestination(close, "move");
-      yield* InspectSource.invalidate({ revision });
-      return Component.noop;
-    }),
+// Reading the source again, the one this opening's query reads.
+export const RefetchSource = Command.make("RefetchSource", {}, () =>
+  InspectSource.invalidate().pipe(Effect.as(Component.noop)),
 );
 
 const number = (value) => value.toLocaleString();
@@ -311,13 +256,20 @@ const CopyableText = (h, label, value, ref = null) =>
     .key(label)
     .class("lf-copyable-text")
     .children(
-      h.div
-        .class("lf-copyable-head")
-        .children(
-          h.span.children(label),
-          h.span.class("lf-copy-seat").onMount(SeatCopy({ label, value })),
-        ),
-      (ref ? h.pre.ref(ref) : h.pre)
+      h.div.class("lf-copyable-head").children(
+        h.span.children(label),
+        WaCopyButton(h)
+          .prop("value", value)
+          .onMount(
+            PresentCopy({
+              label: `Copy ${label}`,
+              success: `${capitalized(label)} copied`,
+              error: `${capitalized(label)} not copied · select the text to copy`,
+              trigger: false,
+            }),
+          ),
+      ),
+      (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
         .attr("tabindex", "0")
         .attr("aria-label", label)
         .children(
@@ -491,87 +443,60 @@ const SourceSections = (h, source, failure, retries) => [
     : null,
 ];
 
-// What the report says of the source's reading, and the report the head copies, the
-// owner's capture with the source in it.
-function readingOf({ revision, view }, result) {
-  const loading =
-    revision !== null && (AsyncResult.isInitial(result) || result.waiting);
-  const source = !loading && AsyncResult.isSuccess(result) ? result.value : null;
-  const failure =
-    revision === null
-      ? UNAVAILABLE
-      : !loading && AsyncResult.isFailure(result)
-        ? Option.getOrElse(
-            AsyncResult.error(result),
-            () => "Source inspection unavailable.",
-          )
-        : null;
-  const report = {
-    ...(source ?? { basis: revision === null ? null : { revision }, css: null }),
-    current_view: view,
-    source_unavailable: failure,
-    source_pending: loading,
-  };
-  return { loading, source, failure, report: JSON.stringify(report, null, 2) };
-}
-
-// A draw that changes neither the capture nor the source's reading, as a copy's outcome
-// does, reads the same report, so the report is made once for each reading and the
-// view it stands in is drawn once for it (`SourceView`). The capture keys it, with the
-// query's result where a source is read: a query that reads none gives a fresh result
-// at each draw.
-const readings = new WeakMap();
-function reading(props, result) {
-  const read = props.revision === null ? null : result;
-  const kept = readings.get(props.view);
-  if (kept && kept.result === read) return kept.reading;
-  const made = readingOf(props, result);
-  readings.set(props.view, { result: read, reading: made });
-  return made;
-}
-
 // What the opening read of the page: the source, the tab and the whole report, or that
-// the source is still being read.
-const SourceView = (
-  h,
-  { loading, source, failure, report },
-  { view, revision, located, moved },
-) =>
-  h.div
-    .ref(SourceRef)
-    .attr("aria-busy", loading ? "true" : "false")
-    .children(
-      ...(loading
-        ? [h.p.attr("role", "status").children("Reading source…")]
-        : [
-            h.p.children(
-              "Source inventory and passive browser observations. Counts " +
-                "describe the page; they do not rate its design.",
-            ),
-            moved
-              ? h.p
-                  .attr("role", "status")
-                  .children(
-                    "This location changed. Close and reopen diagnostics to inspect the current page.",
-                  )
-              : null,
-            ...SourceSections(h, source, failure, revision !== null),
-            h.section
-              .attr("aria-label", "Browser observation")
-              .children(
-                h.h2.class("lf-label").children("This tab at opening"),
-                ...BrowserReading(h, view, located),
-                h.p.children(
-                  "The captured view stays fixed while this dialog is open. " +
-                    "Close and reopen to inspect again.",
-                ),
+// the source is still being read. It is drawn again only when what it reads changes,
+// not for a copy's outcome, and the report, the capture with the source in it, is made
+// here, where it is drawn.
+const SourceView = (h, source, failure, loading, { view, revision, located, moved }) =>
+  h.div.attr("aria-busy", loading ? "true" : "false").children(
+    ...(loading
+      ? [h.p.attr("role", "status").children("Reading source…")]
+      : [
+          h.p.children(
+            "Source inventory and passive browser observations. Counts " +
+              "describe the page; they do not rate its design.",
+          ),
+          moved
+            ? h.p
+                .attr("role", "status")
+                .children(
+                  "This location changed. Close and reopen diagnostics to inspect the current page.",
+                )
+            : null,
+          ...SourceSections(h, source, failure, revision !== null),
+          h.section
+            .attr("aria-label", "Browser observation")
+            .children(
+              h.h2.class("lf-label").children("This tab at opening"),
+              ...BrowserReading(h, view, located),
+              h.p.children(
+                "The captured view stays fixed while this dialog is open. " +
+                  "Close and reopen to inspect again.",
               ),
-            h.details.children(
-              h.summary.class("lf-disclosure-marker").children("Structured report"),
-              CopyableText(h, "Structured diagnostics", report, ReportRef),
             ),
-          ]),
-    );
+          h.details.children(
+            h.summary.class("lf-disclosure-marker").children("Structured report"),
+            CopyableText(
+              h,
+              "Structured diagnostics",
+              JSON.stringify(
+                {
+                  ...(source ?? {
+                    basis: revision === null ? null : { revision },
+                    css: null,
+                  }),
+                  current_view: view,
+                  source_unavailable: failure,
+                  source_pending: loading,
+                },
+                null,
+                2,
+              ),
+              ReportRef,
+            ),
+          ),
+        ]),
+  );
 
 export const PageInspectionNoDeps = Html.component({
   name: "PageInspection",
@@ -592,10 +517,9 @@ export const PageInspectionNoDeps = Html.component({
     // The dialog opens with the user on Close, the one press every opening offers.
     Opened: ($) => $.run(HtmlCommand.focus(CloseRef, noop)),
     PressedClose: ($) => $.emit(PageInspectionEvents.RequestedClose()),
+    // Retry goes as the source is read again, so the user waits on Close.
     PressedRetry: ($) =>
-      $.props.revision === null
-        ? $.model
-        : $.run(RetrySource.make({ revision: $.props.revision })),
+      $.run(HtmlCommand.focus(CloseRef, noop)).run(RefetchSource.make({})),
     PressedShow: ($, { observation }) =>
       $.emit(PageInspectionEvents.RequestedShow({ observation })),
     PressedSelectReport: ($) => $.run(SelectReport.make({})),
@@ -603,19 +527,47 @@ export const PageInspectionNoDeps = Html.component({
     FailedCopyingReport: ($) => $.evolve({ copied: "error" }),
   },
   view: (h, model) => {
-    const now = reading(h.props, h.queries.source);
+    const { revision } = h.props;
+    const result = h.queries.source;
+    const loading =
+      revision !== null && (AsyncResult.isInitial(result) || result.waiting);
+    const source = !loading && AsyncResult.isSuccess(result) ? result.value : null;
+    const failure =
+      revision === null
+        ? UNAVAILABLE
+        : !loading && AsyncResult.isFailure(result)
+          ? Option.getOrElse(
+              AsyncResult.error(result),
+              () => "Source inspection unavailable.",
+            )
+          : null;
     return h.div.class("lf-inspection-view").children(
-      h.div
-        .class("lf-dialog-head")
-        .children(
-          h.strong.class("lf-dialog-title").children("About this page"),
-          h.span
-            .class("lf-copy-seat")
-            .onMount(SeatReportCopy({ value: now.report, disabled: now.loading })),
-          actionPress(h, "symbol", "", "Close about this page", { action: "close" })
-            .ref(CloseRef)
-            .on("click", PageInspectionMessage.PressedClose()),
-        ),
+      h.div.class("lf-dialog-head").children(
+        h.strong.class("lf-dialog-title").children("About this page"),
+        // It copies the report the dialog draws, which stands once the source is read.
+        WaCopyButton(h)
+          .attr("from", REPORT)
+          .prop("disabled", loading)
+          .on("wa-copy", PageInspectionMessage.CopiedReport())
+          .on("wa-error", PageInspectionMessage.FailedCopyingReport())
+          .onMount(
+            PresentCopy({
+              label: "Copy diagnostics",
+              success: COPIED,
+              error: NOT_COPIED,
+              trigger: true,
+            }),
+          )
+          .children(
+            h.button
+              .attrs(pressAttributes("word"))
+              .prop("disabled", loading)
+              .children("Copy diagnostics"),
+          ),
+        actionPress(h, "symbol", "", "Close about this page", { action: "close" })
+          .ref(CloseRef)
+          .on("click", PageInspectionMessage.PressedClose()),
+      ),
       // The page's status line is behind this modal, so a copy's outcome stands
       // beside its press; Web Awesome still owns the clipboard and the announcement.
       model.copied
@@ -638,7 +590,7 @@ export const PageInspectionNoDeps = Html.component({
             entry.title ? h.p.children(entry.title) : null,
           ]),
         ),
-        h.lazy(SourceView, now, h.props),
+        h.lazy(SourceView, source, failure, loading, h.props),
       ),
     );
   },
@@ -660,18 +612,9 @@ let props = null;
 // so a later redraw can't retarget an old observation.
 let destinations = new WeakMap();
 
-function present(next) {
-  props = next;
-  shown?.root.setProps(next);
-}
-
 function heard(event) {
-  try {
-    if (event._tag === "RequestedClose") dismiss();
-    else void showOnPage(event.observation);
-  } catch (error) {
-    reportError(error);
-  }
+  if (event._tag === "RequestedClose") dismiss();
+  else void showOnPage(event.observation);
 }
 
 async function showOnPage(observation) {
@@ -683,7 +626,8 @@ async function showOnPage(observation) {
   const stands = (place) =>
     place.isConnected && runtime.currentRevision === captured.view.revision;
   if (!target || !stands(target)) {
-    present({ ...captured, moved: true });
+    props = { ...captured, moved: true };
+    shown?.root.setProps(props);
     return;
   }
   const intent = retainUserIntent();
@@ -726,13 +670,11 @@ export async function openPageInspection(intent) {
       copies: entry.copies,
       title: entry.title ?? "",
     }));
-  // Compared as themselves: Effect UI compares props by value, which would walk the
-  // whole capture on every draw.
   props = {
-    identity: Equal.byReferenceUnsafe(identity),
-    view: Equal.byReferenceUnsafe(view),
+    identity,
+    view,
     revision: available ? view.revision : null,
-    located: Equal.byReferenceUnsafe(located),
+    located,
     moved: false,
   };
   shown?.close();
@@ -750,14 +692,10 @@ export async function openPageInspection(intent) {
   });
 }
 
-// The view goes as the dialog closes, and its request with it.
 function dismiss(returnFocus = true) {
   const returnTo = openerOf(dialog);
   closeLayer(
-    () => {
-      closeNativeLayer(dialog);
-      putAway();
-    },
+    () => closeNativeLayer(dialog),
     () => {
       if (returnFocus) handBack(returnTo);
     },
@@ -767,14 +705,11 @@ dialog.addEventListener("cancel", (event) => {
   event.preventDefault();
   dismiss();
 });
-// The capture goes with the view, the report made from it with it.
-function putAway() {
+// The view goes as the dialog closes, however it closes, and its request and the
+// capture with it. A close a reopening overtook leaves the new opening's view.
+dialog.addEventListener("close", () => {
+  if (dialog.open) return;
   shown?.close();
   shown = null;
   props = null;
-}
-// A closing from elsewhere puts the view away too. One a reopening overtook leaves the
-// new opening's view.
-dialog.addEventListener("close", () => {
-  if (!dialog.open) putAway();
 });

@@ -8,16 +8,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
+import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { capitalized } from "/runtime/lib/words.js";
 import {
   PageInspectionNoDeps,
-  RetrySource,
+  PresentCopy,
+  RefetchSource,
   SelectReport,
-  SeatCopy,
-  SeatReportCopy,
+  WaCopyButton,
 } from "/runtime/panel/page-inspection.js";
 
-const view = Equal.byReferenceUnsafe({
+const view = {
   revision: 3,
   observed_at: "2026-11-30T10:00:00.000Z",
   viewport: { width: 1280, height: 800 },
@@ -25,14 +26,14 @@ const view = Equal.byReferenceUnsafe({
   identity: { url: "http://localhost/page" },
   readiness: null,
   checks: null,
-});
+};
 const props = (overrides = {}) => ({
-  identity: Equal.byReferenceUnsafe([
+  identity: [
     { label: "Link", copies: "http://localhost/page?t=x", title: "Grants access." },
-  ]),
+  ],
   view,
   revision: 3,
-  located: Equal.byReferenceUnsafe(new Set()),
+  located: new Set(),
   moved: false,
   ...overrides,
 });
@@ -47,7 +48,23 @@ const source = {
 const status = HtmlLocator.role("status");
 const retry = HtmlLocator.role("button", { name: "Retry source inspection" });
 const texts = Locator.tag("pre");
-const link = SeatCopy({ label: "Link", value: "http://localhost/page?t=x" });
+const copyButtons = Locator.tag("wa-copy-button");
+const reportCopy = Locator.inside(Locator.attr("class", "lf-dialog-head"), copyButtons);
+/** The copy control a text's copy button is made, by the text's name. @param {string} label */
+const presented = (label) =>
+  PresentCopy({
+    label: `Copy ${label}`,
+    success: `${capitalized(label)} copied`,
+    error: `${capitalized(label)} not copied · select the text to copy`,
+    trigger: false,
+  });
+const link = presented("Link");
+const reportCopied = PresentCopy({
+  label: "Copy diagnostics",
+  success: "Diagnostics copied",
+  error: "Diagnostics not copied. Select the report text to copy it manually.",
+  trigger: true,
+});
 
 /** @param {any} s */
 const statuses = (s) =>
@@ -59,16 +76,19 @@ const report = (s) =>
   );
 
 // Each text's copy copies the text drawn beside it, and the head's copy the whole
-// report. Acknowledges every copy the view seats once the source is read.
+// report, from where it is drawn. Acknowledges every copy control the view draws once
+// the source is read.
 /** @param {any} s */
 const copies = (s) => {
-  for (const text of s.all(texts))
-    s.expectMount(
-      SeatCopy({ label: text.attrs["aria-label"], value: Locator.textOf(text) }),
-    );
-  return s.expectMount(
-    SeatReportCopy({ value: JSON.stringify(report(s), null, 2), disabled: false }),
-  );
+  const [head, ...blocks] = s.all(copyButtons);
+  s.all(texts).forEach((/** @type {any} */ text, /** @type {number} */ at) => {
+    assert.equal(blocks[at]?.props?.value, Locator.textOf(text));
+    s.expectMount(presented(text.attrs["aria-label"]));
+  });
+  const whole = s.get(Locator.attr("aria-label", "Structured diagnostics"));
+  assert.equal(head?.attrs?.from, whole.attrs.id);
+  assert.equal(head?.props?.disabled, false);
+  return s.expectMount(reportCopied);
 };
 
 /** @template T @param {object} given @param {(s: any) => T} steps @returns {T} */
@@ -84,7 +104,7 @@ test("the modal opens with the user on Close", () =>
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("an opening reads its revision's source, its whole copy held until it is read", () => {
+test("an opening reads its revision's source, its whole copy held until it is drawn", () => {
   scene(props(), (s) => {
     assert.deepEqual(
       s.current.queryInfo().map((/** @type {any} */ { name, args }) => [name, args]),
@@ -93,18 +113,8 @@ test("an opening reads its revision's source, its whole copy held until it is re
     assert.deepEqual(statuses(s), ["Reading source…"]);
     s.expect(Locator.attr("aria-busy", "true")).toExist();
     s.expect(texts).toHaveCount(1);
-    s.expectMount(link);
-    const pending = { basis: { revision: 3 }, css: null, current_view: view };
-    s.expectMount(
-      SeatReportCopy({
-        value: JSON.stringify(
-          { ...pending, source_unavailable: null, source_pending: true },
-          null,
-          2,
-        ),
-        disabled: true,
-      }),
-    );
+    s.expectMount(link).expectMount(reportCopied);
+    assert.equal(s.get(reportCopy).props?.disabled, true);
     s.loaded("source", source);
     assert.deepEqual(statuses(s), []);
     s.expect(Locator.text("Source captured for r3. Page CSS only.")).toExist();
@@ -139,10 +149,9 @@ test("a failed read says why, and Retry reads it again", () => {
       "Source inspection unavailable: refused",
     );
     copies(s);
-    // The read again is of the opening's revision, and it moves a user standing in
-    // what it replaces to Close itself.
-    s.click(retry).expectExact(RetrySource.make({ revision: 3 }));
-    s.resolve(RetrySource, undefined);
+    // Retry reads the source again and puts the user on Close, since it goes.
+    s.click(retry).expectExact(HtmlCommand.Focus, RefetchSource);
+    s.resolve(HtmlCommand.Focus, { found: true }).resolve(RefetchSource, undefined);
     s.loaded("source", source);
     s.expect(retry).toBeAbsent();
     assert.deepEqual(statuses(s), []);
@@ -165,7 +174,7 @@ test("a refused copy of the report says so beside it, and offers the report to s
     s.expectMount(link);
     s.loaded("source", source);
     copies(s);
-    s.mounted(SeatReportCopy, { _tag: "FailedCopyingReport" });
+    s.fireElement(WaCopyButton, reportCopy, "wa-error", {});
     s.expect(
       Locator.text(
         "Diagnostics not copied. Select the report text to copy it manually.",
@@ -173,7 +182,7 @@ test("a refused copy of the report says so beside it, and offers the report to s
     ).toExist();
     s.click(HtmlLocator.role("button", { name: "Select report text" }));
     s.expectExact(SelectReport).resolve(SelectReport, undefined);
-    s.mounted(SeatReportCopy, { _tag: "CopiedReport" });
+    s.fireElement(WaCopyButton, reportCopy, "wa-copy", {});
     s.expect(Locator.text("Diagnostics copied")).toExist();
     s.expect(HtmlLocator.role("button", { name: "Select report text" })).toBeAbsent();
   });

@@ -882,13 +882,8 @@ html[data-lf-draw-mode] {
     justify-content: space-between;
     gap: 8px;
   }
-  /* Leaf's copy control stands in a box of its own that the dialog's view draws
-     (panel/page-inspection.js), which lends it to the line it stands on. Copy's glyph
-     ends on the report's edge, under Close's. */
-  .lf-copy-seat {
-    display: contents;
-  }
-  .lf-copyable-head > .lf-copy-seat > .lf-icon-action {
+  /* Copy's glyph ends on the report's edge, under Close's. */
+  .lf-copyable-head > .lf-icon-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   /* A copyable text is identifiers, links and reports, one `name: value` to a line. It

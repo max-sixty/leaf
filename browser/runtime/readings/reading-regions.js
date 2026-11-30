@@ -76,7 +76,12 @@ import { installScrollerLookup } from "./scroll-containers.js";
 export { scrollersOf } from "./scroll-containers.js";
 import { stageOf, watchArrivals } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { landingBand, shownRect, userScrollport } from "../dom/geometry.js";
+import {
+  landingBand,
+  nearObserver,
+  shownRect,
+  userScrollport,
+} from "../dom/geometry.js";
 import {
   closestAcross,
   isElement,
@@ -183,17 +188,20 @@ export function registerReadingRegion({ id, host, body, onReach = undefined }) {
   byHost.set(host, [...(byHost.get(host) ?? []), region]);
   byBody.set(body, [...(byBody.get(body) ?? []), region]);
   sizes.observe(host);
+  near.observe(host);
   return () => {
     if (regions.get(id) === region) regions.delete(id);
-    byHost.set(
-      host,
-      (byHost.get(host) ?? []).filter((other) => other !== region),
-    );
+    const others = (byHost.get(host) ?? []).filter((other) => other !== region);
+    byHost.set(host, others);
     byBody.set(
       body,
       (byBody.get(body) ?? []).filter((other) => other !== region),
     );
-    sizes.unobserve(host);
+    if (!others.length) {
+      sizes.unobserve(host);
+      near.unobserve(host);
+      nearby.delete(host);
+    }
     stopReaching();
   };
 }
@@ -262,6 +270,13 @@ export function showReadingSubject(body, subject, render) {
 export const readingRegion = (id) => {
   const region = id == null ? undefined : registered().get(id);
   return live(region) ? regionRecord(region) : undefined;
+};
+
+// The region whose body is `box`, as a box that scrolls names the region it scrolls.
+export const readingRegionOfBody = (box) => {
+  readMarks();
+  const region = box ? byBody.get(box)?.find(current) : undefined;
+  return region && regionRecord(region);
 };
 
 export const readingRegions = () =>
@@ -500,23 +515,39 @@ const pageMoved = (now = pageGeometry()) => {
   return false;
 };
 
-// Whether the page and every region stand as last seen. A layout that has handed a
-// region to another scroller or rewrapped it or the page, before the observer below has
-// announced it, is not a place to record the user's position in: the words have already
-// moved under the reader (a flow page clamps as its content leaves), and the restore the
-// announcement brings would return them to that moved place. A region hidden from layout
-// shows no words to move, and measuring one in skipped content would lay out what it
-// skips.
-export const regionsSettled = () =>
-  viewportHeight === innerHeight &&
-  !pageMoved() &&
-  [...registered().values()].every(
-    (region) =>
-      !live(region) ||
-      !region.scroller ||
-      !shown(region) ||
-      asSeen(region, effectiveScroller(region), region.host.offsetWidth),
+// Whether the page and every region near the window stand as last seen. A layout that
+// has handed a region to another scroller or rewrapped it or the page, before the
+// observer below has announced it, is not a place to record the user's position in: the
+// words have already moved under the reader (a flow page clamps as its content leaves),
+// and the restore the announcement brings would return them to that moved place. A
+// region hidden from layout shows no words to move, and measuring one in skipped content
+// would lay out what it skips. A region more than a screen from the window
+// (`nearObserver`, dom/geometry.js) is left out too: changing below the window it moves
+// no word on screen, and above it scroll anchoring holds them still, so the place reads
+// the same before the announcement as after, and the question costs what the window
+// shows rather than what the page holds.
+const nearby = new Set();
+const near = nearObserver((entries) => {
+  for (const { target, isIntersecting } of entries)
+    if (isIntersecting) nearby.add(target);
+    else nearby.delete(target);
+});
+export function regionsSettled() {
+  readMarks();
+  return (
+    viewportHeight === innerHeight &&
+    !pageMoved() &&
+    [...nearby].every((host) =>
+      (byHost.get(host) ?? []).every(
+        (region) =>
+          !current(region) ||
+          !region.scroller ||
+          !shown(region) ||
+          asSeen(region, effectiveScroller(region), region.host.offsetWidth),
+      ),
+    )
   );
+}
 
 // Every shown region's scroller and width as last seen, and the page's geometry, so a
 // size change that hands a region to a different scroller, or rewraps it or the page, is

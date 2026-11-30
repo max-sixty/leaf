@@ -147,8 +147,7 @@ watchScrolls((box) => {
 export function reachReadingScroller(el: Element, onReach: (() => void) | undefined) {
   el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
   downwards.set(el, onReach);
-  sweep(el);
-  paintReach();
+  paintReach(sweep(el));
   watchReach(el);
   paintReadingReach(el);
   // A host moved in one script lets go of its body and registers it again before the
@@ -216,8 +215,7 @@ function paintReadingReachNow() {
 const waiting = new Set<Element>();
 
 export function reachScrollers(root: Scope) {
-  sweep(root);
-  paintReach();
+  paintReach(sweep(root));
   if (watchingSurfaces) return;
   watchingSurfaces = true;
   watchArrivals(SCROLL_SURFACE, ["class", "data-lf-scroll", "style"], {
@@ -239,10 +237,20 @@ const wait = (el: Element) => {
   waiting.add(el);
   reachSizes.observe(el);
 };
-function sweep(root: Scope) {
+// The trees at and under `root` that reach reads, the document's and the declared
+// stages', and the surfaces they hold.
+function surfacesUnder(root: Scope) {
   const scopes = treesUnder(root, declaredRoot);
+  return {
+    scopes,
+    surfaces: scopes.flatMap((scope) => elementsIn(scope, SCROLL_SURFACE)),
+  };
+}
+// Reads and classifies every surface under `root`, and answers them for the paint that
+// follows (`paintReach`).
+function sweep(root: Scope) {
+  const { scopes, surfaces } = surfacesUnder(root);
   for (const scope of scopes) watchAncestorStyles(scope);
-  const surfaces = scopes.flatMap((scope) => elementsIn(scope, SCROLL_SURFACE));
   const read: { el: Element; style: ScrollStyle }[] = [];
   const containers = new Set<Element>();
   for (const el of surfaces) {
@@ -283,6 +291,7 @@ function sweep(root: Scope) {
     if (waited) release(el);
   }
   asked.add(root);
+  return surfaces;
 }
 
 function forgetSurface(el: Element) {
@@ -366,13 +375,20 @@ function classify(el: Element, style: ScrollStyle) {
 // without it: text rewrapping at a new width inside a pane of fixed height, frames a
 // widget sizes a pass after its host. So a candidate's children are watched beside it,
 // whichever children it holds: one a widget swaps in is watched from its arrival, which
-// is itself a change to what the box holds, and one it takes out is let go.
+// is itself a change to what the box holds, and one it takes out is let go, which reads
+// the box again, since no box left standing resized for it.
 const childrenWatched = new WeakSet<Node>();
 const childLists = new MutationObserver((records) => {
   for (const { target, addedNodes, removedNodes } of records) {
-    if (!childrenWatched.has(target)) continue;
-    for (const node of removedNodes) if (isElement(node)) release(node);
+    if (!childrenWatched.has(target) || !isElement(target)) continue;
+    let left = false;
+    for (const node of removedNodes)
+      if (isElement(node)) {
+        release(node);
+        left = true;
+      }
     for (const node of addedNodes) if (isElement(node)) reachSizes.observe(node);
+    if (left) paintReach([target]);
   }
 });
 function watchReach(el: Element) {
@@ -399,21 +415,23 @@ function release(node: Element) {
   )
     reachSizes.unobserve(node);
 }
-const depth = (el: Element) => {
-  let levels = 0;
-  let node: Element | null = el;
-  for (; node; node = upFrom(node)) levels++;
-  return levels;
-};
 const watched = (el: Element) =>
   mayScroll.has(el) || sideways.has(el) || downwards.has(el) || waiting.has(el);
 // Re-read each candidate after layout moves it. A user who widens the window is owed
 // the stop's removal as much as its arrival: a box that fits carries nothing to scroll
-// to, and a tab stop on it is a press that goes nowhere. The candidate sets keep the
-// pass to the boxes that scroll, about a hundred of the corpus's ten thousand elements.
-// `tabIndex` and the paint attributes move no box, which keeps the pass safe inside
-// syncLayout.
-const reachSizes = sizeObserver(() => paintReach());
+// to, and a tab stop on it is a press that goes nowhere. A delivery names the boxes that
+// resized, so only those candidates, and the candidates holding a resized child, are
+// read again (`paintReach`), and a keystroke that resizes one widget's box reads no
+// other widget's. `tabIndex` and the paint attributes move no box, which keeps the pass
+// safe inside syncLayout.
+const reachSizes = sizeObserver((entries) =>
+  paintReach(
+    entries.flatMap(({ target }) => {
+      const holder = target.parentElement;
+      return holder && childrenWatched.has(holder) ? [target, holder] : [target];
+    }),
+  ),
+);
 // A pixel of tolerance, where the stop takes any overflow at all: the stop is owed
 // wherever the keyboard cannot reach something, and a fade drawn for sub-pixel rounding
 // is a promise of more with nothing behind it. scrollLeft follows the inline direction:
@@ -456,28 +474,51 @@ function gone(el: Element) {
 // edge. The reading and sideways edge paints ask it themselves, since a reading region
 // is painted as it registers, and a block can register in a hidden panel (readings/bounds.js).
 const unpainted = (el: Element) => gone(el) || skipped(el);
-function paintReach() {
+// The boxes whose layout may have changed since the last paint, named by whatever heard
+// the change: a size delivery, a sweep, or a widget's layout signal. The paint reads
+// them and the candidates around them, and no other.
+const owed = new Set<Element>();
+function paintReach(boxes: Iterable<Element>) {
+  for (const el of boxes) owed.add(el);
   // A retained widget can resize its scroller through several intermediate boxes in
   // one script. Lend or return its keyboard stop from the final box only.
   afterScript(paintReachNow);
 }
 function paintReachNow() {
-  for (const el of waiting) if (!unpainted(el)) sweep(el);
+  const due = [...owed];
+  owed.clear();
+  for (const el of due) if (waiting.has(el) && !unpainted(el)) due.push(...sweep(el));
+  // A box's overflow and stop can change with what it holds, so each candidate around a
+  // changed box is read again too; a candidate elsewhere holds nothing that changed.
+  const boxes = new Set<Element>();
+  const climbed = new Set<Element>();
+  for (const el of due)
+    for (let at: Element | null = el; at && !climbed.has(at); at = upFrom(at)) {
+      climbed.add(at);
+      if (watched(at)) boxes.add(at);
+    }
   // A box holding a scroller that takes a stop holds a stop, so an outer box's answer
   // waits on its inner boxes': the deepest are asked first, and each box is written once.
-  const candidates = [...mayScroll].map(([el, authored]) => ({
-    el,
-    authored,
-    depth: depth(el),
-  }));
-  for (const { el, authored } of candidates.sort((a, b) => b.depth - a.depth)) {
+  const depths = new Map<Element, number>();
+  const depth = (el: Element): number => {
+    let levels = depths.get(el);
+    if (levels === undefined) {
+      const up = upFrom(el);
+      levels = up ? depth(up) + 1 : 1;
+      depths.set(el, levels);
+    }
+    return levels;
+  };
+  for (const el of [...boxes].sort((a, b) => depth(b) - depth(a))) {
     if (unpainted(el)) continue;
-    if (claimedStops.has(el)) continue;
-    if (overflows(el) && !holdsOwnStop(el)) lendStop(el);
-    else returnStop(el, authored);
+    const authored = mayScroll.get(el);
+    if (authored !== undefined && !claimedStops.has(el)) {
+      if (overflows(el) && !holdsOwnStop(el)) lendStop(el);
+      else returnStop(el, authored);
+    }
+    if (sideways.has(el)) paintSidewaysReach(el);
+    if (downwards.has(el)) paintReadingReach(el);
   }
-  for (const el of sideways.keys()) paintSidewaysReach(el);
-  for (const el of downwards.keys()) paintReadingReach(el);
 }
 
 // Overflow may change at a breakpoint without changing a surface's own dimensions.
@@ -503,9 +544,8 @@ function reread(root: Scope) {
           break;
         }
       if (covered) continue;
-      sweep(root);
+      paintReach(sweep(root));
     }
-    paintReach();
   });
 }
 
@@ -551,11 +591,11 @@ const queries = sizeObserver(
 addEventListener("resize", () => reread(document.documentElement));
 // A widget can rearrange descendants without changing its outer box. ResizeObserver
 // cannot hear that case; the layer's shared geometry signal can. One repaint updates
-// every candidate and registered reading region after the new layout is stated, and
-// what was rearranged is read again, since a box in it may scroll now. A box no sweep
-// has reached yet, itself or through what holds it, is left to the sweep the page's
-// install runs, which a widget rearranging itself as it upgrades would otherwise run
-// early.
+// the candidates and registered reading regions in and around what was rearranged after
+// the new layout is stated, and what was rearranged is read again, since a box in it may
+// scroll now. A box no sweep has reached yet, itself or through what holds it, is left
+// to the sweep the page's install runs, which a widget rearranging itself as it upgrades
+// would otherwise run early.
 const asked = new WeakSet<Node>();
 const reached = (el: Element) => {
   let node: Element | null = el;
@@ -564,6 +604,7 @@ const reached = (el: Element) => {
 };
 document.addEventListener(LAYOUT, (event) => {
   const changed = eventSource(event);
-  if (isElement(changed) && reached(changed)) reread(changed);
-  paintReach();
+  if (!isElement(changed)) return;
+  if (reached(changed)) reread(changed);
+  paintReach([changed, ...surfacesUnder(changed).surfaces]);
 });

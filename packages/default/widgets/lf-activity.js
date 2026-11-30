@@ -45,6 +45,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlSubscription,
   Mount,
   Queue,
   Schema,
@@ -201,8 +202,9 @@ const ActivityProps = Schema.Struct({
   ...widgetProps,
   key: Schema.String,
   ready: Schema.Boolean,
-  printing: Schema.Boolean,
   host: Schema.instanceOf(HTMLElement),
+  // The history as the server serves it, and the rows the tab kept from the last
+  // presentation, which the feed draws until that history is ready.
   current: Rows,
   initialRows: Schema.NullOr(Rows),
   // The fragments of the rows' widgets that stand in this document.
@@ -215,10 +217,13 @@ const ActivityProps = Schema.Struct({
 const ActivityModel = Schema.Struct({
   open: Schema.Boolean,
   shown: Schema.NullOr(Rows),
+  // Whether the page is being printed, which shows the history as served, open or not.
+  printing: Schema.Boolean,
 });
 /** @typedef {typeof ActivityModel.Type} ActivityModelType */
 
 const ActivityMessage = UiSchema.TaggedEnum({
+  ChangedPrinting: { printing: Schema.Boolean },
   ShowCurrent: {},
   ClickedNotice: {},
   ClickedThread: { id: Schema.String },
@@ -230,10 +235,12 @@ const sameRows = Schema.toEquivalence(Rows);
 // whether the rows differ from the authoritative reading.
 /** @param {ActivityModelType} model @param {ActivityPropsType} props */
 export function reading(model, props) {
-  const rows = props.printing ? props.current : (model.shown ?? props.current);
-  const news = props.ready && !sameRows(rows, props.current);
+  const latest =
+    props.ready || model.printing ? props.current : (props.initialRows ?? []);
+  const rows = model.printing ? latest : (model.shown ?? latest);
+  const news = props.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
-  const arrived = props.current.filter(({ id }) => !known.has(id)).length;
+  const arrived = latest.filter(({ id }) => !known.has(id)).length;
   const label = !props.ready
     ? (props.initialLabel ?? (model.open ? "Hide activity" : "Show activity"))
     : !model.open
@@ -312,8 +319,15 @@ export const Activity = Html.component({
   init: ({ props }) => ({
     open: props.initialOpen,
     shown: props.initialRows ?? (props.ready ? props.current : null),
+    printing: false,
   }),
+  subscriptions: () => [
+    HtmlSubscription.onMediaQuery("print", (printing) =>
+      ActivityMessage.ChangedPrinting({ printing }),
+    ),
+  ],
   update: {
+    ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
@@ -329,7 +343,8 @@ export const Activity = Html.component({
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
-    const { key, ready, printing, targets } = h.props;
+    const { key, ready, targets } = h.props;
+    const { printing } = model;
     const { rows, news, label } = reading(model, h.props);
     const hidden = !model.open && !printing;
     const live = new Set(targets);
@@ -444,9 +459,6 @@ defineWidget("lf-activity", Activity, {
     const stored = tabStore.get(STORED + element.id);
     /** @type {{open: boolean, shown: ActivityRowType[], label: string} | null} */
     const kept = stored ? JSON.parse(stored) : null;
-    const paper = matchMedia("print");
-    paper.addEventListener("change", reread, { signal });
-    const printing = paper.matches;
     const history = readHistory();
     const ready = history.phase === "ready";
     // A failed parser import can retry on the next reading, including a return.
@@ -471,17 +483,17 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    const rows = ready || printing ? current : (kept?.shown ?? []);
-    const targets = rows
+    // A row links only while the history it is drawn from holds it: the served history
+    // once ready, and before then either the kept rows or, on paper, the served ones.
+    const targets = (ready ? current : [...current, ...(kept?.shown ?? [])])
       .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
       .filter((fragment) => fragment !== null)
       .filter((fragment) => elementById(fragment));
     return {
       key: STORED + element.id,
       ready,
-      printing,
       host: element,
-      current: rows,
+      current,
       initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],
       initialOpen: kept?.open ?? false,

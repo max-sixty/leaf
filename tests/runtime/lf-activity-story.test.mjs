@@ -6,7 +6,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { OpenThread } from "/runtime/widget-services.js";
-import { Activity } from "../../packages/default/widgets/lf-activity.js";
+import { Activity, reading } from "../../packages/default/widgets/lf-activity.js";
 
 /** @param {string} id */
 const row = (id) => ({
@@ -23,7 +23,6 @@ const first = [row("a")];
 const props = {
   key: "activity-reading:feed",
   ready: true,
-  printing: false,
   current: first,
   host: document.createElement("div"),
   initialRows: first,
@@ -47,7 +46,7 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
   story(
     (s) => {
       s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: false, shown: first });
+      assert.deepEqual(s.model, { open: false, shown: first, printing: false });
     },
     { initialOpen: true },
   ));
@@ -56,7 +55,11 @@ test("a notice announcing held news opens onto it rather than closing", () =>
   story(
     (s) => {
       s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: true, shown: [row("b"), ...first] });
+      assert.deepEqual(s.model, {
+        open: true,
+        shown: [row("b"), ...first],
+        printing: false,
+      });
     },
     { initialOpen: true, current: [row("b"), ...first] },
   ));
@@ -67,3 +70,28 @@ test("a thread's row asks Leaf to open that thread", () =>
       .expectExact(OpenThread.make({ thread: "thread-a", part: "thread" }))
       .resolve(OpenThread, Component.noop);
   }));
+
+test("paper shows the history as served, before it is ready and past held rows", () => {
+  const served = [row("b"), ...first];
+  story(
+    (s) => {
+      assert.ok(
+        s.subscriptions.some((/** @type {string} */ key) => key.includes("print")),
+      );
+      // On screen, the feed stands as the tab kept it until the history is ready.
+      assert.deepEqual(
+        reading(s.model, { ...props, ready: false, current: served }).rows,
+        first,
+      );
+      s.send({ _tag: "ChangedPrinting", printing: true });
+      assert.deepEqual(
+        reading(s.model, { ...props, ready: false, current: served }).rows,
+        served,
+      );
+      assert.deepEqual(reading(s.model, { ...props, current: served }).rows, served);
+      s.send({ _tag: "ChangedPrinting", printing: false });
+      assert.deepEqual(reading(s.model, { ...props, current: served }).rows, first);
+    },
+    { ready: false, current: served },
+  );
+});

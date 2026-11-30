@@ -128,6 +128,7 @@ import { readAttachedMedia, writeAttachedMedia } from "./media.js";
 import { nameIn, namedIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { leavePageModes } from "../dom/page-modes.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import { passErrorsAt, raiseError } from "../transport/errors.js";
@@ -1340,7 +1341,10 @@ export function createWritingResume({
       menu: "keys",
       travels: true,
       when: () => writingPlace !== null,
-      run: resume,
+      run: () => {
+        leavePageModes();
+        return resume();
+      },
     },
     resumeDraft,
     showDraft,

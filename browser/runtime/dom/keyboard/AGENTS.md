@@ -83,13 +83,35 @@ prevented the key (`panel/page-keys/controller.js`).
 
 Escape closes one step of the current interaction and lands the user on that step's
 parent. Both depend on what is open now, never on the route that opened it, so a
-surface opened by pointer or Tab closes the same way as one opened by its key; only a
-stance and a view of the floating panel are also ordered by which came last. The focused control's own step comes
+surface opened by pointer or Tab closes the same way as one opened by its key. The focused control's own step comes
 first, then steps inside the focused surface, then the surface itself, then steps
 outside it; `STACK` and `RUNG_LADDER` order siblings, and native modals and popovers
 keep the browser's order. A close request, such as Android's back gesture, takes the
 same step, through its row's `keep` where `run` would throw away unsent words
 (`close-requests.js`).
+
+Surfaces divide into four kinds (`dom/page-modes.js`):
+
+- **View state** (annotations hidden, pinned version, panel folded) persists across
+  mode transitions and is never cleared by Escape.
+- **Page modes** (persistent: Draw, Design; one-shot: Select, Page search, Area
+  capture) share one active slot: entering a mode exits any incompatible active mode
+  and closes open panel views, margin cards, floating bars and reaction strips without
+  losing drafts or ink. Select, Page search and Area capture may nest inside Design
+  mode (`nestIn`) so targeting keeps Design mode's targets and intent; Page search
+  sets `keepsView` so searching from an open panel thread or margin card keeps that
+  view and its reply editor intact.
+- **Reading and writing surfaces** (panel views, Comment field, Resume writing, First
+  unread) call `leavePageModes()`, exiting active page modes and standing down floating
+  bars and reaction strips on entry while keeping drafts and ink. A thread opened in
+  the panel as a last-resort fallback (`last`, as when sending a comment inside Design
+  mode where margin cards are suppressed) keeps the mode standing; Escape still closes
+  it before the mode because `floating panel` outranks `draw mode` and `design mode`
+  on `RUNG_LADDER`.
+- **Interrupts** (Command reference, Page Map, Preview, Reactions, Response options,
+  and the leaf's launcher menu) stack above whatever is open and restore it on Escape.
+  Go-to is a leader rather than a mode: arming it disturbs nothing, and completing it
+  runs its target's rule.
 
 - The document is the base. In a live sample, one more Escape returns focus to the
   containing page.
@@ -102,11 +124,10 @@ same step, through its row's `keep` where `run` would throw away unsent words
   focus handed back as it closes or as Escape backs the user out (`return`), costs no
   Escape, and one put away stays away until the user aims again, whatever a widget
   declares meanwhile.
-- Draw and Design are page modes; surfaces opened inside them close first, and a
-  stance entered over a view of the floating panel ends before the view closes, so
-  Escape takes whichever of the two came last.
+- Draw and Design are page modes; surfaces opened inside them (such as a composer, the
+  leaf's launcher menu, or a last-resort thread landing) close before the mode exits.
 - A surface's own state, such as Threads' search, clears before the surface closes.
-  Page-side selections, targets, margin clusters and the page composer coexist beside a view the
+  Page-side selections, targets and margin clusters coexist beside a view the
   floating panel opens, and focus decides which answers first.
 - A composer, reply box or find box returns to its container: an element comment's
   composer to its element, a reply box to its thread, a find box to its panel. A layer

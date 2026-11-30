@@ -61,6 +61,7 @@
    gestures request that same pass. Mount binds the overlay's mechanical lifecycle. */
 
 import { createThreadPreview } from "./thread-preview.js";
+import { onPageModeEnter } from "../../dom/page-modes.js";
 import { windowHoldsRail } from "../../readings/content-layout.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
@@ -2480,6 +2481,9 @@ export function createMarginProjection({
   // the version picker, then its own parts in the root.
 
   function mount() {
+    onPageModeEnter(({ keepsView }) => {
+      if (!keepsView && previewOpen()) closePreview();
+    });
     mountMarginLayer(toolbar, nav);
     card.mount(() => closePreview(landOnEntry));
     document.addEventListener("lf-margin-layout", () => {
@@ -2542,7 +2546,6 @@ export function createMarginProjection({
     visibleMarginEntries,
     marginEntryKind,
     activateMarginEntry,
-    closePreview,
     entryThread,
     pointedThread,
     inlineThreadView,

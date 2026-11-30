@@ -779,7 +779,10 @@ export const Draft = Html.component({
               .ref(Mark.at(key))
               .attr("data-lf-draft-action", key)
               .attr("hidden", (key === "edit" ? editing : !editing) ? "" : undefined)
-              .attr("aria-expanded", key === "edit" ? String(editing) : undefined),
+              .attr(
+                "aria-expanded",
+                key === "edit" ? (editing ? "true" : "false") : undefined,
+              ),
           ),
         ),
     );

@@ -94,7 +94,6 @@ export const iconMarkup = (icon) => {
 /** The attributes of the `<svg>` that draws `icon`, whatever draws it. */
 export const iconAttributes = (icon, className) => ({
   viewBox: "0 0 16 16",
-  focusable: "false",
   "aria-hidden": "true",
   class: className,
   "data-lf-icon": icon,

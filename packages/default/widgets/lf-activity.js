@@ -384,7 +384,7 @@ export const Activity = Html.component({
       )
         .attrs(pressAttributes("inline", "lf-activity-news"))
         .attr("data-lf-carry", "notice")
-        .attr("aria-expanded", String(model.open))
+        .attr("aria-expanded", model.open ? "true" : "false")
         .attr("data-lf-news", news ? "" : undefined)
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),

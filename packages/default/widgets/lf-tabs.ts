@@ -665,7 +665,7 @@ const Tab = (
     .attr("id", tabId(panel.id))
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)
-    .attr("aria-selected", String(open))
+    .attr("aria-selected", open ? "true" : "false")
     .attr("aria-description", description || undefined)
     .attr("tabindex", open ? "0" : "-1")
     .on("click", ({ pointerType }) =>

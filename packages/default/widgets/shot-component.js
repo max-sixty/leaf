@@ -1156,7 +1156,7 @@ function toolbar(h, model, optionsId, geometry) {
               .attrs(pressAttributes("word"))
               .ref(ScaleButton.at(scale))
               .attrs({
-                "aria-pressed": String(scale === model.scale),
+                "aria-pressed": scale === model.scale ? "true" : "false",
                 popovertarget: optionsId,
                 popovertargetaction: "hide",
               })

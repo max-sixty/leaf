@@ -1508,7 +1508,13 @@ export function holdFocus(
 )                      {
   const node = heldIn(scope);
   if (!node) return null;
-  const restore = holdOn(node, { itself: !alike });
+  const back = holdOn(node, { itself: !alike });
+  // Focus that isn't lost stays where the user has it, whether or not a keyed item
+  // holds it. The place last heard of can be one they have since left, as for a frame
+  // they went on into.
+  const restore               = alike
+    ? back
+    : (...standIns) => (focusLost() ? back(...standIns) : deepFocus() === node);
   if (!key) return restore;
   const isItem = (each         ) => each.matches(`[${key}]`) && owns(each);
   let item                 = node;
@@ -1604,9 +1610,7 @@ export function holdFocus(
       return Boolean(place && focusDestination(place, "return"));
     };
     if (!alike) {
-      // Focus that isn't lost, and the user's own node where it survived, before any
-      // search of the items.
-      if (!focusLost()) return deepFocus() === node;
+      // The user's own node where it survived, before any search of the items.
       if (drawn(node) && restore()) return true;
       return restore(
         ...keyed(same).filter(placeable),

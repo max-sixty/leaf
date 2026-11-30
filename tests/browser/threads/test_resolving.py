@@ -870,7 +870,7 @@ def test_a_reply_in_a_seat_s_resolved_thread_reopens_it(browser, serve):
     folded = page.locator(
         f'#jobs .lf-resolved-threads .lf-page-thread[data-lf-thread="{root}"]'
     )
-    box = folded.locator(":scope > .lf-thread-reply leaf-text")
+    box = folded.locator(":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text")
     expect(box).to_be_visible()
     expect(box).to_have_attribute("placeholder", re.compile("^Reply to reopen"))
     box.click()

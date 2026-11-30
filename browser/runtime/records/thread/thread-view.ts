@@ -1,0 +1,469 @@
+/* The view of a whole thread, which its owner (thread-card.js, `ThreadView`) mounts into
+   the node its container places, `.lf-page-thread`, and the parts of it a container
+   stands apart.
+
+   `ThreadCardView` draws the thread view's own box, `.lf-thread-view`, which lays out as
+   what it holds (`display: contents`, surfaces.css), so the thread's grid places each
+   part as before: the container's head line where it stands in the thread (`line`,
+   thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
+   scrolls them, the words the thread is about (`quoteView`), the thread's messages
+   (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
+   notice of held news and the settlement after them; then the room the reply keeps
+   (reply-continuity.js) and the reply box. The head line and the reply box are nodes
+   their owners keep, the container's and the composer's (replies.js), so each stands in
+   a box drawn for it alone (`Holds`).
+
+   A part a container may stand apart, on a head line outside the thread, is a component
+   of its own, which this view draws as a child and the owner mounts as a root in the
+   container's place: the settlement (`ThreadSettlement`), the notice (`NewsNotice`,
+   held-news.js) and Next unread (`NextUnread`), so both draw it alike.
+
+   The owner gives what it sets as props, the thread's reading passed through as it is.
+   The view keeps only what the user changes here alone: whether the quote stands open,
+   and whether three lines cut it while it is shut, which it measures. Each press is an
+   event the owner acts on. */
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
+import { keys } from "../../dom/keyboard/scopes.js";
+import { PRESS } from "../../lib/keys.js";
+import { voicedNodes, wordsText } from "../../base/voice.js";
+import { measure } from "../../lib/shown-box.js";
+import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
+import { itself } from "../../readings/effect-root.js";
+import { Holds, ThreadMessages, type TranscriptProps } from "./transcript.js";
+import { NewsNotice, type NewsNoticeProps } from "./held-news.js";
+import type { Said } from "../../base/voice.js";
+
+const isFunction = (value: unknown): value is (...args: never[]) => unknown =>
+  typeof value === "function";
+const isObject = (value: unknown): value is object =>
+  typeof value === "object" && value !== null;
+
+// ---------------------------------------------------------------------------
+// The settlement
+// ---------------------------------------------------------------------------
+
+// Resolve and Reopen are one toggle, so every surface draws it as one check, drawn
+// done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
+// corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
+// word. It is one element whichever it says, so the press that settles the thread keeps
+// the user on it.
+const SettlementProps = Schema.Struct({ reopen: Schema.Boolean, label: Schema.String });
+export type SettlementProps = (typeof SettlementProps)["Type"];
+const SettlementMessage = UiSchema.TaggedEnum({ PressedSettlement: {} });
+const SettlementEvent = UiSchema.TaggedEnum({ Toggled: { resolved: Schema.Boolean } });
+type SettlementMsg = (typeof SettlementMessage)["Type"];
+
+// The press's keys stand on it, as a press by pointer does, and each sends the toggle.
+const SettlementKeys = Mount.makeStream(
+  "ThreadSettlement.keys",
+  { args: { reopen: Schema.Boolean } },
+  (button: HTMLElement, _args, changes) =>
+    Stream.callback<SettlementMsg>((queue) =>
+      Stream.runForEach(changes, ({ reopen }) =>
+        Effect.sync(() => {
+          const word = reopen ? "Reopen" : "Resolve";
+          keys(button, `On a thread's ${word} button`, [
+            {
+              id: reopen ? "thread.reopen" : "thread.resolve",
+              keys: PRESS,
+              title: word.toLowerCase(),
+              control: button,
+              run: () =>
+                Queue.offerUnsafe(queue, SettlementMessage.PressedSettlement()),
+            },
+          ]);
+        }),
+      ).pipe(Effect.forkScoped),
+    ),
+);
+
+export const ThreadSettlement = Html.component({
+  name: "ThreadSettlement",
+  props: SettlementProps,
+  model: Schema.Struct({}),
+  message: SettlementMessage,
+  events: SettlementEvent,
+}).make({
+  init: () => ({}),
+  update: {
+    PressedSettlement: ($) =>
+      $.emit(SettlementEvent.Toggled({ resolved: !$.props.reopen })),
+  },
+  view: (h) => {
+    const { reopen, label } = h.props;
+    return actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
+      action: reopen ? "reopen" : "resolve",
+    })
+      .attr("data-lf-carry", "settlement")
+      .attr("data-lf-disc", "")
+      .attr("data-lf-tone", reopen ? "positive" : "ink")
+      .onMount(SettlementKeys({ reopen }));
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Next unread
+// ---------------------------------------------------------------------------
+
+// Next unread, on a head line that holds a place for it (thread-card.js, the header):
+// unoffered once no reply is left unread, so reading moves nothing beside it.
+const NextUnreadMessage = UiSchema.TaggedEnum({ ClickedNextUnread: {} });
+const NextUnreadEvent = UiSchema.TaggedEnum({ RequestedFirstUnread: {} });
+
+export const NextUnread = Html.component({
+  name: "NextUnread",
+  props: Schema.Struct({ left: Schema.Boolean }),
+  model: Schema.Struct({}),
+  message: NextUnreadMessage,
+  events: NextUnreadEvent,
+}).make({
+  init: () => ({}),
+  update: {
+    ClickedNextUnread: ($) => $.emit(NextUnreadEvent.RequestedFirstUnread()),
+  },
+  view: (h) => {
+    const { left } = h.props;
+    return h.button
+      .attrs(pressAttributes("inline", "lf-next-unread"))
+      .attr("disabled", left ? undefined : "")
+      .attr("data-lf-unoffered", left ? undefined : "")
+      .on("click", NextUnreadMessage.ClickedNextUnread())
+      .children(
+        h.svg
+          .attrs(iconAttributes("down", "lf-action-icon"))
+          .prop("innerHTML", iconMarkup("down")),
+        "Next unread",
+      );
+  },
+});
+
+// ---------------------------------------------------------------------------
+// The thread's view
+// ---------------------------------------------------------------------------
+
+/** What the words the thread is about read as (thread-card.js, `quoteReading`). */
+export type QuoteReading = {
+  readonly place: string;
+  readonly words: string;
+  readonly detached: boolean;
+  readonly status: Said | null;
+  readonly localReading: boolean;
+  readonly trail: string;
+};
+
+const ThreadCardProps = Schema.Struct({
+  // The container's head line, where it stands in the thread.
+  line: Schema.NullOr(Schema.declare((value): value is HTMLElement => isObject(value))),
+  // Whether a box scrolls the messages, which the jumps stand over.
+  scrolls: Schema.Boolean,
+  quote: Schema.NullOr(Schema.declare((value): value is QuoteReading => isObject(value))),
+  // Whether the quote shows, and whether its label names the headings over words with
+  // no place of their own (thread-card.js, `ThreadOutlets`, `quote`).
+  quoteShown: Schema.Boolean,
+  quoteTrail: Schema.Boolean,
+  quoteId: Schema.String,
+  transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
+  // The notice and the settlement, where they stand in the thread's body.
+  news: Schema.NullOr(
+    Schema.declare((value): value is NonNullable<NewsNoticeProps["news"]> =>
+      isObject(value),
+    ),
+  ),
+  settlement: Schema.NullOr(SettlementProps),
+  // The composer's reply row, where it stands in the thread.
+  reply: Schema.NullOr(Schema.declare((value): value is HTMLElement => isObject(value))),
+  // Who keeps the room the reply holds (reply-continuity.js).
+  gap: Schema.declare((value): value is (node: HTMLElement) => void =>
+    isFunction(value),
+  ),
+});
+export type ThreadCardProps = (typeof ThreadCardProps)["Type"];
+
+const ThreadCardMessage = UiSchema.TaggedEnum({
+  RequestedEditTranscript: { key: Schema.String },
+  RequestedTodoTranscript: { todo: Schema.String },
+  PickedReactionTranscript: { key: Schema.String, emoji: Schema.String },
+  PressedNewReplyTranscript: {},
+  FoldedTranscript: { key: Schema.String },
+  ToggledFoldTranscript: { id: Schema.String, open: Schema.Boolean },
+  MatchedFoldTranscript: { id: Schema.String },
+  ToggledSettlement: { resolved: Schema.Boolean },
+  ClickedJump: { to: Schema.Literals(["start", "end"]) },
+  ClickedQuoteLabel: {},
+  // Whether three lines cut the shut quote, as the quote's size says.
+  MeasuredQuote: { cut: Schema.Boolean },
+});
+export const ThreadCardEvent = UiSchema.TaggedEnum({
+  RequestedEdit: { key: Schema.String },
+  RequestedTodo: { todo: Schema.String },
+  PickedReaction: { key: Schema.String, emoji: Schema.String },
+  PressedNewReply: {},
+  Folded: { key: Schema.String },
+  ToggledFold: { id: Schema.String, open: Schema.Boolean },
+  MatchedFold: { id: Schema.String },
+  ToggledSettlement: { resolved: Schema.Boolean },
+  RequestedJump: { to: Schema.Literals(["start", "end"]) },
+});
+export type ThreadCardEvent = (typeof ThreadCardEvent)["Type"];
+type Msg = (typeof ThreadCardMessage)["Type"];
+type H = Html.H<Msg>;
+
+// The room the reply keeps, which its keeper writes (reply-continuity.js).
+const PlaceGap = Mount.make(
+  "ThreadCardView.gap",
+  { args: { gap: itself((value): value is (node: HTMLElement) => void => isFunction(value)) } },
+  (node: HTMLElement, { gap }) =>
+    Effect.sync(() => {
+      gap(node);
+      return Component.noop;
+    }),
+);
+
+// The label opens the quote only where three lines cut the words, which is read while
+// the quote is shut, as it first stands and again as its size changes; a change of its
+// size resizes the view its container's observers watch, so the reading follows in the
+// next frame rather than inside the observer's delivery.
+const MeasureQuote = Mount.makeStream(
+  "ThreadCardView.quote",
+  { args: { open: Schema.Boolean } },
+  (quote: HTMLElement, args, changes) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.gen(function* () {
+        let { open } = args;
+        const fit = () => {
+          if (!open)
+            Queue.offerUnsafe(
+              queue,
+              ThreadCardMessage.MeasuredQuote({
+                cut: quote.scrollHeight > quote.clientHeight,
+              }),
+            );
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const sizes = sizeObserver(() => nextRender(fit));
+            sizes.observe(quote);
+            measure(quote, fit);
+            return sizes;
+          }),
+          (sizes) => Effect.sync(() => sizes.disconnect()),
+        );
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            open = next.open;
+          }),
+        ).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+
+// The words the thread is about, ahead of its messages. The label says the quote's
+// status and where its words stand, and where three lines cut words the page no longer
+// shows, it is the press that opens them whole: one line over the quote, its disclosure
+// arrow hanging on the quote's rule so its words keep the quote's edge. Its words say
+// the quote's state rather than the press's act, so the press names that act after them
+// to a listener, and its preview names what a press does now, as a promise's word naming
+// where it opens does (records/thread/messages.js). Rejected: a Full quote press on a
+// line of its own under the label, which the user read as a second label, set in from
+// the quote's edge. Quoted words with no place of their own stand under the headings
+// over them, so a status arriving, as a revision that rewrites them while the thread is
+// open sends, takes a line the label already holds rather than growing the head under
+// the user's controls. A container standing beside the words, as a margin card's bracket
+// does, already shows where they stand, so there they go unnamed.
+function quoteView(
+  h: H,
+  props: ThreadCardProps,
+  model: { quoteOpen: boolean; quoteCut: boolean },
+) {
+  const { quote, quoteShown, quoteTrail, quoteId } = props;
+  const head = h.header
+    .key("quote")
+    .class("lf-thread-quote-head")
+    .attr("hidden", quoteShown ? undefined : "")
+    .attr("data-lf-detached", quote?.detached ? "" : undefined)
+    .attr("title", (quote?.place && quote.trail) || undefined);
+  if (!quote) return head;
+  const expanded = quote.localReading && model.quoteOpen;
+  const opens = model.quoteOpen || model.quoteCut;
+  const where = quote.place || (quoteTrail ? quote.trail : "");
+  const said =
+    where || quote.status
+      ? [
+          quote.status
+            ? h.span
+                .key("status")
+                .class("lf-anchor-status")
+                .children(...voicedNodes(h, quote.status))
+            : null,
+          where && quote.status ? " · " : null,
+          where || null,
+        ]
+      : null;
+  const saidText = [quote.status && wordsText(quote.status), where]
+    .filter(Boolean)
+    .join(" · ");
+  const act = expanded ? "Fold the quote" : "Full quote";
+  const line =
+    quote.words && quote.localReading && opens
+      ? [
+          h.button
+            .key("open")
+            .attrs(pressAttributes("inline", "lf-quote-expand lf-disclosure-marker"))
+            .attr("data-lf-hint", "")
+            .attr("aria-label", saidText ? `${saidText}, Full quote` : "Full quote")
+            .attr("aria-expanded", `${expanded}`)
+            .attr("aria-controls", quoteId)
+            .prop("lfPreview", () => ({ name: act }))
+            .on("click", ThreadCardMessage.ClickedQuoteLabel())
+            .children(...(said ?? ["Full quote"])),
+        ]
+      : said;
+  return head.children(
+    line
+      ? h.p
+          .key("label")
+          .class("lf-quote-label")
+          .attr("data-lf-opens", quote.localReading ? "" : undefined)
+          .children(...line)
+      : null,
+    quote.words
+      ? h.blockquote
+          .key("words")
+          .attr("id", quoteId)
+          .class("lf-thread-quote")
+          .attr("data-lf-expanded", String(expanded))
+          .onMount(MeasureQuote({ open: model.quoteOpen }))
+          .children(quote.words)
+      : null,
+  );
+}
+
+// The jumps to the start and the end of the messages, where a box scrolls them
+// (thread-card.js, the header). The start's comes before the quote and the transcript
+// in the thread's body and the end's after them, so in a box that scrolls the whole
+// thread, the start's sticks from the box's first scroll.
+const jump = (h: H, to: "start" | "end") =>
+  actionPress(h, "mark", "lf-thread-jump", undefined, {
+    action: to === "start" ? "first-message" : "latest-message",
+  })
+    .key(`jump-${to}`)
+    .attr("data-lf-bar", "")
+    .attr("data-lf-jump", to)
+    .on("click", ThreadCardMessage.ClickedJump({ to }));
+
+export const ThreadCardView = Html.component({
+  name: "ThreadCardView",
+  props: ThreadCardProps,
+  model: Schema.Struct({ quoteOpen: Schema.Boolean, quoteCut: Schema.Boolean }),
+  message: ThreadCardMessage,
+  events: ThreadCardEvent,
+}).make({
+  init: () => ({ quoteOpen: false, quoteCut: false }),
+  update: {
+    RequestedEditTranscript: ($, { key }) =>
+      $.emit(ThreadCardEvent.RequestedEdit({ key })),
+    RequestedTodoTranscript: ($, { todo }) =>
+      $.emit(ThreadCardEvent.RequestedTodo({ todo })),
+    PickedReactionTranscript: ($, { key, emoji }) =>
+      $.emit(ThreadCardEvent.PickedReaction({ key, emoji })),
+    PressedNewReplyTranscript: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
+    FoldedTranscript: ($, { key }) => $.emit(ThreadCardEvent.Folded({ key })),
+    ToggledFoldTranscript: ($, { id, open }) =>
+      $.emit(ThreadCardEvent.ToggledFold({ id, open })),
+    MatchedFoldTranscript: ($, { id }) => $.emit(ThreadCardEvent.MatchedFold({ id })),
+    ToggledSettlement: ($, { resolved }) =>
+      $.emit(ThreadCardEvent.ToggledSettlement({ resolved })),
+    ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
+    ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
+    MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
+  },
+  view: (h, model) => {
+    const props = h.props;
+    const transcript = ThreadMessages(h, {
+      props: props.transcript,
+      onEmit: {
+        RequestedEdit: ({ key }) => ThreadCardMessage.RequestedEditTranscript({ key }),
+        RequestedTodo: ({ todo }) => ThreadCardMessage.RequestedTodoTranscript({ todo }),
+        PickedReaction: ({ key, emoji }) =>
+          ThreadCardMessage.PickedReactionTranscript({ key, emoji }),
+        PressedNewReply: () => ThreadCardMessage.PressedNewReplyTranscript(),
+        Folded: ({ key }) => ThreadCardMessage.FoldedTranscript({ key }),
+        ToggledFold: ({ id, open }) =>
+          ThreadCardMessage.ToggledFoldTranscript({ id, open }),
+        MatchedFold: ({ id }) => ThreadCardMessage.MatchedFoldTranscript({ id }),
+      },
+    });
+    const { news, settlement } = props;
+    const body = [
+      props.scrolls ? jump(h, "start") : null,
+      quoteView(h, props, model),
+      transcript,
+      props.scrolls ? jump(h, "end") : null,
+      // Beside the first header the notice is a box of its own on that header's line,
+      // anchored to the header beside the controls' box at its end (surfaces.css,
+      // `.lf-thread-content > .lf-thread-news`); its words change in place.
+      news
+        ? NewsNotice(h, { key: "news", props: { news, primary: false, reflows: true } })
+        : null,
+      news || settlement
+        ? h.div
+            .key("controls")
+            .class("lf-thread-controls")
+            .attr("data-lf-reflow", "text")
+            .children(
+              h.span
+                .class("lf-thread-meta-actions")
+                .children(
+                  settlement
+                    ? ThreadSettlement(h, {
+                        props: settlement,
+                        onEmit: {
+                          Toggled: ({ resolved }) =>
+                            ThreadCardMessage.ToggledSettlement({ resolved }),
+                        },
+                      })
+                    : null,
+                ),
+            )
+        : null,
+    ];
+    // A head line standing in the thread stands over its messages in the card's grid
+    // (annotation-chrome.css), so the two stand as the view's own children rather than
+    // in a content region.
+    return h.div
+      .class("lf-thread-view")
+      .children(
+        ...(props.line
+          ? [
+              h.div
+                .key("line")
+                .class("lf-thread-line")
+                .onMount(Holds({ nodes: [props.line] })),
+              ...body,
+            ]
+          : [h.div.key("content").class("lf-thread-content").children(...body)]),
+        h.div
+          .key("gap")
+          .class("lf-reply-space")
+          .attr("aria-hidden", "true")
+          .onMount(PlaceGap({ gap: props.gap })),
+        props.reply
+          ? h.div
+              .key("reply")
+              .class("lf-thread-reply-box")
+              .onMount(Holds({ nodes: [props.reply] }))
+          : null,
+      );
+  },
+});

@@ -45,7 +45,6 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -761,54 +760,6 @@ export function keys(where, ...declaration) {
   const [title, rows, options] = declaration;
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
-
-// Template scopes use the same attachment as `keys`. Each render stands its latest
-// declaration — title, rows, callbacks and availability — in place of the last, owing
-// one reading of this element alone, so an unchanged render costs that one element.
-// Removing the directive withdraws only its own attachment, including when Lit keeps
-// the element. Temporary disconnection restores that declaration on reconnection. Rows
-// that read the element they stand on come as a function of it, called on each render,
-// since the template declaring them renders that element.
-export const commandsOn = directive(
-  class extends AsyncDirective {
-    #reconnect = () => {};
-    #disconnect = () => {};
-    constructor(part) {
-      super(part);
-      if (part.type !== PartType.ELEMENT)
-        throw new TypeError("commandsOn belongs in a template's element part");
-    }
-    render(_title, _rows, _options) {
-      return nothing;
-    }
-    update(part, values) {
-      const element = part.element;
-      const declaration =
-        values[1] === undefined
-          ? values[0].scope
-          : declaredScope(
-              values[0],
-              typeof values[1] === "function" ? values[1](element) : values[1],
-              values[2],
-            );
-      let scope = null;
-      this.#reconnect = () => {
-        scope = attachScope(element, declaration);
-      };
-      this.#disconnect = () => {
-        if (detachScope(element, scope)) repaint();
-      };
-      if (this.isConnected) this.reconnected();
-      return nothing;
-    }
-    reconnected() {
-      this.#reconnect();
-    }
-    disconnected() {
-      this.#disconnect();
-    }
-  },
-);
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

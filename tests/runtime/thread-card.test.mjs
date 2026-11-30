@@ -3,6 +3,10 @@ import test from "node:test";
 import { effect } from "/vendor/signals-core.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+
+// The card's view draws a microtask after it is presented (thread-view.js).
+const drawn = () => new Promise((committed) => afterDraw(committed));
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.
@@ -29,7 +33,7 @@ const cardModel = (name = "A thread") => ({
   source: { id: "card-presentation", anchor: null, root: {} },
 });
 
-test("a thread card's output updates its commands without invalidating its presenter", () => {
+test("a thread card's output updates its commands without invalidating its presenter", async () => {
   const model = cardModel();
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
   let paints = 0;
@@ -38,6 +42,7 @@ test("a thread card's output updates its commands without invalidating its prese
     view.present(model);
   });
   document.body.append(view.node);
+  await drawn();
   const button = view.node.querySelector("button");
   button.focus();
   try {
@@ -47,6 +52,7 @@ test("a thread card's output updates its commands without invalidating its prese
       resolved: true,
       settlement: { kind: "unresolve", label: "Reopen" },
     });
+    await drawn();
     assert.equal(paints, 1);
     assert.equal(view.node.querySelector("button"), button);
     assert.equal(document.activeElement, button);

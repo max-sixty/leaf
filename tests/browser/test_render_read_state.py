@@ -580,7 +580,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
             )["id"]
         )
         told(page)
-    news = thread.locator(":scope > .lf-thread-content").get_by_role(
+    news = thread.locator(":scope > .lf-thread-view > .lf-thread-content").get_by_role(
         "button", name="2 new", exact=True
     )
     if end == "onto":
@@ -611,7 +611,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
         expect(thread.locator(".lf-msg")).to_have_count(3)
         assert words.bounding_box()["y"] == pytest.approx(stood, abs=1)
     elif end == "replied":
-        box = thread.locator(":scope > .lf-thread-reply leaf-text")
+        box = thread.locator(":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text")
         stood = box.bounding_box()["y"]
         box.click()
         expect(thread.locator(".lf-msg")).to_have_count(3)
@@ -625,7 +625,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
         # The task's Comment control stands below the thread, so Shift+Tab from it
         # arrives in the thread's reply row, which the replies draw above.
         page.locator("#jobs > .lf-test-comment").focus()
-        row = thread.locator(":scope > .lf-thread-reply")
+        row = thread.locator(":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply")
         stood = row.bounding_box()["y"]
         page.keyboard.press("Shift+Tab")
         expect(thread.locator(".lf-msg")).to_have_count(3)

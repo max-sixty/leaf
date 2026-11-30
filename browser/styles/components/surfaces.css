@@ -427,6 +427,14 @@ summary {
 .lf-thread-apart {
   display: contents;
 }
+/* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
+   container's head line and the composer's reply row in, lay out as what they hold, so
+   the thread's grid places each part. */
+.lf-thread-view,
+.lf-thread-line,
+.lf-thread-reply-box {
+  display: contents;
+}
 .lf-page-thread {
   box-sizing: border-box;
   min-width: 0;
@@ -563,12 +571,6 @@ summary {
 .lf-thread-transcript {
   min-width: 0;
   padding-inline: var(--lf-thread-text-inset) 0;
-}
-/* The box the thread draws the transcript in while the transcript is a view of its own
-   (records/thread/transcript.js), which lays out as the transcript alone. The rules
-   that place the transcript reach it through the box. */
-.lf-thread-transcript-box {
-  display: contents;
 }
 /* Conversation flow is separate from the outer flex body that retains reply room.
    The positioning parent stays outside the transcript's scroll clip, so the thread's
@@ -1017,7 +1019,6 @@ summary {
   font: var(--lf-font-small);
 }
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head {
@@ -1026,7 +1027,6 @@ summary {
 }
 /* The header's words leave a notice of news its room before the message's controls. */
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head
@@ -1035,7 +1035,6 @@ summary {
   margin-inline-start: calc(var(--lf-thread-notice-room) + var(--lf-sp-2));
 }
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-thread-checkpoint:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-summary-checkpoint

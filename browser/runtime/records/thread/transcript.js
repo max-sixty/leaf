@@ -69,12 +69,9 @@
      interpolation, it goes in the same frame.
 
    How it is drawn. One Effect UI component (`ThreadMessages`) draws the transcript, its
-   messages, their reaction strips, the steps' faces and the folds' checkpoints, as one
-   root for each thread view, which its owner (`Transcript`) mounts into a box the
-   thread draws where the transcript stands (readings/effect-root.ts). The transcript's
-   own element is the component's root, so the box is a `display: contents` element
-   (`.lf-thread-transcript-box`) the rules that place the transcript reach it through,
-   until the thread's own view draws the transcript in its place. The owner reads each
+   messages, their reaction strips, the steps' faces and the folds' checkpoints, as a
+   child of the thread's view (thread-view.js), which hears its events and gives them to
+   its owner (`Transcript`). The owner reads each
    message's row from the drawing of it it keeps (messages.js, `MessageHandle`), with the
    steps' faces and the folds around them, and gives the component the rows as props;
    which folds stand open is the owner's too, given in each row, so the component
@@ -127,7 +124,7 @@ import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { pressNews } from "./held-news.js";
+import { NewsNotice } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
@@ -189,7 +186,6 @@ const NodesSchema = itself((value) => Array.isArray(value));
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
 
 const ObserveSchema = itself((value) => typeof value === "function");
-const OpenSchema = itself((value) => typeof value === "function");
 
 const ThreadMessagesProps = Schema.Struct({
   drawing: DrawingSchema,
@@ -207,7 +203,7 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   // A message leaving the thread finished folding away.
   FoldedAway: { key: Schema.String },
 });
-const ThreadMessagesEvent = UiSchema.TaggedEnum({
+export const ThreadMessagesEvent = UiSchema.TaggedEnum({
   RequestedEdit: { key: Schema.String },
   RequestedTodo: { todo: Schema.String },
   PickedReaction: { key: Schema.String, emoji: Schema.String },
@@ -216,6 +212,8 @@ const ThreadMessagesEvent = UiSchema.TaggedEnum({
   ToggledFold: { id: Schema.String, open: Schema.Boolean },
   MatchedFold: { id: Schema.String },
 });
+
+/** What the view of a thread's messages draws from. */
 
 const ToggleRef = Html.ref("ThreadMessages.fold", "button");
 const WaCopyButton = Html.customElement({
@@ -395,7 +393,7 @@ const Words = Mount.make(
 
 // Retained nodes the view stands in a box it draws for them and nothing else, as an
 // open rewrite's Discard and Save are among its message's controls (message-edit.js).
-const Holds = Mount.make(
+export const Holds = Mount.make(
   "ThreadMessages.holds",
   { args: { nodes: NodesSchema } },
   (box, _args, changes) =>
@@ -438,26 +436,6 @@ const PresentCopy = Mount.make(
         });
       return Component.noop;
     }),
-);
-
-// What a press on a part's notice of news does (held-news.js, `pressNews`), standing
-// from before the draw that made the notice commits.
-const NewsPress = Mount.make(
-  "ThreadMessages.news",
-  { args: { open: OpenSchema }, beforeCommit: true },
-  (notice, args, changes) => {
-    let { open } = args;
-    return Effect.sync(() => pressNews(notice, () => open())).pipe(
-      Effect.andThen(
-        Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            open = next.open;
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    );
-  },
 );
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
@@ -697,14 +675,10 @@ function messageView(h, row, place, commands, news) {
       " ",
       news === undefined
         ? null
-        : h.button
-            .key("news")
-            .attrs(pressAttributes("inline", "lf-thread-news lf-primary-news"))
-            .attr("data-lf-news", "")
-            .attr("hidden", news ? undefined : "")
-            .prop("lfPreview", () => (news?.label ? { detail: [news.label] } : null))
-            .onMount(NewsPress({ open: news?.open ?? noLanding }))
-            .children(h.span.attr("data-lf-voice", "leaf").children(news?.text ?? "")),
+        : NewsNotice(h, {
+            key: "news",
+            props: { news, primary: true, reflows: false },
+          }),
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div
@@ -780,7 +754,6 @@ function messageView(h, row, place, commands, news) {
         : null,
     );
 }
-const noLanding = () => null;
 
 // A message the keyboard stands on previews when it was said, as its time does to a
 // pointer or a finger (`agePreview`), beside that time in its head. Its words preview
@@ -909,7 +882,11 @@ function summaryView(h, summary, commands) {
 }
 
 function transcriptView(h, drawing, commands) {
-  return h.div.class("lf-thread-transcript").children(
+  const { placed } = commands;
+  const transcript = h.div.class("lf-thread-transcript");
+  return (
+    placed ? transcript.onMount(PlaceTranscript({ placed })) : transcript
+  ).children(
     ...drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
@@ -980,6 +957,22 @@ let nextTranscript = 0;
 const mountMessages = (container, props, heard) =>
   mountChrome(ThreadMessages, props, container, { onEmit: heard });
 
+// The transcript's own element, which its owner reads where the view draws it.
+const PlaceTranscript = Mount.make(
+  "ThreadMessages.place",
+  {
+    args: {
+      placed: itself((value) => typeof value === "function"),
+    },
+    beforeCommit: true,
+  },
+  (node, { placed }) =>
+    Effect.sync(() => {
+      placed(node);
+      return Component.noop;
+    }),
+);
+
 // What a press on one of a reply's reactions sends: the reaction's opposite state there.
 function pickReaction(commands, handle, emoji) {
   const reactions = handle?.model?.reactions;
@@ -994,15 +987,14 @@ function pickReaction(commands, handle, emoji) {
 }
 
 export class Transcript {
-  // The box the thread stands where the transcript stands, and the transcript itself,
-  // which the component draws in it as it mounts.
-  box;
-  node;
+  // The transcript's own element, which the thread's view draws (thread-view.js) and
+  // gives it as the view first draws (`attach`).
+  node = document.createElement("div");
 
   #messageCommands;
   #viewCommands;
   #pressedNewReply;
-  #mounted;
+  #drew;
   #model = null;
   #awaited = null;
   #arrived = false;
@@ -1019,19 +1011,26 @@ export class Transcript {
   #expanded = new Set();
   #id = ++nextTranscript;
 
-  constructor({ commands, messageCommands, pressedNewReply }) {
+  constructor({ commands, messageCommands, pressedNewReply, drew }) {
     this.#messageCommands = messageCommands;
     this.#pressedNewReply = pressedNewReply;
     // What the messages it draws report to and register with, which a press on a
     // reaction shows the thread's held news through (thread-card.js).
-    this.#viewCommands = { read: commands.read, reaction: messageCommands.reaction };
-    this.box = document.createElement("div");
-    this.box.className = "lf-thread-transcript-box";
-    this.#mounted = mountMessages(this.box, this.#props([]), (event) =>
-      this.#heard(event),
-    );
-    const node = this.box.firstElementChild;
-    if (!(node instanceof HTMLElement)) throw new Error("the transcript drew no root");
+    this.#viewCommands = {
+      read: commands.read,
+      reaction: messageCommands.reaction,
+      placed: (node) => this.attach(node),
+    };
+    this.#drew = drew;
+  }
+
+  /** The props the thread's view draws the transcript from before it presents any. */
+  get props() {
+    return this.#props(this.#rows);
+  }
+
+  /** The element the view drew the transcript as. */
+  attach(node) {
     this.node = node;
   }
 
@@ -1047,7 +1046,8 @@ export class Transcript {
     };
   }
 
-  #heard(event) {
+  /** An event of the transcript, which the thread's view hears from it. */
+  heard(event) {
     switch (event._tag) {
       case "RequestedEdit":
         this.#handles.get(event.key)?.openEdit();
@@ -1316,7 +1316,7 @@ export class Transcript {
     if (tail?.kind === "face") tail.tail = true;
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
-    this.#mounted.root.setProps(this.#props(this.#rows));
+    this.#drew(this.#props(this.#rows));
     // Which drawing holds each authored message's widgets, once this draw shows them.
     settleDrawn();
   }
@@ -1376,12 +1376,6 @@ export class Transcript {
     this.#retired = true;
     this.#folding.clear();
     for (const handle of this.#handles.values()) handle.retire();
-  }
-
-  // The thread view goes for good, and its transcript with it.
-  dispose() {
-    this.retire();
-    this.#mounted.close();
   }
 }
 

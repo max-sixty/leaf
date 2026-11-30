@@ -648,7 +648,7 @@ def test_a_seat_send_in_a_bounded_block_moves_the_block_and_not_the_page(
             _seat, box = open_seat_box(page, "#jobs")
         else:
             page.keyboard.press("c")
-            box = page.locator("#jobs .lf-page-thread > .lf-thread-reply leaf-text")
+            box = page.locator("#jobs .lf-page-thread > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text")
             expect(box).to_be_focused()
         write(box, words)
         before = page.evaluate("() => document.scrollingElement.scrollTop")

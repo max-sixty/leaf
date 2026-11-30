@@ -670,7 +670,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
         """preview => {
           const thread = preview.querySelector('.lf-page-thread');
           // The controls stand on the head line, above the transcript.
-          const metaRow = thread.querySelector(':scope > .lf-margin-thread-controls');
+          const metaRow = thread.querySelector(':scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls');
           const close = preview.querySelector('.lf-margin-preview-close');
           const resolve = thread.querySelector('.lf-resolve');
           const mr = metaRow.getBoundingClientRect();

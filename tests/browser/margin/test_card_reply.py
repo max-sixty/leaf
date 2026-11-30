@@ -481,7 +481,7 @@ def test_next_on_me_opens_a_long_question_clear_of_its_words_far_below(browser, 
 # over its foot, which is the part of the transcript the user can read.
 SHOWN_ABOVE_THE_REPLY = """message => {
   const list = message.closest('.lf-thread-transcript').getBoundingClientRect();
-  const reply = message.closest('.lf-page-thread').querySelector(':scope > .lf-thread-reply')
+  const reply = message.closest('.lf-page-thread').querySelector(':scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply')
     .getBoundingClientRect();
   const box = message.getBoundingClientRect();
   return {shown: box.top >= list.top - 0.5 && box.bottom <= reply.top + 0.5,

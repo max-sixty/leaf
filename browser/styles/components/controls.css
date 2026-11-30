@@ -200,7 +200,6 @@
    controls always show. */
 .lf-msg-head:has(> .lf-primary-news) > .lf-msg-control-room,
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head
@@ -287,7 +286,6 @@ svg[data-lf-icon] {
    so the rule leaves with it. It stands past the head's end, in the gap the head keeps
    before the thread's controls (surfaces.css). */
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint):has(
     > .lf-msg-head > .lf-msg-control-room

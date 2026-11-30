@@ -44,7 +44,6 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -81,7 +80,6 @@ import { reportFailure } from "../../lib/failure.js";
 
 import type { ScopeOptions, Cell } from "../../base/command-declaration.js";
 import type { Command, CommandRoute, Scope } from "./bindings.js";
-import type { ElementPart, PartInfo } from "lit/directive.js";
 
 // `stated` is the `lfCommands` object the scope was read from, where it was.
 type AttachedScope = Scope & {
@@ -827,67 +825,6 @@ export function keys(
   const [title, rows, options] = declaration;
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
-
-// Template scopes use the same attachment as `keys`. Each render stands its latest
-// declaration — title, rows, callbacks and availability — in place of the last, owing
-// one reading of this element alone, so an unchanged render costs that one element.
-// Removing the directive withdraws only its own attachment, including when Lit keeps
-// the element. Temporary disconnection restores that declaration on reconnection. Rows
-// that read the element they stand on come as a function of it, called on each render,
-// since the template declaring them renders that element.
-export const commandsOn = directive(
-  class extends AsyncDirective {
-    #reconnect = () => {};
-    #disconnect = () => {};
-    constructor(part: PartInfo) {
-      super(part);
-      if (part.type !== PartType.ELEMENT)
-        throw new TypeError("commandsOn belongs in a template's element part");
-    }
-    render(
-      _title: string | null | CommandCapability,
-      _rows?: readonly Command[] | ((element: Element) => readonly Command[]),
-      _options?: ScopeOptions | (() => boolean),
-    ) {
-      return nothing;
-    }
-    update(
-      part: ElementPart,
-      values:
-        | [CommandCapability, undefined?, undefined?]
-        | [
-            string | null,
-            readonly Command[] | ((element: Element) => readonly Command[]),
-            (ScopeOptions | (() => boolean))?,
-          ],
-    ) {
-      const element = part.element;
-      const declaration =
-        values[1] === undefined
-          ? values[0].scope
-          : declaredScope(
-              values[0],
-              typeof values[1] === "function" ? values[1](element) : values[1],
-              values[2],
-            );
-      let scope: AttachedScope | null = null;
-      this.#reconnect = () => {
-        scope = attachScope(element, declaration);
-      };
-      this.#disconnect = () => {
-        if (detachScope(element, scope)) repaint();
-      };
-      if (this.isConnected) this.reconnected();
-      return nothing;
-    }
-    reconnected() {
-      this.#reconnect();
-    }
-    disconnected() {
-      this.#disconnect();
-    }
-  },
-);
 
 // A package widget's keys are data on the element they apply in, `lfCommands`: the
 // scope's title, rows and options as `keys` takes them, in one object (`statedScope`).

@@ -55,6 +55,16 @@ export function setChildren(parent                   , nodes                ) {
   setChildLists([[parent, nodes]]);
 }
 
+// Whether `parent`'s children are `nodes`, in order, and nothing else.
+const standsAs = (parent                   , nodes                 ) => {
+  let child = parent.firstChild;
+  for (const node of nodes) {
+    if (child !== node) return false;
+    child = child.nextSibling;
+  }
+  return child === null;
+};
+
 // `setChildren` for several `[parent, nodes]` lists at once, where a node can change
 // lists: it moves straight from the parent it leaves to the one it joins, keeping the
 // user in it, where one list at a time would remove it before the next placed
@@ -63,11 +73,14 @@ export function setChildren(parent                   , nodes                ) {
 // Lists are placed in the order given, so name a parent before any list inside it: a
 // node then moves into a parent that is already connected. A page selection inside a
 // moved node goes back once the nodes have landed (`holdSelection`), before anything
-// the caller does next edits their text.
+// the caller does next edits their text. Lists that already stand as given are left
+// alone, the selection unread: a renderer gives the same lists on every pass, and where
+// the page holds no selection, Chromium lays the page out for a read of it.
 export function setChildLists(
   lists                                                           ,
 ) {
   const placed = lists.map(([parent, nodes]) => [parent, [...nodes]]         );
+  if (placed.every(([parent, nodes]) => standsAs(parent, nodes))) return;
   const restore = holdSelection(
     (function* () {
       for (const [, nodes] of placed) yield* nodes;

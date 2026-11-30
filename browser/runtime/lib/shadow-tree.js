@@ -95,7 +95,9 @@ export const renderedParent = (node) =>
 // sibling to sibling, as a walk does (browser/AGENTS.md, "One answer for each
 // question"), since Chromium keeps a node's `children` or `childNodes` list for the
 // node's life once it is asked for. A walk of elements steps over the text between them
-// unasked: handed every node, Tab stops over a long table take Chromium longer.
+// unasked: handed every node, Tab stops over a long table take Chromium longer. It stops
+// at the first element `each` answers true for, and then answers true itself, so a
+// question that one element settles reads none of its siblings after it.
 //
 // The root a host shows: its open root, or a closed one its own class hands out as
 // `shadowRoot`, as a widget can for the stage it holds. Whatever else `shadowRoot`
@@ -122,11 +124,12 @@ export function eachRenderedChild(node, each, rootOf = openRoot) {
 export function eachRenderedElement(node, each, rootOf = openRoot) {
   const from = drawnFrom(node, rootOf);
   if (Array.isArray(from)) {
-    for (const child of from) if (isElement(child)) each(child);
-    return;
+    for (const child of from) if (isElement(child) && each(child) === true) return true;
+    return false;
   }
   for (let child = from.firstElementChild; child; child = child.nextElementSibling)
-    each(child);
+    if (each(child) === true) return true;
+  return false;
 }
 
 // `root` and every tree under it that `rootOf` names for a host, however deep they nest:

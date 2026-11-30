@@ -55,10 +55,11 @@
    - What `options.inputs(element, reread, signal)` returns. It is called inside a
      signal effect, so a signal-backed reader it calls, such as `readObligations`,
      gives the component new props when it moves. It reads the element's attributes
-     too, and only there does the component see its element. `reread()` asks for it
-     to be read again, for an input no signal carries, such as a media query, an event
-     on the author's nodes. `module-widgets.md`, "Effect lifetimes", describes when to
-     use the signal. To hold a reading, give it to a Mount that follows its args and
+     too: `init`, `update` and `view` know the element only through what it returns
+     (module-widgets.md). `reread()` asks for it to be read again, for a change no
+     signal carries in what it reads, such as an authored node's attribute.
+     `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
+     hold a reading, give it to a Mount that follows its args and
      disposes its `HeldReading` when the scope closes.
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.

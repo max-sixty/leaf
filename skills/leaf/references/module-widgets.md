@@ -21,7 +21,15 @@ or event a reference describes, as `Announce` carries no `rows`. Where no Comman
 Leaf's does what a widget needs, it calls the function or dispatches the event itself,
 from a Command of its own (`Command.make`) that its `update` returns, so a Story that
 sends the message sees the effect. Such a Command takes the nodes it acts on as
-arguments, such as the authored children `inputs` read. The Model holds what the user
+arguments, such as the authored children `inputs` read. `init`, `update` and `view`
+are pure, as Effect UI has them: each reads its props, Model, message and query
+results, and no node, renderer or cache. So `inputs` reads what they use off the
+element and the author's nodes as data, such as a card's id or the key the tab keeps
+a choice under. A node in the props is a handle that a Command or Mount takes as an
+argument to act on, or that the view sets on a node it draws, as
+`.prop("ariaControlsElements", [card])` does. Work that consults a renderer or a
+cache, such as rendering a file's lines again once the user expands them, is a
+Command whose result message carries what it made. The Model holds what the user
 is doing in the widget, such as a drag under way, and closes with the root, as when a
 thread view closes or the page reloads ("Building", below). So the Model takes how the
 user set the widget to look, such as a collapsed group or a step, from the tab, and
@@ -399,17 +407,39 @@ element.dispatchEvent(hold);
 
 ## Effect lifetimes
 
-- Register a listener or observer that only calls `reread()` in
-  `options.inputs(element, reread, signal)`. The signal aborts before the next reading
-  and when the root closes. Pass it to `addEventListener`, or use it to stop an observer
-  or ignore an expired async callback.
-- Use a Subscription for outside work that needs no node: a source whose events
-  `update` decides on, such as `keydown` on `document`, or a guard that lasts while
-  the Model is in some state, such as a `beforeunload` warning while a draft is
-  unsaved, which `subscriptions` returns only while that state holds. A Subscription
-  built from a stream of its own starts after the first draw, so a `pending-task` that
-  must hold that draw comes from a Mount the draw issues, whatever node it stands on,
-  and one that waits for no Layer the component provides itself.
+- A listener on an outside source lasts as long as what it listens to stays the same, as
+  in Effect UI. Use a Subscription for a source that needs no node and whose reports
+  `update` decides on: a media query such as `print`, the tab's visibility or an event
+  on `document`, through `HtmlSubscription` (`onMediaQuery`, `onVisibility`,
+  `onCustomEvent`, `onDocument`), or a stream of the component's own, keyed by the props
+  it follows (`Subscription.make(name, deps, build)`), which restarts only when those
+  props change. Its message says what the source reported, and the Model keeps that
+  where the view draws from it. A guard that lasts while the Model is in some state,
+  such as a `beforeunload` warning while a draft is unsaved, is a Subscription that
+  `subscriptions` returns only while that state holds. A Subscription built from a
+  stream of its own starts after the first draw, so a `pending-task` that must hold that
+  draw comes from a Mount the draw issues, whatever node it stands on, and one that
+  waits for no Layer the component provides itself.
+- A change in what `options.inputs(element, reread, signal)` reads off the page that
+  no signal carries, such as an authored node's attribute or children, reaches the
+  component through a listener or observer that `inputs` registers and that only calls
+  `reread()`. The reading decides what to listen to, as an outline observes the ids of
+  the headings it read, so the listener lasts one reading: the signal aborts before the
+  next reading and when the root closes. Pass it to `addEventListener`, or use it to
+  stop an observer or ignore an expired async callback.
+- Use a query for a value the view draws that comes from an asynchronous read of the
+  props or Model, such as a source's colored tokens or an image pair's decoded sizes
+  (`node_modules/@effect/ui/CLAUDE.md`, "Loading data"). The component names a
+  `Query.Service` in `queries`, with args from the props and Model, provides the
+  query's Layer with `Component.provide`, and draws the result from `h.queries`.
+  Effect UI drops a read that newer args replace and keeps the last result while they
+  load (`waiting`), so the Model holds no request number, stale check or copy of the
+  result, only what the user did with it, such as a draft and the text it was written
+  against. While a result the page's wait must cover is loading, the view issues a
+  Mount that dispatches a `pending-task` and settles it as the view stops issuing it.
+  Words that carry data marks follow `module-state.md`, "Marking drawn data", instead:
+  their marks name the value the shown words answer, which a result kept while newer
+  args load can't give.
 - Use a Mount for work that needs a node, such as measuring the view, running an
   editor, listening to an authored child and sending messages to `update`, or hearing a
   press on a drawn strip whose meaning depends on where along the strip it falls, which

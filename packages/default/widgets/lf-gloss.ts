@@ -133,7 +133,7 @@ export const Gloss = Html.component({
       $.props.card
         ? $.run(ToggleCard.make({ card: $.props.card, startedOpen }))
         : $.model,
-    CardChanged: ($, { open }) => $.set({ open }),
+    CardChanged: ($, { open }) => $.evolve({ open }),
   },
   view: (h, { open }) => {
     const { host, card, phrase } = h.props;

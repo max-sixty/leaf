@@ -1111,12 +1111,17 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   same target again, what a newer target does to one the Mount is still acting on, and
   what a fresh Mount does with a target already standing, as Effect UI's guidance asks
   (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
-- Until the chrome has ported, a writer Leaf shares with chrome drawn otherwise, such
-  as a contributed control's host attributes (`features/contribution-controls.js`),
-  runs from a Mount on the node the view drew. Where the writer must set attributes
-  before the same draw places focus, the Mount starts before the draw commits
-  (`beforeCommit`). Once the last such chrome ports, the writer becomes attributes the
-  view draws.
+- The view draws every attribute of the nodes it draws, from its props and Model.
+  Where an attribute depends on the page, such as the agent's name a receipt says, the
+  component's owner reads that and passes it as a prop, as `inputs` does for a widget.
+  Until the chrome has ported, a writer Leaf shares with chrome that Lit still draws,
+  such as a contributed control's host attributes
+  (`features/contribution-controls.js`), is the one exception, since Lit's views call
+  it too: it runs from a Mount on the node the view drew, which starts before the draw
+  commits (`beforeCommit`) where the writer must set attributes before the same draw
+  places focus. Page Map's `PresentRow` is such a Mount, and its view draws the rest
+  of each row from props. Once the last such chrome ports, the writer becomes
+  attributes the view draws.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends

@@ -289,7 +289,9 @@ and the page's packages into the page's layer.
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
-  module `claude-code.ts`, and the Pi extension `pi.ts`.
+  module `claude-code.ts`, and the Pi extension `pi.ts`. Antigravity's
+  registration is the root `hooks.json`, beside its MCP server config
+  `mcp_config.json` and manifest `.antigravity-plugin/plugin.json`.
 - `sidecars/`: Antigravity Desktop App auxiliary-pane sidecar (`sidecars/leaf/`)
   that publishes the app's language server endpoint and embeds live Leaf pages.
 - `evals/`: cases that score the shipped instructions by what a headless agent does

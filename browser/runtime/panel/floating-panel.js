@@ -5462,14 +5462,16 @@ export function createFloatingPanel({
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
-    // list or on the notice.
+    // list or on the notice. The walk may wait for a draw, so it keeps the landing this
+    // paint was given rather than reading `landingKeys`, which `showJoined` clears.
+    const landing = landingKeys;
     const roveRows = () => {
       const listed = roveTargets();
       rove(
         listed,
         listed.find((row) => {
           const key = row.dataset.lfKey;
-          return key !== undefined && landingKeys?.has(key);
+          return key !== undefined && landing?.has(key);
         }) ??
           listed.find((row) => row === focused()) ??
           listed.find((row) => row.getAttribute("tabindex") === "0") ??

@@ -1035,7 +1035,8 @@ export class ThreadView {
         ...this.#transcript.leaving(model),
       ]);
     }
-    if (this.#handOn !== "thread") this.#handOn = placing || replyApart ? null : "reply";
+    if (this.#handOn !== "thread")
+      this.#handOn = placing || replyApart ? null : "reply";
     this.#model = model;
     const change = prior && scroller ? threadChange(prior, model) : null;
     const box = scroller?.(this.#transcript.node) ?? null;

@@ -29,6 +29,7 @@ import {
 } from "../../browser/runtime/dom/keyboard/bindings.js";
 import {
   activeCommandBinding,
+  answerCloseRequest,
   dispatchKey,
   keyReady,
 } from "../../browser/runtime/dom/keyboard/dispatch.js";
@@ -629,6 +630,92 @@ test("a click on a command's control announces the invocation before it runs", (
       },
       "ran",
     ]);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// Each press of a button a key row names says its command runs once, by pointer or by
+// key, whether the row runs its result through the button or leaves the press to the
+// button, as a view that hears its own click does; only a key's carries its binding.
+test("a press of a command's button is announced once, whichever form its row takes", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const own = document.createElement("button");
+  const viewed = document.createElement("button");
+  owner.append(own, viewed);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
+    heard.push(`${id} ${binding ?? "click"}`);
+  };
+  viewed.addEventListener("click", () => heard.push("view heard"));
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Presses", [
+    {
+      id: "probe.runs",
+      title: "Run",
+      keys: ["r"],
+      control: own,
+      run: () => heard.push("ran"),
+    },
+    { id: "probe.viewed", title: "Press", keys: ["v"], control: viewed },
+  ]);
+  reflectFirstScopes();
+  const press = (key) => new window.KeyboardEvent("keydown", { key, cancelable: true });
+  try {
+    owner.focus();
+    dispatchKey(press("r"));
+    own.click();
+    dispatchKey(press("v"));
+    viewed.click();
+    assert.deepEqual(heard, [
+      "probe.runs r",
+      "ran",
+      "probe.runs click",
+      "ran",
+      "probe.viewed v",
+      "view heard",
+      "probe.viewed click",
+      "view heard",
+    ]);
+    assert.equal(viewed.getAttribute("aria-disabled"), null);
+  } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+// A close request that keeps the user's words by pressing a button says it ran once, as
+// its own step, and the press it makes says nothing more.
+test("a close request's keep that presses a command's button is announced once", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const save = document.createElement("button");
+  owner.append(save);
+  document.body.append(owner);
+  const heard = [];
+  const hear = (/** @type {Event} */ event) =>
+    heard.push(/** @type {CustomEvent} */ (event).detail.title);
+  save.addEventListener("click", () => heard.push("saved"));
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Closing", [
+    { id: "probe.save", title: "Save", keys: ["s"], control: save },
+    {
+      id: "probe.close",
+      title: "Close",
+      keys: ["Escape"],
+      run: () => heard.push("closed"),
+      keep: () => save.click(),
+    },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    answerCloseRequest();
+    assert.deepEqual(heard, ["keep", "saved"]);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();

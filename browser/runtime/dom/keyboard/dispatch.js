@@ -115,6 +115,7 @@ import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
 import {
   announceInvocation,
+  runAnnounced,
   runLanding,
   scopesAt,
   scopesFor,
@@ -495,7 +496,7 @@ export function answerCloseRequest() {
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
   announceInvocation(matched, keep ? "keep" : null);
-  if (keep) keep();
+  if (keep) runAnnounced(keep);
   else matched.run();
 }
 

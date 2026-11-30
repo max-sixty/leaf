@@ -82,6 +82,9 @@ import { reportFailure } from "../../lib/failure.js";
 
 // `stated` is the `lfCommands` object the scope was read from, where it was.
 
+// A command a button's press makes: `run` is the result the press runs through the
+// button (`wireButton`), or null where the row leaves the press to the button.
+
 // The scopes still owed a first paint. A declaration joins here and `reflectFirstScopes`
 // takes it out again, so one reading is owed per declaration whether that reading stands
 // or refuses it. Transient by construction: `attachScope` schedules the frame that drains
@@ -144,7 +147,8 @@ const projectedOnto = (control, scope) =>
   [...(projectedScopes.get(control)?.values() ?? [])].some(
     (projected) => scopeIdentity(projected) === scopeIdentity(scope),
   );
-// Each row with a handler, under each button it or its routes name.
+// Each row with a handler, and each that leaves the press to the button, under each
+// button it or its routes name.
 function buttonNames(source) {
   const [element, scopes] =
     source instanceof Element
@@ -163,7 +167,6 @@ function buttonNames(source) {
   for (const scope of scopes) {
     if (scope.contextual || scope.sequence) continue;
     for (const row of scope.rows) {
-      if (!row.run && !row.runKey) continue;
       const routes = commandRoutes(row);
       for (const entry of routes.length ? routes : [row]) {
         const control = word(entry.control ?? row.control);
@@ -288,6 +291,12 @@ function nameButtons(source) {
 // The commands `control` can run now: its slice of the reading of each naming source
 // that stands, in the order the sources came to name it.
 function commandsAt(control) {
+  return namedAt(control).filter((command) => command.run !== null);
+}
+// The commands a press of `control` makes now, those it runs (`wireButton`) and those
+// whose rows leave the press to the button, as `commandsAt` reads them. A row with a
+// result only for a key (`runKey`) makes no press.
+function namedAt(control) {
   const found = [];
   const refs = namers.get(control);
   for (const ref of refs ?? []) {
@@ -306,7 +315,7 @@ function commandsAt(control) {
         commandBinding(row, entry === row ? null : entry),
         null,
       );
-      if (run) found.push({ ...candidate, run });
+      if (run || (!row.run && !row.runKey)) found.push({ ...candidate, run });
     }
   }
   return found;
@@ -419,33 +428,85 @@ export function announceInvocation(invocation, title = null) {
     }),
   );
 }
+// Run what an invocation that has said it runs does (`announceInvocation`), so a button
+// it presses meanwhile says nothing more (`running`), as a key that presses a button
+// through its row does.
+let running = 0;
+export function runAnnounced(run) {
+  running += 1;
+  try {
+    run();
+  } finally {
+    running -= 1;
+  }
+}
 // Run a row's result and put the user where it says they land (`lands`, bindings.js),
 // given the element the press came from.
 export function runLanding(row, run, from) {
-  run();
+  runAnnounced(run);
   const to = row.lands?.(from);
   if (to) focusDestination(to, "move");
 }
+// The membership this task changed, read before a press reads a button's commands: the
+// marks, and every source owed a reading, in the page or not.
+function readPressNames() {
+  takeChanges();
+  for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+}
+const commandRuns = ({ scope, row, entry }) =>
+  (!scope.when || scope.when()) && commandAvailable(row, entry === row ? null : entry);
+// A press says its command runs once, before it runs and with no binding, unless an
+// invocation that has said so already made it (`running`).
+function announcePress({ row, entry }) {
+  if (running) return;
+  announceInvocation({
+    id: entry.id,
+    row,
+    entry: { route: entry === row ? null : entry },
+    binding: undefined,
+  });
+}
+// A press of a button that rows with a result name runs and says it runs from the
+// scope's listener on the button, as the click bubbles to it, so a listener of the
+// button's own can refuse it first.
 function wireButton(control) {
   claimButton(control);
   if (wiredButtons.has(control)) return;
   wiredButtons.add(control);
   control.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || !control.isConnected) return;
-    // The membership this task changed is read first: the marks, and every source owed
-    // a reading, in the page or not.
-    takeChanges();
-    for (const source of [...dirtyElements, PAGE_SOURCE]) nameButtons(source);
+    readPressNames();
     const [first, ...rest] = commandsAt(control);
     if (!first) return;
-    const { scope, row, entry, run } = chosenCommand([first, ...rest]);
-    const route = entry === row ? null : entry;
+    const command = chosenCommand([first, ...rest]);
     event.preventDefault();
-    if ((scope.when && !scope.when()) || !commandAvailable(row, route)) return;
-    announceInvocation({ id: entry.id, row, entry: { route }, binding: undefined });
-    runLanding(row, run, control);
+    if (!commandRuns(command)) return;
+    announcePress(command);
+    runLanding(command.row, command.run, control);
   });
 }
+// A press of a button that only rows with no result name, which leave the press to the
+// button, as a view that hears its own click declares, says the first available one
+// runs from here, a listener on the window as the click starts, as Effect UI's own
+// listeners on the document hear it (BrowserHost), so it says so whenever the view
+// hears the press, and before. It reads the buttons' naming only for a click on a
+// button, and writes nothing on the button.
+addEventListener(
+  "click",
+  (event) => {
+    if (running || event.button !== 0) return;
+    const [control] = event
+      .composedPath()
+      .filter((node) => node instanceof HTMLButtonElement);
+    if (!control?.isConnected) return;
+    readPressNames();
+    const named = namedAt(control);
+    if (named.some((command) => command.run !== null)) return;
+    const pressed = named.find(commandRuns);
+    if (pressed) announcePress(pressed);
+  },
+  true,
+);
 // A button is pressed as soon as it can be reached, which can be before the frame that
 // paints its declaration: a key run in the same task that focused a new thread card
 // clicked a Resolve the paint had not yet wired, and nothing happened. So a declaration

@@ -225,7 +225,6 @@ import { keys } from "../dom/keyboard/scopes.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import {
   advertisesKeys,
-  clampedRow,
   cycledRow,
   parsed,
   spell,
@@ -5694,10 +5693,14 @@ export function createFloatingPanel({
   // takes the user from the chrome back onto the page (page-keys/page.js), and a step
   // declared over the whole panel would claim Escape on its every control, where the
   // Go-to sequence refuses to arm.
+  // Focus stands in the open list on the view itself or on any stop of its Tab stop,
+  // a Versions row's Compare included (`roveTargets`).
   const inList = () => {
     const at = focused();
-    const rows = listRows();
-    return rows.length > 0 && (at === shownView() || rows.some((row) => row === at));
+    const stops = roveTargets();
+    return (
+      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
+    );
   };
   // The On view's tab it shows, or null where the view standing is no tab of it, as a
   // thread or Versions is.
@@ -5750,6 +5753,13 @@ export function createFloatingPanel({
       // A list names its rows' places to a screen reader itself; the walk shows no
       // position over it.
       position: () => null,
+      // From a Versions row's Compare, the walk steps from that row's version.
+      from: () => {
+        const at = focused();
+        return at?.matches(".lf-fp-compare")
+          ? (at.parentElement?.querySelector(":scope > .lf-fp-item") ?? at)
+          : at;
+      },
       landed: (row) => rove(roveTargets(), row),
     }).map((row) => ({ ...row, when: inList })),
     {
@@ -5787,31 +5797,6 @@ export function createFloatingPanel({
         if (target instanceof HTMLElement) {
           focusDestination(target, "move");
           rove(roveTargets(), target);
-        }
-      },
-    },
-    {
-      id: "panel.floating.versions.compare.rows",
-      keys: ["ArrowUp", "ArrowDown", "Home", "End"],
-      title: "move between versions",
-      touch: false,
-      travels: true,
-      when: () => versionsShown() && Boolean(focused()?.matches(".lf-fp-compare")),
-      runKey: (binding) => {
-        const rows = listRows();
-        const item = standingVersion()?.querySelector(":scope > .lf-fp-item");
-        const next =
-          binding === "Home"
-            ? rows[0]
-            : binding === "End"
-              ? rows.at(-1)
-              : item
-                ? clampedRow(rows, item, binding === "ArrowDown" ? 1 : -1, 0)
-                : rows[0];
-        if (next) {
-          focusDestination(next, "move");
-          scrollIntoView(next, { block: "nearest" });
-          rove(roveTargets(), next);
         }
       },
     },
@@ -6463,6 +6448,19 @@ export function createFloatingPanel({
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-leaf") === null,
+    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
+    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
+    // chord floats clear of the panel border.
+    stanceAnchor: () => {
+      const row = host.querySelector(".lf-fp-row") ?? host;
+      const rowRect = row.getBoundingClientRect();
+      const mode = host.querySelector(".lf-fp-mode");
+      if (mode instanceof HTMLElement && mode.checkVisibility()) {
+        const modeRect = mode.getBoundingClientRect();
+        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
+      }
+      return rowRect;
+    },
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {

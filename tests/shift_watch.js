@@ -327,6 +327,16 @@
   const GEOMETRY =
     /^(transform|translate|scale|rotate|inset|top|left|right|bottom|width|height|blockSize|inlineSize|minBlockSize|minInlineSize|maxBlockSize|maxInlineSize|margin|padding)/;
   const SIZE_GEOMETRY = new Set(["blockSize", "height", "inlineSize", "width"]);
+  // The computed displays whose outer display is block: each stacks as one block in
+  // a block flow, so a box before it that shrinks carries it whole.
+  const BLOCK_LEVEL = new Set([
+    "block",
+    "flow-root",
+    "list-item",
+    "flex",
+    "grid",
+    "table",
+  ]);
   // Retain the consumer through finish cleanup. Replacing it while the effect is
   // active cannot borrow the animation's input ownership.
   const translationBindings = new WeakMap();
@@ -3817,15 +3827,16 @@
     const follower = path[reach - 1];
     const unplaced = unplacedBy(element, follower, to);
     if (unplaced) return reject(unplaced.reason, unplaced.node);
-    // Block-level children stack vertically in a horizontal-writing block flow.
-    // A block container can also hold inline siblings, whose height does not carry
-    // the next sibling down; flex, grid, and vertical writing have other axes.
+    // Block-level children stack vertically in a horizontal-writing block flow,
+    // whatever each lays out inside, as a grid row or a flex toolbar does. A block
+    // container can also hold inline siblings, whose height does not carry the next
+    // sibling down; a flex or grid flow, and vertical writing, have other axes.
     if (
       axis !== "top" ||
       !["block", "flow-root"].includes(paintAt(flow, to).display) ||
       paintAt(flow, to).writingMode !== "horizontal-tb" ||
-      !["block", "flow-root"].includes(paintAt(branch, from).display) ||
-      !["block", "flow-root"].includes(paintAt(follower, to).display)
+      !BLOCK_LEVEL.has(paintAt(branch, from).display) ||
+      !BLOCK_LEVEL.has(paintAt(follower, to).display)
     )
       return reject("unsupported-block-flow", flow);
     if (!inFlow(follower, to)) return reject("receiver-out-of-flow", follower);

@@ -1960,7 +1960,9 @@ const Itself = Schema.Unknown.annotate({
 });
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // authored note named for the slot it shows in, or its lost address; each new failure
-// as the element's `error`; and the value the datums were drawn from (`drawn`,
+// as the element's `error`; whether a refusal of the whole diff stands in the root,
+// as `data-lf-failed`, since page layout can't see that box and keeps a failed
+// widget to the prose's measure; and the value the datums were drawn from (`drawn`,
 // module-state.md, "Marking drawn data"), said only once every wanted file is drawn
 // from its current parse (`marked`), so Leaf stamps the marks with the value they show.
 // It says the files stand drawn as it starts, which keeps the authored slot from
@@ -1979,6 +1981,7 @@ const Present = Mount.makeStream(
       value: Itself,
       compared: Schema.Boolean,
       rendered: Schema.Boolean,
+      refused: Schema.Boolean,
     },
   },
   (_foot, args, changes) =>
@@ -1996,6 +1999,7 @@ const Present = Mount.makeStream(
             keeps(node, "data-lf-unmatched", place?.unmatched ?? null);
           }
           host.classList.toggle("lf-rendered", next.rendered);
+          keeps(host, "data-lf-failed", next.refused ? "" : null);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -2016,6 +2020,7 @@ const Present = Mount.makeStream(
           Effect.sync(() => {
             for (const [node, slot] of own) keeps(node, "slot", slot);
             host.classList.toggle("lf-rendered", false);
+            keeps(host, "data-lf-failed", null);
           }),
         );
         show(args);
@@ -2754,6 +2759,7 @@ function view(h, props, model) {
                 value: compared ? props.afterText : (props.value ?? null),
                 compared,
                 rendered: records !== null && !failed,
+                refused: failed !== null,
               }),
             )
             .children(

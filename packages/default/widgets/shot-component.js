@@ -66,7 +66,7 @@
  * pair draws no frames beside its refusal. Holding the old frames, outlines and mask
  * whole until the new pair's reading and mask had loaded took a second set of queries,
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
- * script restating a pair in place reaches; the maintainer's call was to let it redraw.
+ * script restating a pair in place reaches, so that path redraws instead.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.

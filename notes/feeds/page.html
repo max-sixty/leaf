@@ -339,9 +339,9 @@ Pages authored rose 18% to 212. Median first reply held at about a minute.</pre>
               <strong>The wake exists.</strong> A press on a page whose background job
               has gone idle resumes that job with
               <code>claude --bg --resume</code> (<code>resume_claude_code_job</code> in
-              <code>harness.py</code>). Approving a card hours later therefore already
-              reaches the agent that wrote it, on Claude Code. Codex and Pi have no
-              equivalent.
+              <code>harnesses/claude_code.py</code>). Approving a card hours later
+              therefore already reaches the agent that wrote it, on Claude Code. Codex
+              and Pi have no equivalent.
             </li>
             <li id="gap-view">
               <strong>No cross-page list.</strong> All pages lists each live page's
@@ -536,10 +536,11 @@ Pages authored rose 18% to 212. Median first reply held at about a minute.</pre>
               and whose page isn't closed.
             </li>
             <li id="ev-wake">
-              <code>harness.py</code>, <code>ClaudeCodeHarness.nudge</code>: the
-              session's messaging socket first, then, for a background job with no
-              worker, <code>resume_claude_code_job</code>.
-              <code>wake.wake_page</code> calls it on admission, once per turn ending.
+              <code>harnesses/claude_code.py</code>,
+              <code>ClaudeCodeHarness.nudge</code>: the session's messaging socket
+              first, then, for a background job with no worker,
+              <code>resume_claude_code_job</code>. <code>wake.wake_page</code> calls it
+              on admission, once per turn ending.
             </li>
             <li id="ev-queues">
               <code>served_state/queues.py</code>: <code>on_user</code> holds open items

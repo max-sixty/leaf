@@ -45,7 +45,7 @@ same four verbs (`HumanInterruptConfig`: accept, edit, respond, ignore), and
   or the harness, not to Leaf.
 - **The wake on a press exists, on Claude Code only.** When a page's claimant is a
   background job whose worker has retired, a press resumes the job with
-  `claude --bg --resume` (`resume_claude_code_job` in `harness.py`, called from
+  `claude --bg --resume` (`resume_claude_code_job` in `harnesses/claude_code.py`, called from
   `ClaudeCodeHarness.nudge`, which `wake.wake_page` calls on admission).
   So a card approved hours later reaches the agent that wrote it. Codex and Pi
   have no equivalent.

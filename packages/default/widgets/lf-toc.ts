@@ -905,10 +905,14 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElemen
 const FitMap = Mount.makeStream(
   "FitMap",
   {
+    // The rows' keys too, though the fit reads none: a revision that replaces a label
+    // while its destination, depth and size stand fits the map again, which marks the
+    // new label as it marked the one it replaces (`MapFit`, `#write`).
     args: {
       main: Main,
       destinations: Schema.Array(Destination),
       depths: Schema.Array(Schema.Number),
+      keys: Schema.Array(Schema.String),
     },
   },
   (rows: HTMLElement, _args, changes) =>
@@ -1061,6 +1065,7 @@ const Toc = Html.component({
                   main: h.props.main,
                   destinations: rows.map((row) => row.destination),
                   depths: rows.map((row) => row.depth),
+                  keys: rows.map((row) => row.key),
                 }).pipe(
                   Mount.map((offMap: readonly number[]) =>
                     TocMessage.Fitted({ offMap }),

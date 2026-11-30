@@ -460,7 +460,8 @@ export function responseAction<T extends HTMLElement>(
   // words.
   const part = (name: string, words: string, spoken = false) => {
     const node =
-      control.querySelector(`:scope > .${name}`) ?? document.createElement("span");
+      [...control.children].find((child) => child.classList.contains(name)) ??
+      document.createElement("span");
     keeps(node, "class", name);
     keeps(node, "aria-hidden", spoken ? null : "true");
     keepsText(node, words);

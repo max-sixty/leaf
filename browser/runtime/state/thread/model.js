@@ -284,6 +284,7 @@ export function foldThreads(threads, gestures) {
         anchor: gesture.anchor ?? null,
         detached_from: null,
         rewritten_from: null,
+        gone_element: null,
         msgs: [gesture],
         revisions: [],
         resolved: null,
@@ -544,6 +545,7 @@ const threadRecord = keptEach(
       anchor: thread.anchor,
       detached_from: thread.detached_from,
       rewritten_from: thread.rewritten_from,
+      gone_element: thread.gone_element,
       resolved: thread.resolved,
       // The record that speaks for the thread, one of those standing in it: whose
       // turn it is and where it stands.

@@ -28,6 +28,7 @@ from interact_support import (
     published,
     refused_on,
     response_reference,
+    served_thread,
     stamp,
     state_json,
     suggested,
@@ -1130,6 +1131,81 @@ def test_a_stamp_detaches_a_reopened_quote_without_a_surviving_section(page_dir)
     assert thread["anchor"] is None
     assert thread["detached_from"] == root["anchor"]
     assert events[-1]["kind"] == "reanchor" and events[-1]["revision"] == 3
+
+
+def _without_flag_first(page: str) -> str:
+    start = page.index('<lf-option id="flag-first"')
+    end = page.index("</lf-option>", start) + len("</lf-option>")
+    return page[:start] + page[end:]
+
+
+FLAG_FIRST = {
+    "tag": "lf-option",
+    "name": "Flag first",
+    "says": "effort: low risk: med Flag first Ship dark.",
+}
+
+
+@pytest.mark.parametrize("resolved", [False, True])
+def test_a_thread_on_a_removed_element_names_it_as_its_version_did(page_dir, resolved):
+    """A comment on a whole element records only its id, so once a version takes the
+    element away the page can name what the thread is about only from the version
+    the comment was made on: the element's tag, name and words. A revision detaches
+    an open thread; one the user had resolved keeps its anchor, and the page names
+    its element all the same once the user reopens it."""
+    (page_dir / "index.html").write_text(PAGE)
+    publish(page_dir)
+    root = append_command(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "flag-first"},
+            "text": "Why lead with this?",
+        },
+    )
+    if resolved:
+        append_carried_log_record(
+            page_dir, {"kind": "resolve", "author": "user", "parent": root["id"]}
+        )
+    (page_dir / "index.html").write_text(_without_flag_first(PAGE))
+    assert activate_source(page_dir).created
+    if resolved:
+        append_carried_log_record(
+            page_dir, {"kind": "unresolve", "author": "user", "parent": root["id"]}
+        )
+
+    [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
+    assert thread["id"] == root["id"]
+    assert (thread["anchor"], thread["detached_from"]) == (
+        ({"section": "flag-first"}, None)
+        if resolved
+        else (None, {"section": "flag-first"})
+    )
+    assert thread["gone_element"] == FLAG_FIRST
+
+
+def test_a_detached_thread_keeps_the_words_a_rewrite_moved_it_off(page_dir):
+    """A version that rewrites a thread's quoted words moves the thread to their
+    section, and a later one that removes the section detaches it. The thread is
+    still about the quoted words, so it keeps them."""
+    original = PAGE.replace(
+        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha is the word.</p>'
+    )
+    (page_dir / "index.html").write_text(original)
+    publish(page_dir)
+    root = json.loads(
+        comment(page_dir, "--quote", "Alpha", "--text", "Why this word?").output
+    )
+    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
+    assert activate_source(page_dir).created
+    (page_dir / "index.html").write_text(PAGE)
+    assert activate_source(page_dir).created
+
+    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
+    assert thread["anchor"] is None
+    assert thread["detached_from"] == root["anchor"]
 
 
 def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):

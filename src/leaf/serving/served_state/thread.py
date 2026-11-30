@@ -10,6 +10,7 @@ from leaf.log.events import (
     seat_root,
     spoken_turns,
 )
+from leaf.log.gesture_words import GestureWords
 from leaf.log.projection import ThreadMarkupReading
 from leaf.records.read_state import content_version, unread_content
 from leaf.serving.served_state.wire import browser_projection
@@ -65,8 +66,34 @@ def progress_ends(
     return ends
 
 
+def gone_element(thread: dict, words: GestureWords, held: dict) -> dict | None:
+    """The element a thread is about, where the view's document doesn't hold it, as
+    the version of the message that placed the thread on it read it
+    (`GestureWords.element`): the latest of the thread's messages whose anchor names
+    it. `held` is the view's document's ids (`DocumentReading.within`). None for a
+    thread about words, whose quote keeps them, and for one whose placing version
+    holds no such element."""
+    about = thread["detached_from"] or thread["anchor"]
+    if not about or "quote" in about or "datum" in about:
+        return None
+    section = about.get("section")
+    if section in held:
+        return None
+    placing = next(
+        (
+            message
+            for message in reversed(thread["msgs"])
+            if (message.get("anchor") or {}).get("section") == section
+        ),
+        None,
+    )
+    if placing is None or "revision" not in placing:
+        return None
+    return words.element(placing["revision"], section)
+
+
 def browser_thread(
-    work, runs: Callable[[dict], bool]
+    work, runs: Callable[[dict], bool], words: GestureWords
 ) -> tuple[dict, ThreadMarkupReading]:
     """Serialize the shared thread-markup work reading, adding presentation only.
     Messages and closing events carry their canonical display name; unread state
@@ -75,7 +102,8 @@ def browser_thread(
     An agent's message whose current Markdown holds HTML carries `html`
     (`events.thread_structure`), which the browser draws as markup. A progress message the thread no longer shows carries `completed_by`
     (`progress_ends`), where `runs` says whether the turn that wrote an event still
-    runs."""
+    runs. A thread carries `gone_element` (`gone_element`), so the page can name the
+    element it is about where the version it shows doesn't hold it."""
     events, threads = work.events, work.threads
     reading = work.thread
     fragments = reading.structure.fragments
@@ -119,6 +147,7 @@ def browser_thread(
                     if message["id"] == thread["root"]["id"]
                 ),
                 "resolved": thread["resolved"] and _named(thread["resolved"]),
+                "gone_element": gone_element(thread, words, work.document.within),
                 "seat": seat_root(thread),
                 "summaries": summaries_for[thread_id],
                 "unread": unread[thread_id],

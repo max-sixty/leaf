@@ -29,6 +29,7 @@ const HTML_WORDS = {
   h4: "heading",
   h5: "heading",
   h6: "heading",
+  svg: "figure",
 };
 
 // A drawing the page holds inline, and each part of it an author gave an id, is a
@@ -47,8 +48,13 @@ export function addressableWord(addressable) {
   if (word) return word;
   if (tag === "pre")
     return addressable.querySelector(":scope > code") ? "code" : "block";
-  return HTML_WORDS[tag] ?? tag;
+  return tagWord(tag);
 }
+
+/** The word for the kind of element `tag` names, from the tag alone, as for an element
+ * no version the page shows holds: a widget's tag without its `lf-` prefix, else the
+ * word for the HTML element, else the tag. */
+export const tagWord = (tag) => widgetWord(tag) || (HTML_WORDS[tag] ?? tag);
 
 // A widget's word for its kind: the `aria-roledescription` its element carries, which
 // its author writes in markup or the widget that owns it writes as it builds, as a

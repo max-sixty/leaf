@@ -64,23 +64,19 @@ function copyThroughSelection(value, trigger) {
  * takes from its slot as it names the control from `copyLabel`; or it is pressed
  * through `trigger`, a press its caller built by role, which Web Awesome shows in its
  * button's place. The caller may render the trigger itself, as the floating panel's
- * rows are, and passes `trigger: true` to say it will. */
-export const copyControl = (className, options) =>
-  presentCopyControl(document.createElement("wa-copy-button"), className, options);
-
-/** The same control written on a `wa-copy-button` its caller made, as an Effect UI view
- * draws one with no children (records/thread/transcript.js): its face, its icons and
- * what it says once pressed, written once, before the control first draws. */
-export function presentCopyControl(
-  host,
+ * rows are, and passes `trigger: true` to say it will. A view that draws the copy
+ * button itself, with its value, passes it as `copy`, as the transcript does
+ * (records/thread/transcript.js). */
+export function copyControl(
   className,
   { label = "", success, error, action = "copy", role = undefined, trigger = null },
+  copy = document.createElement("wa-copy-button"),
 ) {
   if (Boolean(role) === Boolean(trigger))
     throw new TypeError("A copy control wears a role's face or wraps a trigger");
-  const copy = role
-    ? offerActionElement(host, role, className, undefined, { action, pressable: true })
-    : offerElement(host, className);
+  if (role)
+    offerActionElement(copy, role, className, undefined, { action, pressable: true });
+  else offerElement(copy, className);
   // Web Awesome copies on a click of the button it draws, so a click on the host
   // itself, as Go-to's press is, presses that button: the host keeps the press
   // contract it opts into above (lib/controls.js, `offerElement`). A trigger is its
@@ -119,7 +115,10 @@ export function presentCopyControl(
         event.stopPropagation();
         if (event.defaultPrevented || copy.disabled || copy.isCopying) return;
         copy.isCopying = true;
-        const copied = copyThroughSelection(copy.value, copy);
+        // What it copies: its value, or the words of the element it copies from.
+        const value =
+          copy.value || (copy.from && document.getElementById(copy.from)?.textContent);
+        const copied = copyThroughSelection(value || "", copy);
         // Use the component's normal icon, announcement and lock reset.
         copy.showStatus(copied ? "success" : "error");
         copy.dispatchEvent(
@@ -127,7 +126,7 @@ export function presentCopyControl(
             ? new CustomEvent("wa-copy", {
                 bubbles: true,
                 composed: true,
-                detail: { value: copy.value },
+                detail: { value },
               })
             : new Event("wa-error", { bubbles: true, composed: true }),
         );

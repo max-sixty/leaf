@@ -121,7 +121,7 @@ import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
-import { presentCopyControl } from "../../transport/copy-control.js";
+import { copyControl } from "../../transport/copy-control.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
@@ -476,8 +476,7 @@ const PresentCopy = Mount.make(
   { args: { link: Schema.NullOr(Schema.String) }, beforeCommit: true },
   (copy: HTMLElementTagNameMap["wa-copy-button"], { link }) =>
     Effect.sync(() => {
-      presentCopyControl(
-        copy,
+      copyControl(
         `lf-msg-control ${link === null ? "lf-msg-copy" : "lf-msg-link"}`,
         link === null
           ? {
@@ -493,6 +492,7 @@ const PresentCopy = Mount.make(
               success: "Link copied",
               error: "Unable to copy link",
             },
+        copy,
       );
       if (link !== null)
         copy.addEventListener("click", () => (copy.value = messageLink(link)), {

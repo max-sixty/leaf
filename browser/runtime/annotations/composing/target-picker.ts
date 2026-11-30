@@ -900,7 +900,7 @@ export function createTargetPicker({
     label: "a–z",
     title: "type hint",
     travels: true,
-    when: () => hints.candidates().length > 0,
+    when: hints.offered,
     runKey: hints.type,
   };
 

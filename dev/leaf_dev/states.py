@@ -1668,6 +1668,24 @@ def panel_resolved(page: Page) -> None:
     )
 
 
+def panel_resolved_thread(page: Page) -> None:
+    """A resolved thread open in the floating panel: recessed settled surface, softened
+    ink, idiomatic settled tick, and Reply to reopen… at rest."""
+    target = "7b3e0a41"
+    as_agent("thread", "resolve", target)
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    choose_threads_in_panel(page)
+    go_to_threads(page)
+    row = page.locator(f'.lf-fp-thread[data-lf-key="{target}"]')
+    if not row.is_visible():
+        page.locator(".lf-fp-view .lf-rows-group button", has_text="Resolved").click()
+    row.click()
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    expect(page.locator(".lf-fp-head .lf-reopen")).to_be_visible()
+    page.locator(panel_view("thread")).focus()
+    settle(page)
+
+
 def panel_draft_kept(page: Page) -> None:
     """The panel's row while a comment the user put away waits unsent and no thread
     has news, so the row's end wears the dot for a kept draft."""
@@ -3811,6 +3829,12 @@ STATES = (
     State("plan-option-picked", "review-a-plan", option_picked, region=".lf-fp-row"),
     State("ship-option-answered", "ship-review", option_answered, region=".lf-fp-row"),
     State("panel-resolved", "ship-review", panel_resolved, region=".lf-fp-row"),
+    State(
+        "panel-resolved-thread",
+        "ship-review",
+        panel_resolved_thread,
+        region=PANEL,
+    ),
     State("panel-draft-kept", "lost-update", panel_draft_kept, region=".lf-fp-row"),
     State("leaf-draft-kept", "lost-update", leaf_draft_kept, region=".lf-fp-leaf"),
     State("leaf-folded", "review-a-plan", leaf_folded, region=PANEL),

@@ -6,6 +6,8 @@
 
 
 
+
+
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 
@@ -23,6 +25,16 @@
 
 
 
+
+/** How a box's owner draws words of its own in the placeholder, as the panel's field
+ *  draws a held key's chip, from the words' data: one function for the owner's life,
+ *  which draws no handler. */
+
+/** Words of the owner's own, which the placeholder draws with `view` and compares as
+ *  `data`, so equal words draw nothing. Made with `hint`, which checks that the two go
+ *  together (annotations/composing/field-frame.js). */
+
+/** Words a box's placeholder says: plain words, or the owner's own. */
 
 
 

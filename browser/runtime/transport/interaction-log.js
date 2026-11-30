@@ -6,7 +6,6 @@
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DELIVERY, PAGE_ROOT } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { focused } from "../dom/focus.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
 import { objectIds, randomId } from "../base/ids.js";
 
@@ -371,15 +370,9 @@ if (url !== null) {
   ]) {
     window.addEventListener(type, (event) => enqueue(describe(event)), true);
   }
-  document.addEventListener("lf-command-invoked", (event) => {
-    const active = focused();
-    enqueue({
-      ...event.detail,
-      type: "command",
-      focus: active ? { target: locator(active), node: nodeIdentity(active) } : null,
-      scroll: [window.scrollX, window.scrollY],
-    });
-  });
+  document.addEventListener("lf-command-invoked", (event) =>
+    enqueue({ ...event.detail, type: "command" }),
+  );
   const observer = new window.PerformanceObserver((list) => {
     for (const resource of list.getEntries()) {
       if (!(resource instanceof PerformanceResourceTiming)) continue;

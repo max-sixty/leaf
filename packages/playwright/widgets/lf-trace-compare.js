@@ -13,17 +13,17 @@ import {
   Effect,
   Html,
   Mount,
-  Queue,
   Schema,
-  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
@@ -32,7 +32,7 @@ const Host = Schema.instanceOf(HTMLElement);
 const View = Schema.instanceOf(Element);
 const isRecording = (node         )                       =>
   node instanceof HTMLElement && node.localName === "lf-trace";
-const Recording = Schema.declare(isRecording);
+const Recording = strictRef(isRecording);
 const Member = Schema.Struct({
   id: Schema.String,
   view: View,
@@ -45,21 +45,6 @@ const Message = UiSchema.TaggedEnum({
   RevealedView: { view: View },
   ChoseMoment: { recording: Recording, key: Schema.String },
   MeasuredChooser: { height: Schema.Number },
-});
-
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: {
-    label: Schema.String,
-    name: Schema.String,
-    size: Schema.Literal("s"),
-    orientation: Schema.Literal("horizontal"),
-    value: Schema.String,
-  },
-});
-const Radio = Html.customElement({
-  tag: "wa-radio",
-  properties: { value: Schema.String, disabled: Schema.Boolean },
 });
 
 const ShowRecording = Command.make(
@@ -116,65 +101,54 @@ const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
   (header                , { host }) =>
-    Stream.callback                     ((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const controller = new AbortController();
-          const signal = controller.signal;
-          const send = (message                     ) =>
-            Queue.offerUnsafe(queue, message);
-          // Web Awesome's change event carries no value. Read the group's value
-          // here so both its pointer and keyboard routes send the same message.
-          header.addEventListener(
-            "change",
-            ({ target }) => {
-              if (
-                target instanceof HTMLElement &&
-                target.localName === "wa-radio-group" &&
-                "value" in target &&
-                typeof target.value === "string"
-              )
-                send(Message.ChoseSource({ index: Number(target.value) }));
-            },
-            { signal },
-          );
-          host.addEventListener(
-            "beforematch",
-            ({ target }) => {
-              if (target instanceof Element)
-                send(Message.RevealedView({ view: target }));
-            },
-            { capture: true, signal },
-          );
-          host.addEventListener(
-            "lf-trace-moment",
-            ({ target, detail: { key } }) => {
-              if (isRecording(target))
-                send(Message.ChoseMoment({ recording: target, key }));
-            },
-            { capture: true, signal },
-          );
+    listenEvents                     ((send, signal) => {
+      // Web Awesome's change event carries no value. Read the group's value
+      // here so both its pointer and keyboard routes send the same message.
+      header.addEventListener(
+        "change",
+        ({ target }) => {
+          if (
+            target instanceof HTMLElement &&
+            target.localName === "wa-radio-group" &&
+            "value" in target &&
+            typeof target.value === "string"
+          )
+            send(Message.ChoseSource({ index: Number(target.value) }));
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "beforematch",
+        ({ target }) => {
+          if (target instanceof Element) send(Message.RevealedView({ view: target }));
+        },
+        { capture: true, signal },
+      );
+      host.addEventListener(
+        "lf-trace-moment",
+        ({ target, detail: { key } }) => {
+          if (isRecording(target))
+            send(Message.ChoseMoment({ recording: target, key }));
+        },
+        { capture: true, signal },
+      );
 
-          let paint = 0;
-          const size = sizeObserver((entries) => {
-            cancelRender(paint);
-            // Clearance resizes the stage. Publish outside size delivery.
-            paint = nextRender(() => {
-              for (const entry of entries)
-                for (const box of entry.borderBoxSize)
-                  send(Message.MeasuredChooser({ height: box.blockSize }));
-            });
-          });
-          size.observe(header, { box: "border-box" });
-          return () => {
-            controller.abort();
-            size.disconnect();
-            cancelRender(paint);
-          };
-        }),
-        (stop) => Effect.sync(stop),
-      ),
-    ),
+      let paint = 0;
+      const size = sizeObserver((entries) => {
+        cancelRender(paint);
+        // Clearance resizes the stage. Publish outside size delivery.
+        paint = nextRender(() => {
+          for (const entry of entries)
+            for (const box of entry.borderBoxSize)
+              send(Message.MeasuredChooser({ height: box.blockSize }));
+        });
+      });
+      size.observe(header, { box: "border-box" });
+      return () => {
+        size.disconnect();
+        cancelRender(paint);
+      };
+    }),
 );
 
 export const TraceComparison = Html.component({
@@ -239,7 +213,7 @@ export const TraceComparison = Html.component({
       .class("lf-trace-compare-controls")
       .onMount(Observe({ host }))
       .children(
-        RadioGroup(h)
+        WaRadioGroup(h)
           .attrs(offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"))
           .label("Recording")
           .name(chooserName)
@@ -248,7 +222,7 @@ export const TraceComparison = Html.component({
           .value(String(selected))
           .children(
             ...members.map(({ id, label }, index) =>
-              Radio(h)
+              WaRadio(h)
                 .key(id)
                 .attrs(
                   offerAttributes("wa-radio", actionClass("word", "lf-trace-source"), {

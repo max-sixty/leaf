@@ -216,7 +216,7 @@ const buildAction = (role, cls, label) => {
   return node;
 };
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
-// Effect UI component's: what `selectableOffered` writes, with the label and the tab
+// Effect UI component's: what `selectableOffer` writes, with the label and the tab
 // stop left to the view.
 /** @param {string} role @param {string} [cls] @param {LeafActionRole} [face]
  *  @returns {Record<string, string>} */
@@ -255,7 +255,7 @@ export const selectableOffer = (role, cls, label, face) => {
 // `write(element, ...args)` on every render, so a template and retained DOM share one
 // writer for the attributes it owns while Lit keeps the element's content and bindings.
 /** @template {unknown[]} A @param {string} name @param {(element: Element, ...args: A) => unknown} write */
-export function elementDirective(name, write) {
+function elementDirective(name, write) {
   return directive(
     class extends Directive {
       /** @param {import("/vendor/lit.js").PartInfo} part */
@@ -332,13 +332,6 @@ export function offerActionElement(
   return node;
 }
 export const offeredAction = elementDirective("offeredAction", offerActionElement);
-
-// The selectable offer's template form, `<span ${selectableOffered(role, className)}>`;
-// Lit owns its label and tab stop.
-export const selectableOffered = elementDirective(
-  "selectableOffered",
-  selectableOfferElement,
-);
 
 // A role's symbol whose action follows its state, as Expand all turns to Collapse
 // all, takes its new symbol and name from its action:

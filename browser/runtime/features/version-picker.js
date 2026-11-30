@@ -7,6 +7,8 @@
 
 const LATEST_FAILED = "Latest edit couldn't be shown";
 
+// What showing a version reads of its row.
+
 
 
 
@@ -23,7 +25,7 @@ class VersionPicker {
     this.#latest = latest;
   }
 
-  activate(entry                      ) {
+  activate(entry       ) {
     this.#activate?.(entry);
   }
   compare(version               ) {

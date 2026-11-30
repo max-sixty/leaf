@@ -24,6 +24,7 @@ import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
   focused,
+  followingFocus,
   takesLetters,
   blurFocused,
 } from "../../dom/focus.js";
@@ -39,6 +40,7 @@ import { pageScope } from "../../dom/keyboard/register.js";
 import { TEXT_ENTRY } from "../../dom/keyboard/text-entry.js";
 import { beginReplyAt, dismissReplyAt, replyDraftContext } from "./replies.js";
 import { copyTrigger } from "../../transport/copy-control.js";
+import { notice } from "../../transport/notifications.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { userCaret } from "../../dom/native-selection.js";
 import { threadList } from "./state.js";
@@ -158,6 +160,14 @@ const cardThread = () => focusedThreadTarget();
 // Settlement belongs to the thread, wherever its view places that control.
 const resolutionControl = (thread: Element | null) =>
   thread ? threadPart(thread, "settlement") : null;
+const resolveControl = (thread: Element | null) => {
+  const control = resolutionControl(thread);
+  return control?.matches(".lf-resolve") ? control : null;
+};
+const reopenControl = (thread: Element | null) => {
+  const control = resolutionControl(thread);
+  return control?.matches(".lf-reopen") ? control : null;
+};
 // So does the press that moves it between its card and the floating panel.
 const movingControl = (thread: Element | null) =>
   thread ? threadPart(thread, "move") : null;
@@ -223,8 +233,10 @@ export function landInThread(box: Element | null) {
  * The keys are live wherever the user is at a thread: in it, on the card, the message a
  * click on its words focuses, the quote, a link in a reply; and on the element whose
  * thread a card shows beside it, which is one place with it, as `c` there continues that
- * thread. `r` settles the thread from any of them, and `p` moves it between its card
- * and the floating panel, since a control, a widget, or a text box that owns a letter
+ * thread. `r` resolves an open thread and `R` (`Shift+r`) reopens a resolved one, so a
+ * reflexive `r` on a resolved thread never reopens it and instead notices "Already
+ * resolved" with a Reopen press; `p` moves it between its card and the floating panel,
+ * since a control, a widget, or a text box that owns a letter
  * is walked first. Enter replies only from the card, where no
  * control inside has an Enter of its own to lose; where a resolved thread draws no reply
  * box, as a resolved card doesn't, it reopens the thread into the box instead. The
@@ -235,6 +247,43 @@ export function landInThread(box: Element | null) {
  * thread's link. Absent a thread, the reference describes the open state users first
  * meet. */
 export function declareThreadKeys(threadHere: () => Element | null) {
+  // On a resolved thread, `r` runs ahead of the main thread scope so it never silently
+  // fails or reopens; its notice offers Reopen (`R`) while the thread stays resolved.
+  pageScope("thread", {
+    title: "In a thread",
+    root: focused,
+    when: () => Boolean(reopenControl(threadHere())),
+    at: () => Boolean(reopenControl(threadHere())),
+    rows: [
+      {
+        id: "thread.resolution.already-resolved",
+        touch: false,
+        keys: ["r"],
+        title: "resolve",
+        runFromCommandReference: false,
+        commandReferenceWhen: () => false,
+        run: () => {
+          const thread = threadHere();
+          const reopen = reopenControl(thread);
+          if (!reopen) return;
+          const stands = () => {
+            threadList();
+            return followingFocus(() =>
+              Boolean(reopen.isConnected && reopenControl(threadHere()) === reopen),
+            );
+          };
+          notice("Already resolved", {
+            stands,
+            press: {
+              action: "reopen",
+              command: "thread.resolution.reopen",
+              stands,
+            },
+          });
+        },
+      },
+    ],
+  });
   pageScope("thread", {
     title: "In a thread",
     root: focused,
@@ -265,15 +314,22 @@ export function declareThreadKeys(threadHere: () => Element | null) {
           else resolutionControl(thread)?.click();
         },
       },
-      // `r` presses the thread's own Resolve or Reopen, whose command answers it, so the
-      // control's preview names `r` (control-keys.js).
+      // `r` presses Resolve on an open thread and `Shift+r` (`R`) presses Reopen on a
+      // resolved one, so each button's preview and `aria-keyshortcuts` name its own key
+      // (control-keys.js).
       {
-        id: "thread.resolution.toggle",
+        id: "thread.resolution.resolve",
         touch: false,
         keys: ["r"],
-        title: () =>
-          resolutionControl(threadHere())?.matches(".lf-reopen") ? "reopen" : "resolve",
-        control: () => resolutionControl(threadHere()),
+        title: "resolve",
+        control: () => resolveControl(threadHere()),
+      },
+      {
+        id: "thread.resolution.reopen",
+        touch: false,
+        keys: ["Shift+r"],
+        title: "reopen",
+        control: () => reopenControl(threadHere()),
       },
       // `p` presses the thread's press that moves it to Leaf's other place for it, a
       // card's Open in panel or the panel's Show on page, each of which also chooses

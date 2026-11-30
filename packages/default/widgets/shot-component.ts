@@ -82,7 +82,6 @@ import {
   Mount,
   Option,
   Query,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -103,11 +102,13 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
+import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
@@ -457,11 +458,10 @@ const WatchLayout = Mount.make(
     changes.pipe(
       Stream.drop(1),
       Stream.runForEach(() =>
-        Effect.callback<void>((resume) => {
-          // Effect UI publishes new args inline during the patch, before the draw
-          // that shows them commits. Wait for the draw to commit.
-          queueMicrotask(() => resume(Effect.sync(() => layoutChanged(host))));
-        }),
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => layoutChanged(host)),
+        ),
       ),
       Effect.as(Component.noop),
     ),
@@ -471,41 +471,29 @@ const ShotSurface = Mount.makeStream(
   "WatchShotSurface",
   { args: { host: NodeRef } },
   (stage: HTMLElement, { host }) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-          // Leaf measures the authored scroll host's box. The generated wrappers
-          // are display: contents and have no box to measure.
-          keeps(host, "data-lf-scroll-host", "capture");
-          const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
-          const caption =
-            stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
-            toolbar?.querySelector<HTMLElement>(".lf-shotcap");
-          const measure = frameFor(stage, () => {
-            if (toolbar && caption)
-              send(
-                Message.RoomMeasured({
-                  room: measureRoom(host, stage, toolbar, caption),
-                }),
-              );
-          });
-          const size = sizeObserver(measure);
-          size.observe(stage);
-          if (toolbar) size.observe(toolbar);
-          const listeners = new AbortController();
-          const { signal } = listeners;
-          window.addEventListener("resize", measure, { passive: true, signal });
-          measure();
-          return { size, listeners };
-        }),
-        ({ size, listeners }) =>
-          Effect.sync(() => {
-            listeners.abort();
-            size.disconnect();
-          }),
-      ),
-    ),
+    listenEvents<Msg>((send, signal) => {
+      // Leaf measures the authored scroll host's box. The generated wrappers
+      // are display: contents and have no box to measure.
+      keeps(host, "data-lf-scroll-host", "capture");
+      const toolbar = host.querySelector<HTMLElement>(".lf-shot-toolbar");
+      const caption =
+        stage.querySelector<HTMLElement>(".lf-shot-frame-label") ??
+        toolbar?.querySelector<HTMLElement>(".lf-shotcap");
+      const measure = frameFor(stage, () => {
+        if (toolbar && caption)
+          send(
+            Message.RoomMeasured({
+              room: measureRoom(host, stage, toolbar, caption),
+            }),
+          );
+      });
+      const size = sizeObserver(measure);
+      size.observe(stage);
+      if (toolbar) size.observe(toolbar);
+      window.addEventListener("resize", measure, { passive: true, signal });
+      measure();
+      return () => size.disconnect();
+    }),
 );
 const Viewport = Html.ref("shot-viewport", "div");
 const SyncPanes = Mount.make(
@@ -538,11 +526,6 @@ const SyncPanes = Mount.make(
     }),
 );
 
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: { value: View },
-});
-const Radio = Html.customElement({ tag: "wa-radio" });
 const Comparison = Html.customElement({
   tag: "wa-comparison",
   properties: { position: Schema.Number },
@@ -552,19 +535,16 @@ const ListenViews = Mount.makeStream(
   "WatchShotViews",
   { args: {} },
   (node: HTMLElementTagNameMap["wa-radio-group"]) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const change = () => {
-            const view = node.value;
-            if (isView(view)) Queue.offerUnsafe(queue, Message.ViewChosen({ view }));
-          };
-          node.addEventListener("change", change);
-          return change;
-        }),
-        (change) => Effect.sync(() => node.removeEventListener("change", change)),
-      ),
-    ),
+    listenEvents<Msg>((send, signal) => {
+      node.addEventListener(
+        "change",
+        () => {
+          const view = node.value;
+          if (isView(view)) send(Message.ViewChosen({ view }));
+        },
+        { signal },
+      );
+    }),
 );
 export function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
@@ -582,42 +562,31 @@ const ListenDivider = Mount.makeStream(
   "WatchShotDivider",
   { args: { alt: Schema.String, position: Schema.Number } },
   (comparison: HTMLElementTagNameMap["wa-comparison"], _, changes) => {
-    const gestures = Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-          const listeners = new AbortController();
-          const { signal } = listeners;
-          comparison.addEventListener(
-            "change",
-            () => send(Message.DividerRead({ position: comparison.position })),
-            { signal },
-          );
-          comparison.addEventListener(
-            "pointerdown",
-            (event) => {
-              if (!event.isPrimary || event.button !== 0) return;
-              send(
-                Message.DividerPressed({ onHandle: Boolean(partOf(event, "handle")) }),
-              );
-            },
-            { signal },
-          );
-          comparison.addEventListener(
-            "click",
-            (event) => {
-              // The library captures a divider press, so its ending click targets the
-              // divider even where the press started on the handle.
-              if (!partOf(event, "divider") && plainPress(event))
-                send(Message.SliderClicked());
-            },
-            { signal },
-          );
-          return listeners;
-        }),
-        (listeners) => Effect.sync(() => listeners.abort()),
-      ),
-    );
+    const gestures = listenEvents<Msg>((send, signal) => {
+      comparison.addEventListener(
+        "change",
+        () => send(Message.DividerRead({ position: comparison.position })),
+        { signal },
+      );
+      comparison.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          send(Message.DividerPressed({ onHandle: Boolean(partOf(event, "handle")) }));
+        },
+        { signal },
+      );
+      comparison.addEventListener(
+        "click",
+        (event) => {
+          // The library captures a divider press, so its ending click targets the
+          // divider even where the press started on the handle.
+          if (!partOf(event, "divider") && plainPress(event))
+            send(Message.SliderClicked());
+        },
+        { signal },
+      );
+    });
     // Web Awesome owns this shadow node. Set its name after the library has drawn
     // the position, which also gives its own ARIA update time to finish.
     const naming = changes.pipe(
@@ -829,12 +798,11 @@ export const Shot = Html.component({
     ScaleChosen: ($, { scale }) => {
       const next = { ...$.model, scale };
       return $.set(next).run(
-        HtmlCommand.focus(Trigger, () => Component.noop),
+        HtmlCommand.focus(Trigger, noop),
         keepInspection($.props, next),
       );
     },
-    OptionsOpened: ($) =>
-      $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), () => Component.noop)),
+    OptionsOpened: ($) => $.run(HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
     FullFrameChanged: ($, { full }) => {
       const next = { ...$.model, full };
       return $.set(next).run(keepInspection($.props, next));
@@ -1193,7 +1161,7 @@ function toolbar(
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
     caption(h, "before", !stacked, props.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
-      RadioGroup(h)
+      WaRadioGroup(h)
         .attrs(offer("wa-radio-group", "lf-shot-views lf-label-hidden"))
         .attrs({
           label: "Comparison view",
@@ -1205,7 +1173,7 @@ function toolbar(
         .onMount(ListenViews({}))
         .children(
           View.literals.map((view) =>
-            Radio(h)
+            WaRadio(h)
               .attrs(
                 offer("wa-radio", actionClass("word", "lf-shot-view"), {
                   pressable: true,

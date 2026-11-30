@@ -8,7 +8,7 @@
    script finds the controls it already drew and none it is about to. */
 import { commandRun } from "../dom/keyboard/bindings.js";
 import { afterScript } from "../base/rendering.js";
-import { watchCommandAvailability } from "../dom/keyboard/scopes.js";
+import { invoke, watchCommandAvailability } from "../dom/keyboard/scopes.js";
 import {
   normalizeReading,
   contributionCommand,
@@ -270,8 +270,15 @@ export function registerContribution({
         focus: originOwnsFocus ? focusCurrentSurface : () => false,
       };
       const command = contributionCommand(current);
-      if (command) commandRun(command.row, command.binding)?.();
-      else {
+      const run = command && commandRun(command.row, command.binding);
+      if (command && run) {
+        const { row, route } = command;
+        invoke(
+          { id: route?.id ?? row.id, row, entry: { route } },
+          run,
+          context.origin ?? focused(),
+        );
+      } else if (!command) {
         const action = offered.unscoped.find(({ entry }) => entry === current);
         if (!action) return false;
         action.activate(action.entry.activation, activationContext);

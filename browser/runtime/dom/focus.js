@@ -763,14 +763,17 @@ const paintAfterScript = () => {
   if (!returnPaintPending) refreshFocusPaint();
 };
 const queueFocusPaint = () => afterScript(paintAfterScript);
+// Settle a frame-deferred return paint early when a layout reader (such as `box-motion`
+// measuring a send before `nextRender`) needs final focus marks before measuring.
+export function flushFocusPaint() {
+  if (!returnPaintPending) return;
+  returnPaintPending = false;
+  refreshFocusPaint();
+}
 const queueReturnFocusPaint = () => {
   if (returnPaintPending) return;
   returnPaintPending = true;
-  nextRender(() => {
-    if (!returnPaintPending) return;
-    returnPaintPending = false;
-    refreshFocusPaint();
-  });
+  nextRender(flushFocusPaint);
 };
 const paintRoots = new WeakSet      ();
 function watchFocusPaintIn(root      ) {
@@ -1020,6 +1023,9 @@ document.addEventListener(
     setTimeout(() => {
       if (readings !== departure) return;
       const at = document.activeElement;
+      // Focus a frame's own document took reaches this one with no `focusin`, so the
+      // frame is read as where the user now stands, not the node they left.
+      if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
       if (at !== null && at !== document.body) return;
       if (heldByLabel()) return;
       if (!drawn(left)) return publish(null, "drop");
@@ -1506,11 +1512,18 @@ export function holdFocus(
   const node = heldIn(scope);
   if (!node) return null;
   const restore = holdOn(node, { itself: !alike });
-  if (!key) return restore;
+  // A widget's hold leaves focus that isn't lost where the user has it, before any
+  // search of the items. The place last heard of can be one they have since left, as
+  // for a frame they went on into.
+  const guarded = (each              )               =>
+    alike
+      ? each
+      : (...standIns) => (focusLost() ? each(...standIns) : deepFocus() === node);
+  if (!key) return guarded(restore);
   const isItem = (each         ) => each.matches(`[${key}]`) && owns(each);
   let item                 = node;
   while (item && !isItem(item)) item = renderedParent(item);
-  if (!item || item === scope || !renderedUnder(item, scope)) return restore;
+  if (!item || item === scope || !renderedUnder(item, scope)) return guarded(restore);
   // The items are read in the tree the held one stands in, which is the scope's own or a
   // shadow tree inside it.
   const tree = item.getRootNode() === scope.getRootNode() ? scope : item.getRootNode();
@@ -1547,7 +1560,7 @@ export function holdFocus(
     return place;
   };
   const [same, ...rest] = order;
-  return (...standIns) => {
+  return guarded((...standIns) => {
     // The items now present, by key, read once for the whole restore: a list whose keys
     // all changed tries every held key against it.
     let byKey                                                   = null;
@@ -1601,9 +1614,7 @@ export function holdFocus(
       return Boolean(place && focusDestination(place, "return"));
     };
     if (!alike) {
-      // Focus that isn't lost, and the user's own node where it survived, before any
-      // search of the items.
-      if (!focusLost()) return deepFocus() === node;
+      // The user's own node where it survived, before any search of the items.
       if (drawn(node) && restore()) return true;
       return restore(
         ...keyed(same).filter(placeable),
@@ -1612,7 +1623,7 @@ export function holdFocus(
       );
     }
     return restore(() => find(same), ...rest.map(neighbour), ...standIns);
-  };
+  });
 }
 const heldIn = (scope         ) => {
   const held = heldByLabel();

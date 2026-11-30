@@ -536,23 +536,32 @@ export function seatHints<T extends HintFace>(
   return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
 }
 
-// Settles once the scene arming paints has been drawn (`arm`): the frame a scroll just
-// written draws (dom/arrivals.js, `scrollDrawn`), or else two frames. A fade that began
-// as the user pressed holds its first frame, opacity 0, until the browser starts it,
-// which a busy host can put off past that frame, so the scene is drawn once each such
-// motion has also started and drawn a frame. Only motion on the document's timeline: a
-// scroll-driven one whose scroller can't scroll stays pending until it can.
-const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
-const motionStarted = () => {
-  const starting = document
+// Whether the scene arming paints is still arriving. Chrome may be on its way to its
+// rest, as the floating panel's box is while it takes the size of a view the user opened
+// as they pressed, revealing the view's rows only as its edges reach them, so a row
+// below the edge reads as covered. A motion on the document's timeline may not yet have
+// drawn a frame past its start, as a fade that began at the press stands at opacity 0
+// until then, which a busy host can put off past the frame arming paints. A scroll-driven
+// motion whose scroller can't scroll stays pending until it can, so only the document's
+// timeline counts.
+const arriving = () =>
+  !sameBoxes(coverBoxes(), coverBoxes(null, { rest: true })) ||
+  document
     .getAnimations()
-    .filter((played) => played.pending && played.timeline === document.timeline);
-  return starting.length
-    ? Promise.allSettled(starting.map((played) => played.ready)).then(frame)
-    : undefined;
-};
+    .some(
+      (played) =>
+        played.timeline === document.timeline &&
+        played.playState === "running" &&
+        (played.pending || Number(played.currentTime ?? 0) <= 0),
+    );
+
+const frame = () => new Promise((drawn) => nextFrame(() => drawn(undefined)));
+const arrived = (): Promise<unknown> | undefined =>
+  arriving() ? frame().then(arrived) : undefined;
+// Settles once the scene arming paints has been drawn (`arm`), the frame a scroll just
+// written draws (dom/arrivals.js, `scrollDrawn`) or else two frames, and has arrived.
 const armingDrawn = () =>
-  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(motionStarted);
+  Promise.resolve(scrollDrawn() ?? frame().then(frame)).then(arrived);
 
 export type HintSessionOptions<
   C extends { code: string },
@@ -691,13 +700,13 @@ export function createHintSession<
   // it stood until the next rendering update (dom/arrivals.js, `scrollDrawn`), so a map
   // read then would name a margin entry the thread card the walk opened is arriving to
   // cover, and Tab would walk to it. Arming changes the scene too, in the frame it
-  // paints: a decision's picks show again once their digits go, and a panel view or a
-  // thread card that began to fade in as the user pressed shows its controls from that
-  // frame on. Armed before then, the map is read at once, for a
-  // key typed meanwhile, and shows no chip (`paint`); it is read again once that scene is drawn,
-  // unless a letter typed meanwhile holds it, so no code the user sees changes as the
-  // map settles. `then` hears what the map found then, unless the user has typed or
-  // walked meanwhile.
+  // paints: a decision's picks show again once their digits go. A panel view the user
+  // opened as they pressed shows all its controls only once its fade has begun and the
+  // panel's box has reached its new size (`arriving`). Armed before then, the map is read
+  // at once, for a key typed meanwhile, and shows no chip (`paint`); it is read again
+  // once that scene is drawn and has arrived, unless a letter typed meanwhile holds it,
+  // so no code the user sees changes as the map settles. `then` hears what the map found
+  // then, unless the user has typed or walked meanwhile.
   let reading: Promise<unknown> | null = null;
   function arm(then: (found: C[]) => void = () => {}): Promise<void> {
     armed = true;

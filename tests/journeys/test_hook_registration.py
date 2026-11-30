@@ -85,12 +85,7 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     releasing this session's claims and markers while leaving malformed claims,
     missing pages, and foreign claims untouched."""
     record_claim(page_dir, id="ended-session")
-    marker_files = [
-        cleanup_model.session_file("ended-session", cleanup_model.HOOKS_SUFFIX)
-    ]
-    for marker in marker_files:
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text("session evidence")
+    cleanup_model.record_hook_seen("ended-session")
     claims = service_model.claim_path(page_dir).parent
     service_model.CLAIM.file(claims / "malformed.json").write_text("{")
     service_model.CLAIM.file(claims / "wrong-shape.json").write_text("[]")
@@ -119,7 +114,7 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     )
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
-    assert not any(marker.exists() for marker in marker_files)
+    assert not cleanup_model.hooks_ran("ended-session")
     assert service_model.page_claim(foreign) == foreign_claim
     assert files_model.read_json(missing_path) == missing_claim
     assert not missing_page.exists()

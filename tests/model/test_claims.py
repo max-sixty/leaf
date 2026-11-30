@@ -389,7 +389,9 @@ def test_wait_lease_is_exact_and_excludes_another_wait(
     """The held lease, not a timestamp or pid, is the wait's liveness."""
     # The suite's hook marks (`isolated_session`) are not records this test makes.
     for session in HOOKED_SESSIONS:
-        cleanup_model.session_file(session, cleanup_model.HOOKS_SUFFIX).unlink()
+        cleanup_model.SESSION_RUNTIME.remove(
+            cleanup_model.session_file(session, cleanup_model.RUNTIME_SUFFIX)
+        )
     for name in identity_names:
         monkeypatch.delenv(name, raising=False)
     serving(page_dir, 1)
@@ -754,7 +756,7 @@ def test_a_claim_naming_a_harness_this_leaf_doesnt_know_still_names_its_session(
     through."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s8")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
-    leases_model.mark_hooks("s8")  # its harness runs Leaf's hooks
+    cleanup_model.record_hook_seen("s8")  # its harness runs Leaf's hooks
     stale = tmp_path / "held-preview"
     assert (
         CliRunner().invoke(cli_model.cli, ["page", "init", str(stale)]).exit_code == 0

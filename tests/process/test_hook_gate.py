@@ -14,7 +14,6 @@ from interact_support import (
     record_claim,
 )
 
-from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import state as state_model
 
@@ -154,7 +153,7 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
     stop = run("Stop", "unclaimed-agy")
     assert (stop.returncode, stop.stderr) == (0, "")
     assert json.loads(stop.stdout) == {"decision": "allow"}
-    assert not leases_model.hooks_ran("unclaimed-agy")
+    assert not state_model.hooks_ran("unclaimed-agy")
     assert state_model.session_record("unclaimed-agy") is None
 
     claimed_session = "claimed-agy"
@@ -164,4 +163,4 @@ def test_antigravity_if_claimed_hook_returns_valid_json_without_writing_state(pa
     claimed_pre = run("PreInvocation", claimed_session)
     assert (claimed_pre.returncode, claimed_pre.stderr) == (0, "")
     assert json.loads(claimed_pre.stdout) == {}
-    assert leases_model.hooks_ran(claimed_session)
+    assert state_model.hooks_ran(claimed_session)

@@ -31,7 +31,6 @@
    page-wide answer. */
 
 import { capitalized } from "../../lib/words.js";
-import { objectIds } from "../../base/ids.js";
 import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
@@ -281,14 +280,17 @@ export function createObligationView({
   // answer is the widget's, recorded as a press there would be.
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
   // caller then offers the arrival instead.
-  const choiceControlId = objectIds();
   function choicesOf(item            ) {
     const owner = obligationSource(item);
     if (!owner) return null;
+    const seen = new Map                ();
     return actionsFor(owner).map(
-      ({ id, label, description, recommended, commits, control }) =>
-        Object.freeze({
-          key: `${commits ? "commit" : "answer"}:${choiceControlId(control)}`,
+      ({ id, label, description, recommended, commits, control }) => {
+        const base = `${commits ? "commit" : "answer"}:${id}`;
+        const ordinal = seen.get(base) ?? 0;
+        seen.set(base, ordinal + 1);
+        return Object.freeze({
+          key: ordinal === 0 ? base : `${base}#${ordinal}`,
           id,
           label,
           description,
@@ -299,7 +301,8 @@ export function createObligationView({
             control.getAttribute("aria-checked") === "true" ||
             (control.localName === "input" && control.checked),
           press: () => nativePress(presentedControl(control))?.(),
-        }),
+        });
+      },
     );
   }
   // The commands that answer where `origin` stands: the obligation the user there is in

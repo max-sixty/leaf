@@ -26,10 +26,11 @@ import { voicedNodes } from "../base/voice.js";
 import { NewsNotice } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { Adopt, SameNode } from "../readings/effect-root.js";
+import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { ErrorsList, ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
 import { MenuView, MenuViewEvents, MenuViewProps } from "./menu-view.js";
 import { PagesList, PagesListProps } from "./pages-list.js";
-import { actionSvg, iconSvg, VoiceWord } from "./panel-helpers.js";
+import { VoiceWord } from "./panel-helpers.js";
 import { QueueView, QueueViewEvents, QueueViewProps } from "./queue-view.js";
 import { ThreadsList, ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
 import {

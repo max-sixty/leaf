@@ -78,7 +78,7 @@ import {
   openLayer,
   openerOf,
 } from "../dom/focus.js";
-import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
+import { iconSvg } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -341,15 +341,13 @@ const pressed = (key: string) => (press: { pointerType: string }) =>
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
-// it as Threads does (`threadHeading`).
+// it as Threads does (`threadHeadingNodes`).
 const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
   h.span
     .class("lf-row-lead")
     .children(
       action.icon
-        ? h.svg
-            .attrs(iconAttributes(action.icon, "lf-margin-kind"))
-            .prop("innerHTML", iconMarkup(action.icon))
+        ? iconSvg(h, action.icon, "lf-margin-kind")
         : h.span.class("lf-margin-kind").children(action.glyph),
     ),
   h.span

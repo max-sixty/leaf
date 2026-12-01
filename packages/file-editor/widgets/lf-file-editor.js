@@ -114,7 +114,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { createEditor, followKept, mergeFileText,               } from "./editor.js";
 
@@ -1100,9 +1100,7 @@ function draw(h             , model       , props       ) {
                 .attr("tabindex", menuOpen ? "-1" : undefined)
                 .children(
                   failure ? "Not saved" : "Changed on disk",
-                  h.svg
-                    .attrs(iconAttributes("down", "lf-file-editor-icon"))
-                    .prop("innerHTML", iconMarkup("down")),
+                  iconSvg(h, "down", "lf-file-editor-icon"),
                 ),
             ),
         ),

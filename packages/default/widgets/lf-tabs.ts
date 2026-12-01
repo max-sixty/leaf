@@ -154,7 +154,7 @@ import { Keys, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
@@ -624,12 +624,8 @@ function tabKeys(
 }
 
 // A symbol the strip shows, which is no press of its own.
-const Icon = (h: Html.H<TabsMessage>, action: string, className: string) => {
-  const icon = actionIcon(action);
-  return h.svg
-    .attrs(iconAttributes(icon, className))
-    .prop("innerHTML", iconMarkup(icon));
-};
+const Icon = (h: Html.H<TabsMessage>, action: string, className: string) =>
+  actionSvg(h, action, className);
 
 // A press at one edge of the strip, which pages the names that run past it (the
 // package theme shows it only while there is more that way; `PageStrip`). It takes no

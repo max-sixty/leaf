@@ -42,15 +42,10 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
+import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
-import {
-  AgeProps,
-  BandedGroups,
-  iconSvg,
-  PanelAge,
-  VoiceWord,
-} from "./panel-helpers.js";
+import { AgeProps, BandedGroups, PanelAge, VoiceWord } from "./panel-helpers.js";
 
 const PlanFace = Schema.Literals([
   "waiting",

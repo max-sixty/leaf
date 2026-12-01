@@ -140,7 +140,10 @@ async function pass(time) {
 // subscriptions before the next frame's layout. Owners still change state and paint
 // synchronously; only the new sensor waits. A counted sensor's wait is a callback in
 // the pass, so a host hears it; an uncounted one's is the browser's own frame.
-let deliveringSizes = 0;
+// Delivery lasts until the next task, not only while a callback runs: the browser
+// runs each callback's microtasks, such as an owner's redraw that marks a node
+// another module then observes, before it gathers the next depth.
+let deliveringSizes = false;
 /** A `ResizeObserver` whose deliveries a host waiting for the page to rest hears
  * (`observeRenderingWork`), unless it watches boxes that may move for as long as the
  * page plays, which `counted: false` says.
@@ -154,12 +157,11 @@ export function sizeObserver(callback, { counted = true } = {}) {
   let installation = null;
   const observer = new ResizeObserver((entries, observer) => {
     if (counted) announce("delivery");
-    deliveringSizes++;
-    try {
-      callback(entries, observer);
-    } finally {
-      deliveringSizes--;
+    if (!deliveringSizes) {
+      deliveringSizes = true;
+      setTimeout(() => (deliveringSizes = false));
     }
+    callback(entries, observer);
   });
   const observe = observer.observe.bind(observer);
   const unobserve = observer.unobserve.bind(observer);

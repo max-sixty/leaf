@@ -152,6 +152,8 @@ import {
 } from "../dom/focus.js";
 
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
+import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
+
 import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -772,18 +774,16 @@ function beginRestoration(
 
 // The document's arrival at the entry it stands on as the arrival begins: the
 // restoration of the record that entry kept, where the document came by a reload or by
-// Back or Forward from another document (the Navigation API's `activation`), and of
-// none for a fresh visit, whose address alone says where to go, under the arrival's
+// Back or Forward from another document (records/document-arrival.js, `readNavigationKind`),
+// and of none for a fresh visit, whose address alone says where to go, under the arrival's
 // intent still. Its intent counts the user's inputs within that entry from the latest
 // step to it, or from the document's start, as a document arrival's does
 // (dom/user-intent.js; dom/focus.js, `enteredInputCount`).
-export function beginArrival() {
+export function beginArrival(navigation                 = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
-  const type = window.navigation.activation?.navigationType;
-  const record =
-    type === "reload" || type === "traverse"
-      ? ((entry?.getState()                           ) ?? null)
-      : null;
+  const record = isRestoredNavigation(navigation)
+    ? ((entry?.getState()                           ) ?? null)
+    : null;
   const since = enteredInputCount();
   const intent = retainUserIntent({ count: entryInputCount, since });
   return beginRestoration(record, intent, null, since);

@@ -19,9 +19,9 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
+import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
-  iconSvg,
   ObserveFeedbackFnSchema,
   statusNodes,
   StatusWord,

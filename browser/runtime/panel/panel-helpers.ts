@@ -18,7 +18,6 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 import { voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { actionIcon, iconAttributes, iconMarkup } from "../lib/icon-paths.js";
 import { agePreview } from "../state/presence.js";
 
 export const SaidPart = Schema.Struct({
@@ -126,12 +125,6 @@ export const statusNodes = <Msg>(
   }
   return nodes;
 };
-
-export const iconSvg = <Msg>(h: Html.H<Msg>, icon: string, className: string) =>
-  h.svg.attrs(iconAttributes(icon, className)).prop("innerHTML", iconMarkup(icon));
-
-export const actionSvg = <Msg>(h: Html.H<Msg>, action: string, className: string) =>
-  iconSvg(h, actionIcon(action), className);
 
 /** An age the panel shows, which previews the clock time behind it as every age does
  *  (`state/presence.js`, `agePreview`): short in `.lf-fp-age` at a line's end, or in

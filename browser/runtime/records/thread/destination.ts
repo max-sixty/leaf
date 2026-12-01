@@ -115,7 +115,12 @@
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
 import { aborted } from "../../base/abort.js";
-import { threadDraft } from "../drafts.js";
+import {
+  registerDraftHost,
+  replyContext,
+  rewriteContext,
+  threadDraft,
+} from "../drafts.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
@@ -828,11 +833,17 @@ export function createThreadDestinations({
     return message && editable(message) && !deleted(message) ? thread : null;
   }
 
+  const threadDraftHost = {
+    holds: (context: string) => Boolean(threadHolding(context)),
+    reveal: openThreadDraft,
+  };
+  registerDraftHost(replyContext(""), threadDraftHost);
+  registerDraftHost(rewriteContext(""), threadDraftHost);
+
   return {
     register,
     openPageThread,
     openThreadSubject,
-    openThreadDraft,
     returnToPage,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer
@@ -845,7 +856,6 @@ export function createThreadDestinations({
         ? placeDrawn(thread.id)
         : threadTarget(thread.id) !== null;
     },
-    holdsThreadDraft: (context: string) => Boolean(threadHolding(context)),
     threadFocusTarget,
     threadHere,
     threadAtCurrentLocation,

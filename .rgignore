@@ -9,7 +9,16 @@
 /browser/runtime/**/*.js
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-!/browser/runtime/annotations/annotation-overlay/**/*.js
+!/browser/runtime/annotations/annotation-overlay/check-api.js
+!/browser/runtime/annotations/annotation-overlay/comment-placement.js
+!/browser/runtime/annotations/annotation-overlay/composing/drawing-paint.js
+!/browser/runtime/annotations/annotation-overlay/composing/floating-response.js
+!/browser/runtime/annotations/annotation-overlay/floating.js
+!/browser/runtime/annotations/annotation-overlay/index.js
+!/browser/runtime/annotations/annotation-overlay/margin-projection.js
+!/browser/runtime/annotations/annotation-overlay/surface-grip.js
+!/browser/runtime/annotations/annotation-overlay/thread-preview.js
+!/browser/runtime/annotations/annotation-overlay/writing-beacon.js
 !/browser/runtime/panel/change-walk.js
 !/browser/runtime/panel/field-readings.js
 !/browser/runtime/panel/floating-panel.js

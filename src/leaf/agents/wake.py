@@ -10,13 +10,50 @@ from __future__ import annotations
 import contextlib
 from pathlib import Path
 
-from leaf.agents.delivery import deliverable, quoted_input, wake_inputs
+from leaf.agents.delivery import deliverable, quoted_input, reminded, wake_inputs
 from leaf.agents.presence import claimant_reading, read_work, turn_ending
 from leaf.base.harness import claim_harness
 from leaf.base.leases import wait_is_live
 from leaf.base.sessions import turn_closed
-from leaf.records.activity import nudge_due
+from leaf.log.interaction_log import note as record_observation
+from leaf.records.activity import (
+    left_owed as owed_updates,
+)
+from leaf.records.activity import (
+    nudge_due,
+    stalled_todos,
+)
 from leaf.records.transaction import PageTransaction, owned_pages
+
+
+def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[dict]]:
+    """The updates and stalled to-dos the claimant's closed turn left owed and no
+    prompt has named since their newest progress (`activity.left_owed`,
+    `activity.stalled_todos`, `delivery.reminded`).
+
+    Returned as `(update_events, todo_events)` in log order. Both between-turn
+    watches (`session.watch_between_turns`) and unwatched turn-close wakes
+    (`wake_pending_page`) read this one decision."""
+    if not turn_closed(page.active_claim):
+        return [], []
+    work = work or read_work(page.page_dir, page.events)
+    state = {**work.presence, "activity": work.activity}
+
+    def is_reminded(item_id: str, since_seq: int) -> bool:
+        return reminded(page.events, item_id, since_seq=since_seq)
+
+    by_id = {event["id"]: event for event in page.events}
+    updates = [
+        by_id[obligation["input"]]
+        for obligation in owed_updates(state, is_reminded)
+        if obligation["input"] in by_id
+    ]
+    todos = [
+        by_id[todo["id"]]
+        for todo in stalled_todos(state, is_reminded)
+        if todo["id"] in by_id
+    ]
+    return updates, todos
 
 
 def _unwatched_input(page: PageTransaction) -> str:
@@ -27,7 +64,31 @@ def _unwatched_input(page: PageTransaction) -> str:
     return quoted_input(page.page_dir, page.events, inputs)
 
 
-def wake_page(page: PageTransaction) -> bool:
+def _record_wake_failure(
+    page_dir: Path, mark: str, harness_name: str, code: int, detail: str
+) -> None:
+    """Log an asynchronous wake failure in `observations.jsonl` and release
+    `messaged_ending` if still stamped for `mark`, so a failed wake (such as a
+    revoked CSRF token) does not wedge later nudges for the same turn ending."""
+    with contextlib.suppress(OSError):
+        record_observation(
+            page_dir,
+            {
+                "source": "server",
+                "type": "wake_failed",
+                "harness": harness_name,
+                "returncode": code,
+                "detail": detail,
+            },
+        )
+    with (
+        contextlib.suppress(FileNotFoundError, OSError),
+        PageTransaction(page_dir) as txn,
+    ):
+        txn.clear_messaged(mark)
+
+
+def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
     """Message the claimant of `page` when nothing else will carry its input, at
     most once per ending of its turn, and return whether a nudge was sent.
 
@@ -52,27 +113,45 @@ def wake_page(page: PageTransaction) -> bool:
         or (harness := claim_harness(claim)) is None
     ):
         return False
-    if not harness.nudge(page_dir, lambda: _unwatched_input(page)):
+    harness_name = harness.name
+    if not harness.nudge(
+        page_dir,
+        lambda: _unwatched_input(page),
+        kind=kind,
+        on_failure=lambda code, detail: _record_wake_failure(
+            page_dir, mark, harness_name, code, detail
+        ),
+    ):
         return False
     page.note_messaged(mark)
     return True
 
 
 def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool:
-    """Nudge `page_dir`'s claimant when deliverable input can wake it.
+    """Nudge `page_dir`'s claimant when deliverable input or left-owed work
+    (owed updates or stalled to-dos) can wake it.
 
-    When `only_interrupted` is True, a turn already closed by Stop is left alone:
-    Stop starts its own watch (or nudges on an unwatched harness), so
-    server-polled interrupt recovery only acts on an open turn whose harness
-    record turned idle without a Stop hook."""
+    When `only_interrupted` is True, a turn already closed by Stop is left alone
+    for harnesses that run a between-turn watch (Claude Code, Pi). Unwatched
+    harnesses (Antigravity) rely on server presence polling to notice when
+    post-Stop background work turns idle, so they still wake for left-owed work."""
     with PageTransaction(page_dir) as page:
         claim = page.active_claim
-        if claim is None or (only_interrupted and turn_closed(claim)):
+        if claim is None:
             return False
+        harness = claim_harness(claim)
+        if only_interrupted and turn_closed(claim):
+            if harness is None or harness.watches_between_turns():
+                return False
         work = read_work(page_dir, page.events)
-        if not wake_inputs(deliverable(page, work), work):
-            return False
-        return wake_page(page)
+        if wake_inputs(deliverable(page, work), work):
+            return wake_page(page, kind="input")
+        updates, todos = left_owed_page(page, work)
+        if updates:
+            return wake_page(page, kind="owed")
+        if todos:
+            return wake_page(page, kind="stalled")
+        return False
 
 
 def wake_session(session_id: str) -> None:

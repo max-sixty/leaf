@@ -969,19 +969,67 @@ def pickup_receipts(
     ]
 
 
-def reminded(events: list[dict], input_id: str) -> bool:
-    """Whether a prompt has named `input_id` to the agent since its newest
-    delivery: an opened pickup without its `answer.ref`, which the prompt hook
-    records as it re-presents an update already received and still owed
-    (`hook_transport.pick_up_acknowledged`), after the newest pickup that carried
-    one."""
+def reminded(events: list[dict], item_id: str, *, since_seq: int = 0) -> bool:
+    """Whether a prompt has named `item_id` to the agent since its newest progress
+    (`since_seq`, or its newest delivery with an `answer.ref` for an update): an
+    opened pickup without a ref (`hook_transport.pick_up_acknowledged`), after
+    `max(delivered, since_seq)`."""
     delivered = named = 0
-    for pickup in pickup_receipts(events, phase="opened", input_id=input_id):
-        if input_id in pickup.get("refs", {}):
+    for pickup in pickup_receipts(events, phase="opened", input_id=item_id):
+        if item_id in pickup.get("refs", {}):
             delivered = pickup["seq"]
         else:
             named = pickup["seq"]
-    return named > delivered
+    return named > max(delivered, since_seq)
+
+
+def record_reminder(
+    page: PageTransaction,
+    item_ids: list[str],
+    *,
+    session: str | None = None,
+    turn: str | None = None,
+) -> dict | None:
+    """Record a ref-less `opened` pickup noting that `turn` was reminded of each
+    owed update or stalled to-do in `item_ids`.
+
+    Unlike `record_pickup` (which filters to user attention events for delivery
+    receipts), this accepts agent-authored to-do ids too so stalled to-dos share
+    the same progress-keyed `reminded()` deduplication."""
+    claim = page.claim
+    if session is None and claim:
+        session = claim["id"]
+    if turn is None and claim and claim["id"] == session:
+        turn = claim["turn"]
+    picked = {
+        (event_id, event["phase"], event["session"], event["turn"])
+        for event in page.events
+        if event["kind"] == "pickup"
+        for event_id in event["events"]
+    }
+    fresh = list(
+        dict.fromkeys(
+            item_id
+            for item_id in item_ids
+            if (item_id, "opened", session, turn) not in picked
+        )
+    )
+    if not fresh:
+        return None
+    from leaf.records.event_contracts import append_admitted
+
+    record, _ = append_admitted(
+        page,
+        {
+            "kind": "pickup",
+            "author": "page",
+            "events": fresh,
+            "phase": "opened",
+            "session": session,
+            "turn": turn,
+        },
+    )
+    return record
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:

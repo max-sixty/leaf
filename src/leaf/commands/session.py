@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 from leaf.agents.clerk import QUEUED, waking
 from leaf.agents.delivery import quoted_input
 from leaf.agents.presence import read_work, turn_ending
-from leaf.agents.wake import note_woken, wake_session
+from leaf.agents.wake import left_owed_page, note_woken, wake_session
 from leaf.base.claims import CLAIM, claims_home, session_claims
 from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
@@ -39,7 +39,6 @@ from leaf.log.event_log import jsonl_line
 from leaf.log.file_changes import FileChanges, target_paths
 from leaf.log.interaction_log import record_command, record_watch
 from leaf.records.activity import answer_command, blocking_obligations, unanswered
-from leaf.records.activity import left_owed as owed_after
 from leaf.records.transaction import PageTransaction, owned_pages, unacknowledged
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
@@ -616,7 +615,9 @@ def _ended_watch(
 Wake = Literal["input", "owed", "told"]
 
 
-def wake_line(page_dir: Path, wake: Wake, quoted: str) -> str:
+def wake_line(
+    page_dir: Path, wake: Wake, quoted: str, *, stalled_todo_only: bool = False
+) -> str:
     """What a watch says as it wakes the session for `wake` on `page_dir`, where the
     harness's prompt hook carries what woke it into the turn. New input ends with
     what the user said or chose in it (`delivery.quoted_input`), `quoted`."""
@@ -627,6 +628,11 @@ def wake_line(page_dir: Path, wake: Wake, quoted: str) -> str:
         )
         return f"{line}. {quoted}" if quoted else line
     if wake == "owed":
+        if stalled_todo_only:
+            return (
+                f"{page_dir} has a stalled to-do; Leaf's prompt hook "
+                "names it in your context with this notification"
+            )
         return (
             f"{page_dir} has an update still owed an answer; Leaf's prompt hook "
             "names it in your context with this notification"
@@ -687,23 +693,12 @@ def cmd_wait(page_dir: Path | None = None) -> int:
 
 
 def left_owed(page: PageTransaction) -> list[dict]:
-    """The updates whose answers the claimant's closed turn left owed and no prompt
-    has named since their delivery (`activity.left_owed`). The Stop hook lets such
-    a turn end on its answer, and the watch wakes a turn of its own for them, whose
-    prompt hook names them."""
-    from leaf.agents.delivery import reminded
-
-    if not turn_closed(page.active_claim):
-        return []
-    work = read_work(page.page_dir, page.events)
-    by_id = {event["id"]: event for event in page.events}
-    return [
-        by_id[obligation["input"]]
-        for obligation in owed_after(
-            {**work.presence, "activity": work.activity},
-            lambda input_id: reminded(page.events, input_id),
-        )
-    ]
+    """The updates and stalled to-dos the claimant's closed turn left owed and no
+    prompt has named since their newest progress (`wake.left_owed_page`). The Stop
+    hook lets such a turn end on its answer, and the watch wakes a turn of its own
+    for them, whose prompt hook names them."""
+    updates, todos = left_owed_page(page)
+    return [*updates, *todos]
 
 
 def watch_between_turns(harness: Harness, payload: dict) -> str | None:
@@ -837,7 +832,14 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             if wake == "input"
             else ""
         )
-        return wake_line(tick.page_dir, wake, quoted)
+        stalled_todo_only = (
+            wake == "owed"
+            and bool(events)
+            and all(event["author"] == "agent" for event in events)
+        )
+        return wake_line(
+            tick.page_dir, wake, quoted, stalled_todo_only=stalled_todo_only
+        )
 
     def ready(reading: PageTick) -> bool:
         found = wakes_for(reading)

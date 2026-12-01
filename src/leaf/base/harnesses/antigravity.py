@@ -222,9 +222,29 @@ class AntigravityHarness(EnvironmentHarness):
             endpoint is not None and antigravity_agentapi_command(endpoint) is not None
         )
 
-    def nudge(self, page_dir: Path, quoted: Callable[[], str]) -> bool:
-        text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))
-        return antigravity_send_message(self.session, text, title="Leaf: new input")
+    def nudge(
+        self,
+        page_dir: Path,
+        quoted: Callable[[], str],
+        *,
+        kind: str = "input",
+        on_failure: Callable[[int, str], None] | None = None,
+    ) -> bool:
+        if kind == "owed":
+            title = "Leaf: unanswered update"
+            text = f"leaf: {page_dir} has an update still owed an answer."
+        elif kind == "stalled":
+            title = "Leaf: stalled to-do"
+            text = (
+                f"leaf: {page_dir} has a stalled to-do whose work stopped without "
+                "finishing."
+            )
+        else:
+            title = "Leaf: new input"
+            text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))
+        return antigravity_send_message(
+            self.session, text, title=title, on_failure=on_failure
+        )
 
     def live_turn(self) -> dict | None:
         """Live run state from `ConversationService/GetConversation`.
@@ -376,16 +396,46 @@ def _fetch_antigravity_conversation(session_id: str, endpoint: dict) -> dict | N
         return None
 
 
+# Bounded wait for `agentapi send-message` (loopback RPC) and process-exit drain
+# so short-lived CLI hooks still observe failures without blocking PageTransaction.
+_WAKE_TIMEOUT_S = 10.0
+_WAKE_DRAIN_S = 5.0
+_wake_threads: set = set()
+_wake_drain_registered = False
+
+
+def _drain_wake_threads() -> None:
+    deadline = time.monotonic() + _WAKE_DRAIN_S
+    for thread in list(_wake_threads):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        thread.join(timeout=remaining)
+
+
 def antigravity_send_message(
-    session_id: str, text: str, *, title: str = "Leaf: new input"
+    session_id: str,
+    text: str,
+    *,
+    title: str = "Leaf: new input",
+    on_failure: Callable[[int, str], None] | None = None,
 ) -> bool:
     """Wake or message `session_id` via `agentapi send-message`, returning True once
     the detached sender starts.
 
     Started without awaiting (as `resume_claude_code_job` does): the nudge runs
     under the page's exclusive `events.jsonl` lock, and the turn it wakes takes
-    that same lock in its `PreInvocation` hook."""
+    that same lock in its `PreInvocation` hook. When `on_failure` is given, a
+    daemon thread observes the child's exit (bounded by `_WAKE_TIMEOUT_S`) and
+    invokes `on_failure(returncode, stderr_tail)` on non-zero exit or timeout so
+    callers can log the failure and clear `messaged_ending`; an `atexit` drain
+    lets short-lived CLI hooks finish observing the loopback RPC after releasing
+    the page lock."""
+    import atexit
     import subprocess
+    import threading
+
+    global _wake_drain_registered
 
     endpoint = antigravity_endpoint(session_id)
     if endpoint is None:
@@ -399,14 +449,49 @@ def antigravity_send_message(
         "ANTIGRAVITY_CSRF_TOKEN": endpoint["token"],
     }
     try:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             [*command, "send-message", "--title", title, session_id, text],
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE if on_failure is not None else subprocess.DEVNULL,
             start_new_session=True,
         )
     except OSError:
         return False
+    if on_failure is not None and hasattr(proc, "communicate"):
+        if not _wake_drain_registered:
+            atexit.register(_drain_wake_threads)
+            _wake_drain_registered = True
+
+        def _watch() -> None:
+            try:
+                try:
+                    _, raw_err = proc.communicate(timeout=_WAKE_TIMEOUT_S)
+                except subprocess.TimeoutExpired:
+                    if hasattr(proc, "kill"):
+                        proc.kill()
+                    if hasattr(proc, "wait"):
+                        proc.wait(timeout=1.0)
+                    on_failure(
+                        -1,
+                        f"agentapi send-message timed out after {_WAKE_TIMEOUT_S:g}s",
+                    )
+                    return
+                code = proc.returncode
+                if isinstance(code, int) and code != 0:
+                    detail = (
+                        raw_err.decode("utf-8", errors="replace").strip()[-500:]
+                        if isinstance(raw_err, bytes)
+                        else str(raw_err or "").strip()[-500:]
+                    )
+                    on_failure(code, detail)
+            except Exception:
+                return
+            finally:
+                _wake_threads.discard(watcher)
+
+        watcher = threading.Thread(target=_watch, daemon=True)
+        _wake_threads.add(watcher)
+        watcher.start()
     return True

@@ -1203,6 +1203,10 @@ def test_a_widget_todo_stands_on_any_live_widget_and_a_completing_stamp_ends_it(
         "done",
         "v4",
     )
+    assert (
+        todo["id"]
+        not in todos_model.TodoReading(events_model.read_events(page_dir)).starts
+    )
     (page_dir / "index.html").write_text(
         WORK_PAGE.replace("<title>t</title>", "<title>t · v4</title>")
     )
@@ -2322,3 +2326,104 @@ def test_obligations_are_not_progress_or_user_authored(page_dir):
                 },
             )
     assert events_model.read_events(page_dir) == before
+
+
+def test_todo_state_machine_transitions_and_task_wait(page_dir):
+    """A to-do moves through `open ↔ started ↔ waiting_on → closed` (`todos.TODO_TRANSITIONS`):
+    `leaf task wait --on` parks an open or started to-do (clearing any active start),
+    `leaf page open` puts down only `started` without touching `waiting_on`, `task start`
+    takes a parked to-do back up (clearing `waiting_on`), and `closed` refuses further
+    transitions."""
+    publish(page_dir)
+    todo = written(
+        leaf("task", "create", page_dir, "page", "--title", "Cut over wake gate")
+    )
+    tid = todo["id"]
+
+    def reading():
+        return todos_model.TodoReading(events_model.read_events(page_dir))
+
+    # Created without --waiting-on -> `open`.
+    assert reading().states[tid] == "open"
+    assert open_todos(state_json(page_dir))[0]["waiting_on"] is None
+
+    # open -> started
+    written(leaf("task", "start", page_dir, tid, "--text", "Editing wake.py"))
+    assert reading().states[tid] == "started"
+    assert open_todos(state_json(page_dir))[0]["line"]["text"] == "Editing wake.py"
+
+    # started -> waiting_on (clears active start lease and sets waiting_on)
+    waited = written(leaf("task", "wait", page_dir, tid, "--on", "PR review"))
+    assert (waited["kind"], waited["todo"], waited["waiting_on"]) == (
+        "todo_wait",
+        tid,
+        "PR review",
+    )
+    assert reading().states[tid] == "waiting_on"
+    assert tid not in reading().starts
+    [served] = open_todos(state_json(page_dir))
+    assert served["waiting_on"] == "PR review"
+    assert served["line"] is None
+
+    # waiting_on -> waiting_on updates the reason; page open (`status`) leaves it parked
+    written(leaf("task", "wait", page_dir, tid, "--on", "CI green"))
+    written(leaf("page", "open", page_dir))
+    assert reading().states[tid] == "waiting_on"
+    assert open_todos(state_json(page_dir))[0]["waiting_on"] == "CI green"
+
+    # waiting_on -> started clears waiting_on and acquires a fresh start lease
+    written(leaf("task", "start", page_dir, tid, "--text", "Merging now"))
+    assert reading().states[tid] == "started"
+    [served] = open_todos(state_json(page_dir))
+    assert served["waiting_on"] is None
+    assert served["line"]["text"] == "Merging now"
+
+    # started -> open on `page open` (`status` puts down start lease)
+    written(leaf("page", "open", page_dir))
+    assert reading().states[tid] == "open"
+    assert open_todos(state_json(page_dir))[0]["line"] is None
+
+    # open -> closed (terminal): further `task wait` and `task start` are refused
+    written(leaf("task", "end", page_dir, tid, "done", "--text", "Merged"))
+    assert reading().states[tid] == "closed"
+    assert leaf("task", "wait", page_dir, tid, "--on", "Nothing").exit_code != 0
+    assert leaf("task", "start", page_dir, tid, "--text", "Again").exit_code != 0
+    assert leaf("task", "wait", page_dir, "missing1", "--on", "Nothing").exit_code != 0
+
+    # `reply --todo` + `task wait` flows into delivery `held`, and `note --completes`
+    # closes a started/waiting to-do and clears its active start in `item_starts`.
+    comment = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Follow up later"},
+    )
+    reply_todo = written(
+        leaf(
+            "thread",
+            "reply",
+            response_reference(page_dir, comment["id"]),
+            "--text",
+            "Queued it.",
+            "--todo",
+            "Follow up after review",
+            "--title",
+            "Follow up",
+        )
+    )
+    rtid = reply_todo["id"]
+    written(leaf("task", "wait", page_dir, rtid, "--on", "Upstream merge"))
+    follow = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Ping"},
+    )
+    with transaction_model.PageTransaction(page_dir) as txn:
+        batch = delivery_model.batch_data(page_dir, txn, [follow])
+    assert batch["held"] == [
+        {"id": rtid, "text": "Follow up after review", "waiting_on": "Upstream merge"}
+    ]
+    written(leaf("task", "start", page_dir, rtid, "--text", "Finishing in v2"))
+    assert rtid in reading().starts
+    with transaction_model.PageTransaction(page_dir) as txn:
+        assert "held" not in delivery_model.batch_data(page_dir, txn, [follow])
+    written(leaf("task", "end", page_dir, rtid, "done", "--text", "Landed"))
+    assert reading().states[rtid] == "closed"
+    assert rtid not in reading().starts

@@ -781,12 +781,12 @@ def _plan_error(event: dict, readings) -> Finding | None:
 
 
 def _todo_error(view, event: dict, readings) -> Finding | None:
-    """A `todo` event stands on a thread, a declared widget, an element, or the page; a
-    `todo_end` names an open to-do; and a start names explicit agent work or an owed
-    update (`todos.todo_error`)."""
+    """A `todo` event stands on a thread, a declared widget, an element, or the page;
+    `todo_wait` and `todo_end` name an open to-do; and a start names explicit agent work
+    or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_end"}:
+    elif event["kind"] not in {"todo", "todo_wait", "todo_end"}:
         return None
     held = event["kind"] in {"todo", "start"}
 

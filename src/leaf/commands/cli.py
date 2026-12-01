@@ -1732,6 +1732,30 @@ def task_start(page_dir: Path, item: str, line: str) -> dict:
     return cmd_start(page_dir, item, line)
 
 
+@task.command("wait", short_help="Park an open to-do as waiting on something external.")
+@page_argument(renew=True)
+@click.argument("task_id", metavar="ID")
+@click.option(
+    "--on",
+    "waiting_on",
+    required=True,
+    metavar="WHAT",
+    help="what the work waits on that you don't control, in a few words; clears any "
+    "active start until you start or end the to-do",
+)
+def task_wait(page_dir: Path, task_id: str, waiting_on: str) -> dict:
+    """Park the open to-do named by ID as waiting on WHAT.
+
+    Clears any active start lease on the to-do and suppresses idle wakes until you
+    take it up again with `leaf task start` or finish it with `leaf task end`. The
+    to-do stays listed in `held` on later deliveries so you notice when new input
+    ends the wait.
+    """
+    from leaf.commands.tasks import cmd_wait
+
+    return cmd_wait(page_dir, task_id, waiting_on)
+
+
 @task.command("end", short_help="End a to-do.")
 @page_argument(renew=True)
 @click.argument("task_id", metavar="ID")

@@ -284,9 +284,9 @@ import {
   writesIn,
 } from "../annotations/composing/input.js";
 
-
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCount, readQueues } from "../state/queue-api.js";
+import { placedThread } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
 import { UPGRADE } from "../readings/presentation.js";
@@ -386,7 +386,6 @@ customElements.define("leaf-floating-panel", FloatingPanel);
 
 
 
-
 export function createFloatingPanel({
   wireInput,
   threadActions,
@@ -397,7 +396,6 @@ export function createFloatingPanel({
   arrivesAt,
   onMe,
   withdraw,
-  placedAt,
   openThreadSubject,
   showsOnPage,
   annotationsHidden,
@@ -453,7 +451,7 @@ export function createFloatingPanel({
         const top = trail.value.at(-1);
         const thread = threadOf(top);
         if (!thread) return;
-        if (placedAt(thread.id)?.message)
+        if (placedThread(thread.id)?.message)
           void openThreadSubject(thread.id, { intent: retainUserIntent() });
         else showOnPage(thread.key);
         return;
@@ -1476,7 +1474,6 @@ export function createFloatingPanel({
     replyOutlet,
     threadActions,
     registerChromeThreadPresentation,
-    placedAt,
     replyInput,
     replyOptionsFor,
     fieldInput,
@@ -1558,7 +1555,6 @@ export function createFloatingPanel({
     showingThreads: () => showing({ view: "threads" }),
     unfolded,
     toggleFoldGroup,
-    placedAt,
     resumeDraft,
     refit,
     paint,
@@ -1708,7 +1704,7 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top) : null;
     let onPage = null;
     if (thread) {
-      const inMessage = Boolean(placedAt(thread.id)?.message);
+      const inMessage = Boolean(placedThread(thread.id)?.message);
       opening.onPageSeat ||=
         Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
       if (opening.onPageSeat) onPage = { inMessage, disabled: !thread.anchor };
@@ -2182,7 +2178,6 @@ export function createFloatingPanel({
     leaf,
     editorSeat,
     threadSearchInput,
-    placedAt,
     onMeLists: onMe.lists,
     views: VIEWS,
     viewOf,

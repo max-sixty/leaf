@@ -136,7 +136,7 @@ import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
-import { threadPlace as placementOf } from "./placement.js";
+import { placedThread } from "./placement.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
 import type { UserIntent } from "../../dom/user-intent.js";
@@ -199,7 +199,7 @@ type Presentation = {
   reader: ReturnType<typeof createPrimaryReader>;
 };
 export function createThreadDestinations({
-  placedAt,
+  placedAt = placedThread,
   threadIdsAt,
   scrollToThread,
   revealThread,
@@ -207,7 +207,7 @@ export function createThreadDestinations({
   prepareNavigationStep,
   preview = null,
 }: {
-  placedAt: ThreadPlacements["placedAt"];
+  placedAt?: ThreadPlacements["placedAt"];
   threadIdsAt: (node: Element) => readonly string[];
   scrollToThread: (
     id: string,
@@ -249,12 +249,6 @@ export function createThreadDestinations({
   const placeDrawn = (id: string) => {
     const place = threadTarget(id);
     return place !== null && visibleTargetParts(place).length > 0;
-  };
-  // Where the thread stands in the page's order, as the walks sort it: its target, or
-  // the section its anchor names where the passage no longer resolves.
-  const threadPlace = (id: string) => {
-    const thread = threadNamed(id);
-    return thread ? placementOf(thread, placedAt) : null;
   };
   // The thread the user is at, the one every thread key acts on: the thread they hold,
   // else the one conversation drawn with the place they stand at, which is one place
@@ -860,6 +854,5 @@ export function createThreadDestinations({
     threadHere,
     threadAtCurrentLocation,
     threadTarget,
-    threadPlace,
   };
 }

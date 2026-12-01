@@ -28,7 +28,7 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import { threadPlace } from "../records/thread/placement.js";
+import { resolveThreadPlace } from "../records/thread/placement.js";
 import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
@@ -39,7 +39,6 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import type { createAnchorPlacement } from "../annotations/anchor-placement.js";
 import { type Opening, threadByKey } from "./panel-routes.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
 import type {
@@ -62,7 +61,6 @@ export interface ThreadsControllerOptions {
   showingThreads: () => boolean;
   unfolded: Set<string>;
   toggleFoldGroup: (key: string) => void;
-  placedAt: ReturnType<typeof createAnchorPlacement>["placedAt"];
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   refit: () => void;
   paint: () => Promise<void>;
@@ -78,7 +76,6 @@ export function createThreadsController({
   showingThreads,
   unfolded,
   toggleFoldGroup,
-  placedAt,
   resumeDraft,
   refit,
   paint,
@@ -224,7 +221,7 @@ export function createThreadsController({
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
-      (row) => threadPlace(row.place, placedAt),
+      (row) => resolveThreadPlace(row.place),
     );
     const drawn = getOpening().drawnDrafts;
     return {

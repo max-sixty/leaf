@@ -28,7 +28,7 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import { threadPlace } from "../records/thread/placement.js";
+import { resolveThreadPlace } from "../records/thread/placement.js";
 import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
@@ -39,7 +39,6 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-
 import {               threadByKey } from "./panel-routes.js";
 
 
@@ -71,14 +70,12 @@ const ageLine = (word       , ts        ) => [word, ` ${clockTime(ts)}`];
 
 
 
-
 export function createThreadsController({
   getQuery,
   getOpening,
   showingThreads,
   unfolded,
   toggleFoldGroup,
-  placedAt,
   resumeDraft,
   refit,
   paint,
@@ -224,7 +221,7 @@ export function createThreadsController({
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
-      (row) => threadPlace(row.place, placedAt),
+      (row) => resolveThreadPlace(row.place),
     );
     const drawn = getOpening().drawnDrafts;
     return {

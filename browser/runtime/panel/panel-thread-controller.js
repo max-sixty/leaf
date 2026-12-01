@@ -9,7 +9,6 @@
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
-
 import { draftOf } from "../annotations/composing/input.js";
 
 import { coarsePointer } from "../base/pointer.js";
@@ -28,6 +27,7 @@ import { obligationPlace, readObligations } from "../records/obligations/place.j
 import { ON_CARD } from "../records/obligations/view-elements.js";
 
 import { openingPart } from "../records/thread/focus.js";
+import { placedThread } from "../records/thread/placement.js";
 
 
 
@@ -105,7 +105,6 @@ import {
 
 
 
-
 export function createPanelThreadController({
   host,
   head,
@@ -114,7 +113,6 @@ export function createPanelThreadController({
   replyOutlet,
   threadActions,
   registerChromeThreadPresentation,
-  placedAt,
   replyInput,
   replyOptionsFor,
   fieldInput,
@@ -427,7 +425,7 @@ export function createPanelThreadController({
     (node) => {
       const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
       const thread = part && openIn(part);
-      if (thread) return placedAt(thread.id)?.place ?? null;
+      if (thread) return placedThread(thread.id)?.place ?? null;
       const id = under(node, stage)
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
@@ -540,7 +538,7 @@ export function createPanelThreadController({
     // diff's file filter does, gives them up to this press rather than after the
     // route's awaits (dom/widget-elements.js, `reveal`).
     const intent = retainUserIntent();
-    const place = placedAt(thread.id)?.place;
+    const place = placedThread(thread.id)?.place;
     if (place) reveal(place, intent);
     // The route reads where the user is before anything moves, so Back returns to this
     // view, then draws the thread on the page and has this view put away, handing the

@@ -5,7 +5,7 @@
  * active/draft ink. Page-owned annotation presentation omits this producer entirely.
  */
 import { exactTarget } from "../../../readings/resolved-target.js";
-
+import { placedThread } from "../../../records/thread/placement.js";
 
 
 export function postedDrawings(
@@ -13,12 +13,11 @@ export function postedDrawings(
 
 
      ,
-  anchors                                                            ,
 ) {
   const drawings = [];
   for (const thread of threads) {
     if (thread.resolved || !thread.root.drawing) continue;
-    const place = anchors.placedAt(thread.id);
+    const place = placedThread(thread.id);
     const target = exactTarget(place);
     if (!target) continue;
     drawings.push({

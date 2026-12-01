@@ -9,7 +9,6 @@
    - Page commands (`FOLD` `.` and `LEAF` `o`) and Go-to `doors`.
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
-
 import { afterScript } from "../base/rendering.js";
 
 import {
@@ -34,6 +33,7 @@ import { rove } from "../lib/roving.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
+import { placedThread } from "../records/thread/placement.js";
 import { rowWalk } from "../records/walk-position.js";
 import { agentName } from "../state/semantic-state.js";
 import { announce } from "../transport/notifications.js";
@@ -200,7 +200,6 @@ export function createVersionsCommands({
 
 
 
-
 export function createPanelKeyboardController({
   host,
   opened,
@@ -209,7 +208,6 @@ export function createPanelKeyboardController({
   leaf,
   editorSeat,
   threadSearchInput,
-  placedAt,
   onMeLists,
   views,
   viewOf,
@@ -637,7 +635,7 @@ export function createPanelKeyboardController({
   // Whether `where` stands in the place of the thread the view shows.
   const ownPassage = (where                 ) => {
     const thread = threadOf(getTrail().at(-1));
-    const place = thread ? placedAt(thread.id)?.place : null;
+    const place = thread ? placedThread(thread.id)?.place : null;
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };

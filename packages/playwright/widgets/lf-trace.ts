@@ -131,7 +131,7 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
@@ -1392,7 +1392,6 @@ const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
-const noop = () => Component.noop;
 
 type Update = Component.Update<Model, Msg, TraceEvent, Props>;
 type Issued = Command.Command<Msg | Component.Noop, LeafServices>;

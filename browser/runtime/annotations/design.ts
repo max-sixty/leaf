@@ -25,6 +25,8 @@ import {
 } from "../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+import { repaint } from "../dom/repaint.js";
+import { announce } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
@@ -65,15 +67,11 @@ export function createDesignMode({
   syncGeneral,
   composer,
   marginTargetAt,
-  announce,
-  repaint,
 }: {
   pageGeometry: { refreshAim: () => unknown; pageShifted: () => unknown };
   syncGeneral: () => unknown;
   composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
-  announce: typeof import("../transport/notifications.js").announce;
-  repaint: () => unknown;
 }) {
   // Live activation belongs to this controller. Historical travel restores it through
   // DESIGN_MODE_KEY; commands and renderers receive `active` rather than sharing mutable state.

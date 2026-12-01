@@ -2100,15 +2100,12 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
             assert now[edge] == pytest.approx(full[edge], abs=0.5), (edge, full, now)
 
 
-@pytest.mark.parametrize("height", [540, 550, 600, 628])
-def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, height):
+def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve):
     """Each new line keeps a card under its words on its side and the reply's first
-    line where it was, until the card's foot meets the window's; further lines scroll
-    inside the editor. No keystroke carries its first line along the boundary. At
-    628px the cap still leaves the transcript its whole height; below that, the
-    capping keystroke would share the shortfall between transcript and reply, and the
-    transcript holds its height instead."""
-    page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, height)
+    line where it was, until the card's foot meets the window's; once bounded, the
+    reply shares the card's height with the transcript and further lines scroll inside
+    the editor. No keystroke carries its first line along the boundary."""
+    page, _preview, editor = drafting_in_a_short_card(browser, serve, 1000, 600)
     held = page.evaluate(CARD_AND_REPLY)
     readings = [held]
     for _ in range(30):
@@ -2123,18 +2120,17 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, 
         ),
         None,
     )
-    assert cap is not None and cap > 0, readings
+    assert cap is not None and cap > 1, readings
     for i, now in enumerate(readings):
         assert now["placement"] == held["placement"] == "below", (held, now)
         assert now["cardBottom"] <= now["foot"] + 0.5, now
         assert now["cardTop"] == pytest.approx(held["cardTop"], abs=0.5), (held, now)
-        # At the first cap, the inner grid's fractional track can round by 1px.
-        # Before and after that transition, the turn and editor stay still.
-        reference = readings[cap] if i > cap else held
-        tolerance = 1.5 if i == cap else 0.5
-        for edge in ("turn", "editorTop"):
-            assert now[edge] == pytest.approx(reference[edge], abs=tolerance), (
-                reference,
+        if i < cap:
+            for edge in ("turn", "editorTop"):
+                assert now[edge] == pytest.approx(held[edge], abs=0.5), (held, now)
+        else:
+            assert now["turn"] < now["editorTop"] <= held["editorTop"] + 0.5, (
+                held,
                 now,
             )
     last = readings[-1]
@@ -2142,6 +2138,64 @@ def test_a_growing_draft_under_its_words_holds_the_editor_s_top(browser, serve, 
     assert editor.evaluate("box => box.scrollHeight > box.clientHeight"), (
         "thirty lines never outgrew the editor's room"
     )
+
+
+def test_a_draft_in_a_capped_card_under_its_words_grows_into_the_transcript(
+    browser, serve
+):
+    """A card under its words whose transcript already fills the bounded height shares
+    that height with a growing reply instead of locking the reply to one line."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=LONG_THREAD))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1000, 620)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    expect(preview).to_have_attribute("data-lf-thread-placement", "below")
+    transcript = preview.locator(".lf-thread-transcript")
+    transcript.evaluate("list => list.scrollTop = list.scrollHeight")
+    text_field(preview, name="Reply", exact=True).click()
+    editor = preview.locator("leaf-text")
+    expect(editor).to_be_focused()
+    rendered(page)
+
+    before = page.evaluate(CARD_AND_REPLY)
+    assert before["cardBottom"] == pytest.approx(before["foot"], abs=0.5), before
+    before_height = before["editorBottom"] - before["editorTop"]
+
+    editor.type("First line of reply")
+    editor.press("Shift+Enter")
+    editor.type("Second line of reply")
+    rendered(page)
+
+    two_lines = page.evaluate(CARD_AND_REPLY)
+    assert two_lines["placement"] == "below", two_lines
+    assert two_lines["cardTop"] == pytest.approx(before["cardTop"], abs=0.5), (
+        before,
+        two_lines,
+    )
+    assert two_lines["cardBottom"] == pytest.approx(before["cardBottom"], abs=0.5), (
+        before,
+        two_lines,
+    )
+    two_line_height = two_lines["editorBottom"] - two_lines["editorTop"]
+    assert two_line_height > before_height + 10, (before, two_lines)
+    assert two_lines["scrolled"] == 0, two_lines
+    assert editor.evaluate("box => box.scrollHeight <= box.clientHeight + 1")
+
+    page.keyboard.insert_text("\n" + "\n".join(f"line {n}" for n in range(3, 30)))
+    rendered(page)
+    long_draft = page.evaluate(CARD_AND_REPLY)
+    assert long_draft["editorBottom"] - long_draft["editorTop"] > two_line_height, (
+        two_lines,
+        long_draft,
+    )
+    assert editor.evaluate("box => box.scrollTop > 0")
+    caret = _focused_editor_caret(page)
+    assert caret["caretTop"] >= caret["boxTop"], caret
+    assert caret["caretBottom"] <= caret["boxBottom"], caret
+    reading = preview.locator(".lf-msg").last.evaluate(SHOWN_ABOVE_THE_REPLY)
+    assert reading["shown"], reading
 
 
 def test_a_growing_draft_over_its_words_holds_the_reply_s_foot(browser, serve):

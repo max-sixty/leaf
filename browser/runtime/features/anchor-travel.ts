@@ -81,7 +81,7 @@ import {
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
 import { livePoint } from "../readings/pointed-place.js";
-import { notice } from "../transport/notifications.js";
+import { announce, notice } from "../transport/notifications.js";
 import type {
   Destination,
   ScrollPlacement,
@@ -124,14 +124,12 @@ type TravelOptions = {
   focusForNavigation: typeof focusDestination;
   threadFocusTarget: ReturnType<typeof createThreadDestinations>["threadFocusTarget"];
   clearFor: (destination: Arrival, landed: DOMRect | null) => unknown;
-  announce: (message: string) => unknown;
 };
 export function createAnchorTravel({
   refreshThread,
   focusForNavigation,
   threadFocusTarget,
   clearFor,
-  announce,
 }: TravelOptions) {
   let travelIntent = 0;
   const retainTravel = (retained = retainUserIntent()) => {

@@ -113,7 +113,7 @@ import {
   pendingAbout,
 } from "./selection.js";
 
-import { paintBarReactions, reactionAvailable } from "../reactions.js";
+import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys, type Command } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
@@ -149,6 +149,7 @@ import {
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -190,7 +191,6 @@ export type ResponseState = {
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
 type ResponseOptions = Pick<
   ComposerOptions,
-  | "reactionEmoji"
   | "setReact"
   | "designModeActive"
   | "openPageThread"
@@ -242,7 +242,6 @@ export function createResponseSurface({
   openOnDesign,
   isReactArmed,
   reactionContextContains,
-  reactionEmoji,
   setReact,
   openPageThread,
   drawModeActive,
@@ -1152,8 +1151,6 @@ export function createResponseSurface({
   // gesture, so one owner builds both and boot wires neither to the other.
   const composer = createSelectionComposer({
     setReact,
-    reactionEmoji,
-    reactionAvailable,
     designModeActive,
     openPageThread,
     anchorTravelAt,

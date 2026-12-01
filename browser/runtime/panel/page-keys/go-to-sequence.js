@@ -139,11 +139,12 @@ import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
+import { leavesOffered } from "../../host/live-leaves.js";
+import {
 
-
-
-
-
+  placeThreadEdge,
+  readingStepAt,
+} from "../navigation.js";
 
 
 
@@ -157,7 +158,7 @@ goToHintLayer.setAttribute("aria-hidden", "true");
 export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 // Construct the command vocabulary once; boot mounts the viewport listeners after
-// the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
+// the chrome is attached. Panel, margin, and scroll effects enter as capabilities.
 
 
 
@@ -202,20 +203,14 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 
 
-
-
-
 export function createGoToSequence({
   doors,
   heldByStance,
   openPageMap,
   directDestinations,
   scrollToElement,
-  leavesOffered,
   marginEntries,
-  placeThreadEdge,
   stepReading,
-  readingStepAt,
 }             ) {
   // ---------- the g sequence: visible targets ----------
   // These queries declare which actions join the generated namespace, read across the

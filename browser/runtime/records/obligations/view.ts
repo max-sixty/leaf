@@ -56,6 +56,7 @@ import { ownedObligationControl } from "./answer.js";
 import { obligationIn } from "../current-target.js";
 import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
+import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
@@ -79,7 +80,6 @@ export function createObligationView({
   threadLanding,
   focusForNavigation,
   presentedControl,
-  repaint,
 }: {
   prepareNavigationStep: () => NavigationStep;
   arrive: Arrive;
@@ -87,7 +87,6 @@ export function createObligationView({
   threadLanding: (id: string, target: FocusDestination | null) => Arrival | null;
   focusForNavigation: typeof focusDestination;
   presentedControl: (control: Element) => Element;
-  repaint: () => void;
 }) {
   const obligationNode = (item: Obligation | null) => obligationPlace(item).node;
   const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>

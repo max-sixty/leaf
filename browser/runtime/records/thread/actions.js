@@ -10,7 +10,7 @@ import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { announce } from "../../transport/notifications.js";
-import { threadNamed } from "./state.js";
+import { readThreads, threadNamed } from "./state.js";
 
 
 
@@ -21,6 +21,9 @@ import { threadNamed } from "./state.js";
 
 
 
+
+// A toggle needs the saved reaction in force, including proof that none stands.
+export const reactionAvailable = () => readThreads().phase === "ready";
 
 export async function sendReaction(
   event                                                             ,

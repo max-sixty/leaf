@@ -17,14 +17,52 @@ from leaf.source.structure import SourceDocument
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = """\
-import { html, live } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { placesFailure } from "/runtime/lib/failure.js";
 import { keeps } from "/runtime/lib/keeps.js";
+import { once } from "/runtime/lib/once.js";
+import { CONNECT, DeferEvent, sendGesture } from "/runtime/lib/widget-events.js";
 
-customElements.define("lf-local", class extends LeafElement {
-  createRenderRoot() {
-    return this.shadowRoot ?? this.attachShadow({mode: "open"});
+customElements.define("lf-local", class extends HTMLElement {
+  #state;
+  #hold = null;
+  #box = null;
+  #button;
+  #output;
+
+  constructor() {
+    super();
+    this.attachShadow({mode: "open"});
+    this.#button = document.createElement("button");
+    this.#button.type = "button";
+    this.#button.textContent = "Choose";
+    this.#button.addEventListener("click", () => this.choose());
+    this.#output = document.createElement("output");
+    this.shadowRoot.append(this.#button, this.#output);
+    placesFailure(this, placed => {
+      if (this.#box?.parentNode === this.shadowRoot && this.#box.textContent === placed.textContent)
+        return true;
+      this.#box?.remove();
+      this.#box = placed;
+      this.shadowRoot.append(placed);
+      return true;
+    });
+  }
+
+  get state() {
+    return this.#state;
+  }
+  set state(value) {
+    this.#state = value;
+    if (this.isConnected && !this.#hold) this.#draw();
+  }
+
+  connectedCallback() {
+    const first = once(this);
+    this.dispatchEvent(
+      new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}),
+    );
+    if (first) this.setup();
   }
 
   setup() {
@@ -32,33 +70,51 @@ customElements.define("lf-local", class extends LeafElement {
     const held = globalThis.__heldLocalPresentations?.get(this.id);
     // Said from inside the widget, the work is its preparation, which holds the page
     // apart from the widget's own drawing.
-    if (held) this.createRenderRoot().dispatchEvent(new PendingTaskEvent(held));
+    if (held) this.shadowRoot.dispatchEvent(new PendingTaskEvent(held));
+  }
+
+  defer() {
+    if (this.#hold) throw new Error("Widget presentation is already deferred");
+    const hold = (this.#hold = Promise.withResolvers());
+    this.dispatchEvent(new DeferEvent(hold.promise));
+    return () => {
+      if (this.#hold !== hold) return;
+      this.#hold = null;
+      hold.resolve();
+      if (this.isConnected && this.#state) this.#draw();
+    };
   }
 
   // The gesture writes its own result into the output, which a deferral holds the
   // widget's drawing over.
   choose() {
     this.dataset.gestures = String(Number(this.dataset.gestures || 0) + 1);
-    const delivery = this.record("choose", { value: "chosen" });
+    const delivery = sendGesture(this, "lf-action", {
+      verb: "choose",
+      detail: {value: "chosen"},
+    });
     if (!delivery) return;
-    this.renderRoot.querySelector("output").value = this.state.choose.value;
+    this.#output.value = this.#state.choose.value;
     keeps(this, "data-delivery", "pending");
     delivery.then(accepted => {
       keeps(this, "data-delivery", accepted ? "accepted" : "refused");
     });
   }
 
-  render() {
+  #draw() {
     if (globalThis.__failLocalRender) {
       globalThis.__failedLocalRenders =
         Number(globalThis.__failedLocalRenders || 0) + 1;
       throw new Error("deliberate render failure");
     }
-    const {state} = this;
+    this.#box?.remove();
+    this.#box = null;
+    const state = this.#state;
     keeps(this, "data-rendered-choice", state.choose.value);
     this.dataset.readings = String(Number(this.dataset.readings || 0) + 1);
-    return html`<button ?disabled=${!state.choose.available} @click=${this.choose}>Choose</button>
-      <output .value=${live(state.choose.value)}></output>`;
+    this.#button.toggleAttribute("disabled", !state.choose.available);
+    if (this.#output.value !== state.choose.value)
+      this.#output.value = state.choose.value;
   }
 });
 """

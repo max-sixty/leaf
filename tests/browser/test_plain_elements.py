@@ -1,4 +1,4 @@
-"""A custom element that is no `LeafElement` is a widget Leaf drives from outside.
+"""A plain custom element with no base class is a widget Leaf drives from outside.
 
 `tests/fixtures/packages/verdict` holds `lf-verdict`, whose module imports nothing: Leaf
 sets its `state` and its bound `notes`, hears the `lf-action` a press dispatches, and

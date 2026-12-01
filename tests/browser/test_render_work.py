@@ -151,10 +151,13 @@ def test_a_page_owned_goal_joins_the_public_projection(browser, serve):
             }
         },
     }
-    module = """import { LeafElement } from "/runtime/lib/leaf-element.js";
-import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-project-milestone", class extends LeafElement {
-  render() { keeps(this, "phase", this.state.phase.value); }
+    module = """import { keeps } from "/runtime/lib/keeps.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-project-milestone", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) { keeps(this, "phase", state.phase.value); }
 });"""
     source = leaf_page(
         "local work role",

@@ -610,9 +610,9 @@ export function createThreadPreview({
         )
           return;
         width = wide;
-        const shown = [...transcript.querySelectorAll(":scope > .lf-msg")].filter(
-          (message) => !(message               ).hidden,
-        ).length;
+        const shown = [
+          ...transcript.querySelectorAll             (":scope > .lf-msg"),
+        ].filter((message) => !message.hidden).length;
         const shape = `${wide} ${shown}`;
         if (overflows || shape !== decided)
           keeps(transcript, "data-lf-overflows", overflows ? "" : null);

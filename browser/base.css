@@ -217,7 +217,7 @@
  * `data-lf-control-focus` while the control holds focus, and
  * `data-lf-control-focus-visible` while that focus is visible. The box's rules read
  * those marks rather than asking with `:has()` where focus is, which made every focus
- * move restyle the page in Chromium (`test_no_has_reads_where_focus_is`). It does not
+ * move restyle the page in Chromium (`leaf-css/no-has-focus`). It does not
  * inherit, so only the control that names a box has one. */
 @property --lf-focus-box {
   syntax: "*";

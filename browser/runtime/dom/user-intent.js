@@ -8,7 +8,9 @@
    takes it as a required argument, so no delayed caller can take a fresh one after its
    wait. Which inputs supersede it is focus.js's count (`inputCount`), the one reading of
    the user's inputs. */
-import { carriedFrom, focused, inputCount } from "./focus.js";
+import { carriedFrom } from "./focus-holds.js";
+import { focused } from "./focus.js";
+import { inputCount } from "./focus-targets.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 // Focus a repaint took from the source and dropped on a container holding it, as a

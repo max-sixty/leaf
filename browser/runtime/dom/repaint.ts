@@ -19,11 +19,8 @@
    moves a row between lanes when its target's scroller changes, and answering that as a
    move would paint the fixed chrome, whose layout pass asks for the next placement. */
 
-import {
-  onCurrentLocation,
-  onDocumentKeyboardFocus,
-  onFocusVisibility,
-} from "./focus.js";
+import { onCurrentLocation, onFocusVisibility } from "./focus.js";
+import { onDocumentKeyboardFocus } from "./focus-targets.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 type Painter = () => unknown;

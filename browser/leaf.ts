@@ -151,7 +151,8 @@ import {
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
 import { createNavigation } from "./runtime/panel/navigation.js";
-import { declareReading, focusDestination, releaseFocus } from "./runtime/dom/focus.js";
+import { declareReading, releaseFocus } from "./runtime/dom/focus-layers.js";
+import { focusDestination } from "./runtime/dom/focus.js";
 import { liveEl, notice } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";

@@ -40,7 +40,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { onPress, pressRecords } from "./focus.js";
+import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
 import { el } from "../lib/elements.js";

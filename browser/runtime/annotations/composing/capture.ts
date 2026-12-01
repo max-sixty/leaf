@@ -22,7 +22,8 @@ import {
 import { pointAt } from "../../readings/segment-text.js";
 import { sentenceUnits, textUnits } from "../../lib/text-alignment.js";
 import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
-import { takesLetters, focused } from "../../dom/focus.js";
+import { takesLetters } from "../../dom/focus-targets.js";
+import { focused } from "../../dom/focus.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";

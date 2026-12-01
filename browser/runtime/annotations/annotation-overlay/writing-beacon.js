@@ -22,7 +22,7 @@
    there: below a sticky strip at the head, and above the panel where it covers the
    column at the foot. It wears a thread entry's face at the aim floor, with an
    arrowhead toward the box, and previews its word. A press stands for a press in the
-   box (dom/focus.js, `standsFor`), so it puts nothing away and leaves the caret where it
+   box (dom/press.js, `standsFor`), so it puts nothing away and leaves the caret where it
    was, and brings the box back as typing would, so the user goes on typing there. It
    holds no keyboard stop, since typing is the keyboard's route to the box and Escape
    leaves it, and the accessibility tree leaves it out, since what it says is where the
@@ -42,7 +42,9 @@ import {
   presentContributionEntry,
 } from "../../features/contribution-controls.js";
 import { KINDS } from "../../base/contribution-model.js";
-import { onCurrentLocation, standsFor, typesText } from "../../dom/focus.js";
+import { onCurrentLocation } from "../../dom/focus.js";
+import { standsFor } from "../../dom/press.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { floatingBox, bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { keeps, layoutPx, inlineStyle } from "../../lib/keeps.js";

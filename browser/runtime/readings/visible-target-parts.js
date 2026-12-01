@@ -7,7 +7,7 @@
    browser skips, such as a closed disclosure's, has none, and is answered without a
    geometry read, which would lay that content out to say so (lib/shadow-tree.js, `skipped`);
    so has a boxless target's part there, such as a closed tab's panel holds. */
-import { drawn } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
 import { shownParts } from "../dom/geometry.js";
 import { skipped } from "../lib/shadow-tree.js";
 

@@ -17,7 +17,8 @@
  * thread at a press on any of the section's words.
  */
 
-import { ringBox, visibleFocus } from "../dom/focus.js";
+import { ringBox } from "../dom/focus-paint.js";
+import { visibleFocus } from "../dom/focus.js";
 import { lined, overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {

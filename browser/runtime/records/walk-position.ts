@@ -306,7 +306,7 @@ export function rowWalk({
     if (!row) return;
     focusDestination(row, "move");
     // After the focus paint this move queued, since a landing measures the box wearing
-    // the row's ring, which that paint marks (dom/focus.js, `ringBox`).
+    // the row's ring, which that paint marks (dom/focus-paint.js, `ringBox`).
     if (scroll) afterScript(() => scrollIntoView(row, { block: "nearest" }));
     beginWalk(id, noun, position, { list: ends });
     if (row !== was) landed?.(row);

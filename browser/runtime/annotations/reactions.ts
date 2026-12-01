@@ -62,15 +62,9 @@ import { sameAnchor } from "../base/anchor-coordinate.js";
 import { announce } from "../transport/notifications.js";
 import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
-import {
-  handBack,
-  focusDestination,
-  focused,
-  closeLayer,
-  drawn,
-  openerOf,
-  openLayer,
-} from "../dom/focus.js";
+import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
 import {
@@ -299,7 +293,7 @@ export function createReactionController({
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
   let releaseMarginOptions: (() => void) | null = null;
-  // React mode's opener (dom/focus.js, `openLayer`): the control the user was on as the
+  // React mode's opener (dom/focus-layers.js, `openLayer`): the control the user was on as the
   // press armed it, which the close hands them back to.
   const reactLayer = {};
   const reactFrom = () => openerOf(reactLayer);
@@ -487,7 +481,7 @@ export function createReactionController({
     repaint();
   }
 
-  // Putting the reaction choices away is closing a layer (dom/focus.js, `closeLayer`): the
+  // Putting the reaction choices away is closing a layer (dom/focus-layers.js, `closeLayer`): the
   // palette's own hand-back as it hides reaches no reader, and a user who was in the
   // choices, the bar or the margin's raise goes back once, to the bar's field, the
   // control the press stood them on, or the list's trigger, whichever stands as the

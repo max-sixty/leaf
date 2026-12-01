@@ -7,7 +7,8 @@
 
 import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
-import { focusDestination, readCaret } from "../dom/focus.js";
+import { focusDestination } from "../dom/focus.js";
+import { readCaret } from "../dom/focus-targets.js";
 import { namedIn } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";

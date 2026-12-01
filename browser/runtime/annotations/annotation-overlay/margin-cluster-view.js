@@ -19,7 +19,7 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction, offerActionElement } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
-import { holdFocus } from "../../dom/focus.js";
+import { holdFocus } from "../../dom/focus-holds.js";
 
 
 

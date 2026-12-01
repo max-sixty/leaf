@@ -14,12 +14,12 @@ import type { Arrival } from "../dom/arrival-plan.js";
 import {
   currentLocationIn,
   focusDestination,
-  focusElement,
   focused,
-  letGo,
   onCurrentLocation,
   pressLed,
 } from "../dom/focus.js";
+import { focusElement } from "../dom/focus-targets.js";
+import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { type Command, cycledRow, parsed } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";

@@ -144,7 +144,7 @@
    reference. Call `paintKeys` when a state change moves row liveness so this projection
    and the visible surfaces change together. */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeys } from "../focus.js";
+import { documentHoldsKeys } from "../focus-targets.js";
 import { runtime } from "../../state/context.js";
 
 

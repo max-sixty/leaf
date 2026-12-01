@@ -454,15 +454,12 @@ async function boot() {
   items = createObligationView({
     focusForNavigation,
     presentedControl,
-    prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
     openPageThread: app.threadDestinations.openPageThread,
-    threadLanding: anchorTravel.threadLanding,
   });
   const queueWalk = createQueueWalk({
     arriveAtRecord: items.arriveAtRecord,
     arriveAtThread: navigation.arriveAtThread,
-    prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
   });
   createChangeWalk();
@@ -503,9 +500,6 @@ async function boot() {
     threadTarget: (id) => app.threadDestinations.threadTarget(id),
     currentTarget,
     markAt: anchorPaint.markAt,
-    scrollToElement: anchorTravel.scrollToElement,
-    scrollToPassage: anchorTravel.scrollToPassage,
-    scrollToRange: anchorTravel.scrollToRange,
     visualActionAnchor: anchorControls.visualActionAnchor,
     designModeActive: designMode.active,
     designTarget: designMode.target,
@@ -543,7 +537,6 @@ async function boot() {
     currentTarget,
   });
   targets = createTargetPicker({
-    scrollToPassage: anchorTravel.scrollToPassage,
     commentOnTarget: responseSurface.commentOnTarget,
     updateFab: responseSurface.updateFab,
     readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
@@ -617,7 +610,6 @@ async function boot() {
       ANNOTATIONS_TOGGLE,
       responseSurface.pageCommentCommand,
     ],
-    scrollToElement: anchorTravel.scrollToElement,
     marginEntries: app.overlay ?? null,
     stepReading: navigation.stepReading,
   });

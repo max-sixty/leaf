@@ -39,7 +39,6 @@ const goTo = createGoToSequence({
   heldByStance: () => false,
   openPageMap: () => {},
   directDestinations: () => [],
-  scrollToElement: () => {},
 });
 
 const press = (key) =>

@@ -148,6 +148,7 @@ import { placeBox, placeHolder } from "../dom/geometry.js";
 import { seenLanded } from "../readings/scroll-containers.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
+import { threadDestination } from "./thread/placement.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
 import {
   drawnThreadId,
@@ -396,11 +397,9 @@ export function createUndo({
   stateApplying,
   unaccountedGesture,
   openThread,
-  threadPlace,
   arrive,
   resumeDraft,
 }
-
 
 
 
@@ -562,7 +561,9 @@ export function createUndo({
   ];
   const inView = (place           ) =>
     [
-      ...(place.thread ? [threadPlace(place.thread), ...drawingsOf(place.thread)] : []),
+      ...(place.thread
+        ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
+        : []),
       ...place.nodes,
     ].some(seen);
 

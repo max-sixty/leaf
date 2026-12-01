@@ -160,6 +160,7 @@ import { anchorLabel, draftLine, draftWords } from "../../records/thread/message
 import { landInThread } from "../../records/thread/landing.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
@@ -167,7 +168,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -232,9 +232,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -242,9 +239,6 @@ export function createResponseSurface({
   threadTarget,
   currentTarget,
   markAt,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -501,9 +495,6 @@ export function createResponseSurface({
       },
       positioned: answerFabPosition,
       dismiss: () => letGoOfFab(),
-      scrollToElement,
-      scrollToPassage,
-      scrollToRange,
     }) ?? null;
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current

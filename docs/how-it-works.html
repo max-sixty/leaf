@@ -1824,9 +1824,8 @@ sequenceDiagram
                   </td>
                   <td>
                     <span class="mark partial" aria-hidden="true">◐</span>
-                    Desktop App via <code>ConversationService</code>
-                    (<code>busy</code>, <code>idle</code>, and title); unavailable in
-                    <code>agy</code> CLI
+                    Desktop App via <code>ConversationService</code> (<code>busy</code>,
+                    <code>idle</code>, and title); unavailable in <code>agy</code> CLI
                   </td>
                   <td>
                     <span class="mark lost" aria-hidden="true">—</span>
@@ -2050,9 +2049,10 @@ sequenceDiagram
             <h2>Delivery and idle wakes</h2>
             <p id="harness-delivery-summary">
               Every harness injects page updates mid-turn and holds turn completion when
-              updates or unstarted obligations remain; <a href="#delivery">Harness
-              connections and receipt</a> specifies the receipt rules. Harnesses differ
-              in how Leaf wakes an idle session and reads live state between hooks.
+              updates or unstarted obligations remain;
+              <a href="#delivery">Harness connections and receipt</a> specifies the
+              receipt rules. Harnesses differ in how Leaf wakes an idle session and
+              reads live state between hooks.
             </p>
             <p id="harness-delivery-watch">
               Claude Code and Pi watch pages between turns from inside the harness
@@ -2086,9 +2086,8 @@ sequenceDiagram
               <code>leaf</code> MCP server whose <code>run</code> tool executes
               <code>leaf</code> commands outside the sandbox with the session’s
               identity. Codex also requires adding
-              <code>~/.local/state/leaf/pages</code> to
-              <code>writable_roots</code> so the agent’s own file edits can write pages
-              in the state home.
+              <code>~/.local/state/leaf/pages</code> to <code>writable_roots</code> so
+              the agent’s own file edits can write pages in the state home.
             </p>
             <p id="harness-command-cap-summary">
               Because page updates enter a running turn only between tool calls, long

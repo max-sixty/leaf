@@ -561,11 +561,11 @@ def test_the_revealed_contents_spine_covers_every_box_the_body_paints(browser, s
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
     uncovered = page.evaluate("""() => {
       const toc = document.getElementById('contents');
-      const nav = toc.querySelector('.lf-toc-nav').getBoundingClientRect();
+      const map = toc.querySelector('.lf-toc-labels').getBoundingClientRect();
       return ['#steps li', '#owners td', '#lifted'].flatMap(selector => {
         const box = document.querySelector(selector).getBoundingClientRect();
         const x = box.left + 4, y = box.top + box.height / 2;
-        if (x > nav.right || y > nav.bottom) return [`${selector} lies outside the map`];
+        if (x > map.right || y > map.bottom) return [`${selector} lies outside the map`];
         return toc.contains(document.elementFromPoint(x, y)) ? [] : [selector];
       });
     }""")

@@ -314,7 +314,7 @@ import {
   itemOutcome,
   onList,
 } from "../state/queues.js";
-import { clockTime, shortAgo } from "../state/presence.js";
+import { ago, clockTime, shortAgo } from "../state/presence.js";
 import { userChoice } from "../state/storage.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -553,11 +553,13 @@ function passingFacts(says) {
     step: walk && answeringStep() ? walkWords(walk, says) : null,
   };
 }
-// Timestamp props for `PanelAge` (`panel-helpers.ts`), whose `LiveAge` mount keeps the
-// relative words current on clock ticks without re-running the panel's full paint.
+// Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
+// the panel's signal effect so clock ticks stay subscribed.
 /** @param {string} ts @param {{long?: boolean}} [options] @returns {import("./panel-helpers.js").AgeProps} */
-const ageProps = (ts, { long = false } = {}) =>
-  long ? { datetime: ts, long: true } : { datetime: ts };
+const ageProps = (ts, { long = false } = {}) => ({
+  datetime: ts,
+  text: long ? ago(ts) : shortAgo(ts),
+});
 // What a row whose face ends in a word and an age adds to its preview: the word and
 // the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
 // the face says only how long ago (browser/AGENTS.md, "A preview says what its target
@@ -3393,7 +3395,9 @@ export function createFloatingPanel({
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",
         status: word,
-        resolvedAge: resolvedTs ? { datetime: resolvedTs } : null,
+        resolvedAge: resolvedTs
+          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
+          : null,
       };
     };
     const open = rows

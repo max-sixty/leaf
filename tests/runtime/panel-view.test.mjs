@@ -569,7 +569,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       });
     },
   );
-  // Mounted root renders PagesList, NewsNotice, LiveAge, and runs PresentView's mountView cleanup.
+  // Mounted root renders PagesList, NewsNotice, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   const root = mountChrome(FloatingPanelView, host);
   let mountedViews = 0;
@@ -629,7 +629,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
       "Current page",
     );
-    // Switching to another opening unmounts the previous view and runs LiveAge on `<time>`.
+    // Switching to another opening unmounts the previous view.
     await root.draw(
       baseProps({
         callbacks,
@@ -645,7 +645,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
               kind: "summary",
               summary: {
                 inHandCount: 1,
-                longest: { datetime: new Date(Date.now() - 120_000).toISOString() },
+                longest: { datetime: "2026-11-30T16:50:00.000Z", text: "2m" },
                 owed: "",
                 now: null,
                 progress: null,
@@ -658,8 +658,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
     );
     assert.equal(mountedViews, 2);
     assert.equal(unmountedViews, 1);
-    const time = host.querySelector("time");
-    assert.ok(time?.textContent?.trim());
+    assert.equal(host.querySelector("time")?.textContent, "2m");
   } finally {
     root.close();
   }

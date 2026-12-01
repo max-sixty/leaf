@@ -5,10 +5,11 @@
 
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
-   and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), with resolved
-   timestamps whose `<time>` nodes update independently via `PanelAge`'s `LiveAge` mount.
-   Each draft and thread row renders through `h.lazy` with primitive fields and stable
-   callback references so repainting one row leaves untouched rows unreconciled. */
+   and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), plus
+   pre-computed relative resolved ages so clock ticks remain tracked by the panel's
+   signal effect. Each draft and thread row renders through `h.lazy` with primitive
+   fields and stable callback references so repainting one row leaves untouched rows
+   unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 
 import { leafSays, voicedNodes } from "../base/voice.js";
@@ -123,6 +124,7 @@ const ThreadRowView =      (
   statusText               ,
   statusVoice                         ,
   resolvedAt               ,
+  resolvedAgo               ,
   callbacks                             ,
   onEvent                                   ,
 ) =>
@@ -156,8 +158,10 @@ const ThreadRowView =      (
           statusText !== null && statusVoice !== null
             ? voicedNodes(h, { text: statusText, voice: statusVoice })
             : null,
-          resolvedAt !== null ? " " : null,
-          resolvedAt !== null ? PanelAge(h, { datetime: resolvedAt }) : null,
+          resolvedAt !== null && resolvedAgo !== null ? " " : null,
+          resolvedAt !== null && resolvedAgo !== null
+            ? PanelAge(h, { datetime: resolvedAt, text: resolvedAgo })
+            : null,
         ),
     );
 
@@ -244,6 +248,7 @@ export const threadsListView =      (
           row.status?.text ?? null,
           row.status?.voice ?? null,
           row.resolvedAge?.datetime ?? null,
+          row.resolvedAge?.text ?? null,
           callbacks,
           onEvent,
         ),

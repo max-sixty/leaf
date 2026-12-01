@@ -5,10 +5,11 @@
 
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
-   and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), with resolved
-   timestamps whose `<time>` nodes update independently via `PanelAge`'s `LiveAge` mount.
-   Each draft and thread row renders through `h.lazy` with primitive fields and stable
-   callback references so repainting one row leaves untouched rows unreconciled. */
+   and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), plus
+   pre-computed relative resolved ages so clock ticks remain tracked by the panel's
+   signal effect. Each draft and thread row renders through `h.lazy` with primitive
+   fields and stable callback references so repainting one row leaves untouched rows
+   unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import type { Route as PreviewRoute } from "../base/preview-declaration.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
@@ -123,6 +124,7 @@ const ThreadRowView = <Msg>(
   statusText: string | null,
   statusVoice: "agent" | "leaf" | null,
   resolvedAt: string | null,
+  resolvedAgo: string | null,
   callbacks: ThreadsListCallbacks | null,
   onEvent: (event: ThreadsListEvents) => Msg,
 ) =>
@@ -156,8 +158,10 @@ const ThreadRowView = <Msg>(
           statusText !== null && statusVoice !== null
             ? voicedNodes(h, { text: statusText, voice: statusVoice })
             : null,
-          resolvedAt !== null ? " " : null,
-          resolvedAt !== null ? PanelAge(h, { datetime: resolvedAt }) : null,
+          resolvedAt !== null && resolvedAgo !== null ? " " : null,
+          resolvedAt !== null && resolvedAgo !== null
+            ? PanelAge(h, { datetime: resolvedAt, text: resolvedAgo })
+            : null,
         ),
     );
 
@@ -244,6 +248,7 @@ export const threadsListView = <Msg>(
           row.status?.text ?? null,
           row.status?.voice ?? null,
           row.resolvedAge?.datetime ?? null,
+          row.resolvedAge?.text ?? null,
           callbacks,
           onEvent,
         ),

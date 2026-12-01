@@ -11,7 +11,7 @@ import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";
 import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
-import { LiveAge, ObserveFeedback } from "/runtime/panel/panel-helpers.js";
+import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
   QueueViewEvents,
   QueueViewProps,
@@ -372,7 +372,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     threadRow("t-3", {
       resolved: true,
       status: { text: "Resolved", voice: "leaf" },
-      resolvedAge: { datetime: "2026-11-30T17:00:00.000Z" },
+      resolvedAge: { datetime: "2026-11-30T17:00:00.000Z", text: "5m" },
     }),
   ];
 
@@ -419,7 +419,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     const time = s.get(Locator.tag("time"));
     assert.equal(time.attrs.datetime, "2026-11-30T17:00:00.000Z");
     assert.equal(time.props.lfPreview, agePreview);
-    s.expectMount(LiveAge({ datetime: "2026-11-30T17:00:00.000Z", long: false }));
+    assert.equal(Locator.textOf(time), "5m");
   });
 });
 
@@ -608,7 +608,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               mark: "activity",
               title: "Port QueueView",
               onUser: false,
-              runningAge: { datetime: "2026-11-30T17:00:00.000Z" },
+              runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
               runningText: "Running runtime tests",
               detail: null,
               steps: [],
@@ -660,7 +660,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               end: {
                 kind: "words",
                 words: [{ text: "Working", voice: "leaf" }],
-                age: { datetime: "2026-11-30T17:01:00.000Z" },
+                age: { datetime: "2026-11-30T17:01:00.000Z", text: "1m" },
               },
               runningLine: { text: "Measuring threads 256", voice: "agent" },
               previewAt: "Mon, Nov 30, 9:01 AM PT",
@@ -670,8 +670,6 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       ],
     },
     (s) => {
-      s.expectMount(LiveAge({ datetime: "2026-11-30T17:00:00.000Z", long: false }));
-      s.expectMount(LiveAge({ datetime: "2026-11-30T17:01:00.000Z", long: false }));
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();
@@ -690,23 +688,23 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       kind: "summary",
       summary: {
         inHandCount: 2,
-        longest: { datetime: "2026-11-30T16:50:00.000Z" },
+        longest: { datetime: "2026-11-30T16:50:00.000Z", text: "15m" },
         owed: "1 up next",
         now: { text: "Running checks", voice: "agent" },
         progress: { done: 3, total: 5 },
         lastDone: {
           title: "Port MenuView",
-          ended: { datetime: "2026-11-30T16:00:00.000Z", long: true },
+          ended: { datetime: "2026-11-30T16:00:00.000Z", text: "1h ago" },
         },
       },
     },
     (s) => {
       s.expect(Locator.text("Working on 2, the longest for ")).toExist();
-      s.expectMount(LiveAge({ datetime: "2026-11-30T16:50:00.000Z", long: false }));
+      s.expect(Locator.text("15m")).toExist();
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5 steps.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
-      s.expectMount(LiveAge({ datetime: "2026-11-30T16:00:00.000Z", long: true }));
+      s.expect(Locator.text("1h ago")).toExist();
     },
   );
 });

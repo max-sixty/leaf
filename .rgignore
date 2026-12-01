@@ -11,7 +11,4 @@
 /browser/runtime/**/*.js
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-!/browser/runtime/annotations/annotation-overlay/margin-cluster-view.js
-!/browser/runtime/annotations/annotation-overlay/margin-layout.js
-!/browser/runtime/annotations/annotation-overlay/margin-placement.js
 !/browser/runtime/panel/page-keys/go-to-sequence.js

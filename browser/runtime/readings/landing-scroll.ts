@@ -368,7 +368,7 @@ const ringed = (where: Destination) =>
   where instanceof Element && where.matches(":focus-within, [data-lf-focus-within]");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
-// where focus will land made before it arrives (margin-projection.js, `seenRows`).
+// where focus will land made before it arrives (margin-roving.js, `seenRows`).
 export function alreadyShown(
   where: Destination,
   {

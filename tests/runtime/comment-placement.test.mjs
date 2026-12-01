@@ -8,6 +8,7 @@ import test from "node:test";
 
 import {
   LEAST_HEIGHT,
+  commentBoundary,
   commentPlacement,
   commentReference,
   commentSide,
@@ -982,4 +983,66 @@ test("a surface stands clear of chrome across the columns it may widen into", as
   assert.equal(x, 416);
   assert.equal(offered, paneled);
   assert.equal(y + 700, paneled.bottom);
+});
+
+test("commentBoundary stays in the layout viewport across visual-viewport changes", (t) => {
+  const layout = { width: 1440, height: 900 };
+  const restoreDoc = {
+    clientWidth: Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      "clientWidth",
+    ),
+    clientHeight: Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      "clientHeight",
+    ),
+    bodyRect: document.body.getBoundingClientRect,
+  };
+  const restoreVisual = Object.getOwnPropertyDescriptors(window.visualViewport);
+  t.after(() => {
+    Object.defineProperty(
+      document.documentElement,
+      "clientWidth",
+      restoreDoc.clientWidth,
+    );
+    Object.defineProperty(
+      document.documentElement,
+      "clientHeight",
+      restoreDoc.clientHeight,
+    );
+    document.body.getBoundingClientRect = restoreDoc.bodyRect;
+    for (const name of ["offsetLeft", "offsetTop", "width", "height", "scale"])
+      Object.defineProperty(window.visualViewport, name, restoreVisual[name]);
+  });
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    get: () => layout.width,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    configurable: true,
+    get: () => layout.height,
+  });
+  document.body.getBoundingClientRect = () =>
+    new DOMRect(0, 0, layout.width, layout.height);
+
+  const setVisual = (values) => {
+    for (const [name, value] of Object.entries(values))
+      Object.defineProperty(window.visualViewport, name, {
+        configurable: true,
+        get: () => value,
+      });
+  };
+
+  setVisual({ offsetLeft: 0, offsetTop: 0, width: 1440, height: 900, scale: 1 });
+  const resting = commentBoundary();
+
+  // Pinch-zoom shrinks and pans the visual viewport; the boundary keeps the layout
+  // viewport so open cards and comment boxes stay where the page placed them.
+  setVisual({ offsetLeft: 120, offsetTop: 80, width: 720, height: 450, scale: 2 });
+  const pinched = commentBoundary();
+  assert.deepEqual(pinched.key, resting.key);
+  assert.deepEqual(
+    [pinched.left, pinched.top, pinched.right, pinched.bottom],
+    [resting.left, resting.top, resting.right, resting.bottom],
+  );
 });

@@ -94,7 +94,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -132,7 +131,8 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -807,16 +807,14 @@ const Model = Schema.Struct({
 });
 
 
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const Host = Schema.declare(
+const Itself = strictRef((_value         )                    => true);
+const Host = strictRef(
   (value         )                       => value instanceof HTMLElement,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const Delivery = Schema.declare(
+);
+const Delivery = strictRef(
   (value         )                     =>
     typeof value === "object" && value !== null && "archive" in value,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,
@@ -1394,7 +1392,6 @@ const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
-const noop = () => Component.noop;
 
 
 
@@ -2104,22 +2101,6 @@ const LandOnRow = Command.make(
 
 // The view ----------------------------------------------------------------------------
 
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: {
-    label: Schema.String,
-    name: Schema.String,
-    size: Schema.Literal("s"),
-    orientation: Schema.Literal("horizontal"),
-    value: Schema.String,
-    disabled: Schema.Boolean,
-  },
-});
-const Radio = Html.customElement({
-  tag: "wa-radio",
-  properties: { value: Schema.String },
-});
-
 // The keys a press inside the timeline takes, which elsewhere in the recording the
 // page's scroll or the box under the user keeps.
 const inTimeline = () => !!document.activeElement?.closest(".lf-trace-timeline");
@@ -2689,7 +2670,7 @@ function draw(h             , props       , stored       ) {
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .onMount(ChooseScope({}))
         .children(
-          RadioGroup(h)
+          WaRadioGroup(h)
             .attrs(
               offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
             )
@@ -2702,7 +2683,7 @@ function draw(h             , props       , stored       ) {
             .value(model.scope ?? "")
             .children(
               ...choices.map(([value, label]) =>
-                Radio(h)
+                WaRadio(h)
                   .key(value)
                   .attrs(
                     offerAttributes(

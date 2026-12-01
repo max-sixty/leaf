@@ -187,7 +187,7 @@ type PrimaryRequest = {
 export type OpenPrimary = (
   key: string,
   request: PrimaryRequest,
-) => boolean | void | PromiseLike<boolean | void>;
+) => boolean | void | PromiseLike<void>;
 type Presentation = {
   owner: Element;
   open: OpenPrimary;
@@ -438,11 +438,10 @@ export function createThreadDestinations({
         .destination(thread.key, { part: "thread" })
         ?.checkVisibility();
       const result = selected.open(thread.key, request);
-      // A reader that declines at once is answered at once, leaving `lastResort` and any
-      // standing primary view unchanged, so the page's drawing opens in the gesture's own
-      // task (`onPage`), and a fallback to `last` transitions directly.
+      // Decline is synchronous, leaving `lastResort` and any standing primary view
+      // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
+      // and a fallback to `last` transitions directly.
       if (result === false && !drawn) return mayPresent() ? DECLINED : null;
-      const wasLastResort = lastResort.has(thread.key);
       if (resort) lastResort.add(thread.key);
       else if (!holds) lastResort.delete(thread.key);
       // The reader shows the thread, so the card standing beside another thread's
@@ -462,17 +461,13 @@ export function createThreadDestinations({
         partUndrawn()
       )
         void revealThread(id, intent);
-      return taken(result);
+      const ready =
+        result && typeof result === "object" && "then" in result ? result : null;
+      return taken(ready);
       // The reader takes the thread: its layout, then its drawing of it.
-      async function taken(result: ReturnType<OpenPrimary>) {
-        const selectedLayout =
-          result instanceof Promise ? await whileCurrent(result) : result;
+      async function taken(ready: PromiseLike<void> | null) {
+        if (ready) await whileCurrent(ready);
         if (!mayPresent()) return null;
-        if (selectedLayout === false && !drawn) {
-          if (wasLastResort) lastResort.add(thread.key);
-          else lastResort.delete(thread.key);
-          return DECLINED;
-        }
         await whileCurrent(selected.reader.update());
         if (!mayPresent()) return null;
         const destination = selected.reader.destination(thread.key, request);

@@ -1571,8 +1571,9 @@ def thread_reply(
         if (options["emoji"] is not None or no_reply)
         else read_body(text, body_file)
     )
-    # The agent names a thread nobody has titled yet (`untitled-thread`).
-    options["title_owed"] = True
+    # The agent names a thread nobody has titled yet (`untitled-thread`), and places
+    # one a revision moved (`rewritten-anchor`).
+    options["choices_owed"] = True
     if message is not None:
         if done or no_reply:
             flag = "--no-reply" if no_reply else "--done"

@@ -354,6 +354,7 @@ def cmd_pages(payload: dict) -> None:
     The follower notes once in each page it holds that it runs
     (`interaction_log.record_follower`), so a round that got no line fork says
     whether a follower had run (`leaf-dev logs timeline`)."""
+    release_on_termination()
     sid = payload.get("session_id") or ""
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
@@ -431,6 +432,7 @@ def cmd_pages(payload: dict) -> None:
                     shown = listed
                 if not held:
                     return
+                end_if_terminated()
                 wait(marks, max(0.0, presence_due - time.monotonic()))
                 if time.monotonic() >= presence_due:
                     break

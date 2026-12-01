@@ -2,6 +2,15 @@
   const POLL_MS = 2000;
   const HIDDEN_POLL_MS = 15000;
   const $ = (id) => document.getElementById(id);
+  const setHidden = (el, hidden) => {
+    if (el.hidden !== hidden) el.hidden = hidden;
+  };
+  const setText = (el, text) => {
+    if (el.textContent !== text) el.textContent = text;
+  };
+  const setData = (el, key, value) => {
+    if (el.dataset[key] !== value) el.dataset[key] = value;
+  };
 
   const params = new URLSearchParams(location.search);
   const currentConv = () =>
@@ -163,40 +172,40 @@
 
     const totalPages = allPages().length;
     if (active) {
-      dot.dataset.live = active.session_alive ? "true" : "false";
+      setData(dot, "live", active.session_alive ? "true" : "false");
       if (state.pages.length > 1 && state.pages.some((p) => p.page === active.page)) {
-        picker.hidden = false;
-        title.hidden = true;
+        setHidden(picker, false);
+        setHidden(title, true);
         syncPicker(picker, state.pages, active);
       } else {
-        picker.hidden = true;
-        title.hidden = false;
-        title.textContent = active.title;
+        setHidden(picker, true);
+        setHidden(title, false);
+        setText(title, active.title);
       }
 
       if (active.on_user > 0) {
-        onMePill.hidden = false;
-        onMePill.textContent = `On Me: ${active.on_user}`;
+        setHidden(onMePill, false);
+        setText(onMePill, `On Me: ${active.on_user}`);
       } else {
-        onMePill.hidden = true;
+        setHidden(onMePill, true);
       }
 
       if (active.threads.unread > 0) {
-        unreadPill.hidden = false;
-        unreadPill.textContent = `${active.threads.unread} unread`;
+        setHidden(unreadPill, false);
+        setText(unreadPill, `${active.threads.unread} unread`);
       } else {
-        unreadPill.hidden = true;
+        setHidden(unreadPill, true);
       }
 
-      listBtn.hidden = totalPages === 0;
-      listBtn.textContent = "Pages";
-      reloadBtn.hidden = false;
-      copyBtn.hidden = false;
-      openLink.hidden = false;
-      openLink.href = active.url;
+      setHidden(listBtn, totalPages === 0);
+      setText(listBtn, "Pages");
+      setHidden(reloadBtn, false);
+      setHidden(copyBtn, false);
+      setHidden(openLink, false);
+      if (openLink.getAttribute("href") !== active.url) openLink.href = active.url;
 
-      listView.hidden = true;
-      frame.hidden = false;
+      setHidden(listView, true);
+      setHidden(frame, false);
       const targetUrl = active.embed_url || active.url;
       if (state.loadedEmbedUrl !== targetUrl) {
         frame.src = targetUrl;
@@ -205,36 +214,39 @@
       return;
     }
 
-    dot.dataset.live = "false";
-    picker.hidden = true;
-    title.hidden = true;
-    onMePill.hidden = true;
-    unreadPill.hidden = true;
-    listBtn.hidden = !state.showList || totalPages === 0;
-    listBtn.textContent = "Back";
-    reloadBtn.hidden = true;
-    copyBtn.hidden = true;
-    openLink.hidden = true;
-    frame.hidden = true;
-    listView.hidden = false;
+    setData(dot, "live", "false");
+    setHidden(picker, true);
+    setHidden(title, true);
+    setHidden(onMePill, true);
+    setHidden(unreadPill, true);
+    setHidden(listBtn, !state.showList || totalPages === 0);
+    setText(listBtn, "Back");
+    setHidden(reloadBtn, true);
+    setHidden(copyBtn, true);
+    setHidden(openLink, true);
+    setHidden(frame, true);
+    setHidden(listView, false);
 
-    sessionList.innerHTML = "";
-    for (const page of state.pages) {
-      sessionList.appendChild(buildCard(page, false));
+    if (sessionList.childNodes.length > 0 || state.pages.length > 0) {
+      sessionList.replaceChildren(...state.pages.map((page) => buildCard(page, false)));
     }
-    sessionList.hidden = state.pages.length === 0;
-    emptySession.hidden = state.pages.length > 0;
+    setHidden(sessionList, state.pages.length === 0);
+    setHidden(emptySession, state.pages.length > 0);
     if (state.pages.length === 0) {
-      emptySession.textContent = state.lastError
-        ? `Could not load Leaf pages: ${state.lastError}`
-        : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.";
+      setText(
+        emptySession,
+        state.lastError
+          ? `Could not load Leaf pages: ${state.lastError}`
+          : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.",
+      );
     }
 
-    otherList.innerHTML = "";
-    for (const page of state.otherPages) {
-      otherList.appendChild(buildCard(page, true));
+    if (otherList.childNodes.length > 0 || state.otherPages.length > 0) {
+      otherList.replaceChildren(
+        ...state.otherPages.map((page) => buildCard(page, true)),
+      );
     }
-    otherSection.hidden = state.otherPages.length === 0;
+    setHidden(otherSection, state.otherPages.length === 0);
   }
 
   $("picker").addEventListener("change", (event) => {

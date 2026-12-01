@@ -60,7 +60,11 @@ import {
   threadList,
   threadNamed,
 } from "../records/thread/state.js";
-import { resolveThreadPlace, threadPlace } from "../records/thread/placement.js";
+import {
+  resolveThreadPlace,
+  savedDraftPlace,
+  threadPlace,
+} from "../records/thread/placement.js";
 import {
   byRenderedOrder,
   renderedOrder,
@@ -71,8 +75,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { notice } from "../transport/notifications.js";
 import { listWalkPosition } from "../records/walk-position.js";
 
-/** @typedef {import("../records/thread/placement.js").PlacedAt} PlacedAt
- * @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
+/** @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
  * @typedef {ReturnType<typeof import("../records/drafts.js").createWritingResume>["showDraft"]} ShowDraft
  * @typedef {import("../dom/keyboard/bindings.js").Step} Step
  * @typedef {{keys: string[], placeOf: (key: string) => Element | null, drafts: Map<string, import("../../types/domain.js").Anchor>}} Stops
@@ -81,14 +84,14 @@ import { listWalkPosition } from "../records/walk-position.js";
 // The walk's stops, in the page's order (records/thread/placement.js, `threadPlace`): each
 // thread that stands open or holds the user's unsent words, by its id, and each comment
 // the user began and hasn't sent, by its draft's context (records/drafts.js, the drafts list),
-// placed at its passage or element (`savedAt`), so the walk reaches every draft
+// placed at its passage or element (`savedDraftPlace`), so the walk reaches every draft
 // Threads lists. A reply or a rewrite is its thread's, whose stop opens the thread, a
 // resolved one included. A comment whose subject this version no longer shows stands
 // after every placed stop, as a general thread does. Read from the models rather than
 // from any surface that draws them, so every route into the walk steps through the
 // same list.
-/** @param {PlacedAt} savedAt @returns {Stops} */
-function walkStops(savedAt) {
+/** @returns {Stops} */
+function walkStops() {
   /** @type {Map<string, Element | null>} */
   const places = new Map();
   /** @type {Stops["drafts"]} */
@@ -105,7 +108,7 @@ function walkStops(savedAt) {
     if (!thread.resolved || drafted.has(thread.id))
       places.set(thread.id, resolveThreadPlace(thread));
   for (const [context, anchor] of drafts)
-    places.set(context, threadPlace({ id: context, anchor }, savedAt));
+    places.set(context, threadPlace({ id: context, anchor }, savedDraftPlace));
   /** @param {string} key */
   const placeOf = (key) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
@@ -168,9 +171,9 @@ const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
 // be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
-/** @param {Step} dir @param {{destinations: ThreadDestinations, savedAt: PlacedAt, showDraft: ShowDraft}} dependencies */
-function stepThread(dir, { destinations, savedAt, showDraft }) {
-  const stops = walkStops(savedAt);
+/** @param {Step} dir @param {{destinations: ThreadDestinations, showDraft: ShowDraft}} dependencies */
+function stepThread(dir, { destinations, showDraft }) {
+  const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
@@ -179,7 +182,7 @@ function stepThread(dir, { destinations, savedAt, showDraft }) {
   const { noun, qualifier } = listNames(stops);
   /** @returns {import("../records/walk-position.js").WalkPosition | null} */
   const position = () => {
-    const now = walkStops(savedAt);
+    const now = walkStops();
     return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
@@ -425,8 +428,8 @@ function stepAlong(from, amount, unit) {
   else if (step === null) sampleNotice({ type: "step", detail: { amount, unit } });
 }
 
-/** @param {{threadDestinations: ThreadDestinations, savedAt: PlacedAt, showDraft: ShowDraft}} dependencies */
-export function createNavigation({ threadDestinations, savedAt, showDraft }) {
+/** @param {{threadDestinations: ThreadDestinations, showDraft: ShowDraft}} dependencies */
+export function createNavigation({ threadDestinations, showDraft }) {
   const currentItem = () => {
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
@@ -511,7 +514,6 @@ export function createNavigation({ threadDestinations, savedAt, showDraft }) {
     runKey: (binding) =>
       stepThread(binding === "t" ? 1 : -1, {
         destinations: threadDestinations,
-        savedAt,
         showDraft,
       }),
   });

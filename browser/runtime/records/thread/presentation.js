@@ -37,11 +37,6 @@ import { draftAnchor, draftsReading } from "../drafts.js";
 
 
 
-
-
-
-
-
 export function createThreadPresentation({
   surfaceView,
   anchorPlacement,
@@ -167,7 +162,7 @@ export function createThreadPresentation({
         drawingPaint.paint();
       };
       readTargets();
-      const surface = renderSurfaces(collection, anchorPlacement, surfaceView);
+      const surface = renderSurfaces(collection, surfaceView);
       surfaces = surface;
       void surface.completion.catch(() => {});
       const primaryPreparation = primary?.owner.isConnected

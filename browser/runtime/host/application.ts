@@ -69,7 +69,7 @@ import type { PageMapCommands } from "../features/annotation-inventory.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ViewOutlets } from "../records/thread/thread-card.js";
 import {
-  setThreadPlacedAt,
+  setThreadPlacements,
   type ThreadPlacements,
 } from "../records/thread/placement.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
@@ -143,8 +143,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   };
   activeActionAnchor: ThreadPresentationOptions["activeActionAnchor"];
   targetPickerOpen: () => boolean;
-  anchorPlacement: ThreadPresentationOptions["anchorPlacement"] &
-    Pick<ThreadPlacements, "savedAt">;
+  anchorPlacement: ThreadPresentationOptions["anchorPlacement"] & ThreadPlacements;
   anchorPaint: ThreadPresentationOptions["anchorPaint"] &
     Pick<MarginProjectionOptions, "marksFor">;
   anchorControls: ThreadPresentationOptions["anchorControls"];
@@ -420,7 +419,7 @@ function createApplication<Overlay extends MarginOverlay>(
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
-  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
+  setThreadPlacements(dependencies.anchorPlacement);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
@@ -438,7 +437,6 @@ function createApplication<Overlay extends MarginOverlay>(
 
   const annotations = createAnnotationInventory({
     readObligations,
-    savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,

@@ -266,7 +266,6 @@ async function boot() {
 
   let floatingPanel                                        ;
   const navigation = createNavigation({
-    savedAt: (context) => anchorPlacement.savedAt(context),
     showDraft: (context) => writingResume.showDraft(context),
     threadDestinations: {
       openPageThread: (...args) => app.threadDestinations.openPageThread(...args),
@@ -285,8 +284,6 @@ async function boot() {
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => app.overlay?.pointedThread() ?? null,
-    placedAt: (id) => anchorPlacement.placedAt(id),
-    pendingAt: () => anchorPlacement.pendingAt(),
     settle: () => anchorPlacement.settle(),
   });
   anchorPlacement.hearPlaced((change) => anchorPaint.replace(change));

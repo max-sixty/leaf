@@ -371,11 +371,14 @@ async function boot() {
   });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
-  // panel's thread, which a revision carries.
-  const captureChrome = () => {
-    const margin = app.overlay?.captureCurrentLocation() ?? null;
-    const panel = floatingPanel.captureCurrentLocation();
-    return margin || panel ? { margin, panel } : null;
+  // panel's thread, which a live revision carries across a patch.
+  /** @template T @param {() => T | null} capture @param {(snapshot: T, intent: import("./runtime/dom/user-intent.js").UserIntent) => unknown} restore */
+  const keepLocation = (capture, restore) => () => {
+    const snapshot = capture();
+    return snapshot !== null
+      ? (/** @type {import("./runtime/dom/user-intent.js").UserIntent} */ intent) =>
+          restore(snapshot, intent)
+      : null;
   };
 
   const version = createVersionController({
@@ -391,14 +394,16 @@ async function boot() {
     hasPending: () => app.hasPending(),
     readAndApply: (...args) => app.readAndApply(...args),
     syncLayout: () => pageGeometry.refreshLayout(),
-    captureRetainedCurrentLocation: captureChrome,
-    /** @param {ReturnType<typeof captureChrome>} location */
-    restoreRetainedCurrentLocation: async (location) => {
-      if (!location) return false;
-      const panel = floatingPanel.restoreCurrentLocation(location.panel);
-      const margin = app.overlay?.restoreCurrentLocation(location.margin) ?? false;
-      return (await margin) || (await panel);
-    },
+    patchLocations: [
+      keepLocation(
+        () => floatingPanel.captureCurrentLocation(),
+        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
+      ),
+      keepLocation(
+        () => app.overlay?.captureCurrentLocation() ?? null,
+        (snapshot, intent) => app.overlay?.restoreCurrentLocation(snapshot, intent),
+      ),
+    ],
     captureObligationCurrentLocation: () => items.captureCurrentLocation(),
     restoreObligationCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),

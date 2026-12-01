@@ -1727,7 +1727,9 @@ function revisionDocument(revision                ) {
   return arriving;
 }
 
-export function createVersionController                                      ({
+
+
+export function createVersionController({
   initialDocument,
   openThread,
   refreshThread,
@@ -1735,18 +1737,12 @@ export function createVersionController                                      ({
   hasPending,
   readAndApply,
   syncLayout,
-  captureRetainedCurrentLocation,
-  restoreRetainedCurrentLocation,
+  patchLocations,
   captureObligationCurrentLocation,
   restoreObligationCurrentLocation,
   // The chrome's Versions, which `g V` opens or puts away (panel/floating-panel.js, `doors`).
   versions,
 }
-
-
-
-
-
 
 
 
@@ -2096,7 +2092,9 @@ export function createVersionController                                      ({
     if (!currentIntent()) return;
     const { draftEditing, replyThread, replyInView, obligationCurrentLocation } =
       continuity;
-    restoreObligationCurrentLocation(obligationCurrentLocation);
+    currentIntent.handoff(() =>
+      restoreObligationCurrentLocation(obligationCurrentLocation),
+    );
     if (!draftEditing) return;
     const mayRestore = restrictUserIntent(currentIntent, () =>
       draftEditingStands(draftEditing),
@@ -2123,7 +2121,9 @@ export function createVersionController                                      ({
   async function activateRevision(doc          , target                ) {
     const currentIntent = retainUserIntent();
     const view = captureView();
-    const retainedCurrentLocation = captureRetainedCurrentLocation();
+    const restoreLocations = patchLocations
+      .map((keep) => keep())
+      .filter((restore) => restore !== null);
     const editingContinuity = captureEditingContinuity();
     // A pending selection counts too: cancel its old-document request before the
     // authored page changes, then restore that base against the arriving revision.
@@ -2274,8 +2274,9 @@ export function createVersionController                                      ({
           syncLayout();
           if (currentIntent()) {
             restoreView(view, currentIntent);
-            void restoreRetainedCurrentLocation(retainedCurrentLocation);
             restoreCarryScroll();
+            for (const restore of restoreLocations)
+              void landContinuity(() => restore(currentIntent));
             await restoreEditingContinuity(editingContinuity, currentIntent);
           }
           if (comparedFrom !== null) showComparison(comparedFrom);

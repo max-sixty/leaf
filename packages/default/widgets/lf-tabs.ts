@@ -251,6 +251,7 @@ const tabId = (id: string) => `lf-tab-${id}`;
 // panel's id.
 const StripRef = Html.ref("TabSet.strip", "div");
 const TabRef = Html.ref("TabSet.tab", "span");
+const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
 // ---------------------------------------------------------------------------
 // What an act does: the Commands, on the author's panels and the drawn strip
@@ -383,22 +384,27 @@ export const OpenPanel = Command.make(
           motion.cancel();
       }
       if (strip && tab) {
-        if (how === "step") {
+        if (how === "step" && open) {
           // A step lands the user on the tab it opened, without the browser's scroll,
           // which would carry a stuck tab back to its place in flow. Its place is said
           // before the landing scrolls, so a list running past the window's edge says
           // it even where the landing brings the rest in.
           focusDestination(tab, "move");
-          const all = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')];
+          const first = panels[0]
+            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels[0].id)))
+            : null;
+          const last = panels.at(-1)
+            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels.at(-1)!.id)))
+            : null;
           tab.dispatchEvent(
             new CustomEvent(WALK, {
               bubbles: true,
               composed: true,
               detail: {
                 noun: "Tab",
-                position: all.indexOf(tab) + 1,
-                total: all.length,
-                list: [all[0], all.at(-1)],
+                position: panels.indexOf(open) + 1,
+                total: panels.length,
+                list: [first, last],
               },
             }),
           );
@@ -409,7 +415,8 @@ export const OpenPanel = Command.make(
         // Travel into a hidden panel changed tabs without touching the strip: one
         // quiet highlight on its selected name, while focus stays on the destination.
         // Motion's shared gate answers reduced motion and initial presentation.
-        const name = tab.querySelector(":scope > .lf-tab-name");
+        const name =
+          open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
         if (how === "reveal" && switched && previous && name) backgroundFlash(name);
       }
       if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
@@ -688,6 +695,7 @@ const Tab = (
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
     .children(
       h.span
+        .ref(TabNameRef.at(panel.id))
         .class("lf-tab-name")
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
@@ -757,9 +765,11 @@ const Tab = (
 const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
-  (view: HTMLElement, { host, panels: first }, changes) =>
-    Stream.callback<TabsMessage>((queue) =>
+  (_view: HTMLElement, { host, panels: first }, changes) =>
+    Stream.callback<TabsMessage, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const strip = Option.getOrNull(yield* refs.lookup(StripRef));
         // What the latest draw gives: its panels, and whether the set is the page's
         // navigation. A set that becomes it after it arrived, as when a revision takes
         // away the tab set before it in `main`, says so at once, which a prop change
@@ -785,9 +795,8 @@ const TrackStrip = Mount.makeStream(
               },
               { signal: listening.signal },
             );
-            const strip = view.firstElementChild;
             const sizes = sizeObserver(() => {
-              if (!(strip instanceof HTMLElement)) return;
+              if (!strip) return;
               const style = getComputedStyle(strip);
               const open = panels.find((panel) => !panel.hasAttribute("hidden"));
               Queue.offerUnsafe(

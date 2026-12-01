@@ -93,7 +93,11 @@ def logged_id(page_dir: Path, events: list, value: str, responses: dict) -> str 
     article = "an" if kind[:1] in "aeiou" else "a"
     held = f"{value} is {article} {kind} in this page's log"
     owed = responses.get(value)
-    if owed is None and kind in kinds_declaring("message"):
+    if (
+        owed is None
+        and kind in kinds_declaring("message")
+        and not event.get("no_reply")
+    ):
         owed = thread_obligation(events, responses, value)
         if owed is None:
             thread = build_threads(events, {}).get(thread_names(events)[value])

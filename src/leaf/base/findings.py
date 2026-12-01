@@ -2471,6 +2471,13 @@ _TEXT = {
         f"thread {v['thread']!r} still owes the user an answer, which this message"
         f" doesn't give; {v['answer']} answers it"
     ),
+    "no-reply-nothing-owed": _refuses(
+        _IN_THREAD,
+        lambda at, v: (
+            f"thread {v['thread']!r} has no unanswered update at that reference —"
+            " `--no-reply` only settles an owed update"
+        ),
+    ),
     "not-a-reply": _refuses(
         _VERSION_ANSWERS,
         lambda at, v: (

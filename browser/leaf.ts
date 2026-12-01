@@ -73,9 +73,7 @@ import { createCurrentTarget } from "./runtime/annotations/composing/current-tar
 import {
   createReactionController,
   reactionEmoji,
-  sendReaction,
 } from "./runtime/annotations/reactions.js";
-import { createAnchorPlacement } from "./runtime/annotations/anchor-placement.js";
 import { createAnchorControls } from "./runtime/annotations/anchor-controls.js";
 import { createAnchorTravel } from "./runtime/features/anchor-travel.js";
 import {
@@ -102,8 +100,6 @@ import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/addr
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
-  landInThread,
-  landSent,
   currentLocationThread,
 } from "./runtime/records/thread/landing.js";
 import { createFloatingPanel } from "./runtime/panel/floating-panel.js";
@@ -147,7 +143,6 @@ import { nativeLayers } from "./runtime/dom/keyboard/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
 import { leavesOffered } from "./runtime/host/live-leaves.js";
-import { acceptData, notifyDataSubscribers } from "./runtime/host/data.js";
 import {
   createGoToSequence,
   goToHintLayer,
@@ -274,7 +269,6 @@ async function boot() {
     },
   });
 
-  const anchorPlacement = createAnchorPlacement();
   // Every page marks its commented words, previews their threads under the pointer
   // and opens one on a press, whoever draws its margin.
   const anchorPaint = createAnchorPaint({
@@ -284,9 +278,7 @@ async function boot() {
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => app.overlay?.pointedThread() ?? null,
-    settle: () => anchorPlacement.settle(),
   });
-  anchorPlacement.hearPlaced((change) => anchorPaint.replace(change));
   const drawingPaint = createDrawingInk({
     drawings: () => [
       ...(annotationRenderer?.postedDrawings(threadList()) ?? []),
@@ -355,7 +347,6 @@ async function boot() {
     labelAnchor: anchorLabel,
     invalidateThread: () => app.refreshThread(),
     invalidatePageGeometry: pageGeometry.invalidate,
-    placement: anchorPlacement,
     messageReferenceRoot: chromeRoot,
     draftQuote: composerQuote,
   });
@@ -422,7 +413,6 @@ async function boot() {
     createEngagement,
     targetPickerOpen: () => targets.targetPickerOpen(),
     wireInput: inputs.wireInput,
-    anchorPlacement,
     anchorPaint,
     anchorControls,
     drawingPaint,
@@ -447,10 +437,7 @@ async function boot() {
       restore: (...args) => responseSurface.restoreFab(...args),
       finishPlacement: () => responseSurface.finishPlacement(),
     },
-    landInThread,
-    landSent,
     registerReactSurface: (...args) => reactions.registerReactSurface(...args),
-    sendReaction,
     createMarginProjection: annotationRenderer?.createMarginProjection,
     annotationCommands: {
       designModeActive: designMode.active,
@@ -463,11 +450,7 @@ async function boot() {
       openInPanel: (id) => floatingPanel.openThread(id),
       resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     },
-    state: {
-      prepareActivation: (state) => version.prepareActivation(state),
-      acceptData,
-      notifyDataSubscribers,
-    },
+    prepareActivation: (state) => version.prepareActivation(state),
   });
   if (offlineInteractive) applicationState.setHostAvailable(false);
 
@@ -550,7 +533,6 @@ async function boot() {
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    landInThread,
     threadHere: () => app.threadDestinations.threadHere(),
     threadAtCurrentLocation: () => app.threadDestinations.threadAtCurrentLocation(),
     threadTarget: (id) => app.threadDestinations.threadTarget(id),
@@ -577,7 +559,6 @@ async function boot() {
     responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
     createComment: (command) => app.threadActions.create(command)?.delivery ?? null,
-    landSent,
     wireInput: inputs.wireInput,
     drawingEdits,
   });

@@ -8,9 +8,9 @@ import { loadMarkdown } from "/runtime/lib/markdown.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   islandChange,
-  messageHolding,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
+import { messageHolding } from "/runtime/records/thread/selectors.js";
 
 // Keep the browser loader's real import boundary without putting fixture modules in
 // the shipped widget tree. Every test removes its resolver after the import settles.

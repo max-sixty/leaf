@@ -44,7 +44,6 @@ const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
   RevealedView: { view: View },
   ChoseMoment: { recording: Recording, key: Schema.String },
-  MeasuredChooser: { height: Schema.Number },
 });
 
 const ShowRecording = Command.make(
@@ -87,16 +86,6 @@ const PairMoment = Command.make(
     }),
 );
 
-const SetClearance = Command.make(
-  "SetRecordingChooserClearance",
-  { args: { host: Host, height: Schema.Number } },
-  ({ host, height }) =>
-    Effect.sync(() => {
-      host.style.setProperty("--lf-trace-compare-head-h", layoutPx(height));
-      return Component.noop;
-    }),
-);
-
 const ChooseSource = watchWaRadioGroup("ChooseComparedRecording", (value) =>
   Message.ChoseSource({ index: Number(value) }),
 );
@@ -129,7 +118,10 @@ const Observe = Mount.makeStream(
         paint = nextRender(() => {
           for (const entry of entries)
             for (const box of entry.borderBoxSize)
-              send(Message.MeasuredChooser({ height: box.blockSize }));
+              host.style.setProperty(
+                "--lf-trace-compare-head-h",
+                layoutPx(box.blockSize),
+              );
         });
       });
       size.observe(header, { box: "border-box" });
@@ -193,8 +185,6 @@ export const TraceComparison = Html.component({
         ? $.run(PairMoment.make({ members, source: recording, key }))
         : $;
     },
-    MeasuredChooser: ($, { height }) =>
-      $.run(SetClearance.make({ host: $.props.host, height })),
   },
   view: (h, { selected }) => {
     const { host, members, chooserName, exhibit } = h.props;

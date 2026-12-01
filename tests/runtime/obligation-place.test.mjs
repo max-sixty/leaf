@@ -7,13 +7,14 @@ import {
   readObligations,
   subjectPlace,
 } from "/runtime/records/obligations/place.js";
+import { anchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
   readThreads,
   savedDraftPlace,
-  setThreadPlacements,
 } from "/runtime/records/thread/placement.js";
+import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -755,8 +756,9 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(docObs.places.get("message:e-broad"), innerP);
     assert.equal(docObs.places.get("message:e-quote"), innerP);
 
-    // When the mounted anchor-placement index tracks a thread, regional reads consult it
-    // instead of re-resolving quotes, and signal effects subscribed beforehand wake up.
+    // Once anchorPlacement.read() indexes threads, saved drafts, and the open composer,
+    // regional reads and signal effects subscribed beforehand wake up and consult the
+    // shared quote index instead of re-resolving quotes.
     const outerP = document.getElementById("outer-p");
     const seenBroad = [];
     const seenDraft = [];
@@ -770,57 +772,122 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const stopPending = effect(() => {
       seenPending.push(pendingPlacement()?.place ?? null);
     });
-    setThreadPlacements({
-      placedAt: (id) => (id === "t-broad" ? { place: outerP } : undefined),
-      savedAt: (ctx) => (ctx === "draft-1" ? { place: outerP } : undefined),
-      pendingAt: () => ({ place: innerP }),
+    setAnchoringReady(true);
+    const liveThreads = readThreads().threads;
+    const readWith = ({
+      threads = liveThreads,
+      saved = [],
+      draft = { open: false, anchor: null, about: null, drawing: null },
+    } = {}) => anchorPlacement.read({ threads, saved, draft, actionAnchor: null });
+    const readArgs = {
+      saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
+      draft: {
+        open: true,
+        anchor: { section: "inner-p" },
+        about: null,
+        drawing: null,
+      },
+    };
+    readWith(readArgs);
+    // Re-reading unchanged placements ticks neither thread, draft, nor pending readers.
+    readWith(readArgs);
+    // Moving only the open composer ticks pendingPlacement without waking thread or
+    // saved-draft subscribers.
+    readWith({
+      ...readArgs,
+      draft: {
+        open: true,
+        anchor: { section: "outer-p" },
+        about: null,
+        drawing: null,
+      },
     });
     stop();
     stopDraft();
     stopPending();
-    assert.deepEqual(seenBroad, [innerP, outerP]);
+    assert.deepEqual(seenBroad, [innerP, innerP]);
     assert.deepEqual(seenDraft, [null, outerP]);
-    assert.deepEqual(seenPending, [null, innerP]);
-    assert.equal(placedThread("t-broad")?.place, outerP);
+    assert.deepEqual(seenPending, [null, innerP, outerP]);
+    assert.equal(placedThread("t-broad")?.place, innerP);
     const trackedDoc = readThreads(doc);
     assert.deepEqual(
       trackedDoc.threads.map((t) => t.id),
-      ["t-broad"],
+      ["t-broad", "t-quote"],
     );
-    assert.equal(trackedDoc.places.get("t-broad"), outerP);
-    assert.equal(readObligations(doc).places.get("message:e-broad"), outerP);
-    assert.equal(readObligations(doc).places.get("message:e-quote"), undefined);
+    assert.equal(trackedDoc.places.get("t-broad"), innerP);
+    assert.equal(readObligations(doc).places.get("message:e-broad"), innerP);
 
     // Moving a DOM subtree holding a placed thread between regions invalidates both
     // `readThreads(region)` and `readObligations(region)` even when `placedAt` returns
     // the exact same Element.
     const moved = document.createElement("section");
     moved.id = "moved";
-    doc.append(moved);
+    document.getElementById("outer").append(moved);
     assert.deepEqual(readThreads(moved).threads, []);
     assert.deepEqual(readObligations(moved).user, []);
-    moved.append(outerP);
+    moved.append(innerP);
     assert.deepEqual(
       readThreads(moved).threads.map((t) => t.id),
-      ["t-broad"],
+      ["t-broad", "t-quote"],
     );
     assert.deepEqual(
       readObligations(moved).user.map((item) => item.id),
-      ["message:e-broad"],
+      ["message:e-broad", "message:e-quote"],
     );
 
-    // A tracked thread whose anchor is detached falls back to its connected section,
-    // and leaves regional readings once that section is gone.
-    setThreadPlacements({ placedAt: () => undefined });
+    // A tracked thread whose anchor resolves nowhere (e.g. detached) falls back to its
+    // connected section via `tracks(id)` without re-resolving.
+    const detachedThread = servedThread(
+      [
+        {
+          id: "t-detached",
+          kind: "comment",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text: "Detached on outer.",
+          anchor: { section: "outer", quote: "No longer here.", detached: true },
+        },
+      ],
+      {
+        anchor: { section: "outer", quote: "No longer here.", detached: true },
+        resolved: null,
+      },
+    );
+    publish(
+      [broadAsk, quoteAsk],
+      [...liveThreads, detachedThread],
+      [row(broadAsk), row(quoteAsk)],
+    );
+    readWith({ threads: readThreads().threads });
+    assert.equal(placedThread("t-detached"), undefined);
+    assert.equal(
+      readThreads(doc).places.get("t-detached"),
+      document.getElementById("outer"),
+    );
+
+    // A tracked thread whose quoted text is gone falls back to its connected section
+    // without re-resolving, and leaves regional readings once that section is gone.
+    innerP.textContent = "Rewritten words.";
+    readWith({ threads: readThreads().threads });
+    assert.equal(placedThread("t-broad")?.place, document.getElementById("outer"));
     assert.equal(
       readThreads(doc).places.get("t-broad"),
       document.getElementById("outer"),
     );
     document.getElementById("outer").remove();
+    readWith({ threads: readThreads().threads });
     assert.equal(readThreads(doc).places.get("t-broad"), undefined);
+    assert.equal(readThreads(doc).places.get("t-detached"), undefined);
     assert.equal(readObligations(doc).places.get("message:e-broad"), undefined);
   } finally {
-    setThreadPlacements(null);
+    anchorPlacement.read({
+      threads: [],
+      saved: [],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+    });
+    setAnchoringReady(false);
     document.body.replaceChildren();
   }
 });

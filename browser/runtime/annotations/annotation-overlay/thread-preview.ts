@@ -257,7 +257,7 @@ import type {
 import type { BoxExtent, EndKeeper } from "../../dom/scrolling.js";
 import type { ViewOutlets } from "../../records/thread/thread-card.js";
 import type { renderMarginThread as renderMarginThreadView } from "../../records/thread/inline.js";
-import type { createAnchorPlacement } from "../anchor-placement.js";
+import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Side } from "./comment-placement.js";
 
@@ -328,7 +328,7 @@ export function createThreadPreview({
     thread: ThreadRecord,
     outlets: ViewOutlets,
   ) => { drawn: ReturnType<typeof renderMarginThreadView>; stop: () => void };
-  placedAt?: ReturnType<typeof createAnchorPlacement>["placedAt"];
+  placedAt?: ThreadPlacements["placedAt"];
   scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   openInPanel: (id: string) => unknown;

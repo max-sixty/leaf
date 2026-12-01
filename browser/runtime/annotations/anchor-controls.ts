@@ -48,9 +48,9 @@ import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
-import { placedThread } from "../records/thread/placement.js";
+import { anchorPlacement } from "../records/thread/anchor-placement.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createAnchorPlacement } from "./anchor-placement.js";
+import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { anchorLabel } from "../records/thread/messages.js";
@@ -63,9 +63,7 @@ const missingReference = (id: string | null) => `§ ${id} isn't in the version s
 type VisualAction = { anchor: Anchor; label: string; key: string };
 type VisualActionControl = HTMLButtonElement & { lfAnchor: Anchor };
 
-type AnchorReading = NonNullable<
-  ReturnType<ReturnType<typeof createAnchorPlacement>["read"]>
->;
+type AnchorReading = PlacementReading;
 type ThreadReading = AnchorReading["readings"][number];
 
 export function createAnchorControls({
@@ -74,7 +72,6 @@ export function createAnchorControls({
   labelAnchor,
   invalidateThread,
   invalidatePageGeometry,
-  placement,
   messageReferenceRoot,
   draftQuote,
 }: {
@@ -83,7 +80,6 @@ export function createAnchorControls({
   labelAnchor: typeof anchorLabel;
   invalidateThread: () => unknown;
   invalidatePageGeometry: () => unknown;
-  placement: Pick<ReturnType<typeof createAnchorPlacement>, "hearPlaced">;
   messageReferenceRoot: Element;
   draftQuote: Element;
 }) {
@@ -351,16 +347,19 @@ export function createAnchorControls({
     document.addEventListener("lf-layout", onLayoutInvalidated);
     // A script can move a thread with no widget to announce it, as one that draws its
     // block anew or moves its words into another block does. Placement hears it and
-    // names the threads it placed again (anchor-placement.js, `hearPlaced`), and where
+    // names the threads it placed again (records/thread/anchor-placement.js, `hearPlaced`), and where
     // one of them now seats its note elsewhere than the last render did, a
     // pass seats it there, as a widget's `lf-layout` asks. Words rewritten inside a
     // block, as a counter redrawn each frame, move no seat and ask for none. A thread
     // the last render didn't read is the anchor paint's to present (anchor-paint.js,
     // `replace`).
-    stopHearing = placement.hearPlaced(({ threads }) => {
+    stopHearing = anchorPlacement.hearPlaced(({ threads }) => {
       const moved = threads.some((id) => {
         const was = seated.get(id);
-        return was && !sameSeats(was.seats, seatsOf(was.thread, placedThread(id)));
+        return (
+          was &&
+          !sameSeats(was.seats, seatsOf(was.thread, anchorPlacement.placedAt(id)))
+        );
       });
       if (moved) queueInvalidation();
     });

@@ -2342,7 +2342,7 @@ test("mountChrome.send before the first draw resolves without arming a focus hol
   }
 });
 
-test("defineWidget styles adopts CSS text or CSSStyleSheets on shadow roots and rejects non-shadow widgets", () => {
+test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
   const Plain = Html.component({
     name: "StyledPlain",
     props: Schema.Struct({ ...widgetProps }),
@@ -2372,15 +2372,4 @@ test("defineWidget styles adopts CSS text or CSSStyleSheets on shadow roots and 
     first.shadowRoot?.adoptedStyleSheets[0],
     second.shadowRoot?.adoptedStyleSheets[0],
   );
-
-  const explicit = new CSSStyleSheet();
-  explicit.replaceSync(":host { color: inherit; }");
-  const listTag = `lf-effect-${++tags}`;
-  defineWidget(listTag, Plain, {
-    shadow: true,
-    styles: [explicit, "@layer lf-base { span { font-weight: 600; } }"],
-  });
-  const listed = document.createElement(listTag);
-  assert.equal(listed.shadowRoot?.adoptedStyleSheets.length, 2);
-  assert.equal(listed.shadowRoot?.adoptedStyleSheets[0], explicit);
 });

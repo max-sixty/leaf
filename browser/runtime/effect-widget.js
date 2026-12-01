@@ -28,9 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or `options.styles` (CSS text,
-     a `CSSStyleSheet`, or an array of either), which `defineWidget` compiles once per
-     tag and adopts into each instance's shadow root before first paint.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text
+     compiled once per tag and adopted into each instance's shadow root before first
+     paint).
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -334,19 +334,6 @@ export const widgetProps = { state: Schema.optional(Schema.Unknown) };
 
 
 
-
-// What a shadow widget may pass as `options.styles`: CSS text compiled once per tag, a
-// constructed `CSSStyleSheet`, or an array of either, adopted in order.
-
-
-
-const toSheets = (styles              )                           =>
-  (Array.isArray(styles) ? styles : [styles]).map((entry) => {
-    if (typeof entry !== "string") return entry;
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(entry);
-    return sheet;
-  });
 
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's
@@ -930,7 +917,11 @@ export function defineWidget                                  (
 ) {
   if (styles !== undefined && !shadow)
     throw new TypeError("defineWidget: styles requires shadow: true");
-  const sheets = styles === undefined ? [] : toSheets(styles);
+  let sheet                           ;
+  if (styles !== undefined) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(styles);
+  }
 
 
 
@@ -1032,7 +1023,7 @@ export function defineWidget                                  (
       super();
       if (shadow) {
         const root = this.attachShadow({ mode: "open" });
-        if (sheets.length) root.adoptedStyleSheets = [...sheets];
+        if (sheet) root.adoptedStyleSheets = [sheet];
       }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor

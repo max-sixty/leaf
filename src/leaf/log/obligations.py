@@ -315,9 +315,7 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     return [
         anchor
         for thread in threads.values()
-        if owed_turns(thread)
-        and (anchor := thread["anchor"])
-        and anchor.get("section")
+        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
     ]
 
 

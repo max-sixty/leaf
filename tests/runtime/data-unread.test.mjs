@@ -3,17 +3,13 @@
    runtime test accepts data in the same process. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
 import "/runtime/host/element-integration.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
-const settled = async (element) => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await element.updateComplete;
-};
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("a bound element draws its source only once the page has read it", async () => {
   adoptRegistry({
@@ -29,16 +25,30 @@ test("a bound element draws its source only once the page has read it", async ()
   for (const tag of ["lf-listing", "lf-unbound"])
     customElements.define(
       tag,
-      class extends LeafElement {
-        static properties = { value: { attribute: false } };
-        constructor() {
-          super();
-          this.value = null;
+      class extends HTMLElement {
+        #value = null;
+        #drawn = false;
+        get value() {
+          return this.#value;
         }
-        render() {
-          const revision = this.value?.[0].revision ?? null;
+        set value(next) {
+          this.#value = next;
+          this.#draw();
+        }
+        set state(_next) {
+          if (!this.#drawn) this.#draw();
+        }
+        connectedCallback() {
+          const hosted = !this.dispatchEvent(
+            new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+          );
+          if (!hosted) this.#draw();
+        }
+        #draw() {
+          this.#drawn = true;
+          const revision = this.#value?.[0].revision ?? null;
           draws.push([tag, revision]);
-          return html`${revision ?? "no data"}`;
+          this.textContent = revision ?? "no data";
         }
       },
     );
@@ -49,8 +59,7 @@ test("a bound element draws its source only once the page has read it", async ()
   const unbound = document.createElement("lf-unbound");
   unbound.id = "unbound";
   document.body.append(bound, unbound);
-  await settled(bound);
-  await settled(unbound);
+  await settled();
   // Before the state answer, an empty reading would say "no data" of a source no one
   // has read, and then move what it drew when the text came.
   assert.deepEqual(draws, [["lf-unbound", null]]);
@@ -59,7 +68,7 @@ test("a bound element draws its source only once the page has read it", async ()
   // A first read that brought no state settles the page offline: no answer is coming,
   // so the source holds nothing, and the element says so.
   applicationState.setPhase("offline");
-  await settled(bound);
+  await settled();
   assert.equal(bound.textContent, "no data");
 
   acceptData(
@@ -76,7 +85,7 @@ test("a bound element draws its source only once the page has read it", async ()
     1,
   );
   await notifyDataSubscribers();
-  await settled(bound);
+  await settled();
   assert.deepEqual(draws, [
     ["lf-unbound", null],
     ["lf-listing", null],

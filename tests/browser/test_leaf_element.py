@@ -16,24 +16,36 @@ def test_a_host_updates_and_reconnects_a_portable_element(browser):
 <script type="module">
 try {{
   const {{ shadowStage, whileConnected, threadSurface }} = await import("/runtime/portable-api.js");
-  const {{ LeafElement }} = await import("/runtime/lib/leaf-element.js");
-  const {{ html }} = await import("/vendor/lit.js");
+  const {{ once }} = await import("/runtime/lib/once.js");
+  const {{ keepsText }} = await import("/runtime/lib/keeps.js");
   window.reading = document.querySelector("#reading");
   shadowStage(document.querySelector("#host"), [reading]);
-  customElements.define("host-reading", class extends LeafElement {{
-    static properties = {{ value: {{ attribute: false }} }};
-    setup() {{
-      this.setups = (this.setups ?? 0) + 1;
-      this.connections = [];
-      whileConnected(this, () => {{
-        this.connections.push("connected");
-        return () => this.connections.push("disconnected");
-      }});
+  customElements.define("host-reading", class extends HTMLElement {{
+    #value;
+    #p;
+    #drawn;
+    get value() {{ return this.#value; }}
+    set value(next) {{
+      this.#value = next;
+      if (this.isConnected) this.#draw();
     }}
-    render() {{ return html`<p>${{this.value}}</p>`; }}
-    updated(changed) {{
-      super.updated(changed);
-      this.dispatchEvent(new CustomEvent("drawn", {{detail: {{value: this.value}}}}));
+    connectedCallback() {{
+      if (once(this)) {{
+        this.setups = (this.setups ?? 0) + 1;
+        this.#p = document.createElement("p");
+        this.append(this.#p);
+        this.connections = [];
+        whileConnected(this, () => {{
+          this.connections.push("connected");
+          return () => this.connections.push("disconnected");
+        }});
+      }}
+      if (this.#value !== this.#drawn) this.#draw();
+    }}
+    #draw() {{
+      keepsText(this.#p, this.#value ?? "");
+      this.#drawn = this.#value;
+      this.dispatchEvent(new CustomEvent("drawn", {{detail: {{value: this.#value}}}}));
     }}
   }});
   // The same thread handle can be kept before a host registers a surface.
@@ -62,7 +74,7 @@ try {{
           // Let the connection owner observe departure before returning.
           await Promise.resolve();
           reading.value = 'Away reading';
-          await reading.updateComplete;
+          await Promise.resolve();
         }""")
         assert (
             page.evaluate("reading.querySelector('p').textContent") == "Second reading"

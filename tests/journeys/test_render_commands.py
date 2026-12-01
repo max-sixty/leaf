@@ -602,14 +602,12 @@ def test_render_reads_widget_chrome_where_it_stands(
     add_test_widget(package, "lf-badge", upgrade=True)
     module = package / "widgets" / "lf-badge.js"
     source = module.read_text()
-    starter = "class extends LeafElement {},"
+    starter = "setup() {}"
     assert source.count(starter) == 1
     module.write_text(
         source.replace(
             starter,
-            "class extends LeafElement {\n    setup() {\n"
-            + BADGE_CHROME
-            + "\n    }\n  },",
+            "setup() {\n" + BADGE_CHROME + "\n    }",
         )
     )
     narrow = solid_png(400, 300, (235, 215, 205))

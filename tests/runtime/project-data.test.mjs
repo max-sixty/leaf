@@ -4,9 +4,9 @@ import test from "node:test";
 const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
-const { LeafElement } = await import("/runtime/lib/leaf-element.js");
+const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
+const { CONNECT } = await import("/runtime/lib/widget-events.js");
 await import("/runtime/host/element-integration.js");
-const { nothing } = await import("/vendor/lit.js");
 createDataProjection({ invalidateDom() {} });
 
 test("a widget's marks become its datums, and a nested widget keeps its own", () => {
@@ -98,29 +98,29 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
   const releases = new Map();
   customElements.define(
     "lf-valued",
-    class extends LeafElement {
-      static properties = { value: { attribute: false } };
-      render() {
-        return nothing;
+    class extends HTMLElement {
+      #value;
+      get value() {
+        return this.#value;
       }
-      updated(changed) {
-        super.updated(changed);
-        const value = this.value;
+      set value(next) {
+        this.#value = next;
         const release = Promise.withResolvers();
-        releases.set(value, release.resolve);
-        if (value === "First") release.resolve();
-        this.shown = release.promise.then(() => {
+        releases.set(next, release.resolve);
+        if (next === "First") release.resolve();
+        const shown = release.promise.then(() => {
           const p =
             this.querySelector("p") ?? this.appendChild(document.createElement("p"));
-          p.textContent = value;
+          p.textContent = next;
           p.dataset.lfDatum = "text";
-          this.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+          this.dispatchEvent(new CustomEvent("drawn", { detail: { value: next } }));
         });
+        this.dispatchEvent(new PendingTaskEvent(shown));
       }
-      async getUpdateComplete() {
-        const result = await super.getUpdateComplete();
-        await this.shown;
-        return result;
+      connectedCallback() {
+        this.dispatchEvent(
+          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+        );
       }
     },
   );
@@ -140,7 +140,7 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
   acceptData(reading("newer", "Newer"), 1);
   const newer = notifyDataSubscribers();
   while (!releases.has("Newer")) await new Promise((resolve) => setTimeout(resolve, 0));
-  // The data version waits on the widget's `updateComplete`, which its drawing extends.
+  // The data version waits on the widget's pending drawing.
   const held = document.body.dataset.lfDataVersion;
   releases.get("Older")();
   while (read()[0] !== "Older") await new Promise((resolve) => setTimeout(resolve, 0));
@@ -174,13 +174,22 @@ test("a value the widget holds keeps its revision however many newer ones arrive
   // A widget that keeps drawing the first rows it was handed, as a held reading does,
   // and reports what `report` says it drew.
   let report = (widget) => ({ value: widget.held });
-  class Held extends LeafElement {
-    render() {
-      this.held ??= this.value;
-      return nothing;
+  class Held extends HTMLElement {
+    #value;
+    get value() {
+      return this.#value;
     }
-    updated(changed) {
-      super.updated(changed);
+    set value(next) {
+      this.#value = next;
+      this.held ??= next;
+      this.redraw();
+    }
+    connectedCallback() {
+      this.dispatchEvent(
+        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+      );
+    }
+    redraw() {
       const p =
         this.querySelector("p") ?? this.appendChild(document.createElement("p"));
       if (p.dataset.lfDatum !== "row") p.dataset.lfDatum = "row";
@@ -222,8 +231,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
 
   // The unbound input's words carry no source; Leaf leaves its property to the widget.
   report = () => ({ notes: "authored" });
-  widget.requestUpdate();
-  await widget.updateComplete;
+  widget.redraw();
   assert.deepEqual(
     [widget.notes, row.dataset.lfProjection, row.dataset.lfSource],
     [undefined, "held", undefined],
@@ -233,8 +241,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
   // a value Leaf never set.
   for (const detail of [{ value: widget.held, notes: "authored" }, { value: {} }]) {
     report = () => detail;
-    widget.requestUpdate();
-    await widget.updateComplete;
+    widget.redraw();
     assert.match(widget.querySelector(".lf-error").textContent, /<lf-held/);
   }
   document.body.replaceChildren();

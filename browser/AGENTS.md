@@ -721,14 +721,11 @@ Each port, the change that moves one view to Effect UI, is worth making because 
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
 leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces, and adds to the package interface only the
-  names its component needs.** It exports each module of Effect or Effect UI it needs
-  from Leaf's Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and chooses each
-  name of Leaf's own by the questions in `../packages/AGENTS.md`, "A widget's need of
-  Leaf". A change to `defineWidget` that settles the form ports share chooses its names
-  the same way. The commit of either change lists each name it adds as a call the
-  maintainer may reverse. A port that removes the last use of a `widget-api.js`
-  function or protocol event takes it out of the package interface.
+- **A port deletes the view it replaces, and retires any interface name it leaves
+  unused.** It exports each module of Effect or Effect UI it needs from Leaf's
+  Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and removes from the
+  package interface any `widget-api.js` function or protocol event whose last use
+  it drops.
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the

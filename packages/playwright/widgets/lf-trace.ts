@@ -872,7 +872,6 @@ const Message = UiSchema.TaggedEnum({
   Revealed: { id: Schema.String },
   Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
-  TravelReady: { visit: Schema.Number },
   ReachedMoment: { stands: Schema.Boolean, shown: Schema.Boolean },
 });
 type Msg = typeof Message.Type;
@@ -1397,8 +1396,6 @@ const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
 const ImageToolsRef = Html.ref("Trace.image-tools", "div");
 const MetadataRef = Html.ref("Trace.metadata", "div");
-
-const travelIntents = new WeakMap<object, () => boolean>();
 
 type Update = Component.Update<Model, Msg, TraceEvent, Props>;
 type Issued = Command.Command<Msg | Component.Noop, LeafServices>;
@@ -2028,24 +2025,43 @@ const ChooseScope = watchWaRadioGroup("ChooseTraceScope", (scope) =>
   Message.ChoseScope({ scope }),
 );
 
-// Checks whether a moment visit's capture can bring the viewport into view once it
-// stands: `Renderer.Refs` is available to Commands, not Subscriptions.
-const FinishTravel = Command.make(
-  "FinishTraceTravel",
-  { args: { host: Itself } },
-  ({ host }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
-      const stands =
-        typeof host === "object" && host !== null
-          ? (travelIntents.get(host)?.() ?? false)
-          : false;
-      return Message.ReachedMoment({
-        stands,
-        shown: !viewport || alreadyShown(viewport),
-      });
-    }),
+// The gesture behind a moment chosen from the Moments list, captured as its visit
+// starts. The travel waits for the moment's capture to stand, as a delayed completion
+// does (dom/user-intent.js), and then tells `update` whether that gesture is still the
+// user's latest intent and whether the image already shows whole, so `update` brings
+// the evidence into view only for a user who hasn't moved on. The view issues it on a
+// node of its own, keyed by the visit, so a later visit's gesture replaces an earlier
+// one still waiting, whose Mount closes. The moment's press says it travels, so the
+// scroll it ends in may move the row it was pressed on.
+const HoldTravel = Mount.makeStream(
+  "HoldTraceTravel",
+  { args: { ready: Schema.Boolean } },
+  (_mark: HTMLElement, initial, changes) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const mayArrive = retainUserIntent();
+        let arrived = false;
+        const reached = ({ ready }: typeof initial) =>
+          Effect.gen(function* () {
+            if (arrived || !ready) return false;
+            arrived = true;
+            const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+            Queue.offerUnsafe(
+              queue,
+              Message.ReachedMoment({
+                stands: mayArrive(),
+                shown: !viewport || alreadyShown(viewport),
+              }),
+            );
+            return true;
+          });
+        if (yield* reached(initial)) return;
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.andThen(afterCommit, Effect.asVoid(reached(next))),
+        );
+      }),
+    ),
 );
 
 // A moment naming a saved element lands on its row: the tree opens where the browser
@@ -2685,6 +2701,13 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             .children("Open in Playwright"),
         ),
         h.lazy(MomentList, ctx.moments, index, model.scope, current, quoted),
+        model.travel !== null
+          ? h.span
+              .key(`travel-${model.travel.visit}`)
+              .class("lf-trace-travel")
+              .attr("hidden", "")
+              .onMount(HoldTravel({ ready: !picture.pending }))
+          : null,
       ),
     );
 
@@ -3253,46 +3276,11 @@ export const Trace = Html.component({
   init: ({ props }) => settle(contextOf(props), initialModel(props)),
   // Playback is a clock that runs while the Model plays, and stops as the page hides;
   // while it plays, the frame it waits on and the next few captures decode.
-  // A moment visit holds the user's intent until its capture stands, then reports
-  // whether the gesture still holds and whether the viewport already shows whole.
   subscriptions: ({ props, model }) => {
-    if (!model.playing && model.travel === null) return [];
+    if (!model.playing) return [];
     const ctx = contextOf(props);
     const settled = settle(ctx, model);
     const picture = pictureOf(ctx, settled);
-    const subs: (Subscription.Subscription<Msg> | false | null)[] = [];
-    if (model.travel !== null) {
-      const visit = model.travel.visit;
-      const host = props.host;
-      subs.push(
-        Subscription.make("TraceTravelIntent", [visit], () =>
-          Stream.unwrap(
-            Effect.acquireRelease(
-              Effect.sync(() => {
-                const mayArrive = retainUserIntent();
-                if (typeof host === "object" && host !== null)
-                  travelIntents.set(host, mayArrive);
-                return mayArrive;
-              }),
-              (mayArrive) =>
-                Effect.sync(() => {
-                  if (
-                    typeof host === "object" &&
-                    host !== null &&
-                    travelIntents.get(host) === mayArrive
-                  )
-                    travelIntents.delete(host);
-                }),
-            ).pipe(Effect.as(Stream.never)),
-          ),
-        ),
-        !picture.pending &&
-          Subscription.make("TraceTravelReady", [visit], () =>
-            Stream.fromEffect(Effect.as(afterCommit, Message.TravelReady({ visit }))),
-          ),
-      );
-    }
-    if (!model.playing) return subs;
     const place = picture.place;
     const at = positionOf(place, settled);
     const upcoming = new Map(
@@ -3303,15 +3291,14 @@ export const Trace = Html.component({
           })
         : [],
     );
-    subs.push(
+    return [
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),
       ),
       picture.decoding && decodeFrame(picture.decoding),
       ...[...upcoming.values()].map(warm),
-    );
-    return subs;
+    ];
   },
   update: {
     MeasuredTimeline: ($, { width, font }) => {
@@ -3537,10 +3524,6 @@ export const Trace = Html.component({
       if (!ctx.index) return $.evolve({ pendingInspection: { view } });
       return commit($, withImageView(settle(ctx, $.model), view));
     },
-    TravelReady: ($, { visit }) =>
-      $.model.travel?.visit === visit
-        ? $.run(FinishTravel.make({ host: $.props.host }))
-        : $,
     // A saved element lands on its row (`LandOnRow`). A picture comes to the middle of
     // the window where the user does not already see it whole, as a pane or the floating
     // panel can keep it from them.

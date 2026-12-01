@@ -2397,6 +2397,38 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
   }
 });
 
+test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
+  const Plain = Html.component({
+    name: "StyledPlain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+  }).make({
+    init: () => ({}),
+    view: (h) => h.span.children("ok"),
+  });
+
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Plain, {
+        styles: ":host { display: block; }",
+      }),
+    /styles requires shadow: true/,
+  );
+
+  const stringTag = `lf-effect-${++tags}`;
+  defineWidget(stringTag, Plain, {
+    shadow: true,
+    styles: "@layer lf-base { :host { display: block; } }",
+  });
+  const first = document.createElement(stringTag);
+  const second = document.createElement(stringTag);
+  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
+  assert.equal(
+    first.shadowRoot?.adoptedStyleSheets[0],
+    second.shadowRoot?.adoptedStyleSheets[0],
+  );
+});
+
 test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
   const Props = Schema.Struct({ ...widgetProps });
   const isProps = Schema.is(Props);

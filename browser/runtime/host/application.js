@@ -27,7 +27,7 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { draft } from "../records/drafts.js";
+import { draft } from "../records/draft-delivery.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -98,7 +98,6 @@ import { reportCarried, reportPageError } from "../transport/layer-client.js";
 
 /** What host hands the factory of the margin overlay
  * (annotations/annotation-overlay/margin-projection.js, `createMarginProjection`). */
-
 
 
 
@@ -338,7 +337,6 @@ function createApplication                               (
     stateApplying,
     unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
-    threadPlace: (id) => dependencies.anchorTravel.threadDestination(id),
     arrive: dependencies.anchorTravel.arrive,
     resumeDraft: (context, route) =>
       dependencies.annotationCommands.resumeDraft(context, route),
@@ -420,7 +418,6 @@ function createApplication                               (
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
   });
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
@@ -527,7 +524,6 @@ function createApplication                               (
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
@@ -535,7 +531,6 @@ function createApplication                               (
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,
-    prepareNavigationStep: dependencies.anchorTravel.prepareNavigationStep,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 

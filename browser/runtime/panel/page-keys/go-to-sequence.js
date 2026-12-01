@@ -143,12 +143,12 @@ import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { leavesOffered } from "../../host/live-leaves.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import {
 
   placeThreadEdge,
   readingStepAt,
 } from "../navigation.js";
-
 
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
@@ -205,13 +205,11 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 
 
-
 export function createGoToSequence({
   doors,
   heldByStance,
   openPageMap,
   directDestinations,
-  scrollToElement,
   marginEntries,
   stepReading,
 }             ) {

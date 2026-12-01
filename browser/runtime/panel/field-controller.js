@@ -54,14 +54,9 @@ import { keeps } from "../lib/keeps.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 
-import {
-  loadDraft,
-  mirrorDraft,
-  PAGE_DRAFT,
-  saveDraft,
-  sendMessage,
-  tellDraft,
-} from "../records/drafts.js";
+import { loadDraft, PAGE_DRAFT, saveDraft, tellDraft } from "../records/drafts.js";
+import { mirrorDraft } from "../records/draft-editors.js";
+import { sendMessage } from "../records/draft-delivery.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
@@ -625,7 +620,7 @@ export function createFieldController({
           // and its view goes with it (`paintPanel`); the words go back to the page's
           // draft. Unless the user has opened another view since, the field stands for
           // the page again holding them, and the user who has done nothing since in it
-          // (records/drafts.js, `sendMessage`).
+          // (records/draft-delivery.js, `sendMessage`).
           () => {
             if (getTrailLength() && getTop() !== route) return;
             setCaretToField();

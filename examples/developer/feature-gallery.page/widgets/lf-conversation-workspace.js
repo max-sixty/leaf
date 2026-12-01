@@ -39,8 +39,7 @@ import {
 import { defineWidget } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(`@layer lf-base {
+const styles = `@layer lf-base {
   :host { display:block; height:560px; container-type:inline-size; }
   .workspace { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
     gap:12px; padding:12px; border:1px solid var(--lf-rule); border-radius:8px; }
@@ -73,19 +72,7 @@ sheet.replaceSync(`@layer lf-base {
     .counts { min-height:1lh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   }
 }
-`);
-
-const Dress = Mount.make(
-  "DressConversationWorkspace",
-  {},
-  (/** @type {HTMLElement} */ node) =>
-    Effect.sync(() => {
-      const root = node.getRootNode();
-      if (root instanceof ShadowRoot && !root.adoptedStyleSheets.includes(sheet))
-        root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-      return Component.noop;
-    }),
-);
+`;
 const Host = Schema.instanceOf(HTMLElement);
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -367,7 +354,6 @@ export const ConversationWorkspace = Html.component({
       .children(
         h.div
           .attrs(offerAttributes("div", "toolbar"))
-          .onMount(Dress())
           .attr("role", "group")
           .attr("aria-label", "Reader layout")
           .children(
@@ -530,5 +516,6 @@ function indexReading(host, reread) {
 
 defineWidget("lf-conversation-workspace", ConversationWorkspace, {
   shadow: true,
+  styles,
   inputs: (host, reread) => ({ host, ...indexReading(host, reread) }),
 });

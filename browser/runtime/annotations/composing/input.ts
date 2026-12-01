@@ -73,7 +73,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { rememberWriting } from "../../records/drafts.js";
+import { rememberWriting } from "../../records/draft-editors.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";

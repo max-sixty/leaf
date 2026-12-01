@@ -28,8 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or a sheet it adopts into the
-     root.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text
+     compiled once per tag and adopted into each instance's shadow root before first
+     paint).
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -350,6 +351,7 @@ export const widgetProps = {
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
+
 
 
 
@@ -949,12 +951,17 @@ export function defineWidget                                  (
 
 
    ,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]
-
-
-
-
+  ...[
+    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+  ]
 ) {
+  if (styles !== undefined && !shadow)
+    throw new TypeError("defineWidget: styles requires shadow: true");
+  let sheet                           ;
+  if (styles !== undefined) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(styles);
+  }
 
 
 
@@ -1054,7 +1061,10 @@ export function defineWidget                                  (
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) {
+        const root = this.attachShadow({ mode: "open" });
+        if (sheet) root.adoptedStyleSheets = [sheet];
+      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document

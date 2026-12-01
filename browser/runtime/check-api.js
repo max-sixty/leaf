@@ -97,11 +97,8 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
-export {
-  captureDraftEditing,
-  draftHasContent,
-  draftsWaiting,
-} from "./records/drafts.js";
+export { draftHasContent, draftsWaiting } from "./records/drafts.js";
+export { captureDraftEditing } from "./records/draft-editors.js";
 export {
   focused,
   handBack,

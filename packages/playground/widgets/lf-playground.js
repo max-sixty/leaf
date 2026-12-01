@@ -1936,11 +1936,17 @@ function readForm(host             ) {
     // scrubber, is that widget's inspection and no field, though it stands in the
     // playground's form. A page's own submit or reset button, or an output, stays the
     // page's wherever a script moves it, so the mark excludes only fields. The box this
-    // view draws in is generated too, so the climb passes it. This misses only a field
-    // the author wrote in a nested widget's outlet, which it reads as that widget's; no
-    // page writes one there yet.
-    const generated = control.closest("[data-lf-gen]");
-    if (generated && generated !== box && host.contains(generated)) continue;
+    // view draws in is generated too, so the climb passes it, and stops at an outlet's
+    // authored boundary (`data-lf-authored`) so authored fields moved into a nested
+    // widget's outlet stay part of the playground's form.
+    const boundary = control.closest("[data-lf-gen], [data-lf-authored]");
+    if (
+      boundary &&
+      boundary.hasAttribute("data-lf-gen") &&
+      boundary !== box &&
+      host.contains(boundary)
+    )
+      continue;
     if (!member(control)) continue;
     if (control instanceof HTMLInputElement && UNHELD.has(control.type)) continue;
     if (!NAME.test(control.name))

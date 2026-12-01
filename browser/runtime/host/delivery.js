@@ -15,7 +15,7 @@ import {
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
-import { keepRefusedWords } from "../records/drafts.js";
+import { keepRefusedWords } from "../records/draft-delivery.js";
 
 
 

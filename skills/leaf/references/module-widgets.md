@@ -2,442 +2,266 @@
 
 Read with [module-authoring.md](module-authoring.md).
 
-A widget is its declaration ([packages.md, "A widget"](packages.md#a-widget)), plus an
-Effect UI component defined with `defineWidget` if it draws anything. A widget that
-draws nothing, such as a frame around what the author wrote in it, has no module: its
-declaration states its facts, and its package's stylesheet its look.
+A widget is its declaration ([packages.md, "A widget"](packages.md#a-widget)) plus an
+Effect UI component defined with `defineWidget(tag, component, options)` if it draws
+anything. A CSS-only widget needs no module: its declaration states its facts and its
+package's stylesheet sets its look.
 
-`defineWidget(tag, component, options)` defines the tag as a custom element that mounts
-the component. The header of
-[`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js) describes the
-adapter. Leaf drives that element from outside: on an element whose tag declares
-`verbs` or `inputs`, it sets the widget's state and bound data, hears what the widget
-records and reads what it declares. The component receives Leaf's state as props,
-issues a Command of Leaf's services
-([`/runtime/widget-services.js`](../../../browser/runtime/widget-services.js)) for what
-it asks of Leaf, and declares what Leaf reads off the element. The header of
-`widget-services.js` says what each Command does, which can be less than the function
-or event a reference describes, as `Announce` carries no `rows`. Where no Command of
-Leaf's does what a widget needs, it calls the function or dispatches the event itself,
-from a Command of its own (`Command.make`) that its `update` returns, so a Story that
-sends the message sees the effect. Such a Command takes the nodes it acts on as
-arguments, such as the authored children `inputs` read. `init`, `update` and `view`
-are pure, as in Effect UI: they read the props, Model, message and query results,
-never a node, renderer or cache. So `inputs` returns what they use off the element
-and the author's nodes as data, such as a card's id or the choice the tab kept
-(`keptInTab`), and a node in the props is a handle for a Command or Mount to act on, or for
-the view to set on a node it draws (`.prop("ariaControlsElements", [card])`). Work
-that consults a renderer or a cache, such as rendering a file's lines again once the
-user expands them, is a Command whose result message carries what it made. The Model holds what the user
-is doing in the widget, such as a drag under way, and closes with the root, as when a
-thread view closes or the page reloads ("Building", below). So the Model takes how the
-user set the widget to look, such as a collapsed group or a step, from the tab, and
-keeps it there ([module-state.md, "Where a widget keeps its
-state"](module-state.md#where-a-widget-keeps-its-state)), which also says who owns a
-native disclosure's fold. See [Effect lifetimes](#effect-lifetimes) for where to
-register listeners and observers.
-`/vendor/effect-ui.js` exports only the modules
-[`build/entries/effect-ui/entry.mjs`](../../../build/entries/effect-ui/entry.mjs) names,
-and the bundled widgets' modules show their API in use. This widget records a
-ship-or-hold decision:
+The header of [`/runtime/effect-widget.js`](../../../browser/runtime/effect-widget.js)
+documents `defineWidget`, and
+[`/runtime/widget-services.js`](../../../browser/runtime/widget-services.js) documents
+Leaf's Command services. Leaf drives a widget from outside:
 
-```js
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+- **Props in**: Leaf sets `state` (from `widgetProps`) and bound `options.properties`,
+  and `options.inputs(element, reread, signal)` reads attributes, authored children, and
+  signal-backed page readings into props.
+- **Pure component**: `init`, `update`, and `view` read only props, Model, messages, and
+  query results—never a DOM node, renderer, or cache. Pass authored nodes from
+  `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as
+  `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache is a
+  Command whose result message carries its output.
+- **Commands out**: issue Leaf's Command services (`RecordAction`, `SendDraft`,
+  `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
+  `Command.make` taking the nodes it acts on so Stories still observe the effect.
+- **Where state lives**: the Model holds transient interaction state (such as a drag
+  under way) and closes when the element leaves the page. Durable user choices go through
+  `RecordAction`, and per-tab view preferences (such as a collapsed group or step) go
+  through `KeepInTab` and `keptInTab`
+  ([module-state.md, "Where a widget keeps its state"](module-state.md#where-a-widget-keeps-its-state)).
 
-const CHOICES = [
-  ["ship", "Ship"],
-  ["hold", "Hold"],
-];
-const Message = UiSchema.TaggedEnum({
-  Chose: { value: Schema.String, label: Schema.String },
-});
+`/vendor/effect-ui.js` exports the modules listed in
+[`build/entries/effect-ui/entry.mjs`](../../../build/entries/effect-ui/entry.mjs).
 
-const Verdict = Html.component({
-  name: "Verdict",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Struct({}),
-  message: Message,
-}).make({
-  init: () => ({}),
-  update: {
-    Chose: ($, { value, label }) =>
-      $.run(
-        RecordAction.make({
-          verb: "decide",
-          detail: { value },
-          says: `Chose “${label}”`,
-        }).pipe(Command.asNoop),
-      ),
-  },
-  view: (h) => {
-    const decide = h.props.state?.decide;
-    return h.div.class("choices").children(
-      ...CHOICES.map(([value, label]) =>
-        h.button
-          .attrs(pressAttributes("answer"))
-          .attr("data-lf-part", `choice:${value}`)
-          .attr("aria-pressed", String(decide?.value === value))
-          .attr("aria-disabled", String(!decide?.available))
-          .on("click", Message.Chose({ value, label }))
-          .children(label),
-      ),
-    );
-  },
-});
+## Starting from the starter widget
 
-defineWidget("lf-verdict", Verdict);
-```
+`leaf package init PACKAGE --widget TAG` generates the canonical worked example of a
+recorded choice ([packages.md, "Package reach"](packages.md#package-reach),
+`starter_widget_module` in `src/leaf/pages/packages.py`): a `defineWidget` component
+using `widgetProps`, `RecordAction`, and `pressAttributes` (with role `"answer"`), paired with its
+`registry.json` declaration and `defaults.css` box reservation. The view draws in a
+`data-lf-gen="1"` box before the authored children, which stay where the author put them.
 
-The view draws in a box of its own before the element's authored children, which stay
-where the author put them, and `pressAttributes` marks each button as a control of
-Leaf's answer role (`module-controls.md`). Its declaration puts the question on On Me
-and admits the ids its buttons mark:
+To extend that starter for a decision that waits on On Me and offers commentable parts:
 
-```json
-"lf-verdict": {
-  "description": "A ship-or-hold decision. Put it in an `lf-group` whose label asks the question.",
-  "attributes": {
-    "properties": { "verdict": { "enum": ["ship", "hold"] } },
-    "required": ["id"]
-  },
-  "content": "empty",
-  "verbs": {
-    "decide": { "record": { "attr": "verdict" } }
-  },
-  "awaits": { "value": "decide" },
-  "visual": { "prefixes": ["choice:"] },
-  "example": "<lf-group id=\"release\" label=\"Ship 4.2 today?\"><lf-verdict id=\"verdict\"></lf-verdict></lf-group>"
-}
-```
+- Add `"awaits": { "value": "choose" }` to the declaration and wrap the widget in an
+  `lf-group` whose `label` asks the question.
+- Add `"visual": { "prefixes": ["choice:"] }` to the declaration and
+  ``.attr("data-lf-part", `choice:${value}`)`` on each button so users can comment on
+  individual choices.
+- Pass `says` to `RecordAction.make({ verb, detail, says })` for custom Undo wording.
 
-Its package's stylesheet gives the element the box its row of buttons takes before the
-module draws (`packages.md`, "Seeing it"), and spaces the buttons by the class the view
-writes on their row:
+Among the bundled widgets, `lf-tally` in `packages/default` shows a short widget reading
+page state via `options.inputs`, and `lf-options` shows decorating authored children from
+a shadow root.
 
-```css
-lf-verdict {
-  display: block;
-  min-block-size: var(--lf-line);
-}
+## Props, state, and recording
 
-lf-verdict .choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lf-sp-2);
-}
-```
+- **`state`.** Leaf sets `state` once the tag is defined and on every state change (from
+  this tab, another tab, Undo, or a new version); `widgetProps` declares it. It is
+  immutable and holds each declared verb in its state shape (`module-state.md`,
+  "Declared widget state"), plus:
+  - `available`: whether the user may act now (always `false` inside an exhibit);
+  - `unavailable`: a phrase explaining why not (such as `no agent or server is available`),
+    or `null`;
+  - `undoable`: whether `TakeBack` can undo the action in force (for a per-part verb,
+    `undoable` lives on each entry of `units` instead).
 
-`leaf package init --widget` writes a smaller widget of this kind to start from
-([packages.md, "Package reach"](packages.md#package-reach)), with no question on On Me
-and no comment target. Among the bundled widgets, `lf-tally`
-in the default package is a short one that reads a page reading through
-`options.inputs`, and `lf-options` decorates its authored children from a shadow root.
+  Draw the complete state; Leaf may set an equal state twice. Off Leaf, `state` stays
+  `undefined`.
 
-Each method or property Leaf reads off the widget's element but its keys, margin
-entries and outputs, such as its thread outlets (`threadOutlets`), the component sets
-with `declare(node, {…})` from a Mount on a node its view drew. A member Leaf reads off
-a node the view draws, such as a row's `lfPreview`, the view sets on that node with
-`.prop()`. The header of `effect-widget.js`, "Declarations", says when Leaf reads each.
+- **Bound inputs.** List bound input names in `options.properties`. Leaf sets each as a
+  prop (`module-state.md`, "Bound data and projections") without re-running
+  `options.inputs`, so read bound values from props and pass them to any Mount that
+  tracks deliveries; report drawn data with `drawn`. Leaf sets neither `state` nor bound
+  properties until both have arrived. An unbound `<pre>` data body stays in place among
+  the authored children.
+- **Recording and undoing (`RecordAction`, `SendDraft`, `TakeBack`).** Issue
+  `RecordAction` with `{verb, detail, says?, attempt?}` to record a gesture
+  (`module-state.md`, "Reading and recording state"). Keep verb-specific fields inside
+  `detail` (for a verb with `record`, the record kind's payload from `package-data.md`,
+  "User state"; otherwise the `detail` schema's fields) so none collide with Leaf's
+  `verb`, `says`, or `attempt`. Leaf updates `state` synchronously before the Command
+  completes, so a component drawing from `state` pipes the Command to `Command.asNoop`.
+  Issue `SendDraft` with `{draft, verb, detail, says?}` to record a draft's words under
+  its attempt (`lf-draft` is the worked example), and `TakeBack` with `{verb}` (or
+  `{verb, unit}` for a per-part verb) while `undoable` is true.
+  [`widget-services.js`](../../../browser/runtime/widget-services.js) documents their
+  `admitted`, `refused`, and `unrecorded` results.
+- **`record.property`.** A widget that holds a string value in a property records without
+  `RecordAction`. Declare `{ "attr": "value", "property": "value" }` (plus `"event"` if
+  not `change`) on the verb's `record`, and expose the property in `options.members`
+  (`get` reads the Model; `set` returns the message updating it). Leaf writes the
+  recorded string (or `""` when unset) to the property, records `{value}` when the
+  component emits the event, ignores events fired during its own set or with no value
+  change, and restores the recorded value when unavailable or refused. Leaf does not
+  disable the element, so check `state`'s `available` if you want to prevent transient
+  edits. Undo uses Leaf's own wording (`module-state.md`, "Reading and recording state").
+  The tag may also declare the property as an output (`package-data.md`, "Widget outputs").
+- **A third-party component.** Keep a third-party component on its own tag (so its styles
+  and children match) and render it inside `view` via `Html.customElement`, setting its
+  properties from `state` and Model and mapping its events to messages. The page writes
+  only the declared `lf-*` tag.
 
-A Mount's `changes` hear the args of a draw that differ from the draw before's by the
-args Schema's equivalence. `Schema.Any`, `Schema.Unknown` and `Schema.instanceOf`
-compare with `Equal.equals`, which can read the properties of a DOM node. The adapter
-marks input nodes for identity comparison as described under “Props” in
-`effect-widget.js`. For an arg that holds any other node, use an identity equivalence,
-`Schema.Unknown.pipe(Schema.overrideToEquivalence(Equivalence.strictEqual))`, and a large
-value takes a schema of its fields, unless the Mount must tell apart deliveries
-holding the same data, as one that reports `drawn` must (`module-state.md`, "Marking
-drawn data"). Messages from two Mounts' streams reach
-`update` in no fixed order, so messages whose order matters, such as a pointer's moves
-and its release, come from one Mount.
+## Declarations, views, and failures
 
-The component's own events, which its `events` schema declares and its `update` emits,
-are for the page around it: each reaches the page as a bubbling, composed `CustomEvent`
-named by its lowercased tag. Some of what Leaf hears or reads off the element has no
-prop, Command or declaration, such as `drawn` or `lf-hold`. The
-component dispatches it on the element from a Mount ("Effect lifetimes").
-From that node, `closestAcross(node, tag)`, from the library's
-[`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js), finds the element,
-whether the view draws in its shadow root or beside its authored children, unless the
-node is itself an element of the widget's tag. Dispatch an
-`lf-` event that is about the element on the element, with `bubbles: true` and
-`composed: true`, in addition to any option its entry names, since Leaf listens for it
-at the document and an ancestor element may listen too; `lf-announce` and `lf-error` are
-about no element and go on the window, where they need neither option.
-
-Leaf notices one of these `lf-` events that its listeners will not hear: one that does
-not bubble, or, inside a shadow root, one that is not composed. It reports that as a
-failure of the element that dispatched the event, as it reports an `error` (below),
-and the event has no other effect. It does not notice a `pending-task` or an `error`
-dispatched without `bubbles` and `composed`. Nor does it notice anything inside a
-shadow root other than the element's own or one `shadowStage` builds
-(`module-authoring.md`, "Shadow stages and styles"): there, an event that is not
-composed goes unheard and unreported.
-
-Where an entry says an event carries a promise, the promise is the event's `complete`
-property:
-
-```js
-const hold = new Event("lf-hold", { bubbles: true, composed: true });
-hold.complete = finished;
-element.dispatchEvent(hold);
-```
-
-- **`state`.** Leaf sets it once the tag is defined, and again each time the state
-  changes, whether this tab, another one, Undo or a new version changed it, and the
-  component receives it as its `state` prop, which `widgetProps` declares. It is
-  immutable, and holds each declared verb by name, in the shape `module-state.md`,
-  "Declared widget state", gives. Beside that shape each verb holds `available`,
-  whether the user may act on it now, which a quoted widget's never is;
-  `unavailable`, why they may not, as a phrase the widget can show, such as
-  `no agent or server is available`, or `null` where Leaf gives no reason; and
-  `undoable`, whether `TakeBack` would take back the action in force. A verb with a
-  per-part unit holds `undoable` on each of its `units` instead. The view draws the
-  whole state, and Leaf may set an equal state twice. Off Leaf, `state` stays
-  undefined.
-- **Bound inputs.** The component names each input's property in `properties`, and
-  Leaf's set of it arrives as a prop of that name, as `module-state.md`, "Bound data and
-  projections", describes, where a Mount says what the view drew with `drawn`. A set
-  doesn't read `options.inputs` again, so the component reads the bound value from its
-  props and passes it to any Mount that follows deliveries, and `inputs` derives
-  nothing from it. Leaf
-  sets no property, `state` included, until the widget's state and the data a bound
-  source names have both arrived. A data body the markup binds to nothing arrives with
-  those first sets, and its `<pre>` stays in place among the authored children.
-- **`lf-action`.** The component records a gesture by issuing `RecordAction`, which
-  dispatches `lf-action` on the element, with `{verb, detail, says?, attempt?}`, where
-  `verb` names the verb it records and `says` names the gesture in the widget's words
-  (`module-state.md`, "Reading and recording state"). `detail` is the action's own, in
-  the shape the verb declares: for a verb with a `record`, the payload its record kind
-  sends (`package-data.md`, "User state"), and for any other the fields its `detail`
-  schema names. Those fields are the package's to name, so they
-  stay under `detail`, where none can take the name of Leaf's `verb`, `says` or
-  `attempt`. `attempt` is the id a draft's `send` hands its `deliver`
-  (`module-input.md`, "Text entry and drafts"), so a refusal returns the words to their
-  draft. Leaf has set the resulting `state` before the Command ends, so the gesture's
-  result draws before the browser's next frame. The Command succeeds with `admitted`
-  once the server admits the event, with `refused` where the server refuses it and Leaf
-  sets the server's state again, and with `unrecorded` where nothing recorded it,
-  because the verb is unavailable or the page runs without Leaf. A component that draws
-  from `state` maps each to nothing (`Command.asNoop`). A component sends the words a
-  draft holds as one action by issuing `SendDraft` with `{draft, verb, detail, says?}`,
-  where `draft` is the draft's `ctx`. Leaf records it as `RecordAction` does, under the
-  attempt of the words the draft holds, and the draft reads empty while the action
-  travels. `SendDraft` succeeds with `admitted` once the server admits the action,
-  which settles those words; with `refused` where the draft holds words to send again
-  afterwards, as the words a refusal gave back, which the draft's `watch` hears, or
-  newer ones; and with `unrecorded` where it holds none, as once another tab sent or
-  discarded them. `lf-draft` saves its editor's words this way.
-- **`lf-undo`.** `TakeBack`, with `{verb}`, or `{verb, unit}` for a verb with a
-  per-part unit, where `unit` is the part's id, dispatches `lf-undo` and takes back the
-  action in force there while `undoable` says it may. It succeeds as `RecordAction`
-  does.
-- **`record.property`.** A widget that keeps a value in a property, as a form control
-  does, records with no `RecordAction`. The verb's `record` names the property, as
-  `{ "attr": "value", "property": "value" }` does, and the `event` that reports the
-  user's change, where that event is not `change`. The property is one of the
-  component's `members`: its `get` reads the value off the Model, and its `set` returns
-  the message that puts Leaf's value there. Leaf sets the property to the recorded
-  value, which is a string, or to the empty string while there is none, so the
-  property must take both. The component emits the event as the user changes the
-  value, and Leaf records the property's value, as a string, as the verb's action, with
-  `detail` `{value}`. An event Leaf hears from inside its own set, or while the property
-  holds the recorded value, records nothing, so a component may announce Leaf's set as
-  it announces the user's change. Where the action can't be recorded, as on a quoted
-  widget, or the server refuses it, Leaf sets the property back to the recorded value.
-  `attr` names the attribute in which a page's markup writes the starting value, as for
-  any value record. Leaf neither disables the widget nor makes it inert, so a component
-  that doesn't read the verb's `available` from `state` shows the user's change until
-  Leaf sets the property back. Undo names the action in Leaf's own words
-  (`module-state.md`, "Reading and recording state"). The tag may also declare the
-  property an output for other widgets to read (`package-data.md`, "Widget outputs").
-- **A third-party component.** A component from a third-party library keeps its own
-  tag, since the library's styles and the component's own children find it by that
-  tag. The widget's view draws it, from a binding Effect UI's `Html.customElement`
-  makes of the tag, its properties and its events, so the view sets the library
-  component's properties from `state` and the Model, and maps its events to messages
-  that record as any gesture does. The module imports the library, which defines the
-  tag. The page writes only the declared element, as `<lf-picker id="plan">`, with the
-  attributes its declaration names.
-- **Drawing.** The root mounts once Leaf has made the sets it makes as the element
-  connects, so the first props hold `state` and each bound property, and `init` may
-  start the Model from them. It mounts as `connectedCallback` returns, or at the end of
-  the pass in which Leaf sets `state`; a widget whose bound data Leaf has yet to read
-  draws nothing until the data arrives. A later set draws in Effect UI's flush, a
-  microtask later and before the next frame, and the element says each such draw with a
-  `pending-task` event the page waits for. Drawing that finishes later still, such as a
-  renderer a Mount loads, is said by the Mount with a `pending-task` event of its own on
-  the element, carrying a promise of that drawing. Where one change moves the state of
-  several widgets, Leaf sets a widget's before the state of any widget inside it.
-- **Drawing again unasked.** A draw the component's own messages start, as from a
-  click, a timer or a subscription, lands in Effect UI's flush too, and the element says
-  none of it: no `pending-task`, no `lf-commands` and no `lf-layout`. Leaf promises it
-  no order among the page's other drawing. Where Leaf must read something again after
-  such a draw, the Mount that states it says so on each change of what it reads, as
-  `lf-commands` and `lf-layout` below and `drawn` (`module-state.md`, "Marking drawn
-  data") describe.
-- **`lf-connect`.** The element dispatches it as it connects, and Leaf makes the sets
-  it can before `dispatchEvent` returns; the element mounts once Leaf has made its sets
-  ("Drawing"). Leaf cancels the event where it will set `state`, at once or when the
-  state and bound data arrive. On an element whose tag declares no verbs, `state` is
-  empty and says its inputs are set. Leaf also gives the open shadow root of a widget
-  drawn with `shadow: true` the page's styles and comment support.
-- **`lf-hold`.** A widget in which the user holds something, as through a drag, a
-  keyboard grab or a scrub, dispatches an `lf-hold` event as the hold starts, from the
-  Mount that follows the gesture, since no Command says one. It carries a promise the
-  Mount settles as the hold ends, is cancelled, or the element leaves the page. Until
-  the promise settles, Leaf applies no revision and takes nothing back with Undo, so
-  nothing replaces the nodes under the user's hand. A promise never settled keeps both
-  waiting until the page is loaded again. Leaf goes on setting `state` meanwhile.
-- **`lf-defer`.** An element whose own code rewrites its nodes for a while, as a drag
-  that moves them does, dispatches `lf-defer` with a promise: Leaf counts a `state` it
-  set meanwhile as drawn only once the promise settles, and reads the page again then.
-  The element `defineWidget` defines draws every set as it arrives, so a component draws
-  a gesture's progress from its Model, as a slider previewing its value does, and says
-  no `lf-defer`. Where a Mount builds an editor in place of drawn words, the view draws
-  nothing in the editor's box, so no set redraws over it.
-- **`lf-commands`.** The widget's keys are the `lfCommands` scope its view states
-  with `Keys` on the node they apply in, built from its Model (`module-input.md`,
-  "Commands and keyboard routes"). A row presses a `control` the view drew, named by a
-  selector, or sends a `message`, which reaches the `update` of the instance that drew
-  the row, as a click's message does. After each draw a set of `state`, an input or a
-  member starts, the element says `lf-commands` with a `detail` of `{ within: true }`,
-  so Leaf reads again the rows of every scope declared on the element or inside it. `page check --render`
-  reports an element whose `lfCommands` Leaf never read (`unread-commands`). Leaf
-  reports a declaration it refuses as the element's failure.
-- **Margin entries.** The actions and statuses Leaf draws beside the widget in the
-  margin and in Page Map are a contribution its view states with `Margin`, built from
-  its Model, whose actions each send a `message` when pressed
-  (`module-annotations.md`, "Margin contributions").
-- **Outputs.** The values the widget holds for other widgets to read are what its
-  view states with `Outputs`, from its Model and props (`package-data.md`, "Widget
-  outputs").
-- **`lf-walk`.** A widget whose keys step the user through something of its own, as a
-  diff's do through its hunks, says where each step landed with an `lf-walk` event from
-  the step's `run` (`module-input.md`, "Walks").
-- **`lf-layout`.** When the element says it, Leaf reads again whatever it measured or
-  read inside the element, such as which parts are comment targets and which outlets the
-  element offers its threads (`module-annotations.md`, "Widget-local Thread placement").
-  `declare` says it for each member but keys and `lfPreview`, such as `lfParts`, and
-  the element says it after each draw a set starts where the component declares parts. After a draw of
-  its own messages that rearranges what it holds without changing its size, as a view
-  swap does, the component says it from the Mount that hears the draw.
-- **`error`.** A root that fails, or an `options.inputs` that throws, reports the
-  failure as the
-  element's `error`, an `ErrorEvent` named `error` whose `error` property is the
-  failure. Leaf reports it to the agent as a page error naming the widget, which fails
-  `page check`. Leaf's failure box stands beside the authored children, which stay
-  visible. A later successful reading of the inputs removes the box; a root that failed
-  stands failed until the element connects again. For a failure nothing throws, such
-  as a data body the widget won't read, `options.inputs` throws, or a Mount dispatches
-  an `error` on the element. A Mount that shows a failure of what it draws with the
-  library's `failSoft` leaves the box until a set starts the next draw, which removes it.
-- **`lf-error`.** Words that tell the user something they did has not taken
-  (`module-scroll-and-motion.md`, "Notices and spoken words").
-- **Building.** The element mounts the component as it connects, keeps its root when
-  it moves, and closes the root, with its Model, a microtask after it leaves the page,
-  so the component needs no first-connection guard. A quoted widget's rules are in
-  `module-authoring.md`, "Upgrade".
-- **Startup.** `lf-presentation` and `lf-page-interface` on `document`
-  (`module-authoring.md`, "Startup and presentation").
-- **A stroke drawn on it.** `lf-inspect` (`module-input.md`, "Pointer presses").
-- **On Me and comment targets.** `options.statics` sets the class's static members:
-  `static answered` says whether its question is answered and `static answerWords`
-  words the answer (`module-state.md`, "Declared widget state"). `data-lf-part` marks
-  each comment target a light view draws; a widget drawn with `shadow: true` gives
-  them as the element's `lfParts`, which `declare(node, {lfParts})` states, since Leaf
-  reads no mark inside a shadow root (`module-annotations.md`, "Visual parts").
-- **A box it scrolls.** `data-lf-scroll` marks a box the element makes scroll, and
-  with a name makes it a reading region (`module-scroll-and-motion.md`, "Reading
-  regions").
-- **The page's views.** An element whose members (`views`) are the page's own views,
-  as the first tab set in `main` is, wears `data-lf-page-views` for as long as it is.
-  Leaf then names the member it shows in the address, by the member's id. A member
-  the element shows itself (`keepView`, `module-state.md`, "State only this tab
-  keeps") is the user's step, as a followed link is: Leaf adds a history entry for it,
-  and the entry the user leaves keeps where they were. A member something reveals
-  renames the entry the user is on, unless that entry's fragment already names a place
-  inside the member, and arriving at an address with no fragment renames its entry too.
-  Back or Forward to an entry whose fragment names a place inside another member
-  reveals that member, and returns the user to where they were on the entry.
-- **Previews, spoken words and a Copy control.** `lfPreview()`, `lf-preview` and
-  `lf-preview-ended` (`module-previews.md`), `lf-announce` and `data-lf-quiet`
-  (`module-scroll-and-motion.md`, "Notices and spoken words"), and `data-lf-copy`,
-  `lfCopy()` and `lfBar` (`module-reading.md`, "Code").
-- **Its name, the parts a link reaches, its threads and its revisions.** `lfWord()` and
-  `lfSays()` (`module-reading.md`, "Naming"), `lfRevealDatum()`, `lfElementsFor()`,
-  `lfDataDatum()` and `lfDatumLabel()` (`module-reading.md`, "Following a reference"),
-  `threadOutlets()` and an outlet's `lfHold` (`module-annotations.md`, "Widget-local
-  Thread placement"), and `static lfPatch`
-  (`module-authoring.md`, "Revisions"), which `options.statics` sets.
-- **Words it writes.** Words the widget writes into the page are the page's: the user
-  can comment on them, and a version comparison, which reads each version's source,
-  never shows them as a change. The box the view draws in by default is marked
-  `data-lf-gen="1"`, which sets its words apart from the author's: `named()` leaves
-  them out, and a comment's quote doesn't run across them into the author's words. A
-  widget drawn with `shadow: true` marks the element holding such words
-  `data-lf-gen="1"` itself, such as a count after an authored sentence. A view that
-  places the author's nodes among what it draws, as a playground places the author's
-  fields in the form it draws, places them in an element it draws with
-  `h.div.onMount(Outlet({ nodes }))` from `/runtime/effect-widget.js`, and draws
-  nothing else inside it. The outlet gives them back as it leaves and marks itself the
-  author's, so what it holds, bare words included, stays the author's words; its
-  `inputs` reads the element's children with `authoredChildren`, which puts
-  each node an outlet holds back where the author wrote it. Words in a
-  generated control, such as its label, or in a generated box of controls
-  (`module-controls.md`) are apparatus: they take no comment, and a printed page drops
-  the control or box. Marked `data-lf-said`, an element keeps words that are the page
-  speaking, as a pick mark reading "selected" does: they take comments and print.
-  Marked `data-lf-echo`, it keeps words that copy what the page says elsewhere, such as
-  a worker's name: they print and take no comment, which the user leaves where the page
-  says them.
+- **View declarations (`Keys`, `Margin`, `Outputs`).** State keyboard scopes with `Keys`
+  (`module-input.md`, "Commands and keyboard routes"; rows press a `control` selector or
+  send a `message` to `update`), margin entries with `Margin`
+  (`module-annotations.md`, "Margin contributions"; actions send a `message`), and widget
+  outputs with `Outputs` (`package-data.md`, "Widget outputs").
+- **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
+  element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
+  widget) with `declare(node, {…})` from a Mount on a drawn node; `effect-widget.js`,
+  "Declarations", says when Leaf reads each. Set node-level hooks (such as `lfPreview`)
+  with `.prop()` in `view`. Set class statics with `options.statics`: `static answered`
+  and `static answerWords` (`module-state.md`, "Declared widget state"), and
+  `static lfPatch` (`module-authoring.md`, "Revisions").
+- **Comment targets and scroll boxes.** Mark commentable light-DOM parts with
+  `data-lf-part`; in `shadow: true`, expose them via `declare(node, {lfParts})`
+  (`module-annotations.md`, "Visual parts"). Mark a scrollable box with `data-lf-scroll`
+  (named for a reading region; `module-scroll-and-motion.md`, "Reading regions").
+- **Words it writes.** Words a widget writes into the page take comments and never appear
+  as diffs across versions. By default `defineWidget` draws in a `data-lf-gen="1"` box so
+  `named()` skips those words and quotes don't cross into authored text; with
+  `shadow: true`, mark generated elements `data-lf-gen="1"` yourself. To interleave
+  authored children inside drawn markup (such as a playground's form fields), place them
+  in `h.div.onMount(Outlet({ nodes }))` from `/runtime/effect-widget.js` with no other
+  children, and read authored children in `options.inputs` via `authoredChildren` so
+  those nodes stay the author's words and return on unmount. Words in generated controls
+  (`module-controls.md`) are apparatus (uncommentable, dropped in print). Mark
+  page-speaking generated words (like a `"selected"` pick mark) `data-lf-said` (commentable
+  and printed), and repeated copies of text said elsewhere `data-lf-echo` (printed,
+  uncommentable).
+- **The page's views.** When a `views` widget holds the page's top-level views (such as
+  the first tab set in `main`), Leaf marks it `data-lf-page-views` and reflects the active
+  member's id in the URL fragment. User view switches via `keepView`
+  (`module-state.md`, "State only this tab keeps") push a history entry and preserve scroll
+  position; programmatic reveals rename the current entry unless its fragment already
+  targets inside that member. Back/Forward reveals the member holding the target fragment.
+- **`error`.** If a component root fails or `options.inputs` throws, Leaf displays a
+  failure box beside the visible authored children and dispatches an `ErrorEvent` named
+  `error` on the element, which fails `page check`. A later successful `inputs` read
+  clears the box; a failed root stays failed until reconnected. For non-throwing failures
+  (such as an unreadable data body), throw from `options.inputs` or dispatch `error` from
+  a Mount; a Mount using `failSoft` from `failure.js` shows its box until the next set
+  redraws.
+- **Component events.** Events declared in the component's `events` schema and emitted
+  from `update` reach the surrounding page as bubbling, composed `CustomEvent`s named by
+  their lowercased tag.
+- **Other hooks** (described in their owning references):
+  - Startup and strokes: `lf-presentation`, `lf-page-interface`
+    (`module-authoring.md`, "Startup and presentation"), `lf-inspect`
+    (`module-input.md`, "Pointer presses").
+  - Previews, notices, Copy: `lfPreview()`, `lf-preview`, `lf-preview-ended`
+    (`module-previews.md`); `lf-announce`, `data-lf-quiet`, `lf-error`
+    (`module-scroll-and-motion.md`, "Notices and spoken words"); `data-lf-copy`,
+    `lfCopy()`, `lfBar` (`module-reading.md`, "Code").
+  - Naming, references, threads: `lfWord()`, `lfSays()` (`module-reading.md`, "Naming");
+    `lfRevealDatum()`, `lfElementsFor()`, `lfDataDatum()`, `lfDatumLabel()`
+    (`module-reading.md`, "Following a reference"); `threadOutlets()`, `lfHold`
+    (`module-annotations.md`, "Widget-local Thread placement").
 
 ## Effect lifetimes
 
-- A listener on an outside source lasts as long as what it listens to stays the same, as
-  in Effect UI. Use a Subscription for a source that needs no node and whose reports
-  `update` decides on: a media query such as `print`, the tab's visibility or an event
-  on `document`, through `HtmlSubscription`'s sources, such as `onMediaQuery`, or a
-  stream of the component's own, keyed by the props it follows (`Subscription.make(name,
-  deps, build)`), which restarts only when those props change. Its message says what the
-  source reported, and the Model keeps that where the view draws from it. A guard that
-  lasts while the Model is in some state, such as a `beforeunload` warning while a draft
-  is unsaved, is a Subscription that `subscriptions` returns only while that state
-  holds. A Subscription built from a stream of its own starts after the first draw, so a
-  `pending-task` that must hold that draw comes from a Mount the draw issues, such as
-  `HoldPresentation` (module-state.md, "Asynchronous reads"), whatever node it stands on.
-- A change no signal carries in what `options.inputs(element, reread, signal)` reads off
-  the page, such as an authored node's attribute or children, reaches the component
-  through a listener or observer that `inputs` registers and that only calls
-  `reread()`. The reading decides what to listen to, as an outline observes the ids of
-  the headings it read, so the listener lasts one reading: pass it the signal, which
-  aborts before the next reading and when the root closes, or use the signal to stop
-  an observer or ignore an expired async callback.
-- Use a query for a value the view draws that an asynchronous read of the props or Model
-  gives, such as a source's highlighted lines, as `module-state.md`, "Asynchronous
-  reads", shows.
-- Use a Mount for work that needs a node, such as measuring the view, running an editor,
-  listening to an authored child and sending messages to `update`, or hearing a press on
-  a drawn strip whose meaning depends on where along the strip it falls, which a view
-  handler's payload, holding no target or box, can't say. Attach the Mount to a node the
-  view drew, and pass an authored node it works on as an arg. Listen in the Mount's
-  scope for an outside event that bears only on the Mount's own work, such as a window's
-  `resize` that makes it measure again, or the reader's press, wheel, touch or key in a
-  box it scrolls, which makes it stop scrolling. The Mount sends a message only where
-  `update` needs the result, such as the new measurement.
-- A Mount starts once the draw that issues it has committed, or before it with
-  `beforeCommit`. One a connection's first draw issues can start before
-  `defineWidget` holds that root, and a member then reads the Model the last root
-  ended with, or nothing.
-  Later args that differ reach `changes` as their draw patches the Mount's node, once
-  the node's children stand and before the rest of the view does, and a busy reader
-  may skip args a newer draw replaced. So work in `changes` that reads what the draw
-  writes outside the Mount's node, or tells another reader to, waits a microtask
-  first, as `Keys` and `Outputs` in `effect-widget.js` do. Work that waits on what a
-  draw starts begins in the `changes` that hears that draw, as a frame's `load`
-  listener does once the draw has written the frame's `srcdoc`. A measurement of
-  geometry that another draw sets waits for that draw to commit. `readings/effect-root.ts`
-  gives the order of an update's Commands and the Mounts its draw starts.
+- **Subscription**: use for outside sources that need no DOM node and feed `update`
+  (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
+  `Subscription.make(name, deps, build)` stream). Conditional guards (like `beforeunload`
+  while unsaved) are Subscriptions returned only while that Model state holds. Because
+  custom-stream Subscriptions start after the first draw, any `pending-task` that must
+  hold first presentation belongs in a Mount (such as `HoldPresentation`;
+  `module-state.md`, "Asynchronous reads").
+- **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
+  as an authored child's attributes), register a listener or observer inside `inputs`
+  that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
+  and when the root closes.
+- **Query**: use for async derived values rendered by `view` (such as highlighted source
+  lines; `module-state.md`, "Asynchronous reads").
+- **Mount**: use for work needing a DOM node (measuring, hosting an editor, listening to
+  authored children, or coordinate-sensitive pointer hits). Attach it to a drawn node,
+  pass authored nodes as args, and keep purely local listeners (like `resize` or scroll
+  cancellation) inside the Mount's scope, messaging `update` only when Model state needs
+  the result.
+- **Mount `changes` and ordering**: `changes` fires when args change under their Schema's
+  equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
+  `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
+  identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
+  `Schema.Unknown.pipe(Schema.overrideToEquivalence(Equivalence.strictEqual))`, and give
+  large values a field schema unless equal deliveries must be distinguished (as `drawn`
+  must; `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in
+  no fixed order, so keep order-sensitive events (such as pointer moves and release) in
+  one Mount.
+- **Mount timing**: a Mount starts after its draw commits (or before with `beforeCommit`).
+  On a connection's first draw, it can start before `defineWidget` stores the root, so a
+  member read then sees the previous root's Model or nothing. Later `changes` run as the
+  Mount's node is patched (before the rest of the view commits, and may skip superseded
+  draws), so `changes` work that reads outside the Mount's node or notifies another
+  reader waits a microtask first (as `Keys` and `Outputs` do). Work waiting on an
+  attribute a draw sets (like an iframe's `srcdoc` `load`) starts in `changes`; geometry
+  measurements wait for the draw to commit. `readings/effect-root.ts` documents update
+  Command and Mount ordering.
+
+## Low-level widget protocol
+
+This section describes the underlying custom-element transport protocol for widgets
+written without `defineWidget`, Mounts dispatching lifecycle events directly, and
+non-Effect hosts. Standard `defineWidget` components use `RecordAction`, `SendDraft`,
+`TakeBack`, `Keys`, `Margin`, `Outputs`, and `declare` instead.
+
+- **Dispatching `lf-` events.** From a Mount node, find the host element with
+  `closestAcross(node, tag)` from
+  [`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js). Dispatch element-scoped
+  `lf-` events on the element with `{ bubbles: true, composed: true }` (except
+  `lf-announce` and `lf-error`, which go on `window` without either option). Leaf reports
+  any non-bubbling `lf-` event—or non-composed one inside the element's shadow root or a
+  `shadowStage`—as an element failure and ignores it (this check does not apply to
+  `pending-task`, `error`, or other shadow roots). Events carrying a promise attach it as
+  `complete`:
+
+  ```js
+  const hold = new Event("lf-hold", { bubbles: true, composed: true });
+  hold.complete = finished;
+  element.dispatchEvent(hold);
+  ```
+
+- **Building.** `defineWidget` mounts the component on connect, preserves its root across
+  DOM moves, and closes the root (and its Model) a microtask after disconnect, so no
+  first-connection guard is needed. Quoted-widget rules are in
+  `module-authoring.md`, "Upgrade".
+- **Drawing.** The root mounts once Leaf finishes its connect-time sets (`state` and
+  bound properties), as `connectedCallback` returns or when Leaf sets `state`; widgets
+  waiting on bound data draw nothing until it arrives. Later sets draw in Effect UI's
+  microtask flush before the next frame, with the element dispatching a `pending-task`
+  event the page waits for. Async Mount drawing dispatches its own `pending-task` carrying
+  its promise. When one update changes nested widgets, Leaf sets outer `state` before
+  inner `state`. Component-initiated draws (from clicks, timers, or Subscriptions) land
+  in the same flush without automatic `pending-task`, `lf-commands`, or `lf-layout`
+  events; if Leaf must reread declarations after one, dispatch them from a Mount (or
+  report `drawn`; `module-state.md`, "Marking drawn data").
+- **`lf-connect`.** Dispatched on connect so Leaf can make connect-time sets before
+  `dispatchEvent` returns. Leaf cancels the event when it will set `state` (immediately
+  or once state and bound data arrive); for verb-less tags, an empty `state` signals that
+  inputs are set. Leaf also injects page styles and comment support into the open shadow
+  root of a `shadow: true` widget.
+- **`lf-action`.** The event `RecordAction` and `SendDraft` dispatch on the element with
+  `{verb, detail, says?, attempt?}`, where `attempt` ties a draft's `send` to its
+  refusal recovery (`module-input.md`, "Text entry and drafts").
+- **`lf-undo`.** The event `TakeBack` dispatches with `{verb}` or `{verb, unit}`.
+- **`lf-hold`.** Dispatched from a Mount with a `complete` promise while the user holds an
+  active drag, grab, or scrub; settle it on end, cancel, or disconnect. While unsettled,
+  Leaf defers revisions and Undo so nodes under the user's hand are not replaced (while
+  still setting `state`).
+- **`lf-defer`.** Dispatched with a `complete` promise by imperative elements rewriting
+  their own nodes: Leaf delays marking `state` as drawn and re-reading the page until it
+  settles. `defineWidget` components drive gesture previews from Model and omit `lf-defer`
+  (and leave an editor mount's container empty so redraws don't overwrite it).
+- **`lf-commands`.** Dispatched with `{ within: true }` after set-driven draws so Leaf
+  rereads `lfCommands` scopes on or inside the element (`page check --render` reports
+  `unread-commands` if never read, and refuses malformed scopes as element failures).
+- **`lf-layout`.** Tells Leaf to re-read element measurements, parts, and thread outlets
+  (`module-annotations.md`, "Widget-local Thread placement"). `declare` dispatches it
+  automatically (except for keys and `lfPreview`), as does `defineWidget` after set-driven
+  draws declaring parts. Dispatch it from a Mount after component-driven draws that
+  rearrange parts without resizing.
+- **`lf-walk`.** Reports a widget's own step landing (`module-input.md`, "Walks").
+- **`lf-error`.** User-facing notice that an action did not take
+  (`module-scroll-and-motion.md`, "Notices and spoken words").

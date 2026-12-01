@@ -201,6 +201,7 @@ import { boxMotion } from "../../dom/box-motion.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
@@ -309,7 +310,6 @@ import { errorOver } from "../../transport/errors.js";
 
 
 
-
 // A margin card's reply box.
 const REPLY_BOX = `.lf-thread-reply ${TEXT_FIELD}`;
 
@@ -325,12 +325,10 @@ export function createThreadPreview({
   inventory,
   renderMarginThread,
   placedAt = placedThread,
-  scrollToElement,
   openPageThread,
   openInPanel,
   onClose,
 }
-
 
 
 

@@ -74,7 +74,11 @@ import { railEdge, railStandsBeside } from "../margin-layout.js";
 import { pointBand } from "../../../readings/pointed-place.js";
 import { keeps, roomPx } from "../../../lib/keeps.js";
 import { pageScroller } from "../../../dom/scrolling.js";
-
+import {
+  scrollToElement,
+  scrollToPassage,
+  scrollToRange,
+} from "../../../features/anchor-travel.js";
 
 
 
@@ -100,17 +104,7 @@ export function createFloatingResponsePlacement({
   response,
   positioned,
   dismiss,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
 }
-
-
-
-
-
-
-
 
 
 

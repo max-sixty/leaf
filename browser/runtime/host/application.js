@@ -117,7 +117,6 @@ import { reportCarried, reportPageError } from "../transport/layer-client.js";
 
 
 
-
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
 
@@ -338,7 +337,6 @@ function createApplication                               (
     stateApplying,
     unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
-    threadPlace: (id) => dependencies.anchorTravel.threadDestination(id),
     arrive: dependencies.anchorTravel.arrive,
     resumeDraft: (context, route) =>
       dependencies.annotationCommands.resumeDraft(context, route),
@@ -420,7 +418,6 @@ function createApplication                               (
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
   });
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
@@ -527,7 +524,6 @@ function createApplication                               (
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
@@ -535,7 +531,6 @@ function createApplication                               (
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,
-    prepareNavigationStep: dependencies.anchorTravel.prepareNavigationStep,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 

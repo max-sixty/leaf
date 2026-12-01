@@ -1107,7 +1107,7 @@ export function createFloatingPanel({
   // A thread lands the user in its reply (`focusView`), or on the thread itself
   // (`part`), as the thread a send starts does. A thread opened where the user stands,
   // as a send's is, passes `travel: false` to a package's reader, so its route adds no
-  // Back step (features/anchor-travel.js, `prepareNavigationStep`).
+  // Back step (records/history.js, `prepareNavigationStep`).
   function open(
     route            ,
     {

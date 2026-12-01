@@ -4,8 +4,9 @@
    so the call reaches the Leaf that hosts that element. A test or a story provides a
    fake instead (`X.toLayer(fn)`), with no page.
 
-   This module loads in any document (portable-api.js) with no host imports, so a
-   portable widget draws on a page without Leaf.
+   This module and the services it re-exports load in any document (portable-api.js),
+   so a portable widget draws on a page without Leaf: `host/leaf-services.js` says what
+   they may import and what each does there.
 
    Each service makes one of the widget protocol's calls (module-widgets.md) or
    does what a function of Leaf's does, as its entry says:

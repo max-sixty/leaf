@@ -8,7 +8,11 @@
    This module loads in any document (portable-api.js), so a portable widget draws on a
    page without Leaf: it imports statically only what portable-api.js re-exports, the
    library (`lib/`) and `host/mounted.js`, which imports nothing, and imports nothing
-   dynamically. */
+   dynamically. A service either speaks the widget protocol, which a page without Leaf
+   hears nothing of, or calls what portable-api.js exports, or reads the application
+   `mounted()` gives, as `mountApplication` sets it, and where that is null does
+   nothing, or fails where it asks for an answer. Each runs in the task of the input
+   that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";

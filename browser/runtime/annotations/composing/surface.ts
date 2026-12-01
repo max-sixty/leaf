@@ -151,6 +151,7 @@ import { anchorLabel, draftLine, draftWords } from "../../records/thread/message
 import { landInThread } from "../../records/thread/landing.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
@@ -164,7 +165,6 @@ import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
@@ -205,9 +205,6 @@ type ResponseOptions = Pick<
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
   markAt?: ((x: number, y: number) => string | null) | undefined;
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
-  scrollToRange: ReturnType<typeof createAnchorTravel>["scrollToRange"];
   visualActionAnchor: ReturnType<typeof createAnchorControls>["visualActionAnchor"];
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
@@ -233,9 +230,6 @@ export function createResponseSurface({
   threadTarget,
   currentTarget,
   markAt,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -492,9 +486,6 @@ export function createResponseSurface({
       },
       positioned: answerFabPosition,
       dismiss: () => letGoOfFab(),
-      scrollToElement,
-      scrollToPassage,
-      scrollToRange,
     }) ?? null;
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current

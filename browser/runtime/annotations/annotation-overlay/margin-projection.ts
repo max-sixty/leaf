@@ -132,6 +132,7 @@ import {
 import { holdFocus } from "../../dom/focus-holds.js";
 import { onPressAway } from "../../dom/press.js";
 import { focusByKey, focusKey } from "../../records/carry.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 
 import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
@@ -233,7 +234,6 @@ export function createMarginProjection({
   pageMapDialogContains,
   renderMarginThread,
   marksFor,
-  scrollToElement,
   openInPanel,
 }: Omit<PreviewDependencies, "onClose" | "placedAt"> & {
   refreshInventory: ReturnType<typeof createAnnotationInventory>["collect"];
@@ -275,7 +275,6 @@ export function createMarginProjection({
   const card = createThreadPreview({
     inventory,
     renderMarginThread,
-    scrollToElement,
     openPageThread,
     openInPanel,
     onClose: closedPreview,

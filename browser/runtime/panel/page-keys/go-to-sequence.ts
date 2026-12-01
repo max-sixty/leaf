@@ -140,13 +140,13 @@ import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { leavesOffered } from "../../host/live-leaves.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import {
   type createNavigation,
   placeThreadEdge,
   readingStepAt,
 } from "../navigation.js";
 import type { createFloatingPanel } from "../floating-panel.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -194,7 +194,6 @@ type GoToOptions = {
   heldByStance: (element: Element) => boolean;
   openPageMap: () => unknown;
   directDestinations: () => readonly Command[];
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   marginEntries: {
     visibleMarginEntries: () => HTMLElement[];
     activateMarginEntry: (element: HTMLElement) => unknown;
@@ -208,7 +207,6 @@ export function createGoToSequence({
   heldByStance,
   openPageMap,
   directDestinations,
-  scrollToElement,
   marginEntries,
   stepReading,
 }: GoToOptions) {

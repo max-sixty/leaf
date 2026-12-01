@@ -60,31 +60,28 @@ import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
+import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
+import { threadLanding } from "../thread/placement.js";
 import { obligationPlace, obligationSource, readObligations } from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
-import type { Arrival, Arrive, NavigationStep } from "../../dom/arrival-plan.js";
+import type { Arrive } from "../../dom/arrival-plan.js";
 import type { createThreadDestinations } from "../thread/destination.js";
-import type { FocusDestination } from "../../dom/focus-targets.js";
 import type { focusDestination } from "../../dom/focus.js";
 
 type Obligation = ObligationRecord;
 
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
 export function createObligationView({
-  prepareNavigationStep,
   arrive,
   openPageThread,
-  threadLanding,
   focusForNavigation,
   presentedControl,
 }: {
-  prepareNavigationStep: () => NavigationStep;
   arrive: Arrive;
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  threadLanding: (id: string, target: FocusDestination | null) => Arrival | null;
   focusForNavigation: typeof focusDestination;
   presentedControl: (control: Element) => Element;
 }) {
@@ -516,11 +513,11 @@ export function createObligationView({
     // from it: clearing a surface that hides the obligation, and whether the press is a departure. It runs before the
     // focus lands, since focus sent behind a covering surface is sent back into it.
     // A thread obligation in the floating panel arrives centred in that region, a step
-    // as every arrival at a stop the user wasn't on is (features/anchor-travel.js,
+    // as every arrival at a stop the user wasn't on is (records/history.js,
     // `prepareNavigationStep`). One in a thread's
     // card, which stands fixed over the page by the thread's words where no scroll of
     // the boxes around the obligation moves it, lands as an arrival at the thread
-    // does (features/anchor-travel.js, `threadLanding`). Which box either travel moves is the
+    // does (records/thread/placement.js, `threadLanding`). Which box either travel moves is the
     // travel's own question (scrollerFor) rather than a second one asked here.
     // A context other than the widget itself is the group the author declared round it.
     const inGroup = next.source.id !== next.prompt.target;

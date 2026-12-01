@@ -195,6 +195,7 @@ import { boxMotion } from "../../dom/box-motion.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
@@ -260,7 +261,6 @@ import type { BoxExtent, EndKeeper } from "../../dom/scrolling.js";
 import type { ViewOutlets } from "../../records/thread/thread-card.js";
 import type { renderMarginThread as renderMarginThreadView } from "../../records/thread/inline.js";
 import type { ThreadPlacements } from "../../records/thread/placement.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Side } from "./comment-placement.js";
 
 type Selection = {
@@ -319,7 +319,6 @@ export function createThreadPreview({
   inventory,
   renderMarginThread,
   placedAt = placedThread,
-  scrollToElement,
   openPageThread,
   openInPanel,
   onClose,
@@ -331,7 +330,6 @@ export function createThreadPreview({
     outlets: ViewOutlets,
   ) => { drawn: ReturnType<typeof renderMarginThreadView>; stop: () => void };
   placedAt?: ThreadPlacements["placedAt"];
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   openInPanel: (id: string) => unknown;
   onClose: (selection: Selection | null) => void;

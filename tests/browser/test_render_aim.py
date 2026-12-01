@@ -4304,12 +4304,8 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     assert bar["top"] >= 0 and bar["bottom"] <= geometry["height"], geometry
 
 
-def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
-    """A real browser zoom shrinks the visible viewport without changing layout.
-
-    A software keyboard also reduces that viewport, but this emulation does not
-    claim to reproduce the keyboard or native selection menu.
-    """
+def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
+    """Pinch-zooming magnifies the layout viewport without moving an open comment box."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844},
         is_mobile=True,
@@ -4333,24 +4329,14 @@ def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
     }""")
     selection_field(page).tap()
     expect(page.locator(".lf-fab-input")).to_be_focused()
+    rendered(page)
+    before = page.locator(".lf-fab-bar").bounding_box()
     session = context.new_cdp_session(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
-    box = page.locator(".lf-fab-bar").bounding_box()
-    viewport = page.evaluate(
-        "({left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height})"
-    )
-    assert box["x"] >= viewport["left"], (box, viewport)
-    assert box["x"] + box["width"] <= viewport["left"] + viewport["width"], (
-        box,
-        viewport,
-    )
-    assert box["y"] >= viewport["top"], (box, viewport)
-    assert box["y"] + box["height"] <= viewport["top"] + viewport["height"], (
-        box,
-        viewport,
-    )
+    after = page.locator(".lf-fab-bar").bounding_box()
+    assert after == before, (before, after)
 
 
 COMPOSER_ATTACHMENT_PAGE = leaf_page(

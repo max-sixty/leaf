@@ -66,20 +66,17 @@ window.lfStorage.tabStore = {
 import { servedState } from "../served.mjs";
 
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft } =
+  await import("/runtime/records/drafts.js");
 const {
-  PAGE_DRAFT,
   captureDraftEditing,
   closeDraft,
-  createWritingResume,
-  draftsWaiting,
-  giveBackWords,
-  loadDraft,
   registerDraftHost,
-  saveDraft,
-  sendDraft,
   standsOnDraft,
   watchDraft,
-} = await import("/runtime/records/drafts.js");
+} = await import("/runtime/records/draft-editors.js");
+const { giveBackWords, sendDraft } = await import("/runtime/records/draft-delivery.js");
+const { createWritingResume } = await import("/runtime/records/draft-resume.js");
 
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */

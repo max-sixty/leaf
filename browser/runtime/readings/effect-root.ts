@@ -36,8 +36,8 @@
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
-   focuses or reveals a node it drew with one. Its other Commands start on a later
-   microtask, often once that draw has committed and started its Mounts, so a Command
+   focuses or reveals a node it drew with one. Its other Commands start as soon as
+   that update is applied, before the draw commits and starts its Mounts, and a Command
    and those Mounts never count on each other having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
@@ -141,7 +141,9 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
 ) =>
   Renderer.mount<string, Props, Model, Msg, Events, R, Html.Elements>(
     component,
-    props,
+    // Leaf's props are plain values, never an Effect that produces them, which
+    // `PropsInput` can't tell from a generic `Props`.
+    props as Component.PropsInput<Props>,
     container,
     {
       head: false,

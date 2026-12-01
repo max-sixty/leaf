@@ -91,8 +91,8 @@
 
    Calls to Leaf. What the component asks of Leaf, such as recording a gesture, it
    issues as a Command of Leaf's services (widget-services.js), which the mount
-   provides for this element. A Command runs in a microtask of the task that issued
-   it, so a gesture's Command lands before the browser's next frame. The component's
+   provides for this element. A Command starts in the task that issued it, so a
+   gesture's Command lands before the browser's next frame. The component's
    events are for the page around it: each is a bubbling, composed `CustomEvent` named
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.

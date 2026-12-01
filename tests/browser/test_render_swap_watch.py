@@ -650,3 +650,38 @@ def test_a_wrapping_list_grows_for_its_lines_of_controls(browser):
         page.locator("#swap").click()
         assert page.locator("#row").bounding_box()["height"] == height
         judge_watches()
+
+
+def test_a_departure_reads_no_style_before_the_page_closes_its_arrival(browser):
+    """A press that replaces a node with an open disclosure the page closes as it
+    arrives, as Leaf restores a fold the tab kept, never draws the disclosure open, so
+    its closing transition never runs. Before Leaf presents (`data-lf-entry`), the
+    watch reads no style for the departure in between, which would give the disclosure
+    an open style to transition from."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><style>"
+            "details { interpolate-size: allow-keywords }"
+            "details::details-content { block-size: auto; overflow: clip;"
+            " transition: block-size 1s, content-visibility 1s allow-discrete }"
+            "details:not([open])::details-content { block-size: 0 }"
+            '</style><script data-lf-entry></script><div id="list"><p id="old">Old</p>'
+            '</div><button id="swap">Swap</button><script>'
+            "new MutationObserver(() => {"
+            " for (const fold of list.querySelectorAll('details')) fold.open = false;"
+            "}).observe(list, {childList: true});"
+            "swap.addEventListener('click', () => {"
+            " const fold = document.createElement('details'); fold.open = true;"
+            " fold.innerHTML = '<summary>Fold</summary><p>Body</p>';"
+            " old.replaceWith(fold); });"
+            "</script>"
+        )
+    )
+    page.locator("#swap").click()
+    one_frame(page)
+    assert page.evaluate(
+        "() => document.querySelector('details').offsetHeight"
+        " === document.querySelector('summary').offsetHeight"
+    )

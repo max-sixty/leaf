@@ -18,6 +18,10 @@ const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
 const APP_ENDPOINT_SINCE = 66;
 const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
+// Matches Leaf's `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS` so open panes share
+// one machine-wide `bin/leaf page list` snapshot instead of each spawning Python.
+const LIST_CACHE_MS = 2000;
+const _listCache = new Map();
 
 export function resolveStateHome(env = process.env) {
   const root = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
@@ -125,15 +129,7 @@ export function partitionPages(rawPages, conversationId = "") {
   return { conversationId: conversationId || null, pages, otherPages, etag };
 }
 
-/**
- * Query Leaf's canonical `bin/leaf page list` and partition results for
- * `conversationId`. Strips Antigravity session identity variables so the read
- * runs neutral to any session.
- */
-export function readSessionPages(
-  conversationId = "",
-  { launcher = DEFAULT_LAUNCHER, env = process.env, timeout = 8000 } = {},
-) {
+function execPageList(launcher, env, timeout) {
   const childEnv = { ...env };
   for (const key of Object.keys(childEnv)) {
     if (
@@ -162,11 +158,62 @@ export function readSessionPages(
         }
         try {
           const parsed = JSON.parse(stdout);
-          resolve(partitionPages(parsed?.pages || [], conversationId));
+          resolve(Array.isArray(parsed?.pages) ? parsed.pages : []);
         } catch (parseError) {
           reject(parseError);
         }
       },
     );
   });
+}
+
+function readRawPages({ launcher, env, timeout, cacheMs, now }) {
+  if (cacheMs <= 0) {
+    return execPageList(launcher, env, timeout);
+  }
+  const cacheKey = `${launcher}\0${env.XDG_STATE_HOME || ""}`;
+  const entry = _listCache.get(cacheKey);
+  if (entry?.pages && now() < entry.expiresAt) {
+    return Promise.resolve(entry.pages);
+  }
+  if (entry?.inFlight) {
+    return entry.inFlight;
+  }
+  if (_listCache.size >= 16) {
+    _listCache.clear();
+  }
+  const inFlight = execPageList(launcher, env, timeout).then(
+    (pages) => {
+      _listCache.set(cacheKey, { pages, expiresAt: now() + cacheMs, inFlight: null });
+      return pages;
+    },
+    (error) => {
+      if (_listCache.get(cacheKey)?.inFlight === inFlight) {
+        _listCache.delete(cacheKey);
+      }
+      throw error;
+    },
+  );
+  _listCache.set(cacheKey, { pages: null, expiresAt: 0, inFlight });
+  return inFlight;
+}
+
+/**
+ * Query Leaf's canonical `bin/leaf page list` and partition results for
+ * `conversationId`. Strips Antigravity session identity variables so the read
+ * runs neutral to any session, and coalesces/caches the machine-wide snapshot
+ * across open panes so concurrent polls share one subprocess.
+ */
+export async function readSessionPages(
+  conversationId = "",
+  {
+    launcher = DEFAULT_LAUNCHER,
+    env = process.env,
+    timeout = 8000,
+    cacheMs = LIST_CACHE_MS,
+    now = Date.now,
+  } = {},
+) {
+  const pages = await readRawPages({ launcher, env, timeout, cacheMs, now });
+  return partitionPages(pages, conversationId);
 }

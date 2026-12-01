@@ -138,7 +138,9 @@ in the default package is a short one that reads a page reading through
 
 Each method or property Leaf reads off the widget's element but its keys, margin
 entries and outputs, such as its thread outlets (`threadOutlets`), the component sets
-with `declare(node, {…})` from a Mount on a node its view drew. A member Leaf reads off
+with `declare(node, {…})` from a Mount on a node its view drew. `declare` returns a
+cleanup function that withdraws only the keys that call still owns, for a Mount that
+can unmount or rebind while the widget stays connected. A member Leaf reads off
 a node the view draws, such as a row's `lfPreview`, the view sets on that node with
 `.prop()`. The header of `effect-widget.js`, "Declarations", says when Leaf reads each.
 

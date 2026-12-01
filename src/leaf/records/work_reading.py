@@ -77,7 +77,6 @@ class WorkReading:
             self.events,
             self.registry,
             self.threads,
-            self.log.owed,
             reading=self.thread,
         )
 
@@ -92,11 +91,7 @@ class WorkReading:
 
     @cached_property
     def document(self):
-        return (
-            read_document(self.page, self.threads, self.log.owed)
-            if self.page is not None
-            else None
-        )
+        return read_document(self.page, self.threads) if self.page is not None else None
 
     @cached_property
     def _handover(self):

@@ -2,8 +2,9 @@
 
    Visible, visually discovered targets share one generated-letter namespace, whoever
    drew them: the page, a widget, or Leaf over the page, as the floating panel's tabs
-   and a thread card's Resolve are. Links, tabs, folds, the presses a widget or Leaf
-   built, editable fields, visible margin entries and the ages an author wrote in the
+   and a thread card's Resolve are. Links, tabs, folds, editable fields, native and
+   ARIA controls alongside the presses a widget or Leaf built (`DIRECT_PRESSES`,
+   `PRESSABLE`), visible margin entries and the ages an author wrote in the
    page (`pageAges`) are read together in screen order and receive short prefix-free
    labels. A target
    that a key of its own presses wears that key instead, so the user learns the one key
@@ -105,9 +106,10 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
-import { TEXT_BOX } from "../../dom/control-selectors.js";
+import { DIRECT_PRESSES, TEXT_BOX } from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
 import { syncInput, takesNoWords } from "../../annotations/composing/input.js";
+import { labelText } from "../../annotations/preview.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { offerAction } from "../../lib/controls.js";
@@ -120,7 +122,13 @@ import {
   pageScope,
 } from "../../dom/keyboard/register.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
-import { letGo, focusDestination, focused, typesText } from "../../dom/focus.js";
+import {
+  focusBox,
+  focusDestination,
+  focused,
+  letGo,
+  typesText,
+} from "../../dom/focus.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
@@ -210,20 +218,19 @@ export function createGoToSequence({
     pageQueryAll("lf-age").filter(
       (age) => inPage(age) && !age.closest(GENERATED) && !drawnByWidget(age),
     );
-  // Narrower than the disclosure scope's own reading: this route can reveal a native
-  // disclosure by its summary, while an aria-expanded group has no equivalent arrival.
-  // The presses themselves, wherever a widget or Leaf put them. Each is declared as it is
-  // built: `offer` writes the native press's tag or input type, or the tag of a custom
-  // host that opted into its own press contract; `selectableOffer` writes the role it
-  // gave. Those are the values the theme's hand already reads. A widget, or a surface of
-  // Leaf's, joins by building its control rather than by an entry here. The register
-  // stays about capabilities; a press is
-  // a route to one, and this is how a route that spends no key of its own is reached. The
-  // reading stops where the hand stops, because it is the same reading. A gutter's press
-  // is left out: it stands for its line, which the target picker addresses, and a chip
-  // on each of a diff's lines buried the map's other routes (control-faces.js).
+  // Controls across the page, widgets and Leaf chrome share the canonical native/ARIA
+  // press vocabulary (`DIRECT_PRESSES`) beside declared `PRESSABLE` hosts, excluding text
+  // fields (owned by `Field`, so read-only text boxes never fall through here) and gutter
+  // line buttons (which stand for diff lines owned by the target picker, control-faces.js).
+  const gutterClass = actionClass("gutter");
   /** @returns {HTMLElement[]} */
-  const controls = () => pageQueryAll(`${PRESSABLE}:not(.${actionClass("gutter")})`);
+  const controls = () =>
+    pageQueryAll(`${DIRECT_PRESSES}, ${PRESSABLE}`).filter(
+      /** @returns {control is HTMLElement} */ (control) =>
+        control instanceof HTMLElement &&
+        !control.classList.contains(gutterClass) &&
+        !typesText(control),
+    );
   // Editable text fields — thread reply boxes, composers, search fields and authored
   // inputs — read from the canonical `typesText` contract, excluding nested
   // contenteditable descendants and read-only fields, so Go-to can land the caret
@@ -321,12 +328,28 @@ export function createGoToSequence({
     },
   ];
   // A press hint is an activation and an arrival. Reveal first so a nested control can open
-  // the panel that holds it, then focus and use its click path so pointer and keyboard
-  // remain one behavior.
+  // the panel that holds it, then focus and use its native activation: `<select>` opens
+  // its picker, range/slider/media controls focus for their own keyboard step, and every
+  // other press runs its click path so pointer and keyboard remain one behavior.
+  const FOCUS_ONLY_CONTROLS =
+    'audio[controls], video[controls], [role="slider"], [role="spinbutton"], [role="separator"]';
   /** @param {HTMLElement} control */
   function press(control) {
     scrollToElement(control, undefined, "nearest");
     focusDestination(control, "press");
+    if (control instanceof HTMLSelectElement) {
+      try {
+        control.showPicker?.();
+      } catch {
+        // Focus still lands on the select so Space or Arrow keys open it.
+      }
+      return;
+    }
+    if (
+      (control instanceof HTMLInputElement && control.type === "range") ||
+      control.matches(FOCUS_ONLY_CONTROLS)
+    )
+      return;
     nativePress(control)?.();
   }
   /** @param {HTMLElement} field */
@@ -483,8 +506,8 @@ export function createGoToSequence({
       scrollToElement(summary.parentElement, undefined, "nearest");
       focusDestination(summary, "move");
     }),
-    targetKind("Control", controls, press),
     targetKind("Field", fields, enterField),
+    targetKind("Control", controls, press),
     targetKind("Time", pageAges, (age) => focusDestination(age, "step")),
   ];
   /** @type {TargetFilter[]} */
@@ -577,14 +600,13 @@ export function createGoToSequence({
     };
   };
   /** @param {Element} member */
-  const nativeLabelWords = (member) =>
-    "labels" in member && member.labels instanceof NodeList
-      ? [...member.labels]
-          .filter((node) => node instanceof Element)
-          .map(visibleWords)
-          .filter(Boolean)
-          .join(" ")
-      : "";
+  const nativeInputWords = (member) => {
+    if (!(member instanceof HTMLInputElement)) return "";
+    if (member.type === "image") return member.alt.trim();
+    if (member.type === "button" || member.type === "submit" || member.type === "reset")
+      return member.value.trim();
+    return "";
+  };
   // What the walk says a target is (`describe`): the label its author or the platform
   // gives it, else its words, else its kind. Read as the walk reaches the target rather
   // than as the map is read, since reading words can walk the passage a target stands
@@ -592,8 +614,9 @@ export function createGoToSequence({
   /** @param {{member: Element, kind: string}} candidate */
   const saysOf = ({ member, kind }) =>
     member.getAttribute("aria-label")?.trim() ||
-    nativeLabelWords(member) ||
+    labelText(member) ||
     waLabelWords(member) ||
+    nativeInputWords(member) ||
     addressableSays(member) ||
     placeholderWords(member) ||
     visibleWords(member) ||
@@ -609,6 +632,10 @@ export function createGoToSequence({
     for (const [order, entry] of TARGET_KINDS.entries())
       for (const candidate of entry.list()) {
         const { member } = candidate;
+        // A role=tab anchor or link is one activation surface, not two: TARGET_KINDS
+        // orders the more specific meaning first, so skip already-claimed or detached
+        // elements before paying for layout or visibility checks.
+        if (seen.has(member) || !member.isConnected) continue;
         // A member whose box shares no pixel with the window is unseen, as `badgeBox`
         // would find, and reading its box costs less than any test below, each of which
         // reads its ancestors or the rendered stack: so those tests run for what the
@@ -619,17 +646,27 @@ export function createGoToSequence({
         // reading its box would make the browser lay out what it skips
         // (lib/shadow-tree.js, `drawn`).
         if (!drawn(member) || !overlaps(member.getBoundingClientRect(), view)) continue;
-        // A role=tab anchor is one activation surface, not a tab and a link. TARGET_KINDS
-        // orders the more specific meaning first; genuinely different nested elements stay.
         // A transparent control is unseen, though it takes the pointer, as a message's
-        // controls do until the pointer or focus is on the message, so it wears no chip.
+        // controls do until the pointer or focus is on the message, unless it delegates
+        // its visual box to a visible `--lf-focus-box` face (as `.lf-fp-chooser > select`
+        // sits invisibly over the panel's Arrange icon).
+        const opaque = member.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        });
+        const face = opaque
+          ? member
+          : member.checkVisibility({ visibilityProperty: true })
+            ? focusBox(member)
+            : null;
         const unavailable =
-          seen.has(member) ||
-          !member.isConnected ||
-          !member.checkVisibility({
-            opacityProperty: true,
-            visibilityProperty: true,
-          }) ||
+          !(
+            opaque ||
+            face?.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+            })
+          ) ||
           member.matches(":disabled") ||
           member.getAttribute("aria-disabled") === "true" ||
           closestAcross(member, "[inert]") ||
@@ -644,7 +681,7 @@ export function createGoToSequence({
         const { left, top } =
           candidate.kind === "Field"
             ? fieldAnchor(member, rect)
-            : (drawnBox(member, rect) ?? rect);
+            : (drawnBox(face ?? member, rect) ?? rect);
         seen.add(member);
         const named = namedKey(member, candidate.presses);
         found.push({ ...candidate, order, rect, at: { left, top }, named });

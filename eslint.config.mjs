@@ -1887,7 +1887,7 @@ export default [
     },
   },
   {
-    files: ["browser/leaf.js"],
+    files: ["browser/leaf.{js,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: {
       ...entryBoundary,

@@ -23,6 +23,7 @@ import {
   Outputs,
   Outlet,
   authoredChildren,
+  declare,
   defineWidget,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -2391,6 +2392,75 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
     el.remove();
     await settled();
     assert.equal(holds[1].settled, true);
+  } finally {
+    el.remove();
+  }
+});
+
+test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
+  /** @type {(() => void)[]} */
+  const cleanups = [];
+  const Install = Mount.make(
+    "InstallDeclared",
+    { args: { label: Schema.String } },
+    (node, _initial, changes) =>
+      Effect.gen(function* () {
+        yield* Stream.runForEach(changes, ({ label }) =>
+          Effect.sync(() => {
+            cleanups.push(
+              declare(node, {
+                lfPreview: () => ({ name: label }),
+                lfWord: () => label,
+              }),
+            );
+          }),
+        );
+        return Component.noop;
+      }),
+  );
+  const View = Html.component({
+    name: "DeclaredOwnership",
+    props: Schema.Struct({ ...widgetProps, label: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.onMount(Install({ label: h.props.label })),
+  });
+  const label = signal("first");
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, View, { inputs: () => ({ label: label.value }) });
+  const el =
+    /** @type {HTMLElement & {lfPreview?: () => unknown, lfWord?: () => unknown}} */ (
+      document.createElement(tag)
+    );
+  let layouts = 0;
+  el.addEventListener("lf-layout", () => {
+    layouts += 1;
+  });
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(el.lfPreview?.(), { name: "first" });
+    assert.equal(el.lfWord?.(), "first");
+
+    // Re-declare with a new label, then run the older cleanup: replacement stays intact.
+    label.value = "second";
+    await settled();
+    assert.equal(cleanups.length, 2);
+    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    const layoutsBefore = layouts;
+    cleanups[0]();
+    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfWord?.(), "second");
+    assert.equal(layouts, layoutsBefore);
+
+    // Running the owning cleanup withdraws both keys and fires lf-layout for lfWord.
+    cleanups[1]();
+    assert.equal(el.lfPreview, undefined);
+    assert.equal(el.lfWord, undefined);
+    assert.equal(layouts, layoutsBefore + 1);
   } finally {
     el.remove();
   }

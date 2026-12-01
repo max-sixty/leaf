@@ -1,4 +1,4 @@
-/* A horizontal time axis, shared by the widgets that draw one: its geometry, its ruler
+/* Compiled from time-axis.ts by build/typescript.mjs; edit that file. */ /* A horizontal time axis, shared by the widgets that draw one: its geometry, its ruler
  * and its gridlines. Times are milliseconds from the axis origin; positions are pixels
  * along the drawn span, which starts and ends AXIS_EDGE inside the drawing. Nothing
  * here touches the DOM, so a widget can call it while drawing, before its upgrade as
@@ -88,16 +88,14 @@ export const AXIS_LABEL_GAP = 8;
 // The room a major tick's label needs between its tick and the axis's end to read on
 // from it, for each character it holds: "0.125 s" is about 44 pixels wide.
 const LABEL_ROOM_PER_CHAR = 44 / 7;
-/** @param {string} label */
-const labelRoom = (label) => label.length * LABEL_ROOM_PER_CHAR;
+const labelRoom = (label        ) => label.length * LABEL_ROOM_PER_CHAR;
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** Each major tick step, in milliseconds, with the step of the minor ticks between,
  * shortest first. */
-/** @type {readonly (readonly [number, number])[]} */
-const STEPS = [
+const STEPS                                         = [
   [1, 0.2],
   [2, 0.5],
   [5, 1],
@@ -129,23 +127,19 @@ const STEPS = [
   [5 * DAY, DAY],
 ];
 /** The step of an axis too long for any of STEPS. */
-/** @type {readonly [number, number]} */
-const LONGEST_STEP = [10 * DAY, 2 * DAY];
+const LONGEST_STEP                            = [10 * DAY, 2 * DAY];
 
 /** The major and minor tick steps, in milliseconds, for a scale of `pxPerMs`. */
-/** @param {number} pxPerMs */
-function tickStep(pxPerMs) {
+function tickStep(pxPerMs        ) {
   return STEPS.find(([step]) => step * pxPerMs >= AXIS_TICK_SPACING) ?? LONGEST_STEP;
 }
 
 /** The decimals that show every multiple of a step below a second in seconds. */
-/** @param {number} step */
-const decimals = (step) => (step >= 100 ? 1 : step >= 10 ? 2 : 3);
+const decimals = (step        ) => (step >= 100 ? 1 : step >= 10 ? 2 : 3);
 
 /** A time in milliseconds as seconds, such as "1.2 s": with `digits` decimals, or
  * rounded to the millisecond and written with as few decimals as show it. */
-/** @param {number} ms @param {number} [digits] */
-export function seconds(ms, digits) {
+export function seconds(ms        , digits         ) {
   const s = ms / SECOND;
   return `${digits === undefined ? Number(s.toFixed(3)) : s.toFixed(digits)} s`;
 }
@@ -153,15 +147,13 @@ export function seconds(ms, digits) {
 /** An ISO date-time's clock reading: the time of day and date it writes, ignoring
  * any offset it gives, as milliseconds of a UTC clock, so formatting it in UTC writes
  * the clock it was written in. */
-/** @param {string} start */
-const wallClock = (start) =>
+const wallClock = (start        ) =>
   Date.parse(`${start.replace(/(Z|[+-]\d{2}:\d{2})$/, "")}Z`);
 
 /** Whether an ISO date-time names a moment on the calendar, so that an axis can read
  * from it. `Date` carries a date the calendar lacks, such as 30 February, into the
  * next month, so the clock reading must write back the date and time it was given. */
-/** @param {string} start */
-export const onCalendar = (start) => {
+export const onCalendar = (start        ) => {
   const ms = wallClock(start);
   return (
     Number.isFinite(ms) && new Date(ms).toISOString().startsWith(start.slice(0, 16))
@@ -171,8 +163,7 @@ export const onCalendar = (start) => {
 /** The clock time `ms` after `start`, such as "15:46": as a date, such as
  * "2026-11-25", for a `step` of a day or longer, and otherwise with the parts the
  * step needs, or with as few as show the time where no step is given. */
-/** @param {number} ms @param {string} start @param {number} [step] */
-function clockTime(ms, start, step) {
+function clockTime(ms        , start        , step         ) {
   const iso = new Date(wallClock(start) + ms).toISOString();
   if (step !== undefined && step >= DAY) return iso.slice(0, 10);
   const [time = "", fraction = ""] = iso.slice(11, -1).split(".");
@@ -190,33 +181,46 @@ function clockTime(ms, start, step) {
  * minutes and whole seconds, leaving out a unit that counts none, such as "2 min 5 s"
  * or "1 h 30 min". Given `start`, the ISO date-time of the origin, it writes the time
  * of day instead, such as "15:46", or "15:46:30" where the time has seconds. */
-/** @param {number} ms @param {string | null} [start] */
-export function elapsed(ms, start) {
+export function elapsed(ms        , start                ) {
   if (start) return clockTime(ms, start);
   if (ms < MINUTE) return seconds(ms);
   const total = Math.round(ms / SECOND);
-  return /** @type {const} */ ([
-    [Math.floor(total / 3600), "h"],
-    [Math.floor(total / 60) % 60, "min"],
-    [total % 60, "s"],
-  ])
+  return (
+    [
+      [Math.floor(total / 3600), "h"],
+      [Math.floor(total / 60) % 60, "min"],
+      [total % 60, "s"],
+    ]
+  )
     .filter(([count]) => count)
     .map(([count, unit]) => `${count} ${unit}`)
     .join(" ");
 }
 
+
+
+
+
+
+
+
+
 /** The ticks between `from` and `to`, clipped to `[0, duration]`: `{time, major,
  * label, flip, step}`. Only a major tick has a label, in the units its step
  * reads in, and only a major tick's label flips. */
-/** @param {number} from @param {number} to @param {number} duration @param {number} pxPerMs
- * @param {string | null} [start] */
-function axisTicks(from, to, duration, pxPerMs, start) {
+function axisTicks(
+  from        ,
+  to        ,
+  duration        ,
+  pxPerMs        ,
+  start                ,
+) {
   const [step, minor] = tickStep(pxPerMs);
   // How far the origin stands past a multiple of a step on the clock, so that ticks
   // fall on the clock's round times; an axis without a start counts from its origin.
   const origin = start ? wallClock(start) : 0;
-  const past = (/** @type {number} */ span) => ((origin % span) + span) % span;
-  const ticks = [];
+  const past = (span        ) => ((origin % span) + span) % span;
+  const ticks             = [];
   for (
     let time = Math.floor((from + past(minor)) / minor) * minor - past(minor);
     time <= to;
@@ -244,8 +248,7 @@ function axisTicks(from, to, duration, pxPerMs, start) {
   // A label that reads back runs toward the major tick before it, whose label reads
   // on toward it; where the two need more room than lies between their ticks, the
   // earlier one goes, so the axis's last time stays labeled.
-  /** @type {(typeof ticks)[number] | undefined} */
-  let before;
+  let before                      ;
   for (const tick of ticks) {
     if (tick.label === null) continue;
     if (
@@ -270,12 +273,15 @@ function axisTicks(from, to, duration, pxPerMs, start) {
  * one does, passes the window's times and draws again when the window moves; a tick
  * or line that both windows hold keeps its key. `at` is the time over `duration`.
  * `start`, the ISO date-time of the axis's origin, makes the axis read as a clock. */
-/** @param {number} from @param {number} to @param {number} duration @param {number} pxPerMs
- * @param {string | null} [start] */
-export function axisMarks(from, to, duration, pxPerMs, start) {
+export function axisMarks(
+  from        ,
+  to        ,
+  duration        ,
+  pxPerMs        ,
+  start                ,
+) {
   const ticks = axisTicks(from, to, duration, pxPerMs, start);
-  /** @param {(typeof ticks)[number]} tick @param {"lf-axis-tick" | "lf-axis-gridline"} cls */
-  const mark = (tick, cls) => {
+  const mark = (tick          , cls                                     ) => {
     const ruler = cls === "lf-axis-tick";
     return {
       key: `${tick.step}:${tick.time}`,
@@ -295,12 +301,13 @@ export function axisMarks(from, to, duration, pxPerMs, start) {
 }
 
 /** Greedy rows for extents: a Map from each item's `id` to its row, from 0. */
-/** @template {{id: string}} T @param {readonly T[]} items
- * @param {(item: T) => number} start @param {(item: T) => number} end */
-export function assignRows(items, start, end) {
-  /** @type {number[]} */
-  const rows = [];
-  const rowOf = new Map();
+export function assignRows                          (
+  items              ,
+  start                     ,
+  end                     ,
+) {
+  const rows           = [];
+  const rowOf = new Map                ();
   for (const item of items.toSorted((a, b) => start(a) - start(b))) {
     let row = rows.findIndex((last) => last <= start(item));
     if (row < 0) row = rows.push(-Infinity) - 1;

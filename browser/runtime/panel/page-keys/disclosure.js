@@ -1,4 +1,4 @@
-/* What a disclosure answers to, read off the element rather than declared per row.
+/* Compiled from disclosure.ts by build/typescript.mjs; edit that file. */ /* What a disclosure answers to, read off the element rather than declared per row.
 
    A disclosure adds ← and →, which no browser answers, so its row runs the press itself —
    through the element's own click, so keyboard and pointer stay one behaviour. They sit
@@ -31,8 +31,7 @@
 import { PRESS, rowArrows } from "../../lib/keys.js";
 import { inChrome } from "../../base/ui-marks.js";
 
-/** @param {Element | null} el */
-export const DISCLOSE = (el) => {
+export const DISCLOSE = (el                ) => {
   const disclosure = disclosureAt(el);
   if (!disclosure) return [...PRESS, "ArrowLeft", "ArrowRight"];
   const { element, open } = disclosure;
@@ -45,8 +44,7 @@ export const DISCLOSURE_SELECTOR =
 
 // The disclosure at this element and whether it is open, or null where none stands.
 // The reference asks from wherever the user is, listing scopes the page has.
-/** @param {Element | null} el */
-export function disclosureAt(el) {
+export function disclosureAt(el                ) {
   if (!el?.matches(DISCLOSURE_SELECTOR)) return null;
   return {
     element: el,

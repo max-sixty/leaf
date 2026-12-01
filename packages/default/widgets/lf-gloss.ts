@@ -16,8 +16,8 @@
  * adding a second mark to the prose, and its description is the card, which a screen
  * reader hears on focus, bound directly to the authored node. An auto popover owns
  * the card's top-layer lifecycle and light dismissal; scoped CSS anchors keep the
- * card with its own phrase. Leaf replaces the widget when an authored revision
- * changes its markup, so the listeners belong to one mount's authored card.
+ * card with its own phrase. Listeners and `lfPreview` rebind when the authored popover
+ * card is replaced and withdraw when it is removed.
  *
  * The browser owns whether the card is open. The Model reflects that state in
  * `aria-expanded`. A press requests a toggle, and the card's Mount reports native
@@ -35,9 +35,12 @@ import {
 import { declare, defineWidget } from "/runtime/effect-widget.js";
 import { aimedAt, named, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(
+  (value): value is HTMLElement => value instanceof HTMLElement,
+);
 const Message = UiSchema.TaggedEnum({
   Pressed: { startedOpen: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },
@@ -59,19 +62,35 @@ export const ToggleCard = Command.make(
 const Card = Mount.makeStream(
   "GlossCard",
   { args: { host: ElementNode, card: ElementNode } },
-  (mark: HTMLButtonElement, { host, card }) =>
+  (mark: HTMLButtonElement, _initial, changes) =>
     Stream.callback<typeof Message.Type>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
+      Effect.gen(function* () {
+        let controller: AbortController | null = null;
+        let undeclare: (() => void) | null = null;
+        const release = () => {
+          controller?.abort();
+          controller = null;
+          undeclare?.();
+          undeclare = null;
+        };
+        yield* Effect.addFinalizer(() => Effect.sync(release));
+        const bind = ({ host, card }: { host: HTMLElement; card: HTMLElement }) => {
           for (const name of ["lf-gloss-popover", "lf-popover"])
             card.classList.toggle(name, true);
           keeps(card, "role", "note");
-          const controller = new AbortController();
-          const { signal } = controller;
-          declare(mark, {
+          const previousController = controller;
+          const previousUndeclare = undeclare;
+          const nextController = new AbortController();
+          const { signal } = nextController;
+          controller = nextController;
+          // Install the replacement before withdrawing the previous call so
+          // `lfPreview` never drops across a popover swap.
+          undeclare = declare(mark, {
             lfPreview: () =>
               openCard(card) ? false : { name: named(host), detail: [says(card)] },
           });
+          previousController?.abort();
+          previousUndeclare?.();
           // Each pointer type has its own primary gesture. A touch can begin while
           // the mouse is down, and each click needs its own starting state.
           const pressedOpen = new Map<string, number>();
@@ -111,10 +130,9 @@ const Card = Mount.makeStream(
           };
           card.addEventListener("toggle", reportCard, { signal });
           reportCard();
-          return controller;
-        }),
-        (controller) => Effect.sync(() => controller.abort()),
-      ),
+        };
+        yield* Stream.runForEach(changes, (next) => Effect.sync(() => bind(next)));
+      }),
     ),
 );
 

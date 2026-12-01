@@ -311,7 +311,7 @@ import { afterCommit } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices, type LeafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { drawsInto } from "./base/widget-roots.js";

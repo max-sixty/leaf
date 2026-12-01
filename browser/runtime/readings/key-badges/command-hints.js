@@ -112,9 +112,13 @@ function hintRoutes(available                                             ) {
       if (bindingBadge != null && !(bindingBadge instanceof Element))
         throw new TypeError(`leaf: ${contribution.id} has no Element binding badge`);
       // The seat keeps the face out of flow, so filling it never resizes the control
-      // it labels or any control holding it.
-      if (bindingBadge && !bindingBadge.classList.contains("lf-binding-seat"))
-        bindingBadge.classList.add("lf-binding-seat");
+      // it labels or any control holding it, and wears Leaf's key-badge face by default.
+      if (bindingBadge) {
+        if (!bindingBadge.classList.contains("lf-binding-seat"))
+          bindingBadge.classList.add("lf-binding-seat");
+        if (!bindingBadge.classList.contains("lf-key-badge"))
+          bindingBadge.classList.add("lf-key-badge");
+      }
       if (!control.isConnected) continue;
       let record = gathered.find(
         (prior) =>

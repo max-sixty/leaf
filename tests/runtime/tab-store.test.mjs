@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect } from "/vendor/effect-ui.js";
 import { keptInTab } from "/runtime/portable-api.js";
-import { KeepInTab, leafServices } from "/runtime/widget-services.js";
+import { KeepInTab } from "/runtime/widget-services.js";
+import { leafServices } from "/runtime/host/leaf-services.js";
 
 /** @param {Element} element @param {string} name @param {string | null} value */
 const keep = (element, name, value) =>

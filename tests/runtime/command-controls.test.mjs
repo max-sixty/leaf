@@ -2371,8 +2371,10 @@ test("a lent hint inside a button keeps its out-of-flow seat after withdrawal", 
   try {
     hints.paint();
     assert.equal(badge.classList.contains("lf-binding-seat"), true);
+    assert.equal(badge.classList.contains("lf-key-badge"), true);
     hints.destroy();
     assert.equal(badge.classList.contains("lf-binding-seat"), true);
+    assert.equal(badge.classList.contains("lf-key-badge"), true);
     assert.equal(control.contains(badge), true);
   } finally {
     owner.remove();

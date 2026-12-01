@@ -397,6 +397,152 @@ test("a thread the primary declines and nothing on the page shows is asked of it
   assert.equal(landed, view);
 });
 
+test("a primary reader receives request.page only once the page commits to showing a thread", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  const card = document.createElement("article");
+  workspace.append(view);
+  document.body.append(workspace, card);
+
+  // When nothing on the page shows the thread either, falling back to `last: true`
+  // never calls the primary with `request.page: true`.
+  const fallbackRequests = [];
+  const fallbackRouter = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    prepareNavigationStep: () => null,
+    preview: {
+      open: () => null,
+      close: () => {},
+      focusTarget: () => null,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
+  const unregFallback = fallbackRouter.register(
+    workspace,
+    (_key, request) => {
+      fallbackRequests.push({ last: request.last, page: request.page });
+      return request.last ? undefined : false;
+    },
+    {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  );
+  const fellBack = await fallbackRouter.openPageThread(thread.id, { focus: false });
+  unregFallback();
+  assert.equal(fellBack, view);
+  assert.deepEqual(fallbackRequests, [
+    { last: false, page: false },
+    { last: true, page: false },
+  ]);
+
+  // Under `reader: "page"`, `request.page: true` is sent only after `presented` resolves,
+  // so a failed preview leaves the primary intact.
+  const presented = Promise.withResolvers();
+  const pageRequests = [];
+  const previewRouter = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    prepareNavigationStep: () => null,
+    preview: {
+      open: () => ({ presented: presented.promise }),
+      close: () => {},
+      focusTarget: () => card,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
+  const unregPreview = previewRouter.register(
+    workspace,
+    (_key, request) => {
+      pageRequests.push({ last: request.last, page: request.page });
+      return request.last ? undefined : false;
+    },
+    {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  );
+  const opening = previewRouter.openPageThread(thread.id, {
+    focus: false,
+    travel: false,
+    reader: "page",
+  });
+  await afterTask();
+  assert.deepEqual(pageRequests, []);
+  presented.resolve(true);
+  const landed = await opening;
+  unregPreview();
+  workspace.remove();
+  card.remove();
+  assert.equal(landed, card);
+  assert.deepEqual(pageRequests, [{ last: false, page: true }]);
+});
+
+test("a declining returnToPage does not abort an in-flight primary route", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  view.checkVisibility = () => true;
+  workspace.append(view);
+  document.body.append(workspace);
+
+  const inFlightUpdate = Promise.withResolvers();
+  const updateStarted = Promise.withResolvers();
+  let updates = 0;
+  const pageCalls = [];
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    prepareNavigationStep: () => null,
+    preview: {
+      open: () => null,
+      close: () => {},
+      focusTarget: () => null,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
+  const unregister = router.register(
+    workspace,
+    (_key, request) => {
+      if (request.page) pageCalls.push(request);
+      return request.last ? undefined : false;
+    },
+    {
+      update: () => {
+        if (++updates === 2) {
+          updateStarted.resolve();
+          return inFlightUpdate.promise;
+        }
+        return Promise.resolve();
+      },
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  );
+
+  // First open lands in the primary as lastResort.
+  assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+  // Start a second route that pauses in `update()`, then trigger `returnToPage()` while
+  // the page still cannot draw the thread; the active route must finish unaborted.
+  const active = router.openPageThread(thread.id, { focus: false });
+  await updateStarted.promise;
+  await router.returnToPage();
+  assert.deepEqual(pageCalls, []);
+  inFlightUpdate.resolve();
+  assert.equal(await active, view);
+  unregister();
+  workspace.remove();
+});
+
 test("showing a widget's held readings reaches only the ones it still owns", async () => {
   const { HeldReading, showHeldReadings } =
     await import("/runtime/records/thread/held-news.js");

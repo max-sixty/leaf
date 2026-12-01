@@ -4,7 +4,7 @@
    fold to show (`--lf-focus-box`, base.css). The chevron turns at once wherever
    keyboard focus makes the fold instant. The fold states its duration and its content reads it, because a `:has()` before
    `::details-content` made every focus move restyle the whole page in Chromium
-   (test_a_has_leads_only_to_a_subject_naming_an_element). The duration doesn't
+   (leaf-css/has-typed-subject). The duration doesn't
    inherit, so changing it restyles the fold and its content's box, not every line. */
 @property --lf-fold-time {
   syntax: "<time>";

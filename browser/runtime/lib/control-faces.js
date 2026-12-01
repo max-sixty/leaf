@@ -3,9 +3,9 @@
    Leaf's controls come from a closed set of roles, and each role wears one face
    (components/controls.css). A widget names the role and never the face's classes,
    so two controls of one kind cannot be drawn two ways; this table is the only place
-   the classes are spelled (`test_controls_are_built_by_role_and_never_by_face` in
-   `tests/model/test_interact_layer.py` holds that), and every press a bundled module
-   builds wears one (`test_every_press_is_built_by_role`). Only the role's rules, the
+   the classes are spelled (`architecture/controls-by-role` in ESLint holds that), and
+   every press a bundled module builds wears one (`architecture/press-role`). Only the
+   role's rules, the
    library's generated into styles/vendor/webawesome-native.css and Leaf's in
    controls.css, draw its ink, ground, frame and lift, keyed by its face class and the
    attributes a press declares, which are its states and the variants named below

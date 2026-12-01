@@ -58,7 +58,9 @@ import {
   Html,
   HtmlCommand,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -179,10 +181,9 @@ type PageMapEventType = (typeof PageMapEvent)["Type"];
 type Msg = (typeof PageMapMessage)["Type"];
 type H = Html.H<Msg>;
 
-// A row's ref, a button's or a status's, by its key; both name one ref.
 const RowRef = Html.ref("PageMap.row", "button");
-const StatusRef = Html.ref("PageMap.row", "span");
 const GroupRef = Html.ref("PageMap.group", "section");
+const ListRef = Html.ref("PageMap.list", "div");
 const SearchRef = Html.ref("PageMap.search", "wa-input");
 const CloseRef = Html.ref("PageMap.close", "button");
 
@@ -264,8 +265,10 @@ const SearchField = Mount.makeStream(
     args: { hasEntries: boolean },
     changes: Stream.Stream<{ hasEntries: boolean }>,
   ) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const list = Option.getOrNull(yield* refs.lookup(ListRef));
         let latest = args;
         asSearchField(field, SEARCH);
         const typed = () =>
@@ -285,8 +288,7 @@ const SearchField = Mount.makeStream(
           ),
         );
         yield* Effect.promise(() => field.updateComplete);
-        const first = () =>
-          shownRows(field.parentElement?.querySelector(".lf-page-map-list"))[0];
+        const first = () => shownRows(list)[0];
         const onFirst = (message: (fields: { key: string }) => Msg) => () => {
           const key = first()?.dataset.lfMapKey;
           if (key !== undefined) Queue.offerUnsafe(queue, message({ key }));
@@ -407,7 +409,6 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
   return action.record.behavior === "status"
     ? h.span
         .key(action.key)
-        .ref(StatusRef.at(action.key))
         .class("lf-page-map-action lf-row-plain")
         .attrs(marks)
         .onMount(present)
@@ -515,6 +516,7 @@ export const PageMap = Html.component({
           ),
         searchView(h, model.query, h.props.hasEntries),
         h.div
+          .ref(ListRef)
           .class("lf-page-map-list")
           .attr("data-lf-scroll", "")
           .children(...groups.map((group) => groupView(h, group, headings, query))),

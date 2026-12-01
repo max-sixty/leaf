@@ -64,7 +64,8 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   el.setAttribute("diff", "patch");
   el.value = value;
   document.body.append(el);
-  await new Promise((resolve) => setTimeout(resolve));
+  const task = () => new Promise((resolve) => setTimeout(resolve));
+  await task();
   const control = () =>
     /** @type {HTMLButtonElement} */ (el.querySelector(".lf-call-toggle"));
   const roots = () =>
@@ -79,6 +80,7 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
     // The reader folds one root, and presses before the browser's `toggle` arrives.
     roots()[0].open = false;
     control().click();
+    await task();
     assert.deepEqual(
       roots().map((root) => root.open),
       [true, true],
@@ -88,6 +90,7 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
       "Collapse all 2 call-tree roots",
     );
     control().click();
+    await task();
     assert.deepEqual(
       roots().map((root) => root.open),
       [false, false],

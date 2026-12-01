@@ -204,7 +204,7 @@ const Host = Schema.instanceOf(HTMLElement);
 const Paint = Mount.make(
   "PaintDiagram",
   { args: { host: Host, source: Schema.String } },
-  (node: HTMLElement, { host, source }) =>
+  (node: HTMLElement, { host }, changes) =>
     Effect.gen(function* () {
       const first = Promise.withResolvers<void>();
       host.dispatchEvent(new PendingTaskEvent(first.promise));
@@ -230,30 +230,40 @@ const Paint = Mount.make(
         images: false,
         directionBreakpoint: Infinity,
       };
-      const normal = pele.parse(source);
-      let compact: typeof normal | undefined;
-      let drawn: Drawn | null = null;
-      let shown: string | undefined;
-      const paint = (room: number | undefined, visible: boolean) => {
-        const width = widthToDraw(room, visible, drawn);
-        if (width === null) return;
-        const sized = { ...options, ...(width ? { maxWidth: width } : {}) };
-        let drawing = pele.render(normal, sized);
-        if (width && drawing.width > width) {
-          compact ??= pele.parse(source, { config: COMPACT });
-          const narrower = pele.render(compact, sized);
-          if (narrower.width < drawing.width) drawing = narrower;
-        }
-        drawn = { room: width, width: drawing.width };
-        if (drawing.svg !== shown) installDrawing(node, host, normal.type, drawing);
-        shown = drawing.svg;
-        first.resolve();
-      };
-      // Even a folded diagram has comment targets, so it draws at its natural size
-      // until it has a box to measure.
-      paint(undefined, host.checkVisibility({ contentVisibilityAuto: true }));
-      yield* Stream.runForEach(rooms(node, host), (room) =>
-        Effect.sync(() => paint(room, true)),
+      yield* changes.pipe(
+        Stream.switchMap(({ source }) =>
+          Stream.unwrap(
+            Effect.sync(() => {
+              const normal = pele.parse(source);
+              let compact: typeof normal | undefined;
+              let drawn: Drawn | null = null;
+              let shown: string | undefined;
+              const paint = (room: number | undefined, visible: boolean) => {
+                const width = widthToDraw(room, visible, drawn);
+                if (width === null) return;
+                const sized = { ...options, ...(width ? { maxWidth: width } : {}) };
+                let drawing = pele.render(normal, sized);
+                if (width && drawing.width > width) {
+                  compact ??= pele.parse(source, { config: COMPACT });
+                  const narrower = pele.render(compact, sized);
+                  if (narrower.width < drawing.width) drawing = narrower;
+                }
+                drawn = { room: width, width: drawing.width };
+                if (drawing.svg !== shown)
+                  installDrawing(node, host, normal.type, drawing);
+                shown = drawing.svg;
+                first.resolve();
+              };
+              // Even a folded diagram has comment targets, so it draws at its natural
+              // size until it has a box to measure.
+              paint(undefined, host.checkVisibility({ contentVisibilityAuto: true }));
+              return rooms(node, host).pipe(
+                Stream.tap((room) => Effect.sync(() => paint(room, true))),
+              );
+            }),
+          ),
+        ),
+        Stream.runDrain,
       );
       return Component.noop;
     }),

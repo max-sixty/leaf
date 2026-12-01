@@ -28,8 +28,8 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import { threadPlace } from "../records/thread/placement.js";
-import { readThreads, threadNamed } from "../records/thread/state.js";
+import { resolveThreadPlace } from "../records/thread/placement.js";
+import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
 import { agentName } from "../state/semantic-state.js";
@@ -39,8 +39,7 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import type { createAnchorPlacement } from "../annotations/anchor-placement.js";
-import type { Opening } from "./panel-routes.js";
+import { type Opening, threadByKey } from "./panel-routes.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
 import type {
   ThreadsListCallbacks,
@@ -62,7 +61,6 @@ export interface ThreadsControllerOptions {
   showingThreads: () => boolean;
   unfolded: Set<string>;
   toggleFoldGroup: (key: string) => void;
-  placedAt: ReturnType<typeof createAnchorPlacement>["placedAt"];
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   refit: () => void;
   paint: () => Promise<void>;
@@ -78,7 +76,6 @@ export function createThreadsController({
   showingThreads,
   unfolded,
   toggleFoldGroup,
-  placedAt,
   resumeDraft,
   refit,
   paint,
@@ -97,8 +94,6 @@ export function createThreadsController({
   }
   const threads = () => readThreads().threads;
   const inventoried = () => readThreads().phase === "ready";
-  const threadByKey = (key: string | null | undefined) =>
-    key ? threadNamed(key) : null;
 
   function clearDrawn() {
     const opening = getOpening();
@@ -226,7 +221,7 @@ export function createThreadsController({
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
-      (row) => threadPlace(row.place, placedAt),
+      (row) => resolveThreadPlace(row.place),
     );
     const drawn = getOpening().drawnDrafts;
     return {

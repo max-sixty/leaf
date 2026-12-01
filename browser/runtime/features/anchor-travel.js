@@ -90,7 +90,7 @@ import { notice } from "../transport/notifications.js";
 
 
 
-
+import { placedThread } from "../records/thread/placement.js";
 
 
 
@@ -124,9 +124,7 @@ export const fragmentShown = (address                                    ) =>
 
 
 
-
 export function createAnchorTravel({
-  anchors,
   refreshThread,
   focusForNavigation,
   threadFocusTarget,
@@ -619,7 +617,7 @@ export function createAnchorTravel({
   // stands by (readings/pointed-place.js), which a target taller than the window would otherwise
   // leave off screen.
   const threadDestination = (id        ) => {
-    const placement = anchors.placedAt(id);
+    const placement = placedThread(id);
     const start = passageStart(targetSegments(placement));
     const where = start.length
       ? rangeOf(start)
@@ -741,7 +739,7 @@ export function createAnchorTravel({
      ,
   ) {
     const anchor = threadNamed(id)?.anchor;
-    const placement = anchors.placedAt(id);
+    const placement = placedThread(id);
     const destination = threadDestination(id);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
@@ -777,7 +775,7 @@ export function createAnchorTravel({
     // on the page (records/thread/destination.js, `threadFocusTarget`'s `page`).
     return arrive(
       () => {
-        const placement = anchors.placedAt(id);
+        const placement = placedThread(id);
         const source = anchor?.visual ? sectionOf(anchor) : null;
         const target = !focus
           ? null

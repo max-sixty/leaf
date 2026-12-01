@@ -111,8 +111,10 @@ a shadow root.
   outputs with `Outputs` (`package-data.md`, "Widget outputs").
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
-  widget) with `declare(node, {…})` from a Mount on a drawn node; `effect-widget.js`,
-  "Declarations", says when Leaf reads each. Set node-level hooks (such as `lfPreview`)
+  widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
+  cleanup function that withdraws only the keys that call still owns, for a Mount that
+  can unmount or rebind while the widget stays connected (`effect-widget.js`,
+  "Declarations", says when Leaf reads each). Set node-level hooks (such as `lfPreview`)
   with `.prop()` in `view`. Set class statics with `options.statics`: `static answered`
   and `static answerWords` (`module-state.md`, "Declared widget state"), and
   `static lfPatch` (`module-authoring.md`, "Revisions").

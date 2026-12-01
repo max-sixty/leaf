@@ -65,8 +65,6 @@
  * placeholder says "Loading file…" until the read answers and the page presents
  * without the file, whose text then lands as an arrival; the page's own controls
  * and the names in its state don't wait for a server that is still starting.
- * The root Mount registers this hold in the first draw. Effect UI starts a
- * Subscription after the synchronous mount returns, too late for that pass.
  * Rejected: the word in the status slot, which sits at the header's far end from
  * the empty line the reader looks at; and never holding the page for the file,
  * since a file of a hundred lines widens the gutter under the reader as it lands.
@@ -569,6 +567,37 @@ const protectDraft = Subscription.make(
   }),
 );
 
+// Presentation waits at most a second. Arrival continues until the read ends.
+const holdFirstReadPresentation = (host: HTMLElement) =>
+  Subscription.make("file-editor-first-read-presentation", null, () =>
+    Stream.callback<never>(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const presentation = Promise.withResolvers<void>();
+          host.dispatchEvent(new PendingTaskEvent(presentation.promise));
+          return presentation;
+        }),
+        (presentation) => Effect.sync(() => presentation.resolve()),
+      ),
+    ),
+  );
+
+const holdFirstReadArrival = Subscription.make(
+  "file-editor-first-read-arrival",
+  null,
+  () =>
+    Stream.callback<never>(() =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const arrival = Promise.withResolvers<void>();
+          void afterPresentation(() => arrival.promise);
+          return arrival;
+        }),
+        (arrival) => Effect.sync(() => arrival.resolve()),
+      ),
+    ),
+);
+
 export const FileEditor = Html.component({
   name: "FileEditor",
   props: Props,
@@ -611,8 +640,10 @@ export const FileEditor = Html.component({
     }
     return $.set(model).run(...commands);
   },
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
     watchFile(model.open.binding),
+    model.initialRead === "waiting" && holdFirstReadPresentation(props.host),
+    model.initialRead !== "done" && holdFirstReadArrival,
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),
@@ -860,28 +891,6 @@ export const FileEditor = Html.component({
   view: (h, model) => draw(h, model, h.props),
 });
 
-// Presentation waits at most a second. Arrival continues until the read ends.
-const HoldFirstRead = Mount.make(
-  "HoldFirstFileRead",
-  { args: { host: Props.fields.host, waiting: Schema.Boolean } },
-  (_node: HTMLElement, { host }, changes) =>
-    Effect.gen(function* () {
-      const presentation = Promise.withResolvers<void>();
-      const arrival = Promise.withResolvers<void>();
-      host.dispatchEvent(new PendingTaskEvent(presentation.promise));
-      void afterPresentation(() => arrival.promise);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          presentation.resolve();
-          arrival.resolve();
-        }),
-      );
-      yield* Stream.runHead(Stream.filter(changes, ({ waiting }) => !waiting));
-      presentation.resolve();
-      return Component.noop;
-    }),
-);
-
 const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
@@ -1059,13 +1068,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       : open.slow
         ? "Saving changes…"
         : "";
-  const frame =
-    model.initialRead === "done"
-      ? h.div
-      : h.div.onMount(
-          HoldFirstRead({ host, waiting: model.initialRead === "waiting" }),
-        );
-  return frame
+  return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .children(
       h.div

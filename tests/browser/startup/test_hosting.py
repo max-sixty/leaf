@@ -208,7 +208,9 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
             )
             is False
         )
-        context.close()
+        # Leave the sidecar before its server stops so its poll loop does not fire
+        # during `browser` fixture teardown.
+        page.goto("about:blank")
 
 
 def test_a_website_example_shows_its_public_session_reference(browser, serve):

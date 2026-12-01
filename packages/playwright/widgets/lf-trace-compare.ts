@@ -133,7 +133,6 @@ export const TraceComparison = Html.component({
     ...widgetProps,
     host: Host,
     members: Schema.Array(Member),
-    chooserName: Schema.String,
     initialSelected: Schema.Number,
     exhibit: Schema.Boolean,
   }),
@@ -232,7 +231,6 @@ defineWidget("lf-trace-compare", TraceComparison, {
     return {
       host,
       members,
-      chooserName: `${host.id}-recording`,
       initialSelected: members.findIndex((member) => member.view === opening),
       exhibit: host.matches("[data-lf-exhibit] *"),
     };

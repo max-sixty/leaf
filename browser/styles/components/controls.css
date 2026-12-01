@@ -1894,7 +1894,7 @@ input[data-lf-voice="leaf"]::placeholder {
    select, generated onto these elements into vendor/webawesome-native.css: the
    field's frame a line tall (`--lf-line`), and a select's chevron, so a row of them
    beside .lf-btn reads as one set of controls. It stands on the card ground Leaf's
-   wa-input takes, at its own width (a select's widest option, a text field's `size`),
+   search fields take, at its own width (a select's widest option, a text field's `size`),
    since it sits in a row beside presses, where the library's fills its form's width,
    and a line tall wherever a surface sets its line. At a class's weight, so a
    component rule naming its own field still wins by coming later.

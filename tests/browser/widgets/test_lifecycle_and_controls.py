@@ -162,7 +162,7 @@ def open_library_select(page):
     page.mouse.move(0, 0)
 
 
-def test_webawesome_chrome_loads_without_optional_controls(browser, serve):
+def test_plain_page_loads_no_webawesome(browser, serve):
     plain = open_page(browser, serve(leaf_page("Plain", "<h1>Plain page</h1>")))
     assert (
         plain.evaluate(

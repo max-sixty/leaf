@@ -963,7 +963,6 @@ const sizeHang = (
 const Props = Schema.Struct({
   ...Nodes,
   stored: Depth,
-  groupName: Schema.String,
 });
 const measure = ({ host, scope }                   ) => ReadPage.make({ host, scope });
 

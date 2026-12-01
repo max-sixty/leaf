@@ -760,6 +760,7 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
     close: Schema.Boolean,
   },
   Searched: { query: Schema.String },
+  ClearedSearch: {},
   // ↑ or ↓, from the command focus stands on, else from the search.
   Stepped: { step: Schema.Literals([-1, 1]), from: Schema.NullOr(Schema.String) },
   // A command's press: a click on its row, or Enter, from the row focus stands on
@@ -949,6 +950,13 @@ export const CommandReference = Html.component({
       const { selectedCommandId } = projectCommandReference($.props.catalog, next);
       return $.set({ ...next, selectedCommandId });
     },
+    ClearedSearch: ($) => {
+      const next = { ...$.model, query: "", metaOverride: null };
+      const { selectedCommandId } = projectCommandReference($.props.catalog, next);
+      return $.set({ ...next, selectedCommandId }).run(
+        HtmlCommand.focus(SearchRef, noop),
+      );
+    },
     Stepped: ($, { step, from }) => {
       const shown = projectCommandReference($.props.catalog, $.model);
       const records = shown.visibleCommands;
@@ -1044,7 +1052,7 @@ export const CommandReference = Html.component({
           .attr("tabindex", "-1")
           .attr("hidden", model.query ? undefined : "")
           .on("mousedown", () => undefined, { preventDefault: "always" })
-          .on("click", CommandReferenceMessage.Searched({ query: "" })),
+          .on("click", CommandReferenceMessage.ClearedSearch()),
       ),
       h.div
         .class("lf-command-reference-meta")

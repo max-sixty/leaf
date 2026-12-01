@@ -17,7 +17,7 @@ html[data-lf-interactive] lf-dial {
 /* Measure the three labels in their radios' face before the radios arrive, each as
    wide as the widest, Everything. Zero width separators prevent kerning across radio
    boundaries. The inset is the three radios' padding and borders (the word face,
-   controls.css), the row's frame, and its two gaps (webawesome.css). In a column too
+   controls.css), the row's frame, and its two gaps (controls.css, `.lf-radio-group`). In a column too
    narrow for three, it takes the column's width, as the row then does. */
 html[data-lf-interactive] lf-dial:not(:defined)::before {
   content: "Everything\200b Everything\200b Everything";

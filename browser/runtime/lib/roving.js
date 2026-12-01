@@ -18,9 +18,17 @@ export function rove(items                   , stop                            )
  *  rove focus without scrolling (`focus({ preventScroll: true })`) and activate the
  *  landed radio with `.click()`. Respects text direction via `rowArrows`. */
 function radioGroupKeydown(event               ) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
   const group = event.currentTarget;
-  if (!(group instanceof Element)) return;
+  const target = event.target;
+  if (!(group instanceof Element) || !(target instanceof HTMLElement)) return;
   const [back, ahead] = rowArrows(group);
   const step =
     event.key === ahead || event.key === "ArrowDown"
@@ -32,11 +40,12 @@ function radioGroupKeydown(event               ) {
   const radios = [...group.querySelectorAll             ('[role="radio"]')].filter(
     (radio) => !radio.matches(":disabled, [aria-disabled='true'], [hidden]"),
   );
-  const at = radios.indexOf(event.target               );
-  if (at === -1 || radios.length < 2) return;
+  const at = radios.indexOf(target);
+  if (at === -1) return;
+  event.preventDefault();
+  if (radios.length < 2) return;
   const next = radios[(at + step + radios.length) % radios.length];
   if (!next) return;
-  event.preventDefault();
   next.focus({ preventScroll: true });
   next.click();
 }

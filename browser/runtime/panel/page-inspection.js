@@ -19,9 +19,9 @@
    the whole report went, which it says beside that copy.
 
    Every read-only text brings Leaf's copy control (transport/copy-control.js): the
-   view draws Web Awesome's copy button beside the text's name with what it copies
-   (`CopyableText`), and a Mount makes it Leaf's control, so a refused clipboard leaves
-   the text to select. Each line stands in a box of its own, as a page's code block's
+   view draws a native copy button beside the text's name (`CopyableText`), and a Mount
+   wires clipboard copy and feedback onto it, so a refused clipboard leaves the text to
+   select. Each line stands in a box of its own, as a page's code block's
    do (readings/code-lines.js), so a row a long line wraps onto hangs from its indent
    behind the face's mark.
 

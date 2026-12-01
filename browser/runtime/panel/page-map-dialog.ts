@@ -165,6 +165,7 @@ const PageMapMessage = UiSchema.TaggedEnum({
     coarse: Schema.Boolean,
   },
   Searched: { query: Schema.String },
+  ClearedSearch: {},
   // Down or Enter in the search, on the first row it shows.
   SteppedIntoRows: { key: Schema.String },
   Pressed: { key: Schema.String, keyboard: Schema.Boolean },
@@ -455,7 +456,7 @@ const searchView = (h: H, value: string, hasEntries: boolean) =>
       .attr("tabindex", "-1")
       .attr("hidden", value ? undefined : "")
       .on("mousedown", () => undefined, { preventDefault: "always" })
-      .on("click", PageMapMessage.Searched({ query: "" })),
+      .on("click", PageMapMessage.ClearedSearch()),
   );
 
 export const PageMap = Html.component({
@@ -488,6 +489,8 @@ export const PageMap = Html.component({
       );
     },
     Searched: ($, { query }) => $.evolve({ query }),
+    ClearedSearch: ($) =>
+      $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),
     SteppedIntoRows: ($, { key }) =>
       $.run(HtmlCommand.focus(RowRef.at(key), noop)).run(
         HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),

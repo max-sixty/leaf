@@ -87,6 +87,15 @@ type WireCopyOptions = {
   beforeCopy?: (() => string) | undefined;
 };
 
+function textFrom(button: HTMLElement, from: string) {
+  const root = button.getRootNode();
+  const target =
+    (root instanceof Document || root instanceof ShadowRoot
+      ? root.getElementById(from)
+      : null) ?? document.getElementById(from);
+  return target?.textContent ?? "";
+}
+
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
  *  Returns a teardown that removes the listener and cancels any pending icon reset. */
@@ -95,6 +104,7 @@ function wireCopy(
   current: () => WireCopyOptions,
   onOutcome?: (outcome: CopyOutcome) => void,
 ) {
+  let active = true;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
   let restLabel: string | null = null;
   const clearReset = () => {
@@ -120,7 +130,7 @@ function wireCopy(
         restLabel = null;
       }
       const restIcon = actionIcon(action);
-      if (icon?.isConnected && icon.getAttribute("data-lf-icon") !== restIcon)
+      if (icon && icon.getAttribute("data-lf-icon") !== restIcon)
         setIcon(icon, restIcon);
     }, FEEDBACK_MS);
   };
@@ -138,9 +148,9 @@ function wireCopy(
       ? beforeCopy()
       : explicit !== undefined
         ? explicit
-        : button.value ||
-          (from ? (document.getElementById(from)?.textContent ?? "") : "");
+        : button.value || (from ? textFrom(button, from) : "");
     const copied = await writeClipboard(value, button);
+    if (!active) return;
     showFeedback(copied, action, copied ? success : error);
     if (copied) notice(success);
     else raiseError(error);
@@ -157,6 +167,7 @@ function wireCopy(
   };
   button.addEventListener("click", onClick);
   return () => {
+    active = false;
     button.removeEventListener("click", onClick);
     clearReset();
   };

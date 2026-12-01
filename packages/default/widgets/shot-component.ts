@@ -49,12 +49,10 @@
  * reader chose another in this tab, and the reader chooses from there. The maintainer
  * chose to make it the author's setting, since each view shows a different kind of
  * change best and Slider's even split shows only one version of a change that sits in
- * one half of the frame. Web Awesome owns
- * the divider and view radios, and this module loads
- * those three controls with itself (`webawesome-views`), so every view takes the first
- * press the reader makes once the page shows. That puts them on the startup path;
- * loading them after presentation kept them off, but left the radios inert until they
- * arrived. Pixels needs only the two images, so it shows at once, and its mask
+ * one half of the frame. Web Awesome owns the comparison divider (`wa-comparison`), and
+ * `lf-shot` loads `webawesome-views` with itself so Slider takes the reader's first
+ * drag once the page shows; the view chooser itself is a native radio group
+ * (`RoveRadioGroup`). Pixels needs only the two images, so it shows at once, and its mask
  * follows. Masks are computed only once Pixels shows. The divider's exact position
  * survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and

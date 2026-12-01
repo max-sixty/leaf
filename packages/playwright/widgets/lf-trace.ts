@@ -154,7 +154,6 @@ import {
   type TimelineMarks,
 } from "./timeline.js";
 
-// The scope chooser's radios, from the default package's Web Awesome controls.
 import { Viewer, css as imageCss } from "/vendor/images.esm.js";
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
 // Dependency styles apply only inside recording widgets. Keeping them in their

@@ -6,7 +6,6 @@ defineWidget("lf-dial", Dial, {
   inputs: (host) => ({
     host,
     scope: host.parentElement ?? host,
-    groupName: `${host.id}-depth`,
     stored: checkedDepth(keptInTab(host, "depth")) ?? "read",
   }),
 });

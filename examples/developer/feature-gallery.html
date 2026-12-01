@@ -231,7 +231,10 @@
 
       const titleSample = document.querySelector("#bg-title-sheen-sample");
       document.querySelector("#bg-title-sheen-show").addEventListener("click", () => {
-        titleSample.threadTarget = { id: "bg-title-sheen-question", surface: "panel" };
+        titleSample.threadTarget = {
+          id: "bg-title-sheen-question",
+          surface: "panel",
+        };
       });
 
       const sample = document.querySelector("#bg-panel-sample");
@@ -383,10 +386,11 @@
               <p>
                 Leaf's controls stand in one panel hovering over the foot of the page.
                 In the window below, press the panel's leaf for the menu, and its field
-                to comment. Choose <strong>Fold to the leaf</strong> in the menu, then
-                press the leaf to unfold it: the mark stays visible and travels with the
-                panel's outline. Press <kbd>.</kbd> twice quickly to reverse it in
-                flight. With reduced motion, both take their final place at once.
+                to comment. Choose
+                <strong>Fold to the leaf</strong> in the menu, then press the leaf to
+                unfold it: the mark stays visible and travels with the panel's outline.
+                Press <kbd>.</kbd> twice quickly to reverse it in flight. With reduced
+                motion, both take their final place at once.
               </p>
               <lf-sample id="bg-chrome-floating" label="floating panel" window>
                 <template id="bg-chrome-floating-page" data-sample>
@@ -431,18 +435,18 @@
               held finger leaves the preview standing.
               <a id="bg-link-stove" href="#bg-board-stove">The stove decision</a>
               shows its answer and
-              <a id="bg-link-flask" href="#bg-board-flask">the flask question</a> its
-              options waiting on you,
+              <a id="bg-link-flask" href="#bg-board-flask">the flask question</a>
+              its options waiting on you,
               <a id="bg-link-meeting" href="#bg-link-settled-ask">the trailhead</a>,
               settled when the page was written, its options with the pick checked;
-              <a id="bg-link-board" href="#bg-board-plan">the packing board</a> lists
-              its columns,
+              <a id="bg-link-board" href="#bg-board-plan">the packing board</a>
+              lists its columns,
               <a id="bg-link-table" href="#bg-margin-layer-table">the session table</a>
               its first rows and the thread about it,
               <a id="bg-link-steps" href="#bg-core-surfaces-steps">the On Me steps</a>
               their first items,
-              <a id="bg-link-code" href="#bg-javascript-code">the code sample</a> its
-              first lines, and
+              <a id="bg-link-code" href="#bg-javascript-code">the code sample</a>
+              its first lines, and
               <a id="bg-link-image" href="#bg-image-preview">the pasted screenshot</a>
               its picture.
               <a id="bg-link-site" href="https://leaf.page/">Leaf's site</a>
@@ -493,11 +497,11 @@
             </p>
             <h3>Undo a proposal while keeping its choice</h3>
             <p id="bg-nested-change-guide">
-              Pick a route inside the proposal (the group is <code>closed</code>, so it
-              offers only its two routes, with no field for another), accept the
-              proposal, then use its “Undo” control. The proposal becomes undecided
-              again; your route remains chosen. Reload to check that both decisions
-              survive.
+              Pick a route inside the proposal (the group is
+              <code>closed</code>, so it offers only its two routes, with no field for
+              another), accept the proposal, then use its “Undo” control. The proposal
+              becomes undecided again; your route remains chosen. Reload to check that
+              both decisions survive.
             </p>
             <lf-suggestion id="bg-nested-change">
               <lf-old><p>Keep the practice walk indoors.</p></lf-old>
@@ -558,9 +562,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
             </p>
             <ul id="bg-reactions-steps">
               <li>
-                Select words below and press Other responses, press <kbd>E</kbd>, or
-                focus the comment field and press <kbd>Tab</kbd>: the same picker opens.
-                Press Escape to close it and return to the field.
+                Select words below and press Other responses, press
+                <kbd>E</kbd>, or focus the comment field and press <kbd>Tab</kbd>: the
+                same picker opens. Press Escape to close it and return to the field.
               </li>
               <li>
                 Press the emoji you mean. It reaches the agent as a message of one
@@ -745,10 +749,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                 <li>
                   Look at the comment box: it pictures the page beneath the drawing,
                   beside Undo last stroke and Remove drawing. Click the drawing to
-                  inspect its frozen page context and ink; <kbd>z</kbd> toggles fit and
-                  native size when the image is larger than the window. Close Image
-                  preview to return to the same draft. Send the drawing alone, or add
-                  words first.
+                  inspect its frozen page context and ink;
+                  <kbd>z</kbd> toggles fit and native size when the image is larger than
+                  the window. Close Image preview to return to the same draft. Send the
+                  drawing alone, or add words first.
                 </li>
                 <li>
                   In the box, press <kbd>⌘Z</kbd> and <kbd>⌘⇧Z</kbd>: strokes and words
@@ -802,7 +806,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                 </li>
                 <li>
                   Capture by keyboard instead: arrow keys move the rectangle,
-                  <kbd>Shift</kbd> with an arrow resizes it, and <kbd>Enter</kbd>
+                  <kbd>Shift</kbd> with an arrow resizes it, and
+                  <kbd>Enter</kbd>
                   attaches it.
                 </li>
                 <li>
@@ -830,10 +835,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
               <ul id="bg-align-current-item-steps">
                 <li>
                   Select some words in this paragraph, or focus the heading above, and
-                  scroll until it sits lower on screen. Press <kbd>g</kbd> and
-                  <kbd>z</kbd>, or under a finger choose Align current item at top under
-                  Navigate in the leaf's menu: its reading block moves to the window's
-                  top, and your focus and selection stay.
+                  scroll until it sits lower on screen. Press
+                  <kbd>g</kbd> and <kbd>z</kbd>, or under a finger choose Align current
+                  item at top under Navigate in the leaf's menu: its reading block moves
+                  to the window's top, and your focus and selection stay.
                 </li>
                 <li>
                   Try it on a focused question: its heading aligns. Try it on a focused
@@ -901,8 +906,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                 <pre>The revised message belongs here.</pre>
               </lf-draft>
               <p id="bg-kept-draft-move">
-                To carry unfinished words to another item, press <kbd>s</kbd> and choose
-                the paragraph above, then type without sending. Move focus to
+                To carry unfinished words to another item, press
+                <kbd>s</kbd> and choose the paragraph above, then type without sending.
+                Move focus to
                 <a id="bg-kept-draft-next" href="#bg-kept-draft-move">this next item</a>
                 and press <kbd>c</kbd>: the box opens on this item with the same words.
                 Sending attaches the comment here. A destination that already holds a
@@ -1119,8 +1125,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                 the card leaves and returns with its passage.
               </li>
               <li>
-                With a thread focused, open Threads, including with <kbd>g</kbd> then
-                <kbd>T</kbd>: the same thread stays focused in the list.
+                With a thread focused, open Threads, including with
+                <kbd>g</kbd> then <kbd>T</kbd>: the same thread stays focused in the
+                list.
               </li>
               <li>
                 Read Threads down: the open threads, an unread one marked with a dot and
@@ -2408,7 +2415,8 @@ gallery/
                 </h3>
               </hgroup>
               <p id="bg-formula-line">
-                A request with context <code class="language-math">x</code> costs
+                A request with context
+                <code class="language-math">x</code> costs
                 <code class="language-math">c(x) = h x + c_0</code> cached reads, so a
                 run compacted at <code class="language-math">X</code> pays, for each
                 unit of progress,
@@ -2419,8 +2427,8 @@ gallery/
               <p id="bg-formula-guide">
                 Each formula takes the size and ink of the words around it, in either
                 colour scheme, and the display formula stands centred on its own line.
-                Select from “costs” to “reads” and press <kbd>c</kbd>: the comment
-                quotes each formula by its LaTeX.
+                Select from “costs” to “reads” and press
+                <kbd>c</kbd>: the comment quotes each formula by its LaTeX.
               </p>
             </section>
 
@@ -2545,7 +2553,8 @@ gallery/
                   <strong>Rain started</strong> The open path became slippery.
                 </li>
                 <li id="bg-chronology-closed">
-                  <time>09:18</time> <small class="lf-tag danger">failure</small>
+                  <time>09:18</time>
+                  <small class="lf-tag danger">failure</small>
                   <strong>Path closed</strong> Standing water blocked the crossing.
                 </li>
                 <li id="bg-chronology-switch">
@@ -2641,72 +2650,44 @@ gallery/
               </p>
               <lf-sample id="bg-topic-contents" label="topic contents" window>
                 <template id="bg-topic-contents-page" data-sample class="layout-column">
-                  <style>
-                    /* Each topic's contents rests as the map's spine under a mouse. */
-                    @media screen and (hover: hover) and (pointer: fine) {
-                      #bg-guide-topics > .layout-sidebar {
-                        --lf-aside: 56px;
-                      }
-                    }
-                  </style>
                   <h1>Release field guide</h1>
                   <lf-tabs id="bg-guide-topics" data-width="available">
-                    <lf-tab
-                      id="bg-guide-prepare"
-                      label="Prepare"
-                      class="layout-sidebar"
-                    >
-                      <aside class="">
-                        <div class="layout-track">
-                          <lf-toc
-                            id="bg-guide-prepare-contents"
-                            open
-                            max-level="2"
-                          ></lf-toc>
-                        </div>
-                      </aside>
-                      <div class="layout-column">
-                        <h2 id="bg-guide-inventory">Take inventory</h2>
+                    <lf-tab id="bg-guide-prepare" label="Prepare" class="layout-column">
+                      <lf-toc
+                        id="bg-guide-prepare-contents"
+                        open
+                        max-level="2"
+                      ></lf-toc>
+                      <h2 id="bg-guide-inventory">Take inventory</h2>
+                      <p>
+                        List the readers using the current index before changing its
+                        format.
+                      </p>
+                      <details>
+                        <summary>Detailed preparation</summary>
+                        <h2 id="bg-guide-snapshot">Save a snapshot</h2>
                         <p>
-                          List the readers using the current index before changing its
-                          format.
+                          Keep the current index available until the new readers have
+                          verified their results.
                         </p>
-                        <details>
-                          <summary>Detailed preparation</summary>
-                          <h2 id="bg-guide-snapshot">Save a snapshot</h2>
-                          <p>
-                            Keep the current index available until the new readers have
-                            verified their results.
-                          </p>
-                        </details>
-                      </div>
+                      </details>
                     </lf-tab>
-                    <lf-tab
-                      id="bg-guide-operate"
-                      label="Operate"
-                      class="layout-sidebar"
-                    >
-                      <aside class="">
-                        <div class="layout-track">
-                          <lf-toc
-                            id="bg-guide-operate-contents"
-                            open
-                            max-level="2"
-                          ></lf-toc>
-                        </div>
-                      </aside>
-                      <div class="layout-column">
-                        <h2 id="bg-guide-watch">Watch the readers</h2>
-                        <p>
-                          Compare query latency and empty results while the first cohort
-                          uses the new index.
-                        </p>
-                        <h2 id="bg-guide-verify">Verify the result</h2>
-                        <p>
-                          Expand access once the cohort has completed a healthy working
-                          day.
-                        </p>
-                      </div>
+                    <lf-tab id="bg-guide-operate" label="Operate" class="layout-column">
+                      <lf-toc
+                        id="bg-guide-operate-contents"
+                        open
+                        max-level="2"
+                      ></lf-toc>
+                      <h2 id="bg-guide-watch">Watch the readers</h2>
+                      <p>
+                        Compare query latency and empty results while the first cohort
+                        uses the new index.
+                      </p>
+                      <h2 id="bg-guide-verify">Verify the result</h2>
+                      <p>
+                        Expand access once the cohort has completed a healthy working
+                        day.
+                      </p>
                     </lf-tab>
                   </lf-tabs>
                 </template>
@@ -3362,7 +3343,8 @@ switch --readers checkout-api,orders-api</code></pre>
             </p>
             <lf-connection-read id="bg-http-read"></lf-connection-read>
             <p>
-              The <a href="/examples/github-discoveries/">GitHub discoveries page</a>
+              The
+              <a href="/examples/github-discoveries/">GitHub discoveries page</a>
               composes this capability with LLM generation. Its queries and editorial
               logic belong to the page; its saved stories work without a connection.
             </p>

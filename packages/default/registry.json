@@ -187,7 +187,7 @@
       "required": ["id"]
     },
     "content": "empty",
-    "instructions": "Write it empty with a stable id. It outlines the nearest tab or part containing it, or the whole main when outside those views. Add `open` to show its compact inline links on arrival; the reader can still collapse them. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
+    "instructions": "Write it empty with a stable id right after the document's or part's title inside `layout-column`. On desktop under a mouse with room in the start gutter it rests as a fixed reading map along the margin and reveals labels on hover; on narrow screens or touch it becomes a disclosure. Place it inside a `layout-sidebar` track instead when you want an always-open outline column. Add `open` to show its inline disclosure links on arrival; the reader can still collapse them. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
     "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p><h3>Check capacity</h3><p>Leave headroom for the copy.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
@@ -377,8 +377,14 @@
         "view": {
           "enum": ["slider", "pair", "pixels"]
         },
-        "focus-x": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$" },
-        "focus-y": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$" },
+        "focus-x": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+        },
+        "focus-y": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+        },
         "focus-width": {
           "type": "string",
           "pattern": "^(0\\.[0-9]*[1-9][0-9]*|[1-9][0-9]*(\\.[0-9]+)?)$"
@@ -460,7 +466,11 @@
     "owners": ["lf-column"],
     "verbatim": true,
     "inputs": {
-      "choice": { "contract": "choice", "reference": "shows", "property": "choice" }
+      "choice": {
+        "contract": "choice",
+        "reference": "shows",
+        "property": "choice"
+      }
     },
     "instructions": "Give the card its name in `label`, which names it wherever Leaf does, such as when the user moves it, and its title and prose as content, the title a leading `<strong>`: the card draws none of its label. Keep its id stable across moves. Use `$restated` to withdraw the user's moves. `shows` makes the card a view of a decision widget's answer: it stands in the column whose `value` that answer names, and moving it changes the answer (read the `lf-board` instructions for the composition). Name a widget in the card's own page or message that holds its pick as a `choice`, as an `lf-options` does; `page check`, and the check of a message that holds the card, refuse any other."
   },

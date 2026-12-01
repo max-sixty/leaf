@@ -316,30 +316,12 @@ import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
-import type {
-  ActionVerbState,
-  PositionVerbState,
-  UnitVerbState,
-  VerbDeclaration,
-  VerbState,
-  VerbStateOf,
-  VerbsState,
-  WidgetState,
-} from "../types/domain.js";
+import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
-export type {
-  ActionVerbState,
-  PositionVerbState,
-  UnitVerbState,
-  VerbDeclaration,
-  VerbState,
-  VerbStateOf,
-  VerbsState,
-  WidgetState,
-};
+export type { WidgetState };
 
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";

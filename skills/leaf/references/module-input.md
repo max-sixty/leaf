@@ -351,8 +351,7 @@ are `return`, `press`, `step`, `move`, and `drop`; a dropped place is `null`.
 The current location is marked by `data-lf-focus`, and its composed ancestry by
 `data-lf-focus-within`. Draw focus rings from `data-lf-focus-visible` and
 `data-lf-focus-visible-within` instead. Controls and reading destinations follow the
-browser's `:focus-visible`, and Leaf's placements tell the browser which input led to
-them, a keyboard route asking for visible focus and a press for unseen focus, so a
+browser's `:focus-visible`, and keyboard routes request visible focus, so a
 pointer-focused control can reveal its actions without a keyboard ring; text editors
 show their entry cue. On an element in a shadow root that already declares `part`,
 Leaf adds the same names without `data-` as part names, so a rule rings that part by

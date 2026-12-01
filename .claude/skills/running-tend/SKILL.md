@@ -318,8 +318,8 @@ issues** leaves to the repository's instructions, cause issues included. Skip
 
 Keep Leaf's model defaults current and watch upstream harness releases for
 capabilities or incompatibilities worth acting on. Read
-`references/model-releases.md` beside this skill for the release sources,
-model-default owners, and filing threshold.
+`references/model-releases.md` beside this skill for starting links, bump
+policy, and the issue bar.
 
 ## Nightly: Effect UI upgrade
 

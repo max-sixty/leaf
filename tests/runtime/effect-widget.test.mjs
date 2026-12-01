@@ -1109,7 +1109,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
     const isAuthored = authored(live);
     // A revision keeps the widget and patches its children in place where its class
     // declares `lfPatch: "members"` and its content is the author's markup with no
-    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
+    // `views` (features/version-patch.js, `reachesMembers`); it walks past what the runtime
     // drew there.
     patchTree(before, after, {
       pairs,

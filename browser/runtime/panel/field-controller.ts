@@ -44,12 +44,8 @@ import {
   innermostStance,
   pressCommand,
 } from "../dom/keyboard/dispatch.js";
-import { versionPicker } from "../features/version-picker.js";
-import {
-  comparisonBase,
-  comparisonChanges,
-  versionsReading,
-} from "../features/version.js";
+import { versionPicker, versionsReading } from "../features/version-picker.js";
+import { comparisonBase, comparisonChanges } from "../features/version.js";
 import type { mountApplication } from "../host/application.js";
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
@@ -287,7 +283,7 @@ export function createFieldController({
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
   // words in the order they are said (`STANDING_PARTS`): the version the page shows
-  // where it is older than the latest (features/version.js, `shownBehind`), how many
+  // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
@@ -369,7 +365,7 @@ export function createFieldController({
     action: "open-latest",
     command: latestCommandId,
     // The press puts nothing away: a revision installed under an open thread hands back
-    // the reply being written there (features/version.js, `restoreEditingContinuity`).
+    // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
   };
 

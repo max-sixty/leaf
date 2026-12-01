@@ -1,11 +1,41 @@
-/* The version picker's commands, for the floating panel's Versions list
- * (panel/floating-panel.js), which draws its rows from `versionsReading` (version.js).
+/* The version picker's commands and immutable presentation model, for the floating
+ * panel's Versions list (panel/floating-panel.js), menu, field, keyboard controller,
+ * and page controls (`versions`, `latest`).
  *
- * Version travel supplies stable commands, which this owner holds for the panel. It
- * never fetches a document, chooses a version, or decides what a comparison means.
+ * The picker paints its immutable reading from what it reads of the application's
+ * publication and comparison signals. The picker owns the complete version list,
+ * where each version older than the one shown offers a Compare that marks what
+ * changed since it, and names the version the user last saw (host/since-seen.js)
+ * "last seen" while the page has changed since it. Versions opens on the version it
+ * offers (`selection.offered`), whose Compare Versions' `v` presses
+ * (panel/panel-keyboard-controller.ts). A lit Compare clears the comparison. The
+ * picker's presentation needs no application capability, so it lives at module scope,
+ * one per document, and other surfaces import its readers directly.
+ *
+ * Version travel supplies stable commands, which `versionPicker` holds for the panel.
+ * This owner never fetches a document, chooses a version, or decides what a
+ * comparison means. `versionsOffered` controls the destination and the Versions row.
  */
-import type { VersionRow } from "./version.js";
+import { signal } from "/vendor/signals-core.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { repaint } from "../dom/repaint.js";
+import { LIVE_ROOT, revisionLabel, runtime } from "../state/context.js";
+import { holdingError } from "../transport/errors.js";
+import type { ServedReading, ServedState } from "../../types/contract.js";
+
 const LATEST_FAILED = "Latest edit couldn't be shown";
+
+type StampedVersion = ServedReading["versions"][number];
+
+export type VersionRow = {
+  revision: number;
+  version: number | null;
+  name: string;
+  note: string | null;
+  current: boolean;
+  active: boolean;
+  comparable: boolean;
+};
 
 // What showing a version reads of its row.
 type Shown = Readonly<Pick<VersionRow, "version" | "current" | "active">>;
@@ -14,6 +44,7 @@ type VersionCommands = {
   compare: (version: number | null) => unknown;
   latest: () => unknown;
 };
+
 class VersionPicker {
   #activate: VersionCommands["activate"] | null = null;
   #compare: VersionCommands["compare"] | null = null;
@@ -37,9 +68,10 @@ class VersionPicker {
 }
 
 export const versionPicker = new VersionPicker();
+
 // The latest control's words, or null while it isn't offered: the save hasn't failed
 // and the page isn't behind.
-export const latestVersionLabel = ({
+const latestVersionLabel = ({
   failed,
   activeLabel,
 }: {
@@ -51,3 +83,243 @@ export const latestVersionLabel = ({
     : activeLabel
       ? `New page available → open ${activeLabel}`
       : null;
+
+// Version facts are selectors of the accepted application reading.
+export const stamped = (version: number) =>
+  runtime.versions.find((candidate) => candidate.version === version);
+
+// A comparison's base, built from a stamped version's entry: the revision the page is
+// compared with, its document's address, and its name in what the comparison says.
+export const revisionBase = ({ revision, version, url }: StampedVersion) =>
+  Object.freeze({ revision, url, name: `v${version}` });
+
+export type ComparisonBase = ReturnType<typeof revisionBase>;
+
+// Whether a revision can be compared with the one being read: any earlier one, which
+// is which stamped rows the menu builds a press onto.
+export const comparable = (revision: number) =>
+  runtime.currentRevision !== null && revision < runtime.currentRevision;
+
+// Live comparison selection and Versions-open predicates, bound by `features/version.js`
+// so the picker reads the active comparison signals without a cycle back into it.
+let readComparisonSelection: () => {
+  base: ComparisonBase | null;
+  on: boolean;
+} = () => ({
+  base: null,
+  on: false,
+});
+export const bindComparisonSelection = (
+  read: () => { base: ComparisonBase | null; on: boolean },
+) => {
+  readComparisonSelection = read;
+};
+
+// The version picker: a press that says which version this is, and a menu that says
+// what each one was and what it changed. Rejected: a <select>, whose two costs are
+// both the control's rather than the styling's. A select takes its inner
+// height from Chrome's own metrics and refuses line-height, so it can never stand
+// level with the buttons beside it; and its closed label is its selected option's whole
+// text, so the note has to be in both places or neither, which makes it the widest
+// control on the row for a note it then cuts short. A press
+// states the version alone, and the menu is the only place the notes are, where a row
+// can wrap and carry one whole.
+//
+// Rejected: the diff as a second press beside it, since everything the two share is in
+// the menu already. A control with one label can offer one base, such as the previous
+// version, and the previous version is the least useful of them on a page that
+// ships a version whenever the work moves: what the user wants marked is what has
+// changed since they last looked, which is as far back as they were away. The base is
+// the menu's to say, so every version older than this one offers itself as one.
+//
+// The closed control is a destination, not the menu's account of the working document.
+// Keep it to one stable version token (or Draft) through disclosure and comparison;
+// those states remain in the menu, class, title, and accessible name. A state arriving
+// on the poll therefore cannot resize this control and displace controls to its left.
+// The visible label prefixes this token with Showing; comparisons keep the bare token.
+export const currentVersionToken = () =>
+  runtime.currentStamp === null ? "Draft" : `v${runtime.currentStamp}`;
+
+// Whether there is a menu to open is not whether there is anywhere to walk: a first
+// version has no neighbour, but its menu still explains that version. The browser owns
+// dismissal; Leaf enables its version-walk bindings only when a neighbouring destination
+// exists.
+const draftRevisions = () => {
+  const revisions = new Set<number>();
+  if (runtime.currentStamp === null && runtime.currentRevision !== null)
+    revisions.add(runtime.currentRevision);
+  if (runtime.active?.version === null) revisions.add(runtime.active.revision);
+  return revisions;
+};
+const versionCount = () => runtime.versions.length + draftRevisions().size;
+export const versionsOffered = () => versionCount() > 0;
+const behindCurrent = () =>
+  runtime.active !== null && runtime.currentRevision !== null && !runtime.showsActive;
+// Which version a page behind the latest shows, in the few words the floating panel's
+// field says before the status: the version and the latest one's number, as in
+// "v2 of 3", or a draft the agent has since revised.
+const shownBehind = (active: NonNullable<typeof runtime.active>) =>
+  runtime.currentStamp === null
+    ? "An older draft"
+    : active.version === null
+      ? `v${runtime.currentStamp}`
+      : `v${runtime.currentStamp} of ${active.version}`;
+
+// The version the user last saw, as their arrival found it (host/since-seen.js, `sawLast`).
+const lastSeen = signal<StampedVersion | null>(null);
+export const sawLast = (version: StampedVersion | null) => {
+  lastSeen.value = version;
+};
+// The version the user last saw while the page being read is newer than it, which
+// Versions names "last seen" and offers first, or null.
+const seenBase = () => {
+  const seen = lastSeen.value;
+  return seen && comparable(seen.revision) ? seen : null;
+};
+// What a version's name says it is after its number, as in "v3 (latest version, last
+// seen)".
+const parenthesized = (roles: (string | false)[]) => {
+  const said = roles.filter(Boolean);
+  return said.length ? ` (${said.join(", ")})` : "";
+};
+
+function menuRows(
+  state: ServedState,
+  notes: Readonly<Record<string, string>>,
+  active: NonNullable<typeof runtime.active>,
+) {
+  const latest = state.versions.at(-1)?.version;
+  const seen = seenBase()?.revision;
+  const entries: VersionRow[] = state.versions.map((entry) => ({
+    revision: entry.revision,
+    version: entry.version,
+    name: `v${entry.version}${parenthesized([
+      entry.version === latest && "latest version",
+      entry.revision === seen && "last seen",
+    ])}`,
+    note: notes[entry.version] ?? null,
+    current: entry.version === runtime.currentStamp,
+    active: entry.revision === active.revision,
+    comparable: comparable(entry.revision),
+  }));
+  for (const revision of draftRevisions()) {
+    const isActive = revision === active.revision;
+    entries.push({
+      revision,
+      version: null,
+      name: `${isActive ? "Current" : "This view"} · ${
+        revision === runtime.currentRevision
+          ? (runtime.currentLabel ?? revisionLabel(revision))
+          : active.label
+      }`,
+      note: null,
+      current: revision === runtime.currentRevision,
+      active: isActive,
+      comparable: false,
+    });
+  }
+  entries.sort(
+    (left, right) =>
+      right.revision - left.revision ||
+      (right.version ?? Infinity) - (left.version ?? Infinity),
+  );
+  return Object.freeze(entries.map((entry) => Object.freeze(entry)));
+}
+
+// One immutable, complete presentation reading for the native picker surfaces. The
+// view deliberately retains the rows it is already showing while its popover stands;
+// the candidate rows below keep advancing, so dismissal can commit them without
+// replaying an accepted state or consulting the rendered DOM as authority.
+function pickerModel(state: ServedState | null) {
+  const active = runtime.active;
+  const offered = state !== null && versionsOffered();
+  const behind = active !== null && behindCurrent();
+  const sourceFailed = LIVE_ROOT && Boolean(state?.source_error);
+  const { base, on } = readComparisonSelection();
+  return Object.freeze({
+    picker: Object.freeze({ offered, token: currentVersionToken() }),
+    latest: Object.freeze({
+      // The agent's latest save failed its check, so the page shows the last one that
+      // passed; `error` is what the check said.
+      failed: sourceFailed,
+      error: state && sourceFailed ? state.source_error : null,
+      disabled: sourceFailed,
+      label: latestVersionLabel({
+        failed: sourceFailed,
+        activeLabel: behind ? active.label : null,
+      }),
+      shown: behind ? shownBehind(active) : null,
+      news: sourceFailed || behind,
+    }),
+    rows:
+      state === null || active === null
+        ? Object.freeze([])
+        : menuRows(state, runtime.browser?.version_notes ?? {}, active),
+    selection: Object.freeze({
+      // The base's revision, which each row of the menu names it by.
+      base: base?.revision ?? null,
+      on,
+      offered: offeredVersion(),
+    }),
+  });
+}
+
+// The version Versions offers to compare with, which it opens at: the base, else the
+// version the user last saw while the page has changed since, else the newest version
+// older than the one being read; null where none is older.
+export const offeredVersion = () =>
+  (
+    readComparisonSelection().base ??
+    seenBase() ??
+    runtime.versions.findLast((entry) => comparable(entry.revision))
+  )?.revision ?? null;
+
+// The page before its first accepted state has a null `runtime.state`. Version controls
+// read the immutable document revision and the accepted root.
+// The agent's latest save failing its check is an error the user should see wherever
+// they are (transport/errors.js), held while the page shows the last one that passed; Versions
+// says what the check found.
+const holdFailedSave = holdingError();
+export function paintPicker() {
+  const model = pickerModel(runtime.state);
+  holdFailedSave(
+    model.latest.failed
+      ? "Latest edit not shown: it failed its check (see Versions)"
+      : null,
+  );
+  repaint();
+}
+
+// The picker's reading for another presentation of the same versions, the floating
+// panel's Versions view, derived where it is read so that paint follows its inputs.
+export const versionsReading = () => pickerModel(runtime.state);
+
+// Whether Versions stands open, as the floating panel says (`createVersionController`).
+let versionsStand = () => false;
+export const bindVersionsShown = (shows: () => boolean) => {
+  versionsStand = shows;
+};
+export const versionsShown = () => versionsStand();
+
+// Versions, a list of the floating panel's own, and a newer page to open, as rows of the
+// page's controls.
+registerPageControl({
+  key: "versions",
+  rank: PAGE_CONTROL_RANK.versions,
+  label: "Versions",
+  value: () => versionsReading().picker.token,
+  command: "version.open",
+  disabled: () => !versionsReading().picker.offered,
+  group: "page",
+});
+registerPageControl({
+  key: "latest",
+  rank: PAGE_CONTROL_RANK.latest,
+  // Read only while offered, when the latest reading has words.
+  label: () => versionsReading().latest.label ?? "",
+  offered: () => versionsReading().latest.news,
+  disabled: () => versionsReading().latest.disabled,
+  urgent: "new",
+  press: () => versionPicker.latest(),
+  group: "page",
+});

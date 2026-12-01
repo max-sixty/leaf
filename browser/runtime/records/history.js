@@ -72,7 +72,7 @@
  * its caret where the control has one; the record's return leaves focus there and
  * returns only the selection (`returnTo`). A draft's box stays the record's: its return
  * reopens the box and puts the user in it, and the handoff's restore, which runs after,
- * moves the caret to where the handoff has it (features/version.js, `restoreEditingContinuity`).
+ * moves the caret to where the handoff has it (features/version-continuity.js, `restoreEditingContinuity`).
  * The two aren't one rule because that restore declines once another tab has rewritten
  * the draft, while the record's return, which doesn't check the draft, still puts the
  * user in the box, with the caret where the record had it. The record's thread opens where the user stands, moving

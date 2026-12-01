@@ -5,7 +5,7 @@
    the browser's own navigation, such as find-in-page opening a closed disclosure onto
    its match. Layout puts a box where a clamp leaves it as content shrinks, where scroll
    anchoring adjusts it, and at the offset it kept while it did not scroll. Continuity's
-   shift restore (features/version.js) undoes only layout's moves, so it asks which boxes the
+   shift restore (features/version-continuity.js) undoes only layout's moves, so it asks which boxes the
    reader has chosen for since its reading (`chosenSince`).
 
    A scroll sequence ends with `scrollend`, whoever started it, and Chromium, Firefox and
@@ -15,7 +15,7 @@
    choice unless layout explains it: the box's extent changed while it moved
    (`watchLayout`). A script's jump in the frame of a layout change therefore reads as
    layout's, and the reader's input aimed at the box, which continuity records itself
-   (features/version.js, `inputSince`), settles those. The browser's travel into hidden content,
+   (features/version-continuity.js, `inputSince`), settles those. The browser's travel into hidden content,
    as find-in-page opening a fold onto its match, fires `beforematch` first, so its end
    is a choice whatever the opening did to the layout. Opening a closed `<details>`
    fires none, so a disclosure that opens without its summary's click marks the same

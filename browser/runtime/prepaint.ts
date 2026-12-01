@@ -299,7 +299,7 @@
       for (const node of record.addedNodes) if (node instanceof Element) visit(node);
   });
   earlyContent.observe(document, { childList: true, subtree: true });
-  // The handoff a reload hands the document it loads (features/version.js, `captureHandoff`):
+  // The handoff a reload hands the document it loads (features/version-continuity.js, `captureHandoff`):
   // what the document carried, the values typed into the page's form, its disclosures,
   // the comparison and the pointer, and where the user was, which belongs to the entry
   // it was read on. Prepaint alone writes it to the tab and reads it back. The tab
@@ -316,7 +316,7 @@
   // entry's.
   //
   // As the user types through the reload, the key hold and the drafts edit the handoff
-  // this script read (features/version.js, `captureHandoff`), and a document that hands it on
+  // this script read (features/version-continuity.js, `captureHandoff`), and a document that hands it on
   // hands on their edits too.
   //
   // It puts the user back where they were only while the document stands at the entry

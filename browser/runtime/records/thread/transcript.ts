@@ -125,7 +125,7 @@ import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { NewsNotice } from "./held-news.js";
+import { newsNoticeView, type NewsNotice } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
@@ -716,10 +716,9 @@ function messageView(
       meta,
       " ",
       news
-        ? NewsNotice(h, {
-            key: "news",
-            props: { news, primary: true, reflows: false, header: null },
-          })
+        ? newsNoticeView(h, { news, primary: true, reflows: false, header: null }).key(
+            "news",
+          )
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );

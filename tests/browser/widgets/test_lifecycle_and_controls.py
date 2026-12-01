@@ -171,13 +171,14 @@ def test_webawesome_chrome_loads_without_optional_controls(browser, serve):
         == "1"
     )
     assert not any(
-        entry.endswith("/vendor/webawesome.esm.js")
+        "/vendor/webawesome" in entry
         for entry in plain.evaluate(
             "() => performance.getEntriesByType('resource').map(entry => entry.name)"
         )
     )
 
-    assert plain.evaluate("() => customElements.get('wa-input') !== undefined")
+    assert plain.evaluate("() => customElements.get('wa-input') === undefined")
+    assert plain.evaluate("() => customElements.get('wa-copy-button') === undefined")
     assert plain.evaluate("() => customElements.get('wa-slider') === undefined")
 
     page = library_select(browser, serve)
@@ -347,6 +348,7 @@ def test_library_copy_feedback_finishes_after_its_tooltip_reopens(browser, serve
     page.emulate_media(reduced_motion="no-preference")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.evaluate("""async () => {
+      await import('/vendor/webawesome.esm.js');
       const {offer} = await import("/runtime/lib/controls.js");
       const copy = offer('wa-copy-button', 'copy-feedback');
       copy.id = 'copy-feedback'; copy.value = 'copied value';

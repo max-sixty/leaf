@@ -103,7 +103,6 @@
   const typesText                              = (node) =>
     node instanceof Element &&
     (node.matches(textBox) ||
-      node.localName === "wa-input" ||
       node.getAttribute("role") === "textbox" ||
       node.getAttribute("role") === "searchbox" ||
       (node instanceof HTMLElement && node.isContentEditable) ||

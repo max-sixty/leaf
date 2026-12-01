@@ -295,20 +295,6 @@ test("an outlet Leaf asks for is drawn before the call answers, and goes on its 
 });
 
 test("a diff taken out and put back in a later task keeps its filter and folds", async () => {
-  // happy-dom's form internals lack the validity the filter's `wa-input` reads.
-  const attach = HTMLElement.prototype.attachInternals;
-  HTMLElement.prototype.attachInternals = function () {
-    const internals = attach.call(this);
-    return Object.assign(internals, {
-      setValidity: () => {},
-      setFormValue: () => {},
-      checkValidity: () => true,
-      reportValidity: () => true,
-      validity: { valid: true },
-      validationMessage: "",
-      willValidate: false,
-    });
-  };
   const el = /** @type {HTMLElement & {value: unknown}} */ (
     document.createElement("lf-diff")
   );
@@ -319,7 +305,7 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     el.shadowRoot?.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
   const field = () =>
     /** @type {HTMLInputElement | null | undefined} */ (
-      el.shadowRoot?.querySelector("wa-input")
+      el.shadowRoot?.querySelector(".lf-diff-search input")
     );
   document.body.append(el);
   try {
@@ -346,7 +332,6 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
   } finally {
     el.remove();
     sessionStorage.clear();
-    HTMLElement.prototype.attachInternals = attach;
   }
 });
 

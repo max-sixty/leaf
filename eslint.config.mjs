@@ -1995,6 +1995,9 @@ export default [
           // A held release stands in for the browser's own press, so it focuses the
           // target as that press does, ringless; dom/focus.js reads it as the press's.
           "browser/runtime/annotations/preview.js",
+          // A roving radio group's arrow key stands in for native radio arrow navigation,
+          // moving user focus without scrolling the chooser; `lib/` loads without Leaf.
+          "browser/runtime/lib/roving.js",
         ],
       ],
       "architecture/native-layers": [

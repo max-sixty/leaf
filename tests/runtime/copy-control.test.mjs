@@ -1,13 +1,31 @@
-/* PresentCopy Mount dressing and capture-phase ordering on WaCopyButton
+/* PresentCopy Mount wiring and beforeCopy ordering on native copy buttons
  * (transport/copy-control.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
+import { actionPress } from "/runtime/lib/controls.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+import { PresentCopy } from "/runtime/transport/copy-control.js";
 
-test("PresentCopy dresses once with action and runs beforeCopy ahead of capture fallbacks", async (t) => {
+test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", async (t) => {
   let currentUrl = "https://leaf.page/#m1";
+  const written = [];
+  const originalClipboard = navigator.clipboard;
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text) => {
+        written.push(text);
+      },
+    },
+  });
+  t.after(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: originalClipboard,
+    });
+  });
+
   const CopyHarness = Html.component({
     name: "CopyHarness",
     props: Schema.Struct({}),
@@ -17,14 +35,13 @@ test("PresentCopy dresses once with action and runs beforeCopy ahead of capture 
     init: () => ({}),
     update: {},
     view: (h) =>
-      WaCopyButton(h).onMount(
+      actionPress(h, "symbol", "lf-msg-control lf-msg-link", "Copy link", {
+        action: "copy-link",
+      }).onMount(
         PresentCopy({
-          className: "lf-msg-control lf-msg-link",
-          label: "Copy link",
           success: "Link copied",
           error: "Unable to copy",
           action: "copy-link",
-          trigger: false,
           beforeCopy: () => currentUrl,
         }),
       ),
@@ -40,36 +57,25 @@ test("PresentCopy dresses once with action and runs beforeCopy ahead of capture 
 
   await root.draw({});
 
-  const button = /** @type {any} */ (host.querySelector("wa-copy-button"));
+  const button = /** @type {HTMLButtonElement | null} */ (host.querySelector("button"));
   assert.ok(button);
+  assert.equal(button.getAttribute("aria-label"), "Copy link");
   assert.equal(
-    button
-      .querySelector(":scope > svg[slot='copy-icon']")
-      ?.getAttribute("data-lf-icon"),
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
     "link",
   );
-  assert.equal(button.copyLabel, "Copy link");
-  assert.equal(button.querySelectorAll(":scope > svg").length, 3);
 
-  // Flush microtasks so copyControl's selection-fallback capture listener registers,
-  // then attach a capture observer after it to verify what a downstream capture reader sees.
-  await Promise.resolve();
-  let seenInDownstreamCapture = "";
-  button.addEventListener(
-    "click",
-    () => {
-      seenInDownstreamCapture = button.value;
-    },
-    { capture: true },
+  button.value = "stale";
+  button.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(written, ["https://leaf.page/#m1"]);
+  assert.equal(
+    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
+    "check",
   );
 
-  // Click an inner icon child so capture runs before target and before downstream listeners.
-  const icon = /** @type {Element} */ (button.querySelector(":scope > svg"));
-  button.value = "stale";
-  icon.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  assert.equal(seenInDownstreamCapture, "https://leaf.page/#m1");
-
   currentUrl = "https://leaf.page/#m2";
-  icon.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-  assert.equal(seenInDownstreamCapture, "https://leaf.page/#m2");
+  button.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(written, ["https://leaf.page/#m1", "https://leaf.page/#m2"]);
 });

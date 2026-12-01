@@ -49,34 +49,28 @@ test("each error says what failed and when, with its presses named by it", () =>
       details: "Leaf layer",
     });
     for (const id of [3, 2]) {
-      s.expectMount(
-        PresentCopy({
-          className: "lf-fp-error-copy",
-          label: `Copy with page details: Error ${id}, ${said}`,
-          success: "Error copied",
-          error: "Error not copied",
-          trigger: false,
-        }),
-      );
+      const expected = [
+        `Leaf error: Error ${id}`,
+        "raised: 2026-11-30T17:05:00.000Z",
+        "revision: 3",
+        `at raised${id}`,
+        "",
+        "Leaf layer",
+      ].join("\n");
       // The copy copies the error, when, on which revision and from where it was
       // raised, then the page's details.
-      const copy = s.get(
-        Locator.inside(
-          Locator.attr("data-lf-key", String(id)),
-          Locator.tag("wa-copy-button"),
-        ),
+      s.expectMount(
+        PresentCopy({
+          value: expected,
+          success: "Error copied",
+          error: "Error not copied",
+        }),
       );
-      assert.equal(
-        copy.props.value,
-        [
-          `Leaf error: Error ${id}`,
-          "raised: 2026-11-30T17:05:00.000Z",
-          "revision: 3",
-          `at raised${id}`,
-          "",
-          "Leaf layer",
-        ].join("\n"),
-      );
+      s.expect(
+        HtmlLocator.role("button", {
+          name: `Copy with page details: Error ${id}, ${said}`,
+        }),
+      ).toExist();
     }
     s.expect(HtmlLocator.role("button", { name: `Retry: Error 3, ${said}` })).toExist();
     s.expect(HtmlLocator.role("button", { name: "Dismiss all" })).toExist();

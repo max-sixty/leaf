@@ -1203,10 +1203,10 @@ const Copy = Mount.make(
         }),
         (copy) => Effect.sync(() => copy.remove()),
       );
-      copy.value = text;
+      keeps(copy, "value", text);
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
-          copy.value = next.text;
+          keeps(copy, "value", next.text);
         }),
       );
       return Component.noop;

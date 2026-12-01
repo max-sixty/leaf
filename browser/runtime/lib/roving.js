@@ -5,9 +5,49 @@
    ```js
    rove(rows, rows.find((row) => row.ariaSelected === "true") ?? rows[0]);
    ``` */
+import { Effect, Mount } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
+import { rowArrows } from "./keys.js";
 
 // A null `stop` takes every item out of the tab order.
 export function rove(items                   , stop                            ) {
   for (const item of items) keeps(item, "tabindex", item === stop ? 0 : -1);
 }
+
+/** Arrow-key navigation for a `[role="radiogroup"]` whose `[role="radio"]` buttons
+ *  rove focus without scrolling (`focus({ preventScroll: true })`) and activate the
+ *  landed radio with `.click()`. Respects text direction via `rowArrows`. */
+function radioGroupKeydown(event               ) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const group = event.currentTarget;
+  if (!(group instanceof Element)) return;
+  const [back, ahead] = rowArrows(group);
+  const step =
+    event.key === ahead || event.key === "ArrowDown"
+      ? 1
+      : event.key === back || event.key === "ArrowUp"
+        ? -1
+        : 0;
+  if (!step) return;
+  const radios = [...group.querySelectorAll             ('[role="radio"]')].filter(
+    (radio) => !radio.matches(":disabled, [aria-disabled='true'], [hidden]"),
+  );
+  const at = radios.indexOf(event.target               );
+  if (at === -1 || radios.length < 2) return;
+  const next = radios[(at + step + radios.length) % radios.length];
+  if (!next) return;
+  event.preventDefault();
+  next.focus({ preventScroll: true });
+  next.click();
+}
+
+/** Effect UI Mount wiring roving arrow-key navigation on a `[role="radiogroup"]`. */
+export const RoveRadioGroup = Mount.make("RoveRadioGroup", {}, (group             ) =>
+  Effect.gen(function* () {
+    group.addEventListener("keydown", radioGroupKeydown);
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => group.removeEventListener("keydown", radioGroupKeydown)),
+    );
+    return yield* Effect.never;
+  }),
+);

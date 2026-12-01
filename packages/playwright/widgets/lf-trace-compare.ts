@@ -18,12 +18,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 import type { TraceElement } from "./lf-trace.js";
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
@@ -84,10 +83,6 @@ const PairMoment = Command.make(
         if (recording !== source) recording.pairedMoment = key;
       return Component.noop;
     }),
-);
-
-const ChooseSource = watchWaRadioGroup("ChooseComparedRecording", (value) =>
-  Message.ChoseSource({ index: Number(value) }),
 );
 
 const Observe = Mount.makeStream(
@@ -187,33 +182,32 @@ export const TraceComparison = Html.component({
     },
   },
   view: (h, { selected }) => {
-    const { host, members, chooserName, exhibit } = h.props;
+    const { host, members, exhibit } = h.props;
     return h.div
       .class("lf-trace-compare-controls")
       .onMount(Observe({ host }))
       .children(
-        WaRadioGroup(h)
-          .attrs(offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"))
-          .label("Recording")
-          .name(chooserName)
-          .size("s")
-          .orientation("horizontal")
-          .value(String(selected))
-          .onMount(ChooseSource({}))
+        h.div
+          .attrs(offerAttributes("div", "lf-radio-group lf-trace-sources"))
+          .attr("role", "radiogroup")
+          .attr("aria-label", "Recording")
+          .onMount(RoveRadioGroup({}))
           .children(
-            ...members.map(({ id, label }, index) =>
-              WaRadio(h)
+            ...members.map(({ id, label }, index) => {
+              const checked = index === selected;
+              return h.button
                 .key(id)
-                .attrs(
-                  offerAttributes("wa-radio", actionClass("word", "lf-trace-source"), {
-                    pressable: true,
-                  }),
-                )
-                .attr("appearance", "button")
-                .value(String(index))
+                .attrs(pressAttributes("word", "lf-trace-source"))
+                .attrs({
+                  role: "radio",
+                  value: String(index),
+                  "aria-checked": checked ? "true" : "false",
+                  tabindex: checked ? "0" : "-1",
+                })
                 .disabled(exhibit)
-                .children(label),
-            ),
+                .on("click", Message.ChoseSource({ index }))
+                .children(label);
+            }),
           ),
       );
   },

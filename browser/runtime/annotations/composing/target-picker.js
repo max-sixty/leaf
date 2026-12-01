@@ -84,8 +84,7 @@ const pageSearchInput = searchField("lf-page-search-box", {
   label: "Search page text",
   placeholder: "Find text…",
 });
-pageSearchInput.maxlength = 160;
-pageSearchInput.withClear = false;
+pageSearchInput.maxLength = 160;
 // The box the search's count draws in, which lends the count to the panel's row
 // (chrome.css).
 const pageSearchCount = el("span", "lf-page-search-count");

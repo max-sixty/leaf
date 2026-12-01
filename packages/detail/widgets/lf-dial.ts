@@ -1,6 +1,5 @@
 import { defineWidget } from "/runtime/effect-widget.js";
 import { keptInTab } from "/runtime/widget-api.js";
-import "/vendor/webawesome-views.js";
 import { Dial, checkedDepth } from "./dial.js";
 
 defineWidget("lf-dial", Dial, {

@@ -140,13 +140,17 @@ import {
   phrasing,
   shownWindow,
 } from "/runtime/widget-api.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
-import { offer, offerAction, offerAttributes } from "/runtime/lib/controls.js";
+import {
+  offer,
+  offerAction,
+  offerAttributes,
+  pressAttributes,
+} from "/runtime/lib/controls.js";
+import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 
@@ -700,7 +704,7 @@ const ReadPage = Command.make("MeasureDialPage", { args: Nodes }, ({ host, scope
   Effect.sync(() => Message.Measured({ sizes: new Reading(host, scope).measure() })),
 );
 
-const DepthRadioRef = Html.ref("Dial.depth-radio", "wa-radio");
+const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
 const AimPreview = Command.make(
   "AimDialPreview",
@@ -783,11 +787,6 @@ const ended = Schema.is(
   Schema.Struct({ declared: Schema.Struct({ serial: Schema.Number }) }),
 );
 
-const WatchDepth = watchWaRadioGroup     ("Dial.depth-change", (value) => {
-  const depth = checkedDepth(value);
-  return depth ? Message.Chosen({ depth }) : undefined;
-});
-
 const DialPage = Mount.makeStream(
   "PresentDialPage",
   {
@@ -804,7 +803,7 @@ const DialPage = Mount.makeStream(
       Effect.gen(function* () {
         const { host } = args;
         const refs = yield* Renderer.Refs;
-        const radios                                               = [];
+        const radios                               = [];
         for (const depth of DEPTHS) {
           const radio = Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)));
           if (radio) radios.push([depth, radio]);
@@ -1053,29 +1052,25 @@ const Dial = Html.component({
         }),
       )
       .children(
-        WaRadioGroup(h)
-          .attrs(offerAttributes("wa-radio-group", "lf-dial-depths lf-label-hidden"))
-          .attr("label", "How much to show")
-          .attr("name", h.props.groupName)
-          .attr("size", "s")
-          .attr("orientation", "horizontal")
-          .prop("value", depth)
-          .onMount(WatchDepth())
+        h.div
+          .attrs(offerAttributes("div", "lf-radio-group lf-dial-depths"))
+          .attr("role", "radiogroup")
+          .attr("aria-label", "How much to show")
+          .onMount(RoveRadioGroup({}))
           // The gaps between the radios also belong to the dial's preview.
           .on("click", reaim)
           .children(
-            DEPTHS.map((name) =>
-              WaRadio(h)
+            DEPTHS.map((name) => {
+              const checked = name === depth;
+              return h.button
                 .key(name)
                 .ref(DepthRadioRef.at(name))
-                .attrs(
-                  offerAttributes("wa-radio", actionClass("word", "lf-dial-depth"), {
-                    pressable: true,
-                  }),
-                )
-                .attr("appearance", "button")
+                .attrs(pressAttributes("word", "lf-dial-depth"))
+                .attr("role", "radio")
                 .attr("value", name)
-                .attr(PARTIAL, name === depth && lastGap ? "" : undefined)
+                .attr("aria-checked", checked ? "true" : "false")
+                .attr("tabindex", checked ? "0" : "-1")
+                .attr(PARTIAL, checked && lastGap ? "" : undefined)
                 .on("click", (press) =>
                   plainClick(press) ? Message.Chosen({ depth: name }) : undefined,
                 )
@@ -1084,8 +1079,8 @@ const Dial = Html.component({
                   h.span
                     .class("lf-dial-time")
                     .children(sizes ? ` ${minutes(sizes[name])}` : ""),
-                ),
-            ),
+                );
+            }),
           ),
         h.div
           .attrs(offerAttributes("div", "lf-dial-hang-panel"))

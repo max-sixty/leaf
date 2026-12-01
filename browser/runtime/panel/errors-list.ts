@@ -12,9 +12,9 @@
    press can run now, and what a copy adds after the error, or null where the browser
    can't copy. Its events tell the panel of a press and a dismissal. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { pressAttributes } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { timeOfDay } from "../state/presence.js";
-import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
 
 const ErrorRow = Schema.Struct({
@@ -93,17 +93,19 @@ const errorView = <Msg>(
         : null,
       details === null
         ? null
-        : WaCopyButton(h)
-            .value(report(row, details))
-            .onMount(
-              PresentCopy({
-                className: "lf-fp-error-copy",
-                label: `Copy with page details: ${named}`,
-                success: "Error copied",
-                error: "Error not copied",
-                trigger: false,
-              }),
-            ),
+        : actionPress(
+            h,
+            "symbol",
+            "lf-fp-error-copy",
+            `Copy with page details: ${named}`,
+            { action: "copy" },
+          ).onMount(
+            PresentCopy({
+              value: report(row, details),
+              success: "Error copied",
+              error: "Error not copied",
+            }),
+          ),
       h.button
         .attrs(pressAttributes("word", "lf-fp-dismiss"))
         .attr("aria-label", `Dismiss: ${named}`)

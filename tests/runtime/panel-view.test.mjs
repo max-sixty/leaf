@@ -12,7 +12,7 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
 import { PressNews } from "/runtime/records/thread/held-news.js";
 import { timeOfDay } from "/runtime/state/presence.js";
-import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+import { WatchCopy } from "/runtime/transport/copy-control.js";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -508,12 +508,10 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
     (s) => {
       s.expectMount(PresentView({ room: null, mountView: null }));
       s.expectMount(
-        PresentCopy({
-          className: "lf-fp-copy-item",
-          label: "",
+        WatchCopy({
+          value: "/tmp/page",
           success: "Page path copied",
           error: "Page path not copied · select it to copy",
-          trigger: true,
         }),
       );
       s.click(Locator.attr("data-lf-row", "group:navigate"));
@@ -521,7 +519,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
         _tag: "MenuEvent",
         event: { _tag: "PressedGroup", name: "navigate" },
       });
-      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-copy", {});
+      s.mounted(WatchCopy, "copied");
       s.emitted({ _tag: "MenuEvent", event: { _tag: "Copied" } });
     },
   );

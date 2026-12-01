@@ -96,7 +96,6 @@ import {
   scopedMediaUrl,
 } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
 import {
   actionPress,
   offerAttributes,
@@ -108,7 +107,7 @@ import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
@@ -530,9 +529,6 @@ const Comparison = Html.customElement({
   tag: "wa-comparison",
   properties: { position: Schema.Number },
 });
-const ListenViews = watchWaRadioGroup("WatchShotViews", (view) =>
-  isView(view) ? Message.ViewChosen({ view }) : undefined,
-);
 export function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
 }
@@ -1148,27 +1144,27 @@ function toolbar(
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
     caption(h, "before", !stacked, props.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
-      WaRadioGroup(h)
-        .attrs(offer("wa-radio-group", "lf-shot-views lf-label-hidden"))
+      h.div
+        .attrs(offer("div", "lf-radio-group lf-shot-views"))
         .attrs({
-          label: "Comparison view",
-          name: `${optionsId}-view`,
-          size: "s",
-          orientation: "horizontal",
+          role: "radiogroup",
+          "aria-label": "Comparison view",
         })
-        .value(model.view)
-        .onMount(ListenViews({}))
+        .onMount(RoveRadioGroup({}))
         .children(
-          View.literals.map((view) =>
-            WaRadio(h)
-              .attrs(
-                offer("wa-radio", actionClass("word", "lf-shot-view"), {
-                  pressable: true,
-                }),
-              )
-              .attrs({ appearance: "button", value: view })
-              .children(views[view]),
-          ),
+          View.literals.map((view) => {
+            const checked = model.view === view;
+            return h.button
+              .attrs(pressAttributes("word", "lf-shot-view"))
+              .attrs({
+                role: "radio",
+                value: view,
+                "aria-checked": checked ? "true" : "false",
+                tabindex: checked ? "0" : "-1",
+              })
+              .on("click", Message.ViewChosen({ view }))
+              .children(views[view]);
+          }),
         ),
       h.div
         .attrs(offer("div", "lf-shot-tools"))

@@ -35,6 +35,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  Mount,
   Option,
   Query,
   Renderer,
@@ -46,7 +47,7 @@ import { describeFailure } from "../lib/exception.js";
 import { noop } from "../lib/effect-helpers.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
-import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
+import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
 import {
   closeLayer,
@@ -275,16 +276,13 @@ const CopyableText = (
     .children(
       h.div.class("lf-copyable-head").children(
         h.span.children(label),
-        WaCopyButton(h)
-          .value(value)
-          .onMount(
-            PresentCopy({
-              label: `Copy ${label}`,
-              success: `${capitalized(label)} copied`,
-              error: `${capitalized(label)} not copied · select the text to copy`,
-              trigger: false,
-            }),
-          ),
+        actionPress(h, "symbol", "", `Copy ${label}`, { action: "copy" }).onMount(
+          PresentCopy({
+            value,
+            success: `${capitalized(label)} copied`,
+            error: `${capitalized(label)} not copied · select the text to copy`,
+          }),
+        ),
       ),
       (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
         .attr("tabindex", "0")
@@ -579,31 +577,29 @@ export const PageInspectionNoDeps = Html.component({
       h.div.class("lf-dialog-head").children(
         h.strong.class("lf-dialog-title").children("About this page"),
         // It copies the report the dialog draws, which stands once the source is read.
-        WaCopyButton(h)
-          .attr("from", REPORT)
-          .disabled(loading)
-          .on("wa-copy", PageInspectionMessage.CopiedReport())
-          .on("wa-error", PageInspectionMessage.FailedCopyingReport())
+        h.button
+          .attrs(pressAttributes("word"))
+          .prop("disabled", loading)
           .onMount(
-            PresentCopy({
-              label: "Copy diagnostics",
+            WatchCopy({
+              from: REPORT,
               success: COPIED,
               error: NOT_COPIED,
-              trigger: true,
-            }),
+            }).pipe(
+              Mount.map((outcome) =>
+                outcome === "copied"
+                  ? PageInspectionMessage.CopiedReport()
+                  : PageInspectionMessage.FailedCopyingReport(),
+              ),
+            ),
           )
-          .children(
-            h.button
-              .attrs(pressAttributes("word"))
-              .prop("disabled", loading)
-              .children("Copy diagnostics"),
-          ),
+          .children("Copy diagnostics"),
         actionPress(h, "symbol", "", "Close about this page", { action: "close" })
           .ref(CloseRef)
           .on("click", PageInspectionMessage.PressedClose()),
       ),
       // The page's status line is behind this modal, so a copy's outcome stands
-      // beside its press; Web Awesome still owns the clipboard and the announcement.
+      // beside its press; Leaf's copy control still owns the clipboard and announcement.
       model.copied
         ? h.p.children(
             h.span.children(model.copied === "success" ? COPIED : NOT_COPIED),

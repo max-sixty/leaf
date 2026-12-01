@@ -31,17 +31,14 @@ html[data-lf-interactive] lf-dial:not(:defined)::before {
     3 * (var(--wa-form-control-padding-inline) + 1px) + 2px + 1px + var(--lf-sp-1)
   );
 }
-.lf-dial-depths {
-  display: block;
-  font: var(--lf-font-compact);
-}
 /* The three depths are one width, the widest one's, so the row reads as one control
    and what stands under each depth lines up with it. In a column too narrow for that,
    each keeps its words whole and the others share what is left. */
-.lf-dial-depths::part(form-control-input) {
+.lf-dial-depths {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(max-content, 1fr);
+  font: var(--lf-font-compact);
 }
 .lf-dial-depth {
   justify-content: center;

@@ -435,8 +435,7 @@ span[data-lf-voice="leaf"] {
    names its voice as a span does, and the face reaches the box's placeholder, whichever
    tree draws it; a key keeps its own face. */
 leaf-text[data-lf-voice="leaf"]::part(placeholder),
-input[data-lf-voice="leaf"]::placeholder,
-wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
+input[data-lf-voice="leaf"]::placeholder {
   font-style: italic;
 }
 .lf-msg-sending::before {
@@ -1019,32 +1018,6 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
    chose the bare leaf over its tile. */
 .lf-icon-action:has(> .lf-badges) {
   background: none;
-}
-/* A symbol on a vendor control, Copy, wears the face on its host, which holds no line
-   of words of its own; the button inside fills the face out to its edge, the face's
-   border included, and takes the press. So the box a press, a hover's preview and the
-   focus ring take is the face's whole box, as each symbol beside it is its own. The
-   host stretches the vendor's unparted wrapper, which would otherwise shrink to the
-   icon and take the button with it, and the button stands out from the wrapper, which
-   the vendor positions (its `.copy-button__trigger`), by the face's border
-   (styles/vendor/webawesome-native.css). */
-wa-copy-button.lf-icon-action {
-  place-items: stretch;
-  font-size: 0;
-  line-height: 0;
-}
-.lf-icon-action.lf-ui::part(button) {
-  position: absolute;
-  inset: calc(-1 * max(1px, var(--wa-form-control-border-width)));
-  inline-size: auto;
-  block-size: auto;
-  aspect-ratio: auto;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
 }
 /* #region Face: Toggle */
 /* A toggle's selected face, a word's or a symbol's: a full accent border on the chip
@@ -1772,10 +1745,8 @@ wa-copy-button.lf-icon-action {
    marks the toolbar. The icon says the meaning (icon-paths.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
-   words beside it either way. The reach is the aim floor on both axes (surfaces.css).
-   Copy, a vendor control, wears the face on the button part that takes its press. */
-:where(button).lf-mark-action,
-.lf-mark-action.lf-ui::part(button) {
+   words beside it either way. The reach is the aim floor on both axes (surfaces.css). */
+:where(button).lf-mark-action {
   position: relative;
   display: grid;
   place-items: center;
@@ -1795,8 +1766,7 @@ wa-copy-button.lf-icon-action {
   outline-offset: 0px;
 }
 @media (hover: hover) {
-  :where(button).lf-mark-action:hover,
-  .lf-mark-action.lf-ui::part(button):hover {
+  :where(button).lf-mark-action:hover {
     color: var(--lf-ink);
   }
 }
@@ -1805,9 +1775,6 @@ wa-copy-button.lf-icon-action {
    corner mark keeps its patch's ring and lift (below). */
 .lf-mark-action:where(:not([data-lf-corner])):hover {
   box-shadow: none;
-}
-.lf-mark-action.lf-ui::part(lf-focus-visible) {
-  outline: var(--lf-focus-ring);
 }
 .lf-mark-action > svg {
   inline-size: 12px;
@@ -1843,30 +1810,20 @@ wa-copy-button.lf-icon-action {
    itself, since a finger's reach (surfaces.css) stands outside a toolbar's box. A
    press the holder hides (`hidden`), or a word standing before them, as a draft's
    refused save, is no end of the run. */
-/* Each press learns whether it ends the run from two properties set on the press
-   itself, which a face in its shadow (`::part(button)`) reads. Chromium answers a
-   position asked of a host before `::part()` by restyling every child of the host's
-   parent on each insertion there, so the chrome's lone code Copies would all restyle
-   whenever anything joined the chrome
-   (test_code_copy_reads_sources_before_positioning_many_controls). */
 [data-lf-joined] > :where(button).lf-mark-action,
-[data-lf-joined] > .lf-mark-action.lf-ui,
 [data-lf-joined] > .lf-btn {
   --lf-joined-start: 0px;
   --lf-joined-end: 0px;
 }
 [data-lf-joined] > :where(button).lf-mark-action:nth-child(1 of :not([hidden])),
-[data-lf-joined] > .lf-mark-action.lf-ui:nth-child(1 of :not([hidden])),
 [data-lf-joined] > .lf-btn:nth-child(1 of :not([hidden])) {
   --lf-joined-start: var(--lf-joined-r, 0px);
 }
 [data-lf-joined] > :where(button).lf-mark-action:nth-last-child(1 of :not([hidden])),
-[data-lf-joined] > .lf-mark-action.lf-ui:nth-last-child(1 of :not([hidden])),
 [data-lf-joined] > .lf-btn:nth-last-child(1 of :not([hidden])) {
   --lf-joined-end: var(--lf-joined-r, 0px);
 }
 [data-lf-joined] > :where(button).lf-mark-action,
-[data-lf-joined] > .lf-mark-action.lf-ui::part(button),
 [data-lf-joined] > .lf-btn {
   border-start-start-radius: var(--lf-joined-start);
   border-end-start-radius: var(--lf-joined-start);
@@ -1874,8 +1831,7 @@ wa-copy-button.lf-icon-action {
   border-end-end-radius: var(--lf-joined-end);
 }
 /* A word's ring already stands inside it (above); a mark's face states its own. */
-[data-lf-joined] > :where(button).lf-mark-action,
-[data-lf-joined] > .lf-mark-action.lf-ui::part(button) {
+[data-lf-joined] > :where(button).lf-mark-action {
   outline-offset: var(--lf-focus-ring-inset);
 }
 /* A holder standing in a frame that clips it (`--lf-joined-r: 0px`), as Done's cell in
@@ -1997,6 +1953,94 @@ wa-copy-button.lf-icon-action {
   &[data-lf-focus-visible] {
     border-color: transparent;
   }
+}
+
+/* Leaf's search field: a light-DOM frame holding a native `<input type="search">`, a
+   Clear mark when non-empty, and any trailing reading such as a match count. The frame
+   wears the field's border, ground and focus band (`--lf-focus-box`, base.css) so the
+   editor and its trailing controls share one line (`--lf-line`) and one ring. */
+.lf-search-field {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--lf-line);
+  padding-inline: var(--wa-form-control-padding-inline);
+  gap: var(--lf-sp-1);
+  border: var(--wa-form-control-border-width) var(--wa-form-control-border-style)
+    var(--lf-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-card);
+  color: var(--lf-ink);
+  font: var(--lf-font-ui);
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
+.lf-search-field[data-lf-control-focus-visible] {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-focus-ring-inset);
+  --lf-wears-ring: 1;
+}
+.lf-search-field > .lf-search-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: calc(var(--lf-line) - 2px);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  appearance: none;
+}
+.lf-search-input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.lf-search-field > .lf-search-input,
+.lf-search-field > button {
+  --lf-focus-box: .lf-search-field;
+}
+.lf-search-field > .lf-search-input[data-lf-focus-visible],
+.lf-search-field > .lf-search-clear[data-lf-focus-visible] {
+  outline: none;
+}
+.lf-search-clear {
+  flex: none;
+}
+
+/* A choice among a few views, such as a recording's scope, an image pair's view or a
+   dial's depth, is a radio group of buttons that a widget offers in the word role:
+   words in a faint pill, the chosen one wearing a toggle's selected face. The pill
+   stands on the ground beneath it, so a group the page scrolls under stays opaque.
+   The user chose it over bare words, upstream's framed and joined segments, and an
+   underline. Their words take the choice type and the word role's height, which that
+   face leaves alone; the row wraps where it runs out of room, and a long name wraps
+   inside its radio. */
+.lf-radio-group {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--lf-chooser);
+  padding: 2px;
+  border: 1px solid var(--lf-rule);
+  border-radius: calc(var(--lf-r) * 2);
+  background: var(--lf-ground);
+}
+.lf-radio-group > [role="radio"] {
+  font: var(--lf-font-choice);
+  margin: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lf-radio-group > [role="radio"][data-lf-focus-visible] {
+  z-index: 2;
 }
 
 /* The inline face, for a press read as part of the line of words it stands in, such

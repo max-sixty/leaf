@@ -66,7 +66,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { noop, strictRef } from "../lib/effect-helpers.js";
-import { WaInput } from "../lib/wa-controls.js";
 import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -184,7 +183,7 @@ const PageMapEvent = UiSchema.TaggedEnum({
 const RowRef = Html.ref("PageMap.row", "button");
 const GroupRef = Html.ref("PageMap.group", "section");
 const ListRef = Html.ref("PageMap.list", "div");
-const SearchRef = Html.ref("PageMap.search", "wa-input");
+const SearchRef = Html.ref("PageMap.search", "input");
 const CloseRef = Html.ref("PageMap.close", "button");
 
 const SEARCH = searchFieldMarks("lf-page-map-search", {
@@ -261,7 +260,7 @@ const SearchField = Mount.makeStream(
   "PageMap.search",
   { args: { hasEntries: Schema.Boolean } },
   (
-    field                                   ,
+    field                  ,
     args                         ,
     changes                                        ,
   ) =>
@@ -270,16 +269,7 @@ const SearchField = Mount.makeStream(
         const refs = yield* Renderer.Refs;
         const list = Option.getOrNull(yield* refs.lookup(ListRef));
         let latest = args;
-        asSearchField(field, SEARCH);
-        const typed = () =>
-          Queue.offerUnsafe(
-            queue,
-            PageMapMessage.Searched({ query: field.value ?? "" }),
-          );
-        field.addEventListener("input", typed);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => field.removeEventListener("input", typed)),
-        );
+        asSearchField(field);
         yield* Effect.forkScoped(
           Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
@@ -287,14 +277,13 @@ const SearchField = Mount.makeStream(
             }),
           ),
         );
-        yield* Effect.promise(() => field.updateComplete);
         const first = () => shownRows(list)[0];
         const onFirst = (message                                  ) => () => {
           const key = first()?.dataset.lfMapKey;
           if (key !== undefined) Queue.offerUnsafe(queue, message({ key }));
         };
         keys(
-          field.input,
+          field,
           "In the Page Map's search",
           [
             {
@@ -455,11 +444,19 @@ const groupView = (h   , group       , headings          , query        ) =>
     );
 
 const searchView = (h   , value        , hasEntries         ) =>
-  WaInput(h)
-    .ref(SearchRef)
-    .attrs(SEARCH.attributes)
-    .value(value)
-    .onMount(SearchField({ hasEntries }));
+  h.div.attrs(SEARCH.wrapper).children(
+    h.input
+      .ref(SearchRef)
+      .attrs(SEARCH.input)
+      .value(value)
+      .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
+      .onMount(SearchField({ hasEntries })),
+    actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
+      .attr("tabindex", "-1")
+      .attr("hidden", value ? undefined : "")
+      .on("mousedown", () => undefined, { preventDefault: "always" })
+      .on("click", PageMapMessage.Searched({ query: "" })),
+  );
 
 export const PageMap = Html.component({
   name: "PageMap",
@@ -828,7 +825,7 @@ export function createPageMapDialog({
     });
     void view.draw({ groups, headings, hasEntries: false });
     list = dialog.querySelector             (".lf-page-map-list") ?? dialog;
-    search = dialog.querySelector             (".lf-page-map-search") ?? dialog;
+    search = dialog.querySelector             (".lf-page-map-search input") ?? dialog;
   }
 
   return {

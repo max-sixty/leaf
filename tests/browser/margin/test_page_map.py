@@ -568,7 +568,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             connected: current.isConnected,
             actions,
             firstWord: words[0],
-            query: document.querySelector('.lf-page-map-search').value,
+            query: document.querySelector('.lf-page-map-search input').value,
             scroll: document.querySelector('.lf-page-map-list').scrollTop,
             expectedScroll: window.lfRetainedMapScroll,
           };

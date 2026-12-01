@@ -130,9 +130,8 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -156,7 +155,6 @@ import {
 } from "./timeline.js";
 
 // The scope chooser's radios, from the default package's Web Awesome controls.
-import "/vendor/webawesome-views.js";
 import { Viewer, css as imageCss } from "/vendor/images.esm.js";
 import type { DataPlaywrightTrace } from "../../../browser/types/contract.js";
 // Dependency styles apply only inside recording widgets. Keeping them in their
@@ -2013,10 +2011,6 @@ const ShowSubject = Mount.make(
     }),
 );
 
-const ChooseScope = watchWaRadioGroup("ChooseTraceScope", (scope) =>
-  Message.ChoseScope({ scope }),
-);
-
 // The gesture behind a moment chosen from the Moments list, captured as its visit
 // starts. The travel waits for the moment's capture to stand, as a delayed completion
 // does (dom/user-intent.js), and then tells `update` whether that gesture is still the
@@ -2644,35 +2638,34 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
         .attrs(offerAttributes("div", "lf-trace-choices"))
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .children(
-          WaRadioGroup(h)
-            .attrs(
-              offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
-            )
+          h.div
+            .attrs(offerAttributes("div", "lf-radio-group lf-trace-sources"))
+            .attrs({
+              role: "radiogroup",
+              "aria-label": "Recording scope",
+            })
             .attr("hidden", choices.length < 2 ? "" : undefined)
-            .name(`${id}-scope`)
-            .label("Recording scope")
-            .size("s")
-            .orientation("horizontal")
-            .disabled(!trace || quoted)
-            .value(model.scope ?? "")
-            .onMount(ChooseScope({}))
+            .onMount(RoveRadioGroup({}))
             .children(
-              ...choices.map(([value, label]) =>
-                WaRadio(h)
+              ...choices.map(([value, label], index) => {
+                const checked = value === (model.scope ?? "");
+                const tabStop =
+                  checked ||
+                  (!choices.some(([candidate]) => candidate === model.scope) &&
+                    index === 0);
+                return h.button
                   .key(value)
-                  .attrs(
-                    offerAttributes(
-                      "wa-radio",
-                      actionClass("word", "lf-trace-source"),
-                      {
-                        pressable: true,
-                      },
-                    ),
-                  )
-                  .attr("appearance", "button")
-                  .value(value)
-                  .children(label),
-              ),
+                  .attrs(pressAttributes("word", "lf-trace-source"))
+                  .attrs({
+                    role: "radio",
+                    value,
+                    "aria-checked": checked ? "true" : "false",
+                    tabindex: tabStop ? "0" : "-1",
+                  })
+                  .disabled(!trace || quoted)
+                  .on("click", Message.ChoseScope({ scope: value }))
+                  .children(label);
+              }),
             ),
         ),
       h.section.class("lf-trace-bookmarks").children(

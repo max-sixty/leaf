@@ -707,7 +707,10 @@ export function anchorView(node         , target                , changed       
       leave: releaseAnchorView,
     });
     viewObserver = nearObserver((entries) => {
-      for (const entry of entries) {
+      // One delivery can carry several entries for a target that moved in and back out
+      // between observations; only its final state in the batch matters.
+      const latest = new Map(entries.map((entry) => [entry.target, entry]));
+      for (const entry of latest.values()) {
         const view = views.get(entry.target);
         if (!view) continue;
         const near = entry.isIntersecting && entry.target.checkVisibility();

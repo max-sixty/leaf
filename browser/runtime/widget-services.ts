@@ -23,7 +23,7 @@
      new `state` before the Command runs to its end, so a component that draws from
      `state` maps the delivery to nothing.
    - `SendDraft` records `verb` and `detail` as `RecordAction` does, for the words
-     the draft named `draft` holds (records/drafts.js, `draft`). The action goes under
+     the draft named `draft` holds (records/draft-delivery.js, `draft`). The action goes under
      the attempt of the draft's current words, so a resend after a reload is the same
      gesture, and the draft reads empty while the action travels. It succeeds with
      `admitted` once the server admits the action, which settles those words; with

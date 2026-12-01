@@ -19,7 +19,7 @@ import type { Event } from "../../types/domain.js";
 import type { BrowserCommand, ServedEventAnswer } from "../../types/contract.js";
 import type { CompletedState, StateAnswer } from "../transport/layer-client.js";
 import type { DeliveryHandle, createPendingLedger } from "../records/pending/state.js";
-import type { keepRefusedWords } from "../records/drafts.js";
+import type { keepRefusedWords } from "../records/draft-delivery.js";
 
 const RETRY_MS = 2000;
 const retryPause = () => new Promise((resolve) => setTimeout(resolve, RETRY_MS));

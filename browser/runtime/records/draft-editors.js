@@ -1,9 +1,8 @@
-/* Compiled from draft-editors.ts by build/typescript.mjs; edit that file. */ /* Live draft editors, `DraftHost` registration, writing-place tracking, and
+/* Compiled from draft-editors.ts by build/typescript.mjs; edit that file. */ /* Live draft editors, `DraftHost` registration, writing-place input tracking, and
    mechanical editing continuity across revisions.
 
    One context has one shared generation. `watchDraft` mirrors every change into every
-   live view, and `mirrorDraft` updates visible text only when doing so will not erase a
-   newer local generation. Ordinary disconnected inputs retire their subscription. Retained reply
+   live view. Ordinary disconnected inputs retire their subscription. Retained reply
    editors keep mirroring through candidate detachment; their presentation owner
    disposes the subscription when removal commits.
 
@@ -17,32 +16,27 @@
    writing in it when the revision came; no other hidden editor is opened by this
    mechanical handoff, and a newer edit is never overwritten by it. */
 
-import { writingStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, readCaret, focused } from "../dom/focus.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
-import { notice } from "../transport/notifications.js";
 import {
   DRAFT_NEWS,
+  HELD_WORDS,
   activeDraftRecord,
-  draftHasContent,
-  onDraftAdopted,
-} from "./draft-store.js";
-
+  currentWritingPlace,
+  dropWritingPlace,
+  keepWritingPlace,
+  noticeDraftKept,
+} from "./drafts.js";
 
 
 
 
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
-
-
-
-
-
 
 
 
@@ -156,55 +150,8 @@ export function shownIn(ctx        ) {
   return null;
 }
 
-// Resume writing is mechanical page state, owned alongside editor identity. Only a
-// content edit changes its destination; focus, draft mirroring and automatic recovery do
-// not. The one context and caret survive reload with the words. Reveal capabilities
-// belong to each draft owner's registered `DraftHost` (`registerDraftHost`, or
-// `watchDraft({ resume })`). No editor node is stored as identity.
-// The places written in before the current one stand behind it, newest last, one for
-// each context, so a place whose words are put away hands Resume writing back to the
-// latest earlier one still holding words; they survive reload with it. Where the user
-// was writing is this browser's (`writingStore`), though the words are every device's.
-const WRITING_PLACE = "lf-writing-place";
-const isPlace = (place         )                        => {
-  if (
-    place === null ||
-    typeof place !== "object" ||
-    !("context" in place) ||
-    typeof place.context !== "string" ||
-    !("generation" in place) ||
-    typeof place.generation !== "string" ||
-    !("selection" in place) ||
-    !Array.isArray(place.selection)
-  )
-    return false;
-  const [start, end, direction] = place.selection;
-  return (
-    Number.isInteger(start) &&
-    Number.isInteger(end) &&
-    (direction === undefined ||
-      direction === "forward" ||
-      direction === "backward" ||
-      direction === "none")
-  );
-};
-const savedWritingPlaces = ()                                        => {
-  try {
-    const value = writingStore.get(WRITING_PLACE);
-    if (value === null) return [null, []];
-    const stored = JSON.parse(value);
-    if (!isPlace(stored)) return [null, []];
-    const earlier =
-      "earlier" in stored && Array.isArray(stored.earlier)
-        ? stored.earlier.filter(isPlace)
-        : [];
-    const { context, selection, generation } = stored;
-    return [{ context, selection, generation }, earlier];
-  } catch {
-    return [null, []];
-  }
-};
-let [writingPlace, earlierPlaces] = savedWritingPlaces();
+// Reveal capabilities belong to each draft owner's registered `DraftHost`
+// (`registerDraftHost`, or `watchDraft({ resume })`). No editor node is stored as identity.
 const prefixHosts = new Map                   ();
 export function findDraftHost(ctx        )                   {
   for (const [prefix, host] of prefixHosts) {
@@ -215,76 +162,22 @@ export function findDraftHost(ctx        )                   {
   }
   return null;
 }
-export const currentWritingPlace = () => writingPlace;
-export const findWritingPlace = (ctx        ) =>
-  [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
 
-// What a box that stops showing the user's words says, once: that they are kept, with
-// Resume writing, the press that brings them back, at the panel field's end, where the
-// user looks for a moment's next press and its key (transport/notifications.js, `press`). A
-// refusal's error offers the same press (`keepRefusedWords`).
-export const RESUME_WRITING              = {
-  action: "resume-writing",
-  command: "writing.resume",
-  stands: () => writingPlace !== null,
-};
-export function noticeDraftKept() {
-  notice("Draft kept", { press: writingPlace && RESUME_WRITING });
-}
-
-const storeWritingPlace = () =>
-  writingStore.set(
-    WRITING_PLACE,
-    writingPlace && JSON.stringify({ ...writingPlace, earlier: earlierPlaces }),
-  );
-export const keepWritingPlace = (place                     ) => {
-  const previous = writingPlace;
-  if (previous && place && previous.context !== place.context)
-    earlierPlaces = [
-      ...earlierPlaces.filter(
-        ({ context }) => context !== previous.context && context !== place.context,
-      ),
-      previous,
-    ].slice(-8);
-  writingPlace = place;
-  storeWritingPlace();
-};
 // Words put away, discarded or sent, leave nowhere to resume there: Resume writing goes
 // back to the latest place still holding words, or a destination its owner can resume
 // without words, as a drawing's composer.
 export function forgetWritingPlace(ctx        ) {
-  earlierPlaces = earlierPlaces.filter(({ context }) => context !== ctx);
-  if (writingPlace?.context !== ctx) return storeWritingPlace();
-  writingPlace = null;
-  let place;
-  while (!writingPlace && (place = earlierPlaces.pop())) {
-    if (
-      draftHasContent(place.context) ||
-      findDraftHost(place.context)?.destination?.(place.context)?.hasContent
-    )
-      writingPlace = place;
-  }
-  storeWritingPlace();
+  dropWritingPlace(ctx, (context) =>
+    Boolean(findDraftHost(context)?.destination?.(context)?.hasContent),
+  );
 }
-// The end of a draft's words: its length, which the editor clamps to the end of its
-// words, since any attached images follow them.
-export const atEnd = (ctx        )        => {
-  const end = (activeDraftRecord(ctx)?.text ?? "").length;
-  return [end, end];
-};
-
-// When conflicting words from another tab are joined into the active writing place,
-// move Resume writing's caret to the end of the joined draft.
-onDraftAdopted((ctx) => {
-  if (writingPlace?.context === ctx)
-    keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
-});
 
 const writingEditor = () => editorForField(focused());
 const keepWritingCaret = () => {
   const editor = writingEditor();
-  if (editor && editor.ctx === writingPlace?.context)
-    keepWritingPlace({ ...writingPlace, selection: readCaret(editorInput(editor)) });
+  const place = currentWritingPlace();
+  if (editor && editor.ctx === place?.context)
+    keepWritingPlace({ ...place, selection: readCaret(editorInput(editor)) });
 };
 const recordWriting = (editor             , input                   ) =>
   keepWritingPlace({
@@ -317,6 +210,12 @@ document.addEventListener(
   true,
 );
 document.addEventListener("pointerup", keepWritingCaret);
+// When bootstrap's early key hold finishes handing back words typed through a reload,
+// announce "Draft kept" with Resume writing if those words aren't on screen in their box.
+document.addEventListener(HELD_WORDS, (event) => {
+  const ended = event instanceof CustomEvent ? event.detail : null;
+  if (typeof ended === "string" && !shownIn(ended)) noticeDraftKept();
+});
 
 export function registerDraftHost(prefix        , host           ) {
   // Availability can include an empty current editor. `destination().hasContent` tells

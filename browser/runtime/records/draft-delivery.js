@@ -21,12 +21,16 @@ import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
+  RESUME_WRITING,
   activeDraftRecord,
+  atEnd,
   clearDraft,
+  currentWritingPlace,
   draftContexts,
   field,
   holdReply,
   isReply,
+  keepWritingPlace,
   loadDraft,
   maskSentAttempt,
   replyContext,
@@ -34,14 +38,10 @@ import {
   settleDraft,
   tellDraft,
   unmaskSentAttempt,
-} from "./draft-store.js";
+} from "./drafts.js";
 import {
-  RESUME_WRITING,
-  atEnd,
-  currentWritingPlace,
   editorInput,
   firstEditorForContext,
-  keepWritingPlace,
   shownIn,
   watchDraft,
 } from "./draft-editors.js";
@@ -319,9 +319,9 @@ export function keepRefusedWords(attempts                   ) {
   };
 }
 
-// A package's draft: the store, editor, and delivery functions bound to one context,
-// which the package API exports in their place (widget-api.js). Its types offer none of
-// what only Leaf's own boxes pass: a reply the draft holds (`held`), and a mirror's options.
+// A package's draft: the functions above bound to one context, which the package API
+// exports in their place (widget-api.js). Its types offer none of what only Leaf's own
+// boxes pass: a reply the draft holds (`held`), and a mirror's options.
 export const draft = (ctx        ) => ({
   read: () => loadDraft(ctx),
   save: (text        , payload               ) => saveDraft(ctx, text, payload),

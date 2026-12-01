@@ -276,7 +276,8 @@ import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel
 import { landSent } from "../records/thread/landing.js";
 
 
-import {                           draftsReading } from "../records/drafts.js";
+import { draftsReading } from "../records/drafts.js";
+
 import {
 
   draftOf,

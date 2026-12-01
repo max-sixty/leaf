@@ -93,7 +93,7 @@ import {
   paintAim,
 } from "./runtime/readings/target-paint.js";
 import { pointerAt } from "./runtime/base/pointer.js";
-import { createWritingResume } from "./runtime/records/drafts.js";
+import { createWritingResume } from "./runtime/records/draft-resume.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { placedThread } from "./runtime/records/thread/placement.js";
 import { anchorLabel } from "./runtime/records/thread/messages.js";

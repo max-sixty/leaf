@@ -1,16 +1,13 @@
-/* Compiled from draft-resume.ts by build/typescript.mjs; edit that file. */ /* Resume writing (`g i`, `resumeDraft`, `showDraft`), orphaned-draft relocation
-   into the page comment (`moveToPage`), and reload held-keystroke recovery
-   (`takeHeldWords`).
+/* Compiled from draft-resume.ts by build/typescript.mjs; edit that file. */ /* Resume writing (`g i`, `resumeDraft`, `showDraft`) and orphaned-draft relocation
+   into the page comment (`moveToPage`).
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
 
-import { offlineInteractive, runtime } from "../state/context.js";
-import { tabStore } from "../state/tab-store.js";
+import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination, readCaret } from "../dom/focus.js";
-import { readAttachedMedia, writeAttachedMedia } from "./media.js";
 import { namedIn } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
@@ -18,33 +15,21 @@ import { passErrorsAt, raiseError } from "../transport/errors.js";
 import { notice } from "../transport/notifications.js";
 import {
   PAGE_DRAFT,
-  activeDraftRecord,
-  hasHeardStore,
-  loadDraft,
-  moveDraft,
-  onReadingHeard,
-  saveDraft,
-  tellDraft,
-} from "./draft-store.js";
-import {
   atEnd,
   currentWritingPlace,
-  draftEditingStands,
+  findWritingPlace,
+  keepWritingPlace,
+  loadDraft,
+  moveDraft,
+  tellDraft,
+} from "./drafts.js";
+import {
   editorInput,
   editorsForContext,
   findDraftHost,
-  findWritingPlace,
   firstEditorForContext,
   hasEditorsForContext,
-  keepWritingPlace,
-  noticeDraftKept,
-  shownIn,
 } from "./draft-editors.js";
-
-
-
-
-
 
 
 
@@ -216,64 +201,4 @@ export function createWritingResume({
     resumeDraft,
     showDraft,
   };
-}
-
-// Words the user typed through a reload Leaf asked for, which the early key hold
-// keeps for their box (bootstrap.js, `typeBack`), each batch with the context of the
-// draft they were typed for. They go into that draft, among its words
-// and before any pictures it holds (media.js, `readAttachedMedia`): at the caret the
-// reload's record of the box being written holds (`captureDraftEditing`), while the
-// draft is still the generation that record was read at (`draftEditingStands`), and
-// after its words otherwise. That record moves with them, so a reload that still puts
-// the user back in the box puts the caret after them (features/version-continuity.js,
-// `restoreEditingContinuity`). The words leave the panel's field, where the keys stood,
-// as the hand-back ends; where they aren't then on screen in their box (`shownIn`),
-// the panel says the draft is kept, with Resume writing, which goes to their end, as
-// it does for words from a document that doesn't put the user back here. A document
-// served without the drafts takes them once its first reading has told it what the
-// draft holds (`hearReading`).
-const HELD_WORDS = "lf-held-words";
-function takeHeldWords(event        ) {
-  const ended = event instanceof CustomEvent ? event.detail : null;
-  if (typeof ended === "string" && !shownIn(ended)) noticeDraftKept();
-  if (!hasHeardStore() && !offlineInteractive) return;
-  const left = tabStore.get(HELD_WORDS);
-  if (!left) return;
-  tabStore.set(HELD_WORDS, null);
-  let kept                                      ;
-  try {
-    kept = JSON.parse(left);
-  } catch {
-    return;
-  }
-  const handed = window.lfStorage.handoff?.draftEditing                            ;
-  for (const { context, words: typed } of kept) {
-    const box = handed?.context === context ? handed : null;
-    const current = activeDraftRecord(context);
-    const { text, paths } = readAttachedMedia(current?.text ?? "");
-    const [start, end] =
-      box && draftEditingStands(box) && box.selection
-        ? box.selection
-        : [text.length, text.length];
-    const words = text.slice(0, start) + typed + text.slice(end);
-    const value = writeAttachedMedia(words, paths);
-    saveDraft(context, value, current?.payload);
-    tellDraft(context, value, current?.payload);
-    const selection        = [start + typed.length, start + typed.length];
-    keepWritingPlace({ context, selection, generation: randomId() });
-    if (box)
-      Object.assign(box, {
-        words,
-        selection,
-        attempt: activeDraftRecord(context)?.attempt,
-      });
-  }
-  if (!window.lfStorage.placesUser()) noticeDraftKept();
-}
-
-onReadingHeard(() => takeHeldWords());
-
-export function startHeldWords() {
-  takeHeldWords();
-  document.addEventListener(HELD_WORDS, takeHeldWords);
 }

@@ -40,7 +40,7 @@
  * (`returnToFragment`) is a navigation step that adds no entry.
  */
 
-import type { EditorDestination } from "../records/drafts.js";
+import type { EditorDestination } from "../records/draft-editors.js";
 
 import { selectEnds } from "../dom/native-selection.js";
 import { focusElement, focused } from "../dom/focus.js";

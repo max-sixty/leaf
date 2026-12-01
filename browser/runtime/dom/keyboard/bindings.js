@@ -174,6 +174,7 @@ import { runtime } from "../../state/context.js";
 
 
 
+
 // Which platform's spelling, and which modifier is the sequence's. Up here rather than beside
 // the text inputs because the spelling table below is the first thing that needs it.
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

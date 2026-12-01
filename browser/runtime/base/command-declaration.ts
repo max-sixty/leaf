@@ -19,7 +19,6 @@ type CommandFields = {
   reach?: Cell<string>;
   label?: Cell<string | null>;
   control?: Cell<Element | null> | undefined;
-  target?: Cell<Element | null> | undefined;
   bindingBadge?: Cell<Element | null | undefined> | undefined;
   ready?: (() => boolean) | undefined;
   when?: (() => boolean) | undefined;

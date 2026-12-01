@@ -153,6 +153,7 @@ import type {
   DeclaredScope,
 } from "../../base/command-declaration.js";
 export type Command = DeclaredCommand & {
+  target?: Cell<Element | null> | undefined;
   routes?: Cell<readonly CommandRoute[]>;
   opens?: () => Scope | null;
 };

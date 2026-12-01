@@ -1975,16 +1975,27 @@ export function letGo(from                 = focused()) {
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
 let landingReading = false;
+// A landing names no current location, but it does name where the user reads: the block
+// Tab now starts from, or the body where none took focus. Readers of where the user reads,
+// rather than where they stand, hear it (readings/reading-regions.js, `actedAt`).
+const landingReaders                                = new Set();
+export const onLanding = (read                          ) => {
+  landingReaders.add(read);
+  return () => landingReaders.delete(read);
+};
 export function landAtReading(from                 = null) {
   const held = focused()                      ;
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.
+  let landedAt          = document.body;
   landingReading = true;
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) nativeFocusTarget(landed).blur();
-    else releaseFocus();
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block ;
+    } else releaseFocus();
     // A page an open modal holds inert takes no focus, so the landing above moved nothing.
     held?.blur();
   } finally {
@@ -1992,6 +2003,7 @@ export function landAtReading(from                 = null) {
   }
   placements += 1;
   lastLocation = null;
+  for (const read of landingReaders) read(landedAt);
   publish(null, "move");
 }
 

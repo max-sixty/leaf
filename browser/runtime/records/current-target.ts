@@ -98,6 +98,7 @@ import {
   renderedUnder,
   under,
   closestAcross,
+  excludedByInert,
 } from "../lib/shadow-tree.js";
 import { eventSource } from "../base/pointer.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
@@ -305,12 +306,18 @@ export function currentLocationOrigin(): WalkOrigin | null {
 
 // Each node the user's place can be read from, nearest first, with the place it stands
 // for. The focused node comes first, unless focus rests on the body. The caret comes
-// next (`userCaret`), since a selection names where a reader is as surely as focus does.
+// next (`userCaret`), since a selection names where a reader is as surely as focus does,
+// unless inert content holds it, as a card Escape put away holds its reply's caret while
+// it fades: the user has left it, and a walk from there would find them still on it.
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step.
 function* locations(): Generator<[Element, Element | null]> {
   const at = focused();
-  for (const node of [at === document.body ? null : at, userCaret()?.element])
+  const caret = userCaret()?.element;
+  for (const node of [
+    at === document.body ? null : at,
+    caret && !excludedByInert(caret) ? caret : null,
+  ])
     if (node) yield [node, placeOf(node)];
   const held = heldPlace();
   const node = held?.focus?.deref();

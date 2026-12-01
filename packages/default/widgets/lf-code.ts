@@ -247,9 +247,12 @@ const ConnectCode = Mount.make(
             ":scope > .lf-code-bar",
           );
           if (bar) pre.lfBar = bar;
-          declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
+          const undeclare = declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
           host.classList.toggle("lf-rendered", true);
-          return () => host.classList.toggle("lf-rendered", false);
+          return () => {
+            undeclare();
+            host.classList.toggle("lf-rendered", false);
+          };
         }),
         (release) => Effect.sync(release),
       );

@@ -42,7 +42,7 @@ export type Fold = {
   changed: () => void;
 };
 export type Band = { top: number; bottom: number };
-export type PinSeatingRead = {
+type PinSeatingRead = {
   row: HTMLElement;
   place: "pin" | "rail";
   target: Element;
@@ -54,7 +54,7 @@ export type PinSeatingRead = {
   scroller: Element;
   options: { fold: Fold };
 };
-export type PinSeatingEntry = {
+type PinSeatingEntry = {
   rect: Box;
   held: boolean;
   came: number | undefined;

@@ -136,8 +136,6 @@ import type {
   Layer,
 } from "./margin-carriers.js";
 
-export { standsFolded };
-
 type RowOptions = {
   anchor: () => Element | null;
   point: () => Element | null;

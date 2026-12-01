@@ -72,9 +72,9 @@ export type CarrierPaint = {
   box: DOMRect;
   reading: ReturnType<typeof anchorReading>;
 };
-export type RegionLevels = (Omit<CutLevel, "band"> & { band: Box | null })[];
+type RegionLevels = (Omit<CutLevel, "band"> & { band: Box | null })[];
 
-export type CarriedTargetRead = {
+type CarriedTargetRead = {
   row: HTMLElement;
   options: { order: number };
   target: Element;
@@ -94,7 +94,7 @@ export type CarriedTargetRead = {
   container?: Element;
   axes?: "xy" | "y";
 };
-export type CarriedHiddenRead = {
+type CarriedHiddenRead = {
   row: HTMLElement;
   options: { order: number };
   lane: HTMLElement;
@@ -102,7 +102,7 @@ export type CarriedHiddenRead = {
   home?: Element;
   container?: Element | null;
 };
-export type CarriedRead = CompleteUnion<CarriedTargetRead | CarriedHiddenRead>;
+type CarriedRead = CompleteUnion<CarriedTargetRead | CarriedHiddenRead>;
 
 export const targetBox = (target: Element) => shownParts(target)[0] ?? target;
 

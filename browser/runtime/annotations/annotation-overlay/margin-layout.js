@@ -136,8 +136,6 @@ import {
 
 
 
-export { standsFolded };
-
 
 
 

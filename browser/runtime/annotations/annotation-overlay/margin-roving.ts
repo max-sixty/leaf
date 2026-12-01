@@ -13,7 +13,8 @@
 import { signal } from "/vendor/signals-core.js";
 import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { paintedBox, standsFolded, standsWithheld } from "./margin-layout.js";
+import { paintedBox, standsWithheld } from "./margin-layout.js";
+import { standsFolded } from "./pin-seating.js";
 import { contributionEntryRecord } from "../../features/contribution-controls.js";
 import {
   canFold,

@@ -469,14 +469,10 @@ def test_forward_to_a_decision_in_a_message_returns_to_the_decision(
     page.wait_for_function("navigation.transition === null")
     page.go_back()
     # Back may close the card on its way to the earlier stop, taking the choice with
-    # it, so read focus from the document rather than from the choice.
-    page.wait_for_function(
-        """() => {
-          for (let at = document.activeElement; at; at = at.shadowRoot?.activeElement)
-            if (at.closest('#budget-pick')) return false;
-          return true;
-        }"""
-    )
+    # it; the count reaches zero then too.
+    expect(
+        page.locator(".lf-margin-preview lf-options#budget-pick:focus-within")
+    ).to_have_count(0)
     page.wait_for_function("navigation.transition === null")
     page.go_forward()
     expect(decision).to_be_focused()

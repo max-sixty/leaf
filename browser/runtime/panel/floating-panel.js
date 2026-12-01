@@ -759,7 +759,7 @@ export function createFloatingPanel({
   /** @type {import("./panel-view.js").PanelExitProps | null} */
   let heldExit = null;
   /** @type {import("./panel-view.js").PanelBadgesProps} */
-  let heldBadges = { unseen: false, news: 0, kept: 0, onUser: 0 };
+  let heldBadges = { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 };
   /** @type {import("./panel-view.js").PanelCallbacks} */
   const panelCallbacks = Equal.byReferenceUnsafe({
     declareView: (view) => declareView(view),
@@ -882,8 +882,8 @@ export function createFloatingPanel({
         : null;
     const folded = !initial && prefs().rest === "mark" && !top && !search;
     const statusModel = initial ? CONNECTING : status();
-    const { onUser, news, kept } = initial
-      ? { onUser: 0, news: 0, kept: 0 }
+    const { onUser, news, newsOnUser, kept } = initial
+      ? { onUser: 0, news: 0, newsOnUser: false, kept: 0 }
       : leafCounts(folded);
     const unseen = !initial && errorsWaiting(reading);
     const exit = initial ? null : fieldExit(search, top);
@@ -924,7 +924,7 @@ export function createFloatingPanel({
     const nextExit = exit
       ? { label: exit.label, disabled: Boolean(exit.disabled) }
       : null;
-    const nextBadges = { unseen, news, kept, onUser };
+    const nextBadges = { unseen, news, newsOnUser, kept, onUser };
     if (!rowPress) {
       heldExit = nextExit;
       heldBadges = nextBadges;
@@ -5304,6 +5304,12 @@ export function createFloatingPanel({
     return {
       onUser: onUserCount(),
       news,
+      newsOnUser:
+        news > 0 &&
+        threads().some(
+          (thread) =>
+            isNews(thread) && threadAttention(thread, agentName())?.turn === "user",
+        ),
       kept: news || (!folded && (writesIn(fieldInput()) || drafted)) ? 0 : keptDrafts(),
     };
   }

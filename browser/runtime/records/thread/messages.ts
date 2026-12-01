@@ -742,10 +742,12 @@ export function messageReading(
     authoredRank = 0,
     workflows,
     leaves = null,
+    userTurn = false,
   }: {
     authoredRank?: number;
     workflows: readonly Workflow[];
     leaves?: { word: Said; todo: string | null } | null;
+    userTurn?: boolean;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -774,6 +776,7 @@ export function messageReading(
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
     unread: message.unread,
+    userTurn,
     attempt: message.attempt ?? null,
     author: message.author,
     by: authorName(message),

@@ -435,12 +435,17 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   color: var(--lf-muted);
 }
 /* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the leaf and a margin entry. */
+   the leaf and a margin entry. Blue (`--lf-accent`) for agent news that needs no
+   move, and green (`--lf-ok`) where what is unread waits on the user
+   (tokens.css, "Leaf's own marks"). */
 .lf-unread-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--lf-accent);
+}
+.lf-unread-dot[data-lf-turn="user"] {
+  background: var(--lf-ok);
 }
 /* Where nothing has news, the leaf wears it in a faint grey for
    a draft the user put away (panel/floating-panel.js, `keptDrafts`; tokens.css,
@@ -1983,8 +1988,8 @@ wa-copy-button.lf-icon-action {
    as a thread's held news, the activity feed's notice, the floating panel's Next
    unread. Its words take the accent ink at weight 600 and the
    line's own size, with no chip, fill or border, and an underline under a hovering
-   pointer. One announcing news waiting (`data-lf-news`) keeps the accent the
-   unread dot wears, as the user chose over the danger ink, which read
+   pointer. One announcing news waiting (`data-lf-news`) keeps the accent ink,
+   as the user chose over the danger ink, which read
    as an error. One whose words say a warning (`data-lf-tone="warn"`), as a file
    editor's conflict does, takes the warning's ink. The user chose this one face over
    a face for each (held news bold at 10px, the feed's notice underlined at rest,

@@ -192,6 +192,7 @@ const PanelLeafProps = Schema.Struct({
 const PanelBadgesProps = Schema.Struct({
   unseen: Schema.Boolean,
   news: Schema.Number,
+  newsOnUser: Schema.Boolean,
   kept: Schema.Number,
   onUser: Schema.Number,
 });
@@ -789,7 +790,8 @@ export const FloatingPanelView = Html.component({
                           "data-lf-shown",
                           badges.news > 0 || badges.kept > 0 ? "" : undefined,
                         )
-                        .attr("data-lf-drafts", !badges.news ? "" : undefined),
+                        .attr("data-lf-drafts", !badges.news ? "" : undefined)
+                        .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                       h.span
                         .class("lf-fp-badge lf-badge-count")
                         .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)

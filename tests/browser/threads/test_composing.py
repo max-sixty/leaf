@@ -241,7 +241,7 @@ def long_seated_thread(serve):
 # the top of the thread it grows in, and whether the thread is taller than the window.
 ROW_FOOT = """box => {
   const row = box.closest('.lf-thread-reply');
-  const thread = row.parentElement;
+  const thread = row.closest('.lf-page-thread');
   const foot = row.getBoundingClientRect().bottom;
   return {foot, within: foot - thread.getBoundingClientRect().top,
     tall: thread.getBoundingClientRect().height > innerHeight};

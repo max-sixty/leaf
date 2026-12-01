@@ -204,15 +204,20 @@ export interface ProjectionInput {
   coverage?: readonly Coverage[];
   pendingEntries?: readonly PendingProjection[];
 }
-interface ActionValue {
+interface ActionValue<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> {
   action: string | null;
-  value: unknown;
-  detail: Record<string, unknown>;
+  value: Value;
+  detail: Detail;
 }
-interface UnitValue {
+interface UnitValue<
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> {
   detail?: never;
   value: Record<string, string[]>;
-  units: Record<string, ActionValue>;
+  units: Record<string, ActionValue<unknown, Detail>>;
 }
 export interface PositionValue extends UnitValue {
   ranks: Record<string, string>;
@@ -223,24 +228,91 @@ export interface AuthoredWidget {
   specs: ReadonlyMap<string, ActionSpec>;
 }
 export type AuthoredMap = ReadonlyMap<string, Immutable<AuthoredWidget>>;
+type UndoableAction<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = ActionValue<Value, Detail> & { undoable: boolean };
+type OfferedVerb = { available: boolean; unavailable: string | null };
+/** A whole-widget verb's reading in `WidgetState`. */
+export type ActionVerbState<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = Immutable<UndoableAction<Value, Detail> & OfferedVerb>;
+/** A per-unit verb's reading in `WidgetState`. */
+export type UnitVerbState<
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = Immutable<
+  Omit<UnitValue<Detail>, "units"> & {
+    units: Record<string, UndoableAction<unknown, Detail>>;
+  } & OfferedVerb
+>;
+/** A positional verb's reading in `WidgetState`. */
+export type PositionVerbState = Immutable<
+  Omit<PositionValue, "units"> & {
+    units: Record<string, UndoableAction>;
+  } & OfferedVerb
+>;
+/** Any verb's reading in `WidgetState`. */
+export type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
  * (host/widget-controller.js, `widgetState`): each declared verb's folded state, whether
  * the user may act on it now and the reason they may not, and whether Undo would take
  * back the action in force, on each unit of a verb that holds a state for each. */
-export type WidgetState = Immutable<
-  Record<
-    string,
-    | (UndoableAction & OfferedVerb)
-    | (Omit<UnitValue, "units"> & {
-        units: Record<string, UndoableAction>;
-      } & OfferedVerb)
-    | (Omit<PositionValue, "units"> & {
-        units: Record<string, UndoableAction>;
-      } & OfferedVerb)
-  >
->;
-type UndoableAction = ActionValue & { undoable: boolean };
-type OfferedVerb = { available: boolean; unavailable: string | null };
+export type WidgetState<
+  Verbs extends Partial<Record<string, VerbState>> = Partial<Record<string, VerbState>>,
+> = Immutable<Verbs>;
+/** The subset of a registry verb declaration that decides its `WidgetState` entry shape. */
+export type VerbDeclaration = {
+  readonly unit?: string;
+  readonly record?:
+    | { readonly kind: "attribute"; readonly attr: string }
+    | { readonly kind: "position"; readonly within: string }
+    | { readonly kind: "body" }
+    | { readonly kind: "value"; readonly attr: string };
+  readonly detail?: {
+    readonly properties?: Readonly<Record<string, { readonly type?: string }>>;
+    readonly required?: readonly string[];
+  };
+};
+type SchemaFieldType<S> = S extends { readonly type: "string" }
+  ? string
+  : S extends { readonly type: "number" | "integer" }
+    ? number
+    : S extends { readonly type: "boolean" }
+      ? boolean
+      : S extends { readonly type: "object" }
+        ? Readonly<Record<string, unknown>>
+        : S extends { readonly type: "array" }
+          ? readonly unknown[]
+          : unknown;
+type DetailFromDeclaration<D> = D extends {
+  readonly properties: infer P extends Readonly<Record<string, unknown>>;
+}
+  ? { readonly [K in keyof P & string]?: SchemaFieldType<P[K]> }
+  : Record<string, unknown>;
+type WidgetRecordState<V extends VerbDeclaration> = V extends {
+  readonly record: { readonly kind: "attribute" };
+}
+  ? ActionVerbState<readonly string[], { readonly value: readonly string[] }>
+  : V extends { readonly record: { readonly kind: "body" } }
+    ? ActionVerbState<string, { readonly value: string }>
+    : V extends { readonly record: { readonly kind: "value" } }
+      ? ActionVerbState<string | null, { readonly value: string | null }>
+      : ActionVerbState<string | null, DetailFromDeclaration<V["detail"]>>;
+/** The `VerbState` shape Leaf computes for one declared verb. */
+export type VerbStateOf<V extends VerbDeclaration> = V extends {
+  readonly record: { readonly kind: "position" };
+}
+  ? PositionVerbState
+  : V extends { readonly unit: infer U extends string }
+    ? U extends "widget"
+      ? WidgetRecordState<V>
+      : UnitVerbState<DetailFromDeclaration<V["detail"]>>
+    : WidgetRecordState<V>;
+/** A narrowed `WidgetState` derived from a widget's `verbs` declaration (a type literal
+ * or `as const` object matching its registry `verbs`). */
+export type VerbsState<Verbs extends Readonly<Record<string, VerbDeclaration>>> =
+  WidgetState<{ readonly [K in keyof Verbs]?: VerbStateOf<Verbs[K]> }>;
 
 export type ClassifiedEntry =
   | ProjectionEntry

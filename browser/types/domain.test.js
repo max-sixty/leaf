@@ -133,3 +133,104 @@ function wordingBoundary(pageStatus, statusModel, state, queues, workflowWord) {
   return [workflowIsChecked, partIsChecked];
 }
 void wordingBoundary;
+
+/** @typedef {import("./domain.js").WidgetState} WidgetState */
+/** @typedef {import("./domain.js").VerbsState<{
+ *   choose: { record: { kind: "attribute"; attr: "selected" } };
+ *   add: {
+ *     unit: "option";
+ *     detail: { properties: { option: { type: "string" }; text: { type: "string" } } };
+ *   };
+ *   answer: { detail: {} };
+ * }>} OptionsDeclaredState */
+/** @typedef {import("./domain.js").VerbsState<{
+ *   move: { record: { kind: "position"; within: "lf-column" } };
+ * }>} BoardDeclaredState */
+/** @typedef {import("./domain.js").VerbsState<{
+ *   edit: { unit: "widget"; record: { kind: "body" } };
+ * }>} DraftDeclaredState */
+
+/** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+ * @param {typeof import("/vendor/effect-ui.js").Html} Html
+ * @param {typeof import("../runtime/effect-widget.js").widgetProps} props
+ * @param {OptionsDeclaredState} optionsState
+ * @param {BoardDeclaredState} boardState
+ * @param {DraftDeclaredState} draftState */
+function widgetPropsBoundary(
+  Schema,
+  Html,
+  props,
+  optionsState,
+  boardState,
+  draftState,
+) {
+  const Props = Schema.Struct({ ...props });
+  /** @typedef {typeof Props.Type} Decoded */
+  /** @type {unknown extends Decoded["state"] ? true : false} */
+  const stateIsUnknown = false;
+  /** @type {IsAny<Decoded["state"]>} */
+  const stateIsAny = false;
+  const Probe = Html.component({
+    name: "Probe",
+    props: Props,
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      /** @type {WidgetState | undefined} */
+      const state = h.props.state;
+      /** @type {boolean | undefined} */
+      const available = state?.move?.available;
+      const move = state?.move;
+      /** @type {Readonly<Record<string, string>> | undefined} */
+      const ranks = move && "ranks" in move ? move.ranks : undefined;
+      const added = state?.add;
+      const unitText =
+        added && "units" in added ? added.units["opt-1"]?.detail.text : null;
+      const answer = state?.answer;
+      /** @type {boolean} */
+      const undoable = Boolean(answer && "action" in answer && answer.undoable);
+      // @ts-expect-error VerbState must be narrowed before reading positional ranks.
+      void state?.move?.ranks;
+      return h.span.children(String([available, ranks, unitText, undoable]));
+    },
+  });
+
+  // Declaration-derived verb state narrows verb names and shapes without casting.
+  /** @type {WidgetState} */
+  const optionsAsWidgetState = optionsState;
+  /** @type {readonly string[] | undefined} */
+  const picked = optionsState.choose?.value;
+  /** @type {string | undefined} */
+  const addedText = optionsState.add?.units["opt-1"]?.detail.text;
+  /** @type {boolean | undefined} */
+  const answeredUndoable = optionsState.answer?.undoable;
+  // @ts-expect-error Undeclared verb names are rejected on declaration-derived state.
+  void optionsState.chhose;
+
+  /** @type {Readonly<Record<string, string>> | undefined} */
+  const boardRanks = boardState.move?.ranks;
+  /** @type {Readonly<Record<string, readonly string[]>> | undefined} */
+  const boardValue = boardState.move?.value;
+  // @ts-expect-error Positional verbs do not carry whole-widget detail.
+  void boardState.move?.action;
+
+  /** @type {string | undefined} */
+  const draftBody = draftState.edit?.value;
+
+  return [
+    Probe,
+    stateIsUnknown,
+    stateIsAny,
+    optionsAsWidgetState,
+    picked,
+    addedText,
+    answeredUndoable,
+    boardRanks,
+    boardValue,
+    draftBody,
+  ];
+}
+void widgetPropsBoundary;

@@ -307,7 +307,7 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit } from "./lib/effect-helpers.js";
+import { afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -316,13 +316,39 @@ import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
+import type {
+  ActionVerbState,
+  PositionVerbState,
+  UnitVerbState,
+  VerbDeclaration,
+  VerbState,
+  VerbStateOf,
+  VerbsState,
+  WidgetState,
+} from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
+export type {
+  ActionVerbState,
+  PositionVerbState,
+  UnitVerbState,
+  VerbDeclaration,
+  VerbState,
+  VerbStateOf,
+  VerbsState,
+  WidgetState,
+};
+
+const isWidgetState = (value: unknown): value is WidgetState =>
+  value !== null && typeof value === "object";
+
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
-export const widgetProps = { state: Schema.optional(Schema.Unknown) };
+export const widgetProps = {
+  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+};
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (readings/effect-root.ts).
@@ -995,7 +1021,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           },
         });
     }
-    #state: unknown = undefined;
+    #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended: Model | undefined = undefined;
@@ -1054,7 +1080,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     get state() {
       return this.#state;
     }
-    set state(value) {
+    set state(value: WidgetState | undefined) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       const phase = this.#phase;

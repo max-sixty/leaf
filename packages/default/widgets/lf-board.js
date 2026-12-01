@@ -145,6 +145,7 @@ import { defineWidget, widgetProps,               } from "/runtime/effect-widget
 import { Announce, RecordAction } from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
@@ -911,7 +912,7 @@ function arrange(
       const played = motion(
         card,
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-        150,
+        motionTime("--lf-motion-mark", card),
       );
       if (played) movements.push(played.finished);
     }

@@ -90,8 +90,12 @@ rule draws at once is drawn.
   box holds its size while they act. A thread card holds the edge it is attached by,
   and beside its subject the top of its reply box while the user writes words in it; the
   floating panel, standing on the window's foot, holds a list's foot, and a thread's
-  height while a press on its head line acts. Each box's header says how (`panel/floating-panel.js`,
-  **Opened**; `annotations/annotation-overlay/thread-preview.js`).
+  height while a press on its head line acts. Each box's header says how
+  (`panel/floating-panel.js`, **Opened**;
+  `annotations/annotation-overlay/thread-preview.js`). Where siblings inside a bounded
+  box share height, such as a scrolling view beside a growing field, cap the outer box
+  so one sibling's growth or collapse trades space with the other instead of bouncing
+  the box's opposite edge.
 - **News moves what the reader reads only in the thread they are in.** News from the
   server grows above the screen, where scroll anchoring absorbs it, or below it. In the
   thread the user is in, what it adds draws at once, as in a chat: the page scrolls
@@ -412,12 +416,15 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   closed shadow part or `::details-content`. `--lf-motion-*` properties set every finite
   duration and curve: the theme's for the document, and a runtime surface's own sheet for
   that surface, as `floating-panel.css` does for the panel. A script reads one with
-  `runtime/lib/motion-timing.js`.
+  `runtime/lib/motion-timing.js`. Checks: `leaf-css/theme-motion`,
+  `leaf-css/reduced-motion-owner` and `architecture/motion-plays` (ESLint).
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list, a timeline or a tab strip, or
   holding a key that repeats, shows each result at once, since motion trails every
   step after the first: a tab strip's line travels for a pointer and lands at once
-  under the arrow keys, and a preview fades in only when no other stood just before.
+  under the arrow keys, and a preview fades in only when no other stood just before. A
+  control offered on hover or focus may fade in when revealed, and hides at once on
+  leave so sweeping across rows never trails.
   Typing never tweens a text field's words or a list being filtered. Where a key moves
   the words or rows themselves, as removing a line in a bottom-anchored box, shifting a
   field below an edit, or narrowing a search list does, the change lands in one frame.

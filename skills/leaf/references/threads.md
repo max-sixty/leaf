@@ -161,8 +161,9 @@ ones you are not answering this turn. `leaf page check`, and the first successfu
 reply on a revision, list each open thread whose anchor no longer resolves and where the
 revision moves it: to its section if that survives, otherwise detached.
 
-Where you know what replaced the passage, move the thread onto it in the reply that
-reports the change, with `--section`, narrowed by `--quote` or, in a visual,
+Your next reply in words in a thread the revision moved to its section says where the
+thread stands now, and is refused until it does. Where you know what replaced the passage,
+move the thread onto it with `--section`, narrowed by `--quote` or, in a visual,
 `--part`:
 
 ```bash

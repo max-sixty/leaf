@@ -304,6 +304,10 @@ _RETRIED = "a retried write returns the event it first made, never a second"
 _OWED = "what an answer leaves owed stays on the user's or agent's list"
 _SHOWN = "an answer settles only the input the agent was shown"
 _TITLED = "every thread the agent writes in has a title naming its subject"
+_PLACED = (
+    "a thread the agent answers in words after a revision moved it to its section"
+    " stands where the agent placed it"
+)
 _REACHES = "the user can see and reach everything the page draws"
 _MARKS = "each comment marks and reaches the element or part it anchors to"
 _WORKS = "the user sees the page's widgets and scripts work as written"
@@ -418,6 +422,13 @@ def _clipped_content(at: str, v: dict) -> str:
 def _question_group(v: dict) -> str:
     """The named groups an asking widget may stand in (`values.groups`), as markup."""
     return " or ".join(f'<{tag} id="…" label="…">' for tag in v["groups"])
+
+
+# The places a reply can give a thread a revision moved to its section.
+_PLACEMENTS = (
+    "--quote with the words it is about now, --section with the element it is about"
+    " now, or --detach where the page no longer says what it was about"
+)
 
 
 def _line(at: str, v: dict) -> str:
@@ -1414,14 +1425,13 @@ _TEXT = {
     "unreadable-data": lambda at, v: f"data source unreadable: {v['error']}",
     "relocated-anchor": lambda at, v: (
         f"open thread {v['thread']} anchor no longer resolves; its revision moves it"
-        " to "
         + (
-            f"section {v['section']!r}"
+            f" to section {v['section']!r}; your next reply in words in it has to say"
+            f" where it stands now: {_PLACEMENTS}"
             if v["section"] is not None
-            else "a detached thread"
+            else " to a detached thread; a reply in it with --quote or --section"
+            " places it again"
         )
-        + "; to place it yourself, reply in it with --section or --quote, or"
-        " --detach"
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:
@@ -2538,6 +2548,14 @@ _TEXT = {
         lambda at, v: (
             f"thread {v['thread']!r} has no title yet; name its subject with"
             ' --title "<a few words>" on this reply'
+        ),
+    ),
+    "rewritten-anchor": _refuses(
+        _PLACED,
+        lambda at, v: (
+            f"a revision dropped what thread {v['thread']!r} pointed at and left it on"
+            f" section {v['section']!r}; say where it stands now on this reply:"
+            f" {_PLACEMENTS}"
         ),
     ),
     "title-kept": lambda at, v: (

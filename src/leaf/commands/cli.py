@@ -1548,8 +1548,9 @@ def thread_reply(
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
     text = None if options["emoji"] is not None else read_body(text, body_file)
-    # The agent names a thread nobody has titled yet (`untitled-thread`).
-    options["title_owed"] = True
+    # The agent names a thread nobody has titled yet (`untitled-thread`), and places
+    # one a revision moved (`rewritten-anchor`).
+    options["choices_owed"] = True
     if message is not None:
         if done:
             raise click.UsageError(

@@ -16,6 +16,7 @@ from interact_support import (
     before_choice,
     check_findings,
     command_findings,
+    command_notes,
     comment,
     decide,
     drafted,
@@ -995,6 +996,67 @@ def test_a_reply_names_the_threads_a_save_already_moved(page_dir):
         {"thread": roots[0]["id"], "section": None},
         {"thread": roots[1]["id"], "section": None},
     ]
+
+
+def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
+    """Only the agent knows what its rewrite did with a thread's words, so its reply
+    in a thread a revision moved to its section is refused until it says where the
+    thread stands, whether the server's activation already moved it or the revision
+    the reply publishes would. Progress and reactions, which can't move a thread,
+    owe nothing, and a refusal names every choice the reply owes."""
+    original = PAGE.replace(
+        "<h2>Plan</h2>", '<h2>Plan</h2><p id="wording">Alpha and Gamma</p>'
+    )
+    (page_dir / "index.html").write_text(original)
+    publish(page_dir)
+    roots = [
+        json.loads(comment(page_dir, "--quote", "Alpha", "--text", "Alpha").output),
+        # A user's thread nothing has titled yet.
+        append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "anchor": {"section": "wording", "quote": "Gamma", "prefix": "and"},
+                "text": "Gamma?",
+            },
+        ),
+    ]
+    (page_dir / "index.html").write_text(
+        original.replace("Alpha and Gamma", "Beta and Gamma")
+    )
+    assert activate_source(page_dir).created
+
+    def reply(root, *options):
+        return ["thread", "reply", page_dir, root["id"], *options]
+
+    before = events_model.read_events(page_dir)
+    [refused] = command_findings(*reply(roots[0], "--text", "Renamed it."))
+    assert (refused.code, refused.severity) == ("rewritten-anchor", "error")
+    assert refused.values == {"thread": roots[0]["id"], "section": "wording"}
+    assert events_model.read_events(page_dir) == before
+    assert command_notes(*reply(roots[0], "--ephemeral", "--text", "Checking.")) == []
+    assert command_findings(*reply(roots[0], "--emoji", "👍")) == []
+
+    assert (
+        command_notes(*reply(roots[0], "--section", "wording", "--text", "Here.")) == []
+    )
+    assert command_notes(*reply(roots[0], "--text", "And checked it.")) == []
+
+    # A save no activation has read yet: the reply would publish the move.
+    (page_dir / "index.html").write_text(
+        original.replace("Alpha and Gamma", "Beta and Delta")
+    )
+    refused = command_findings(*reply(roots[1], "--text", "Renamed it."))
+    assert [(f.code, f.values) for f in refused] == [
+        ("untitled-thread", {"thread": roots[1]["id"]}),
+        ("rewritten-anchor", {"thread": roots[1]["id"], "section": "wording"}),
+    ]
+    placed = reply(roots[1], "--quote", "Delta", "--title", "Gamma", "--text", "Done.")
+    assert command_findings(*placed) == []
+    thread = build_threads(events_model.read_events(page_dir), {})[roots[1]["id"]]
+    assert thread["anchor"]["quote"] == "Delta"
 
 
 def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):

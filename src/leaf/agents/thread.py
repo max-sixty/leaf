@@ -469,7 +469,7 @@ def ask_again(
         part="",
         detach=False,
         title=None,
-        title_owed=False,
+        choices_owed=False,
     )[0]
 
 
@@ -592,7 +592,7 @@ def post_reply(
     part: str = "",
     detach: bool = False,
     title: str | None = None,
-    title_owed: bool = False,
+    choices_owed: bool = False,
     check: MessageCheck | None = None,
 ) -> dict | None:
     """Post one complete threaded reply, optionally moving or detaching its anchor;
@@ -640,10 +640,10 @@ def post_reply(
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
 
-    ``title`` names the thread where it has no title yet, and ``title_owed`` refuses
-    a reply into an untitled thread that gives none (`untitled-thread`), as the
-    agent's own command does: Leaf's own writes, such as a line fork's working line,
-    owe none.
+    ``title`` names the thread where it has no title yet. ``choices_owed`` makes the
+    agent's own command owe the choices only the agent can make about the thread it
+    writes in (`_compose_and_append`): Leaf's own writes, such as a line fork's
+    working line, owe none.
 
     ``ephemeral`` posts progress at the same response address without answering it.
     It remains content, and cannot carry an obligation, a to-do, widgets, failure or
@@ -728,7 +728,7 @@ def post_reply(
             part=part,
             detach=detach,
             title=title,
-            title_owed=title_owed,
+            choices_owed=choices_owed,
         )
     if claimed_session is None:
         note(*addressed.advice)
@@ -952,7 +952,7 @@ def _compose_and_append(
     part: str,
     detach: bool,
     title: str | None,
-    title_owed: bool,
+    choices_owed: bool,
 ) -> tuple[dict, "_Published | None"]:
     """Check the reply's content (`drawn_markup`) against the page, compose its event
     and append it at `obligation`. `said` is what the reply says: its `text`, or its
@@ -964,12 +964,23 @@ def _compose_and_append(
     `promise` holds the fields of the to-do the reply opens, its `todo` title and any
     `waiting_on`, which the event carries as they are.
 
-    `title_owed` refuses a reply into an untitled thread that gives no `title`
-    (`untitled-thread`). The user asked for every thread to have a title, whether or
-    not a surface shows it. On a page no session claims, no harness is asked for one
-    as the user posts (`thread_titles`), so the agent's reply is where it comes from,
-    and the delivery's request for one goes unread by an agent that reads the delivery
-    through a filter, as `jq` with a field list does."""
+    `choices_owed` refuses a reply that leaves unmade a choice only the agent can
+    make, naming every such choice at once. Leaf asks for each earlier, in a
+    delivery's `handling` or a note beside a command's result, but an agent that
+    filters what it reads, as `jq` with a field list does, never sees the request:
+
+    - a title, in a thread that has none (`untitled-thread`). The user asked for
+      every thread to have a title, whether or not a surface shows it. On a page no
+      session claims, no harness is asked for one as the user posts
+      (`thread_titles`), so the agent's reply is where it comes from.
+    - a place, in an open thread a revision moved to its section and nothing has
+      placed since (`rewritten-anchor`, `source.moved_threads`), whether the move is
+      in the log or the revision this reply publishes makes it. The user asked for
+      the thread to follow its words: only the agent knows what its rewrite did with
+      them, and its reply in the thread usually follows the move within seconds. A
+      thread a revision detached owes nothing, since `--detach` would leave it where
+      it stands. Nor does progress or a reaction, neither of which can move a
+      thread."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -996,8 +1007,14 @@ def _compose_and_append(
     relocating = moving or detach
     if relocating and opening.get("holds"):
         raise Rejected([Finding("held-anchor", values={"thread": thread_id})])
-    if title_owed and title is None and before is not None and before["title"] is None:
-        raise Rejected([Finding("untitled-thread", values={"thread": thread_id})])
+    owed = (
+        [Finding("untitled-thread", values={"thread": thread_id})]
+        if choices_owed
+        and title is None
+        and before is not None
+        and before["title"] is None
+        else []
+    )
     if detach:
         # A thread the user took back whole is gone from the reading, and the
         # append door refuses a reply into it (`withdrawn-parent`).
@@ -1040,6 +1057,15 @@ def _compose_and_append(
                     )
                 ]
             )
+        if choices_owed and not relocating and "text" in said:
+            # The stand-in above keeps a relocating reply's own revision from moving
+            # its thread, so only a reply that gives no place can owe one.
+            owed += [
+                Finding("rewritten-anchor", values=moved.values)
+                for moved in moved_threads(page_dir, events, 0, checked)
+                if moved.values["thread"] == thread_id
+                and moved.values["section"] is not None
+            ]
         reply_revision = planned_activation(page_dir, checked).revision
         assert reply_revision is not None
         if moving:
@@ -1052,6 +1078,8 @@ def _compose_and_append(
                 part,
                 reply_revision,
             )
+    if owed:
+        raise Rejected(owed)
     quoted = None
     if prospective_anchor is not None:
         revision, (anchor, quoted) = reply_revision, prospective_anchor

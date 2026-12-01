@@ -13,7 +13,8 @@
 
 import { shownParts } from "../dom/geometry.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
-import { rangeOf, segmentLines, segmentsBox, segmentsIn } from "./passages.js";
+import { segmentsIn } from "./passages.js";
+import { rangeOf, segmentLines, segmentsBox } from "./passage-geometry.js";
 import type { Segment } from "./passages.js";
 
 type Resolution = {

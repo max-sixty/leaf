@@ -1622,7 +1622,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
 
 def test_page_search_counts_the_words_an_off_screen_box_skips(browser, serve):
     """A word the browser skips in an off-screen `content-visibility: auto` box, as a
-    long text document's runs are, counts by that box (readings/passages.js,
+    long text document's runs are, counts by that box (readings/passage-search.js,
     `searchableWords`): every line of the document, and the author's far box's words,
     less those under a `hidden` element in it. A box that is `visibility: hidden`
     still counts a word that restores `visibility: visible`. `leaf-dev bench document

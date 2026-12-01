@@ -39,15 +39,12 @@ import {
 } from "../state/visual-parts.js";
 import {
   blockAt,
-  AROUND,
-  contextAround,
   pageText,
   passageContext,
   readingPart,
   readingFrom,
   runReading,
   readingHolding,
-  rangeOf,
   segmentsIn,
   textNodesUnder,
   quoteFrom,
@@ -62,6 +59,8 @@ import {
   pageQueryAll,
   settledAway,
 } from "./passages.js";
+import { rangeOf } from "./passage-geometry.js";
+import { AROUND, contextAround } from "./passage-search.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";

@@ -78,7 +78,7 @@ import {
   targetPlace,
   targetSegments,
 } from "../readings/resolved-target.js";
-import { passageStart, rangeOf } from "../readings/passages.js";
+import { passageStart, rangeOf } from "../readings/passage-geometry.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { notice } from "../transport/notifications.js";
 import type {
@@ -597,7 +597,7 @@ export function createAnchorTravel({
     const { replacedView } = reveal(holder, retainUserIntent());
     placeScroll({ at: where, behavior }, replacedView);
   }
-  // A passage is scrolled to where its words start (readings/passages.js, `passageStart`), as a
+  // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
   // thread is travelled to (`threadDestination`): a search's match, the comment box
   // brought back to its passage.
   function scrollToPassage(

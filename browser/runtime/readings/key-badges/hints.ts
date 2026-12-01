@@ -16,8 +16,8 @@
    brief pressed-state afterimage at its viewport seat while the action runs immediately
    (the user chose this zero-delay fade over a pre-action beat, a target flash, or a
    panel chord echo, keeping input unblocked and finishing the pressed-keycap grammar
-   multi-letter codes already begin); a Go-to command with no chip on screen confirms
-   its chord over the stance's anchor through the same afterimage (`confirmChord`).
+   multi-letter codes already begin); a command with no visible chip on screen leaves no
+   afterimage, so confirmation highlights appear only where a hint already stood.
    Disabled character routes remove their chips and spoken codes; the target inventory
    and Tab/Enter walk remain.
 
@@ -630,8 +630,8 @@ const HintChip = Html.component({
   },
 });
 
-// The afterimage a taken chip or completed chord leaves (`flashChip`, `confirmChord`):
-// its keys, every one pressed, in the box the session stands where the chip stood.
+// The afterimage a taken chip leaves (`flashChip`): its keys, every one pressed, in the
+// box the session stands where the chip stood.
 const TakenChip = Html.component({
   name: "TakenChip",
   props: Schema.Struct({ steps: Schema.Array(Schema.String), native: Schema.Boolean }),
@@ -791,11 +791,16 @@ export function createHintSession<C extends { code: string }>({
 
   function flashChip(candidate: C) {
     clearConfirm();
-    if (!motionPlays()) return false;
+    if (!motionPlays() || !seating || seatingDrawn) return false;
     const [plan] = layout([candidate]);
     const seat = plan ? seats.seated(plan.face.key) : null;
     const chip = seat?.firstElementChild;
-    if (!seat || !(chip instanceof HTMLElement) || seat.style.visibility === "hidden")
+    if (
+      !seat ||
+      !(chip instanceof HTMLElement) ||
+      seat.style.visibility === "hidden" ||
+      seat.hasAttribute("data-lf-withheld")
+    )
       return false;
     const duration = motionTime("--lf-motion-hint-confirm", layer);
     if (!(duration > 0)) return false;
@@ -819,46 +824,6 @@ export function createHintSession<C extends { code: string }>({
   function confirm(code: string) {
     const match = hinted().find((candidate) => candidate.code === code);
     return Boolean(match && flashChip(match));
-  }
-
-  // Confirm a completed sequence with no on-screen chip (such as `g H` or `g p`) above
-  // `anchor`, reusing the same pressed-keycap afterimage.
-  function confirmChord(
-    steps: readonly string[],
-    anchor: Element | Pick<DOMRectReadOnly, "left" | "top" | "width"> | null,
-  ) {
-    clearConfirm();
-    if (!motionPlays() || !steps.length || !anchor) return false;
-    const duration = motionTime("--lf-motion-hint-confirm", layer);
-    if (!(duration > 0)) return false;
-    const anchorRect =
-      anchor instanceof Element ? anchor.getBoundingClientRect() : anchor;
-    const view = layoutWindow();
-    const ghost = document.createElement("span");
-    ghost.className = "lf-hint-confirm";
-    ghost.dataset.lfHintConfirm = steps.join(" ");
-    const taken = mountChrome(TakenChip, ghost);
-    void taken.draw({ steps: [...steps], native: false });
-    const putAway = () => {
-      taken.close();
-      ghost.remove();
-    };
-    layer.append(ghost);
-    const size = ghost.getBoundingClientRect();
-    const gap = 10;
-    const left = clamp(
-      anchorRect.left + (anchorRect.width - size.width) / 2,
-      view.left + gap,
-      Math.max(view.left + gap, view.right - size.width - gap),
-    );
-    const top = clamp(
-      anchorRect.top - size.height - gap,
-      view.top + gap,
-      Math.max(view.top + gap, view.bottom - size.height - gap),
-    );
-    ghost.style.left = layoutPx(left);
-    ghost.style.top = layoutPx(top);
-    return animateConfirm(ghost, putAway, duration);
   }
 
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
@@ -1249,7 +1214,6 @@ export function createHintSession<C extends { code: string }>({
     armed: () => armed,
     backOneLetter,
     confirm,
-    confirmChord,
     disarm,
     invalidate,
     mount,

@@ -1525,6 +1525,7 @@ export function createFloatingPanel({
     if (general) return general;
     const input = textField();
     input.name = "comment";
+    input.dataset.lfCommand = "comment.page";
     // Pointing at the field reads its words whole where it cuts them short (the
     // header, "The row"); annotations/preview.js drops words the field shows whole (`beyondFace`).
     // A draft hides the words, so the field previews nothing while it holds one.
@@ -5997,30 +5998,18 @@ export function createFloatingPanel({
     // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
     // menu group or Errors, stays shut.
     shownThread: () => threadOf(trail.value.at(-1))?.id ?? null,
-    // Whether an element is part of the row a stance holds while it stands (**The
-    // row**): the field, whose end offers the stance's Close, and the ✕ that ends it,
-    // but not the leaf, and nothing while a search holds the field. Read from the
-    // dispatcher, as `stanceHolds` is, so it answers in the task that arms a stance,
-    // before the row draws it. Go-to, itself a stance, leaves these parts out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // Whether an element is one of the controls a stance puts in the row to close itself
+    // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
+    // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
+    // leaf, and nothing while a search holds the field. Read from the dispatcher, as
+    // `stanceHolds` is, so it answers in the task that arms a stance, before the row
+    // draws it. Go-to, itself a stance, leaves these controls out of its map
+    // (page-keys/go-to-sequence.js), since each would only end it.
     heldByStance: (/** @type {Element} */ element) =>
       stanceHolds() &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
-      element.closest(".lf-fp-leaf") === null,
-    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
-    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
-    // chord floats clear of the panel border.
-    stanceAnchor: () => {
-      const row = host.querySelector(".lf-fp-row") ?? host;
-      const rowRect = row.getBoundingClientRect();
-      const mode = host.querySelector(".lf-fp-mode");
-      if (mode instanceof HTMLElement && mode.checkVisibility()) {
-        const modeRect = mode.getBoundingClientRect();
-        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
-      }
-      return rowRect;
-    },
+      element.closest(".lf-fp-exit, .lf-compose-press") !== null,
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {

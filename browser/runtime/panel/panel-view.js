@@ -542,6 +542,10 @@ const controlsView = (
           ? actionPress(h, "symbol", "", "Find a thread or message", { action: "find" })
               .key("find")
               .attr("aria-pressed", controls.aux.pressed ? "true" : "false")
+              .attr(
+                "data-lf-command",
+                controls.aux.pressed ? undefined : "panel.floating.threads.find",
+              )
               .on("click", FloatingPanelMessage.ToggledFind())
           : (() => {
               const chooser = controls.aux;
@@ -743,6 +747,14 @@ export const FloatingPanelView = Html.component({
                           .attr("placeholder", searchPrompt)
                           .attr("data-lf-voice", "leaf")
                           .attr("aria-label", searchLabel)
+                          .attr(
+                            "data-lf-command",
+                            searchMode === "menu"
+                              ? "panel.floating.menu.find"
+                              : searchMode === "threads"
+                                ? "panel.floating.threads.find"
+                                : undefined,
+                          )
                           .value(query)
                           .on("input", ({ value }) =>
                             FloatingPanelMessage.UpdatedQuery({ value }),

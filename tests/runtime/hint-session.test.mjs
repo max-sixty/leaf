@@ -693,36 +693,23 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
-  // `confirm` flashes a visible chip by code, and arming again cancels it at once.
+  // `confirm` flashes a visible chip by code, leaves chip-less or withheld codes
+  // unhighlighted, and arming again cancels an active afterimage at once.
   await map.session.arm();
   await map.paint();
-  assert.equal(map.session.confirm("a"), true);
   assert.equal(map.session.confirm("missing"), false);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+  const aSeat = map.layer
+    .querySelector('[data-lf-hint-code="a"]')
+    ?.closest(".lf-chip-seat");
+  aSeat?.setAttribute("data-lf-withheld", "");
+  assert.equal(map.session.confirm("a"), false);
+  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
+  aSeat?.removeAttribute("data-lf-withheld");
+  assert.equal(map.session.confirm("a"), true);
   assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
   const active = played.at(-1);
   await map.session.arm();
   assert.equal(active.cancelled, true);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-
-  // `confirmChord` confirms a chip-less chord above its anchor using the same afterimage.
-  const anchor = document.createElement("span");
-  anchor.getBoundingClientRect = () => new DOMRect(400, 600, 60, 24);
-  document.body.append(anchor);
-  t.after(() => anchor.remove());
-  assert.equal(map.session.confirmChord(["g", "H"], anchor), true);
-  const chord = map.layer.querySelector(".lf-hint-confirm");
-  assert.equal(chord?.dataset.lfHintConfirm, "g H");
-  assert.deepEqual(
-    [...chord.querySelectorAll("kbd")].map((cap) => [
-      cap.textContent,
-      cap.dataset.lfSequenceStepState,
-    ]),
-    [
-      ["g", "pressed"],
-      ["H", "pressed"],
-    ],
-  );
-  played.at(-1).finish();
-  await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

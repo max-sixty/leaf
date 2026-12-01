@@ -69,9 +69,9 @@ import {
 } from "../../readings/passages.js";
 import { readQueues, type CurrentQueueItem } from "../../state/queue-api.js";
 import { readPart } from "../../state/semantic-state.js";
-import { composedParentNode, under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/shadow-tree.js";
 import { kept, keptEach } from "../../state/kept.js";
-import { resolveThreadPlace } from "../thread/placement.js";
+import { filedAbove, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed } from "../thread/state.js";
 import type {
   ObligationRecord,
@@ -97,7 +97,7 @@ export function readObligations(
   const page = pageObligations();
   if (region === undefined) return page;
   const all = heldBy(region, page);
-  const { items: user, places: userPlaces } = userBy(region);
+  const { items: user, pagePlaces, livePlaces } = userBy(region);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
@@ -105,17 +105,23 @@ export function readObligations(
     user,
     unanswered: all.filter((item) => item.state !== "done"),
     // Read when asked, so regional counters that don't need element positions allocate
-    // no extra map when `all` holds answered widgets outside `user`.
+    // no per-region map.
     get places() {
       if (places) return places;
-      if (!all.length) return (places = userPlaces);
-      const combined = new Map<string, Element>(userPlaces);
-      for (const item of all) {
-        if (combined.has(item.id)) continue;
-        const at = obligationSource(item);
-        if (at) combined.set(item.id, at);
+      if (!user.length && !all.length) return (places = NO_PLACES);
+      const scoped = new Map<string, Element>();
+      for (const item of user) {
+        const pageAt = pagePlaces.get(item.id);
+        const at =
+          (pageAt && under(pageAt, region) ? pageAt : null) ?? livePlaces?.get(item.id);
+        if (at) scoped.set(item.id, at);
       }
-      return (places = combined);
+      for (const item of all) {
+        if (scoped.has(item.id)) continue;
+        const at = obligationSource(item);
+        if (at) scoped.set(item.id, at);
+      }
+      return (places = scoped);
     },
     // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
     // widgets change.
@@ -178,19 +184,6 @@ export function obligationsByRegion(
   return new Map(regions.map((region) => [region, filed.get(region) ?? []]));
 }
 
-// `items` filed under each node above where each stands (`at`), in their order: each
-// climbs once to the top of the page, shadow trees included.
-function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null) {
-  const filed = new Map<Node, T[]>();
-  for (const item of items)
-    for (let node = at(item); node; node = composedParentNode(node)) {
-      const held = filed.get(node);
-      if (held) held.push(item);
-      else filed.set(node, [item]);
-    }
-  return filed;
-}
-
 // The inventory's live widget obligations, those of the page's markup and those of a
 // message's, read once per inventory.
 const placed = keptEach((all: readonly ObligationRecord[]) => {
@@ -231,53 +224,35 @@ const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
 });
 const NONE: readonly ObligationRecord[] = Object.freeze([]);
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
-const EMPTY_USER = Object.freeze({ items: NONE, places: NO_PLACES });
 
-// Each region's authored-page actionable On Me obligations and their resolved elements,
-// derived from `readQueues().on_user` once per queue/thread/page reading.
+// Each region's authored-page actionable On Me obligations and one page-wide `places`
+// map (O(items) map entries), derived from `readQueues().on_user` once per reading.
 const filedOnUser = kept(() => {
   pageReadingVersion();
-  const byRegion = new Map<
-    Node,
-    { items: ObligationRecord[]; places: Map<string, Element> }
-  >();
+  const places = new Map<string, Element>();
+  const placed: ObligationRecord[] = [];
   for (const item of readQueues().on_user) {
     const place = queueItemPagePlace(item);
     if (!place) continue;
-    for (let node: Node | null = place; node; node = composedParentNode(node)) {
-      let held = byRegion.get(node);
-      if (!held) {
-        held = { items: [], places: new Map() };
-        byRegion.set(node, held);
-      }
-      held.items.push(item.obligation);
-      held.places.set(item.obligation.id, place);
-    }
+    places.set(item.obligation.id, place);
+    placed.push(item.obligation);
   }
-  const frozen = new Map<
-    Node,
-    {
-      readonly items: readonly ObligationRecord[];
-      readonly places: ReadonlyMap<string, Element>;
-    }
-  >();
-  for (const [node, held] of byRegion)
-    frozen.set(
-      node,
-      Object.freeze({ items: Object.freeze(held.items), places: held.places }),
-    );
-  return frozen;
+  const byRegion = filedAbove(placed, (item) => places.get(item.id) ?? null);
+  for (const list of byRegion.values()) Object.freeze(list);
+  return { byRegion, places };
 });
 
 // Actionable On Me obligations held by `region` in `readQueues().on_user` order, with
-// each obligation's resolved element inside `region`: authored-page placements from
-// `filedOnUser` plus live mounted message widgets inside `region`, deduplicated by
-// obligation identity (preferring the authored-page anchor where both sit under `region`).
+// page-wide authored places plus any live mounted message widgets inside `region`,
+// deduplicated by obligation identity (preferring the authored-page anchor where both sit
+// under `region`).
 function userBy(region: Node): {
   readonly items: readonly ObligationRecord[];
-  readonly places: ReadonlyMap<string, Element>;
+  readonly pagePlaces: ReadonlyMap<string, Element>;
+  readonly livePlaces: ReadonlyMap<string, Element> | null;
 } {
-  const onPage = filedOnUser().get(region) ?? EMPTY_USER;
+  const { byRegion, places: pagePlaces } = filedOnUser();
+  const onPage = byRegion.get(region) ?? NONE;
   const queue = readQueues().on_user;
   const inMessages: { obligation: ObligationRecord; place: Element }[] = [];
   for (const item of queue) {
@@ -286,18 +261,19 @@ function userBy(region: Node): {
     if (mounted && under(mounted, region))
       inMessages.push({ obligation: item.obligation, place: mounted });
   }
-  if (!inMessages.length) return onPage;
-  const held = new Set<ObligationRecord>(onPage.items);
-  const places = new Map<string, Element>(onPage.places);
+  if (!inMessages.length) return { items: onPage, pagePlaces, livePlaces: null };
+  const held = new Set<ObligationRecord>(onPage);
+  const livePlaces = new Map<string, Element>();
   for (const { obligation, place } of inMessages) {
     held.add(obligation);
-    if (!places.has(obligation.id)) places.set(obligation.id, place);
+    livePlaces.set(obligation.id, place);
   }
   return {
     items: queue
       .map(({ obligation }) => obligation)
       .filter((obligation) => held.has(obligation)),
-    places,
+    pagePlaces,
+    livePlaces,
   };
 }
 

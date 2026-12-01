@@ -103,7 +103,6 @@ const pagePlace = (place: Element | null | undefined): Element | null =>
 
 export type ThreadPlacements = {
   placedAt: (id: string | null | undefined) => Placement | undefined;
-  tracks?: (id: string | null | undefined) => boolean;
   savedAt: (context: string) => Placement | undefined;
   pendingAt: () => PendingPlacement;
 };
@@ -112,25 +111,22 @@ export const threadPlace = (
   placedAt: PlacedAt,
 ) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
 
-type ThreadPlacementSource = {
-  placedAt: PlacedAt;
-  tracks: (id: string | null | undefined) => boolean;
-};
 // The mounted application's incremental anchor-placement index, wired once on boot by
-// `host/application.js`. Regional readings (`readThreads(region)`, `readObligations(region)`)
-// consult it so every consumer shares one quote-indexed placement owner rather than
-// re-resolving quotes or falling back to raw `anchor.section`.
-let currentSource: ThreadPlacementSource | null = null;
+// `host/application.js` (`records/` sits below `host/` in `runtimeLayers`, so it cannot
+// read `host/mounted.js` directly). Regional readings (`readThreads(region)`,
+// `readObligations(region)`) consult it so every consumer shares one quote-indexed
+// placement owner rather than re-resolving quotes or falling back to raw `anchor.section`.
+let currentPlacedAt: PlacedAt | null = null;
 const placedAtSource = signal(0);
-export function setThreadPlacedAt(source: ThreadPlacementSource | null) {
-  currentSource = source;
+export function setThreadPlacedAt(placedAt: PlacedAt | null) {
+  currentPlacedAt = placedAt;
   tick(placedAtSource);
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
- *  resolved element first, falling back to `resolveAnchor` (before the first placement
- *  read or in standalone tests without a mounted app) and finally `sectionOf`, excluding
- *  Leaf's own surfaces and settled-away suggestion slots. */
+ *  resolved element via `threadPlace` when mounted, falling back to `resolveAnchor` +
+ *  `sectionOf` only in standalone unit tests without a mounted app, excluding Leaf's
+ *  own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   thread:
     | Pick<import("../../../types/domain.js").Thread, "id" | "anchor">
@@ -139,12 +135,21 @@ export function resolveThreadPlace(
 ): Element | null {
   if (!thread?.anchor) return null;
   placedAtSource.value;
-  if (currentSource) {
-    const placed = currentSource.placedAt(thread.id);
-    if (placed) return pagePlace(placed.place);
-    if (currentSource.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
-  }
+  if (currentPlacedAt) return threadPlace(thread, currentPlacedAt);
   return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
+}
+
+// `items` filed under each node above where each stands (`at`), in their order: each
+// climbs once to the top of the page, shadow trees included.
+export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null) {
+  const filed = new Map<Node, T[]>();
+  for (const item of items)
+    for (let node = at(item); node; node = composedParentNode(node)) {
+      const held = filed.get(node);
+      if (held) held.push(item);
+      else filed.set(node, [item]);
+    }
+  return filed;
 }
 
 type RegionThreads = ReturnType<typeof readPageThreads> & {
@@ -152,43 +157,23 @@ type RegionThreads = ReturnType<typeof readPageThreads> & {
 };
 const NO_THREADS: readonly Thread[] = Object.freeze([]);
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
-const EMPTY_REGION_THREADS = Object.freeze({
-  threads: NO_THREADS,
-  places: NO_PLACES,
-});
 
-// Every placed thread filed once under each ancestor of its resolved element, keyed on
-// the thread collection, placement version, and authored page structure (`kept`), so
-// regional reads pay O(1) and refresh when a subtree holding a placed thread moves.
+// Every placed thread filed once under each ancestor of its resolved element with a
+// single page-wide `places` map (O(items) map entries), keyed on the thread collection,
+// placement version, and authored page structure (`kept`).
 const filedThreads = kept(() => {
   pageReadingVersion();
-  const byRegion = new Map<Node, { threads: Thread[]; places: Map<string, Element> }>();
+  const places = new Map<string, Element>();
+  const placed: Thread[] = [];
   for (const thread of readPageThreads().threads) {
     const place = resolveThreadPlace(thread);
     if (!place) continue;
-    for (let node: Node | null = place; node; node = composedParentNode(node)) {
-      let held = byRegion.get(node);
-      if (!held) {
-        held = { threads: [], places: new Map() };
-        byRegion.set(node, held);
-      }
-      held.threads.push(thread);
-      held.places.set(thread.id, place);
-    }
+    places.set(thread.id, place);
+    placed.push(thread);
   }
-  const frozen = new Map<
-    Node,
-    {
-      readonly threads: readonly Thread[];
-      readonly places: ReadonlyMap<string, Element>;
-    }
-  >();
-  for (const [node, held] of byRegion)
-    frozen.set(
-      node,
-      Object.freeze({ threads: Object.freeze(held.threads), places: held.places }),
-    );
-  return frozen;
+  const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
+  for (const list of byRegion.values()) Object.freeze(list);
+  return { byRegion, places };
 });
 
 export function readThreads(): ReturnType<typeof readPageThreads>;
@@ -200,11 +185,22 @@ export function readThreads(
 ): ReturnType<typeof readPageThreads> | RegionThreads {
   const page = readPageThreads();
   if (region === undefined) return page;
-  const held = filedThreads().get(region) ?? EMPTY_REGION_THREADS;
+  const { byRegion, places: pagePlaces } = filedThreads();
+  const threads = byRegion.get(region) ?? NO_THREADS;
+  let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
-    threads: held.threads,
-    places: held.places,
+    threads,
+    get places() {
+      if (places) return places;
+      if (!threads.length) return (places = NO_PLACES);
+      const scoped = new Map<string, Element>();
+      for (const thread of threads) {
+        const at = pagePlaces.get(thread.id);
+        if (at) scoped.set(thread.id, at);
+      }
+      return (places = scoped);
+    },
   };
 }
 

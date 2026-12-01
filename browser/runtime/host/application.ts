@@ -147,7 +147,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   activeActionAnchor: ThreadPresentationOptions["activeActionAnchor"];
   targetPickerOpen: () => boolean;
   anchorPlacement: ThreadPresentationOptions["anchorPlacement"] &
-    Pick<ThreadPlacements, "savedAt" | "tracks">;
+    Pick<ThreadPlacements, "savedAt">;
   anchorPaint: ThreadPresentationOptions["anchorPaint"] &
     Pick<MarginProjectionOptions, "marksFor">;
   anchorControls: ThreadPresentationOptions["anchorControls"];
@@ -423,14 +423,7 @@ function createApplication<Overlay extends MarginOverlay>(
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
-  setThreadPlacedAt(
-    dependencies.anchorPlacement.tracks
-      ? {
-          placedAt: dependencies.anchorPlacement.placedAt,
-          tracks: dependencies.anchorPlacement.tracks,
-        }
-      : null,
-  );
+  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

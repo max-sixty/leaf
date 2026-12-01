@@ -423,14 +423,7 @@ function createApplication                               (
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
-  setThreadPlacedAt(
-    dependencies.anchorPlacement.tracks
-      ? {
-          placedAt: dependencies.anchorPlacement.placedAt,
-          tracks: dependencies.anchorPlacement.tracks,
-        }
-      : null,
-  );
+  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

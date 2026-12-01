@@ -756,10 +756,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     const stop = effect(() => {
       seenBroad.push(readThreads(doc).places.get("t-broad") ?? null);
     });
-    setThreadPlacedAt({
-      placedAt: (id) => (id === "t-broad" ? { place: outerP } : undefined),
-      tracks: (id) => id === "t-broad" || id === "t-quote",
-    });
+    setThreadPlacedAt((id) => (id === "t-broad" ? { place: outerP } : undefined));
     stop();
     assert.deepEqual(seenBroad, [innerP, outerP]);
     const trackedDoc = readThreads(doc);
@@ -791,10 +788,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
 
     // A tracked thread whose anchor is detached falls back to its connected section,
     // and leaves regional readings once that section is gone.
-    setThreadPlacedAt({
-      placedAt: () => undefined,
-      tracks: (id) => id === "t-broad",
-    });
+    setThreadPlacedAt(() => undefined);
     assert.equal(
       readThreads(doc).places.get("t-broad"),
       document.getElementById("outer"),

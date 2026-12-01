@@ -419,8 +419,6 @@ export function createAnchorPlacement() {
       placements.read();
       return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
     },
-    tracks: (id: string | null | undefined) =>
-      id != null && byId.has(names.get(id)?.id ?? id),
     // Where the saved comment draft with this context stands, placed as a thread is.
     savedAt: (context: string) => {
       settle(false);

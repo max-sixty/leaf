@@ -108,6 +108,7 @@ import {
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
+  searchFieldView,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { noop, strictRef } from "../../lib/effect-helpers.js";
@@ -1027,27 +1028,24 @@ export const CommandReference = Html.component({
           .attr("id", "lf-quick-keyboard-help")
           .children("Use letters, numbers and symbols for Leaf actions."),
       ),
-      h.div.attrs(SEARCH.wrapper).children(
-        h.input
-          .ref(SearchRef)
-          .attrs(SEARCH.input)
-          .attrs({
-            role: "combobox",
-            "aria-autocomplete": "list",
-            "aria-expanded": "true",
-            "aria-haspopup": "listbox",
-          })
-          .value(model.query)
-          .on("input", ({ value: query }) =>
-            CommandReferenceMessage.Searched({ query }),
-          )
-          .onMount(WireSearch({ selected: shown.selectedCommandId })),
-        actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
-          .attr("tabindex", "-1")
-          .attr("hidden", model.query ? undefined : "")
-          .on("mousedown", () => undefined, { preventDefault: "always" })
-          .on("click", CommandReferenceMessage.ClearedSearch()),
-      ),
+      searchFieldView(h, SEARCH, {
+        value: model.query,
+        input: (field) =>
+          field
+            .ref(SearchRef)
+            .attrs({
+              role: "combobox",
+              "aria-autocomplete": "list",
+              "aria-expanded": "true",
+              "aria-haspopup": "listbox",
+            })
+            .value(model.query)
+            .on("input", ({ value: query }) =>
+              CommandReferenceMessage.Searched({ query }),
+            )
+            .onMount(WireSearch({ selected: shown.selectedCommandId })),
+        onClear: CommandReferenceMessage.ClearedSearch(),
+      }),
       h.div
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")

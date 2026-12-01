@@ -79,8 +79,12 @@ import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
 import { rowWalk } from "../records/walk-position.js";
 import { asSearchField } from "../dom/control-labels.js";
-import { searchFieldMarks } from "../lib/controls.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
+import {
+  actionPress,
+  pressAttributes,
+  searchFieldMarks,
+  searchFieldView,
+} from "../lib/controls.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import {
   PAGE_CONTROL_RANK,
@@ -439,19 +443,16 @@ const groupView = (h: H, group: Group, headings: Headings, query: string) =>
     );
 
 const searchView = (h: H, value: string, hasEntries: boolean) =>
-  h.div.attrs(SEARCH.wrapper).children(
-    h.input
-      .ref(SearchRef)
-      .attrs(SEARCH.input)
-      .value(value)
-      .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
-      .onMount(SearchField({ hasEntries })),
-    actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
-      .attr("tabindex", "-1")
-      .attr("hidden", value ? undefined : "")
-      .on("mousedown", () => undefined, { preventDefault: "always" })
-      .on("click", PageMapMessage.ClearedSearch()),
-  );
+  searchFieldView(h, SEARCH, {
+    value,
+    input: (field) =>
+      field
+        .ref(SearchRef)
+        .value(value)
+        .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
+        .onMount(SearchField({ hasEntries })),
+    onClear: PageMapMessage.ClearedSearch(),
+  });
 
 export const PageMap = Html.component({
   name: "PageMap",

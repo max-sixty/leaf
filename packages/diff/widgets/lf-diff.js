@@ -143,6 +143,7 @@ import {
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
+  searchFieldView,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -2757,16 +2758,11 @@ function tools(h   , derived         , query        ) {
     when: query === "",
     message: DiffMessage.PressedLeaveFilter(),
   };
-  const field = h.div
-    .key("search")
-    .attrs(SEARCH.wrapper)
-    .children(
-      h.input.ref(SearchRef).attrs(SEARCH.input).prop("value", query).onMount(Search()),
-      actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
-        .attr("tabindex", "-1")
-        .attr("hidden", query ? undefined : "")
-        .on("mousedown", () => undefined, { preventDefault: "always" })
-        .on("click", DiffMessage.PressedClearFilter()),
+  const field = searchFieldView(h, SEARCH, {
+    value: query,
+    input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
+    onClear: DiffMessage.PressedClearFilter(),
+    trailing: [
       h.span
         .class("lf-diff-progress")
         .attr("data-lf-gen", "1")
@@ -2783,7 +2779,8 @@ function tools(h   , derived         , query        ) {
       )
         .attr("inert", folds.length ? undefined : "")
         .on("click", DiffMessage.PressedFoldAll()),
-    );
+    ],
+  }).key("search");
   return h.div
     .key("tools")
     .style({ display: "contents" })

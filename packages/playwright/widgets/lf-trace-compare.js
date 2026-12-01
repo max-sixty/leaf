@@ -18,8 +18,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-import { RoveRadioGroup } from "/runtime/lib/roving.js";
+import { radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -186,28 +185,20 @@ export const TraceComparison = Html.component({
       .class("lf-trace-compare-controls")
       .onMount(Observe({ host }))
       .children(
-        h.div
-          .attrs(offerAttributes("div", "lf-radio-group lf-trace-sources"))
-          .attr("role", "radiogroup")
-          .attr("aria-label", "Recording")
-          .onMount(RoveRadioGroup({}))
-          .children(
-            ...members.map(({ id, label }, index) => {
-              const checked = index === selected;
-              return h.button
-                .key(id)
-                .attrs(pressAttributes("word", "lf-trace-source"))
-                .attrs({
-                  role: "radio",
-                  value: String(index),
-                  "aria-checked": checked ? "true" : "false",
-                  tabindex: checked ? "0" : "-1",
-                })
-                .disabled(exhibit)
-                .on("click", Message.ChoseSource({ index }))
-                .children(label);
-            }),
-          ),
+        radioGroup(h, {
+          className: "lf-trace-sources",
+          label: "Recording",
+          items: members,
+          optionClass: "lf-trace-source",
+          value: (_member, index) => String(index),
+          checked: (_member, index) => index === selected,
+          render: (button, { id, label }, { index }) =>
+            button
+              .key(id)
+              .disabled(exhibit)
+              .on("click", Message.ChoseSource({ index }))
+              .children(label),
+        }),
       );
   },
 });

@@ -98,6 +98,7 @@ import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -105,7 +106,6 @@ import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
@@ -1142,28 +1142,16 @@ function toolbar(
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
     caption(h, "before", !stacked, props.attributes.alt, end(0)),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
-      h.div
-        .attrs(offer("div", "lf-radio-group lf-shot-views"))
-        .attrs({
-          role: "radiogroup",
-          "aria-label": "Comparison view",
-        })
-        .onMount(RoveRadioGroup({}))
-        .children(
-          View.literals.map((view) => {
-            const checked = model.view === view;
-            return h.button
-              .attrs(pressAttributes("word", "lf-shot-view"))
-              .attrs({
-                role: "radio",
-                value: view,
-                "aria-checked": checked ? "true" : "false",
-                tabindex: checked ? "0" : "-1",
-              })
-              .on("click", Message.ViewChosen({ view }))
-              .children(views[view]);
-          }),
-        ),
+      radioGroup(h, {
+        className: "lf-shot-views",
+        label: "Comparison view",
+        items: View.literals,
+        optionClass: "lf-shot-view",
+        value: (view) => view,
+        checked: (view) => model.view === view,
+        render: (button, view) =>
+          button.on("click", Message.ViewChosen({ view })).children(views[view]),
+      }),
       h.div
         .attrs(offer("div", "lf-shot-tools"))
         .children(

@@ -72,7 +72,7 @@
  * (`holdPlace`), since the browser's scroll anchoring can't: Skim hides the block it
  * anchors.
  *
- * The dial is a radio group of the three depths, Web Awesome's, the control every
+ * The dial is a radio group of the three depths (`radioGroup`), the control every
  * choice among a few views takes, as a recording's scopes and an image pair's views
  * do. Tab and the go-to key reach it, and inside it the arrow keys step one depth, as
  * in any radio group. It sticks at the window's top, at the column's end, so the
@@ -144,9 +144,8 @@ import {
   offer,
   offerAction,
   offerAttributes,
-  pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
-import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -1051,36 +1050,30 @@ const Dial = Html.component({
         }),
       )
       .children(
-        h.div
-          .attrs(offerAttributes("div", "lf-radio-group lf-dial-depths"))
-          .attr("role", "radiogroup")
-          .attr("aria-label", "How much to show")
-          .onMount(RoveRadioGroup({}))
+        radioGroup(h, {
+          className: "lf-dial-depths",
+          label: "How much to show",
+          items: DEPTHS,
+          optionClass: "lf-dial-depth",
+          value: (name) => name,
+          checked: (name) => name === depth,
+          render: (button, name, { checked }) =>
+            button
+              .key(name)
+              .ref(DepthRadioRef.at(name))
+              .attr(PARTIAL, checked && lastGap ? "" : undefined)
+              .on("click", (press) =>
+                plainClick(press) ? Message.Chosen({ depth: name }) : undefined,
+              )
+              .children(
+                LABELS[name],
+                h.span
+                  .class("lf-dial-time")
+                  .children(sizes ? ` ${minutes(sizes[name])}` : ""),
+              ),
+        })
           // The gaps between the radios also belong to the dial's preview.
-          .on("click", reaim)
-          .children(
-            DEPTHS.map((name) => {
-              const checked = name === depth;
-              return h.button
-                .key(name)
-                .ref(DepthRadioRef.at(name))
-                .attrs(pressAttributes("word", "lf-dial-depth"))
-                .attr("role", "radio")
-                .attr("value", name)
-                .attr("aria-checked", checked ? "true" : "false")
-                .attr("tabindex", checked ? "0" : "-1")
-                .attr(PARTIAL, checked && lastGap ? "" : undefined)
-                .on("click", (press) =>
-                  plainClick(press) ? Message.Chosen({ depth: name }) : undefined,
-                )
-                .children(
-                  LABELS[name],
-                  h.span
-                    .class("lf-dial-time")
-                    .children(sizes ? ` ${minutes(sizes[name])}` : ""),
-                );
-            }),
-          ),
+          .on("click", reaim),
         h.div
           .attrs(offerAttributes("div", "lf-dial-hang-panel"))
           .attr("aria-hidden", "true")

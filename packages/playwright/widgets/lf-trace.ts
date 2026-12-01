@@ -129,9 +129,9 @@ import {
   actionPress,
   offerAttributes,
   pressAttributes,
+  radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { RoveRadioGroup } from "/runtime/lib/roving.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -2646,35 +2646,20 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
         .attrs(offerAttributes("div", "lf-trace-choices"))
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .children(
-          h.div
-            .attrs(offerAttributes("div", "lf-radio-group lf-trace-sources"))
-            .attrs({
-              role: "radiogroup",
-              "aria-label": "Recording scope",
-            })
-            .attr("hidden", choices.length < 2 ? "" : undefined)
-            .onMount(RoveRadioGroup({}))
-            .children(
-              ...choices.map(([value, label], index) => {
-                const checked = value === (model.scope ?? "");
-                const tabStop =
-                  checked ||
-                  (!choices.some(([candidate]) => candidate === model.scope) &&
-                    index === 0);
-                return h.button
-                  .key(value)
-                  .attrs(pressAttributes("word", "lf-trace-source"))
-                  .attrs({
-                    role: "radio",
-                    value,
-                    "aria-checked": checked ? "true" : "false",
-                    tabindex: tabStop ? "0" : "-1",
-                  })
-                  .disabled(!trace || quoted)
-                  .on("click", Message.ChoseScope({ scope: value }))
-                  .children(label);
-              }),
-            ),
+          radioGroup(h, {
+            className: "lf-trace-sources",
+            label: "Recording scope",
+            items: choices,
+            optionClass: "lf-trace-source",
+            value: ([value]) => value,
+            checked: ([value]) => value === (model.scope ?? ""),
+            render: (button, [value, label]) =>
+              button
+                .key(value)
+                .disabled(!trace || quoted)
+                .on("click", Message.ChoseScope({ scope: value }))
+                .children(label),
+          }).attr("hidden", choices.length < 2 ? "" : undefined),
         ),
       h.section.class("lf-trace-bookmarks").children(
         h.div.class("lf-trace-options").children(

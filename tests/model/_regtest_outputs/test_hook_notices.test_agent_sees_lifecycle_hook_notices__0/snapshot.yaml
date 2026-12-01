@@ -6,7 +6,8 @@ session_start_compact: This session holds the Leaf page <page>. Before your next
 
 clerk_found_fixed: Leaf changed "dark." to "behind a flag." in <page>/index.html
   and published it (The page says the rollout ships dark, but your turn shipped
-  it behind a flag). Revert or edit it if wrong.
+  it behind a flag). Revert or edit it if wrong, and carry it into any file you
+  build this page from.
 
 clerk_found_unfixed_current: 'Leaf''s turn-end check read your last turn and found
   the page holding what no longer fits the work on <page>: The page says the rollout

@@ -913,7 +913,8 @@ def _found(
         summary = item["summary"].rstrip(".")
         return (
             f'Leaf changed "{fixed["old"]}" to "{fixed["new"]}" in {path}/index.html '
-            f"and published it ({summary}). Revert or edit it if wrong."
+            f"and published it ({summary}). Revert or edit it if wrong, and carry it "
+            "into any file you build this page from."
         )
     turn = "your last turn" if current else "a turn before the user's latest message"
     quoted = "\n".join(f"> {line}" for line in item["quote"].splitlines())

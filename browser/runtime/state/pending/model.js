@@ -12,12 +12,11 @@ export const isThreadEvent = (
   event         ,
 )                                                   => MESSAGE_KINDS.has(event.kind);
 
-// A gesture that hands a thread to the agent: a message in words, or the user rewriting
-// words of theirs (`events.exchange`). A reaction reaches the agent but owes no answer,
-// so it hands nothing over (`events.users_reaction`). `tests/turn_cases.json` holds
-// this and `turnMessage` to the server's reading.
+// A gesture that hands a thread to the agent: a message (words or a reaction), or
+// the user rewriting words of theirs (`events.exchange`). `tests/turn_cases.json`
+// holds this and `turnMessage` to the server's reading.
 export const isTurnEvent = (event         ) =>
-  (isThreadEvent(event) && !event.emoji) || event.kind === "edit";
+  isThreadEvent(event) || event.kind === "edit";
 
 // The message a turn shows on: a rewrite's message, else its own (`events.turn_message`).
 export const turnMessage = (turn

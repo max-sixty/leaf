@@ -81,6 +81,8 @@ def history(
         kind = event["kind"]
         if kind not in SHOWN:
             continue
+        if kind == "reply" and event.get("no_reply"):
+            continue
         row = {
             "id": event["id"],
             "ts": event["ts"],

@@ -272,12 +272,9 @@ def reload_skill(session_id: str) -> str | None:
     if not pages:
         return None
     return (
-        f"This session holds the Leaf page {', '.join(map(str, pages))}. The "
-        "compaction kept a summary of the Leaf instructions you had read, not their "
-        "text: the leaf skill's references and the widget instructions `leaf page "
-        "instructions` printed are gone, and the skill may be too. Before you next "
-        f"reply or run a leaf command, read {SKILL_FILE} again, then the references "
-        "and widget instructions your work in progress needs."
+        f"This session holds the Leaf page {', '.join(map(str, pages))}. Before your "
+        f"next `leaf` command, reread {SKILL_FILE} and any references or `leaf page "
+        "instructions` your work needs (compaction dropped their full text)."
     )
 
 

@@ -185,7 +185,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/passages.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 66,
+    "protocol": 67,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, names the protocol at which this payload's shape last changed; the composer reads only its current format.",
       "since": 52,
@@ -247,7 +247,7 @@
           "when": {
             "required": ["emoji"]
           },
-          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. It owes no answer, so reply only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. A reaction that agrees or acknowledges, as a 👍 on your answer does, needs no reply. Reply in its thread with `leaf thread reply <page> <its id>`."
+          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. Reply with words only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. Where a reaction agrees or acknowledges and needs no visible message, as a 👍 on your answer does, settle it quietly with `leaf thread reply <answer.ref> --no-reply`."
         },
         {
           "when": {
@@ -326,7 +326,7 @@
           "when": {
             "required": ["emoji"]
           },
-          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. It owes no answer, so reply only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. A reaction that agrees or acknowledges, as a 👍 on your answer does, needs no reply. Reply in its thread with `leaf thread reply <page> <its id>`."
+          "text": "The user's message is an emoji, a reaction to what it is on: the passage or element its `anchor` names, or the page where it has none, or, as a reply, the message its `parent` names. Act on it where it asks for a change, and ask what they meant where you can't tell. Reply with words only where your reply tells them something new: what you changed, your question, or how you read it where they may have meant a change you aren't making. Where a reaction agrees or acknowledges and needs no visible message, as a 👍 on your answer does, settle it quietly with `leaf thread reply <answer.ref> --no-reply`."
         },
         {
           "when": {
@@ -557,7 +557,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread saying what you will do, before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do, in a line>\"`. Then do the work, put the result on the page with what shows it (captures, a figure, the numbers), and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two. If the event asks for no work, answer it with that reply at once. The reply checks your saved page edit and makes it live before posting. The declaration says whose move your answer leaves, which delivering what was asked doesn't settle. `--obligation` when it is the user's: it leaves them a decision, or something to try or review before making one, or asks them for an answer or permission. That puts your answer on their On Me list until they reply or resolve the thread, even where the decision itself is already there. Where your answer asks a question of its own whose answers you can list, such as which of two ways to proceed or whether to take an action, put them in your reply in place of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` for each answer: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours, promising work beyond this turn, with `--waiting-on \"<what>\"` where it can't start until something you don't control happens. `--done` when it leaves nobody a move."
+          "text": "If the event asks for work, first post one line in its thread saying what you will do, before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do, in a line>\"`. Then do the work, put the result on the page with what shows it (captures, a figure, the numbers), and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`: what changed and where it shows, in a sentence or two. If the event asks for no work, answer it with that reply at once. The reply checks your saved page edit and makes it live before posting. The declaration says whose move your answer leaves, which delivering what was asked doesn't settle. `--obligation` when it is the user's: it leaves them a decision, or something to try or review before making one, or asks them for an answer or permission. That puts your answer on their On Me list until they reply or resolve the thread, even where the decision itself is already there. Where your answer asks a question of its own whose answers you can list, such as which of two ways to proceed or whether to take an action, put them in your reply in place of `--obligation`, in a widget that asks, such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` for each answer: the user answers with a press, and the choice waits on them by itself (`references/threads.md`, \"Ask for a pick\"). `--todo \"<what you owe>\"` when it is yours, promising work beyond this turn, with `--waiting-on \"<what>\"` where it can't start until something you don't control happens. `--done` when it leaves nobody a move. `--no-reply` (with no text) when the input needs no visible message, as for a 👍 or \"thanks!\": it settles the update quietly with no bubble and no unread dot."
         },
         {
           "text": "Your reply renders as Markdown in a narrow card or panel. The thread already reaches the passage or section it is on, as a card beside it or by Show on page, so say in words what changed there, and link a page section elsewhere as `[its name](#section-id)`. Give each point its own short paragraph or list item, and fence code or markup. Where your answer rests on a source, such as a rule, a file or a message, quote the whole passage it turns on, conditions included, so the user can check your answer against it there; put a passage longer than a few lines in a `<details>` in your reply."
@@ -902,6 +902,7 @@
             },
             "ephemeral": { "const": true },
             "unannounced": { "const": true },
+            "no_reply": { "const": true },
             "start": {
               "type": "object",
               "properties": {
@@ -928,7 +929,11 @@
           },
           "required": ["attention", "id", "ts", "author", "kind", "seq", "parent"],
           "additionalProperties": false,
-          "oneOf": [{ "required": ["text"] }, { "required": ["emoji"] }],
+          "oneOf": [
+            { "required": ["text"] },
+            { "required": ["emoji"] },
+            { "required": ["no_reply"] }
+          ],
           "dependentSchemas": {
             "start": {
               "required": ["ephemeral", "text"],
@@ -964,6 +969,21 @@
                   { "required": ["ephemeral"] },
                   { "required": ["failure"] },
                   { "required": ["obligation"] }
+                ]
+              }
+            },
+            "no_reply": {
+              "required": ["responds"],
+              "properties": { "author": { "const": "agent" } },
+              "not": {
+                "anyOf": [
+                  { "required": ["ephemeral"] },
+                  { "required": ["unannounced"] },
+                  { "required": ["failure"] },
+                  { "required": ["todo"] },
+                  { "required": ["waiting_on"] },
+                  { "required": ["obligation"] },
+                  { "required": ["anchor"] }
                 ]
               }
             },
@@ -1029,6 +1049,9 @@
               },
               {
                 "required": ["unannounced"]
+              },
+              {
+                "required": ["no_reply"]
               }
             ]
           }

@@ -80,20 +80,6 @@ def conversation_turns(thread: dict) -> list:
     return [message for message in spoken_turns(thread) if not message.get("ephemeral")]
 
 
-def users_reaction(message: dict) -> bool:
-    """Whether a message is a reaction of the user's, which reaches the agent but
-    owes no answer, so it is no turn (`events.md`, "Reactions"). The agent's emoji
-    answers as its words do.
-
-    The user asked that the agent not answer a 👍 on its answer, which asks nothing.
-    That no reaction owes an answer, a ✂️ asking for a cut included, is this module's
-    call: the agent still answers a reaction that asks for something, but nothing
-    holds it to that. A reaction the agent owed an answer, as every message in words
-    is, made the agent answer each 👍 with a line saying how it read it, which told
-    the user nothing."""
-    return "emoji" in message and message["author"] != "agent"
-
-
 def exchange(thread: dict) -> list:
     """The conversation's turns and the user's revisions of its messages, in log order.
 
@@ -102,13 +88,9 @@ def exchange(thread: dict) -> list:
     message beside it (`build_threads`, ``revisions``). So only who owes the next word
     reads it (`unanswered_turns`, `workflows`); what a thread says, and what a question
     asked since a message waits on, read the messages (`conversation_turns`). An
-    agent's edit corrects its own words and hands nothing over, so it is no turn, and
-    neither is the user's reaction (`users_reaction`)."""
+    agent's edit corrects its own words and hands nothing over, so it is no turn."""
     return sorted(
-        [
-            *(m for m in conversation_turns(thread) if not users_reaction(m)),
-            *thread["revisions"],
-        ],
+        [*conversation_turns(thread), *thread["revisions"]],
         key=lambda m: m["seq"],
     )
 
@@ -188,18 +170,30 @@ def undo_error(event: dict, events: list, absorbed: frozenset) -> Finding | None
     return UndoReading(events, absorbed=absorbed).error(event)
 
 
+def is_reaction_chip(turn: dict, thread: dict) -> bool:
+    """Whether `turn` is a user's inline reaction chip rather than a spoken turn,
+    an agent emoji reply, or a root reaction comment (`events.md`, "Reactions")."""
+    return (
+        turn.get("author") != "agent"
+        and "emoji" in turn
+        and turn["id"] != thread["root"]["id"]
+    )
+
+
 def standing_withdrawn(events: list, withdrawn: set) -> set:
     """The withdrawn messages something still in force stands on: a message naming
     one as its parent, or a to-do attached to the thread one opened. Each keeps its
     place in its thread with nothing in it (`build_threads`), so what answered it
-    keeps its context and its thread its name. A parent is always older than its
-    message, so one pass from the newest event finds a chain of them."""
+    keeps its context and its thread its name. Quiet `--no-reply` settlements leave
+    no visible message, so nothing stands on their parent. A parent is always older
+    than its message, so one pass from the newest event finds a chain of them."""
     standing = set()
     for event in reversed(events):
         if event["kind"] == "todo" and event["subject"]["kind"] == "thread":
             standing.add(event["subject"]["id"])
         elif (
             event["kind"] in kinds_declaring("message")
+            and not event.get("no_reply")
             and "parent" in event
             and (event["id"] not in withdrawn or event["id"] in standing)
         ):
@@ -517,11 +511,20 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
                 message.update(rewritten(message, e))
             continue
         if e["kind"] == "reply":
-            thread = thread_for[e["parent"]]
+            thread = thread_for.get(e["parent"])
+            if thread is None:
+                continue
+            thread_for[e["id"]] = thread
+            # Quiet `--no-reply` settlements settle waiting turns in `thread["turns"]`
+            # (and may still supply a thread title) without adding a visible message
+            # to the thread transcript.
+            if e.get("no_reply"):
+                if thread["title"] is None and "title" in e:
+                    thread["title"] = e["title"]
+                continue
             message = message_reading(e, undos.get(e["id"]))
             messages[e["id"]] = message
             thread["msgs"].append(message)
-            thread_for[e["id"]] = thread
             # A reply taken back keeps only its place: it names, reopens and moves
             # nothing.
             if "withdrawn" in message:
@@ -545,15 +548,16 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
 
 
 def _resumes(reply: dict) -> bool:
-    """Whether a reply resumes its thread: failure receipts, progress and the user's
-    reactions (`users_reaction`) leave its closure in force, and so does a message the
-    agent sent into a thread the user resolved without asking them anything
-    (`unannounced`, `thread.post_reply`)."""
+    """Whether a reply resumes its thread: failure receipts, progress, quiet
+    `no_reply` settlements, and the user's reactions leave its closure in force,
+    and so does a message the agent sent into a thread the user resolved without
+    asking them anything (`unannounced`, `thread.post_reply`)."""
     return not (
         "failure" in reply
         or reply.get("ephemeral")
         or reply.get("unannounced")
-        or users_reaction(reply)
+        or reply.get("no_reply")
+        or ("emoji" in reply and reply["author"] != "agent")
     )
 
 
@@ -627,12 +631,12 @@ class _ClosureHistory:
 
 def in_history(event: dict, messages: frozenset[str]) -> bool:
     """Whether a thread's history keeps an event as a turn: a message, of
-    `messages`' kinds, that is neither progress nor the user's reaction, or the
-    user's rewrite of one (`exchange`), or an undo, which `build_threads` keeps only
-    where it takes a turn back: what settles a batch of turns."""
+    `messages`' kinds, that is no progress, or the user's rewrite of one
+    (`exchange`), or an undo, which `build_threads` keeps only where it takes a turn
+    back: what settles a batch of turns."""
     kind = event["kind"]
     if kind in messages:
-        return not event.get("ephemeral") and not users_reaction(event)
+        return not event.get("ephemeral")
     return kind == "undo" or (kind == "edit" and event["author"] != "agent")
 
 
@@ -707,7 +711,14 @@ def progress_completions(thread: dict) -> dict[str, dict]:
     pending = None
     spoken_after: list[str] = []
     completed = {}
-    for message in spoken_turns(thread):
+    timeline = sorted(
+        [
+            *spoken_turns(thread),
+            *(turn for turn in thread["turns"] if turn.get("no_reply")),
+        ],
+        key=lambda m: m["seq"],
+    )
+    for message in timeline:
         if message["author"] != "agent":
             if pending is not None:
                 spoken_after.append(pending)
@@ -762,11 +773,11 @@ def unanswered_turns(thread: dict) -> list[dict]:
     else therefore reads as owed an answer, which is the direction to err in — an
     unanswered word is invisible to everyone, while one answer too many costs a reply.
 
-    The user's reaction is no turn, so a 👍 the user puts on the agent's answer hands
-    nothing back, while the agent's emoji answers as a reply in words does
-    (`events.md`, "Reactions"). Resolution does not enter here: `owed_turns` says
-    which closings settle these turns. A user's revision is a turn here
-    (`exchange`), and only the turns still in the exchange can be owed.
+    A reaction is a turn as words are, so a 👍 the user puts on the agent's answer
+    hands the thread back and is settled either with a reply or quietly with
+    `no_reply: true` (`events.md`, "Reactions"). Resolution does not enter here:
+    `owed_turns` says which closings settle these turns. A user's revision is a turn
+    here (`exchange`), and only the turns still in the exchange can be owed.
 
     The newest of these is not always where the thread's answer goes: an owed action
     on a widget sent in the thread waits beside them, and where it came last the
@@ -890,7 +901,9 @@ def unlined(thread: dict, through: int | None = None) -> list[dict]:
     alone: the fold keeps only a message's latest rewrite, so counting rewrites
     would let a later one change what an earlier moment read, and the follower and
     a delivery must read each round the same way for good. A rewrite counts where
-    it matters, in the reading that decides whether the line goes in."""
+    it matters, in the reading that decides whether the line goes in. A round whose
+    waiting turns are all inline reaction chips (`is_reaction_chip`) needs no working
+    line, so it returns empty."""
     if thread["resolved"]:
         return []
     waiting = [
@@ -898,7 +911,9 @@ def unlined(thread: dict, through: int | None = None) -> list[dict]:
         for turn in unanswered_turns(thread)
         if through is None or turn["seq"] <= through
     ]
-    if not waiting or any(
+    if not waiting or all(is_reaction_chip(turn, thread) for turn in waiting):
+        return []
+    if any(
         waiting[0]["seq"] < said and (through is None or said <= through)
         for message in spoken_turns(thread)
         if message["author"] == "agent"

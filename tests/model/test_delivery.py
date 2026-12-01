@@ -1240,10 +1240,12 @@ def test_the_bound_keeps_the_message_a_carried_gesture_needs(page_dir, capsys):
     assert chose["id"] == thread["actions"][0]["id"]
 
 
-def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, capsys):
+def test_a_reaction_wakes_the_agent_and_owes_a_settlement(
+    page_dir, sessionless, capsys
+):
     """A reaction is a message: on a passage or on the agent's question, it wakes the
-    agent as words do, a session between turns included, but owes no answer, and on
-    the question it answers it, which its delivery lists as `settled`."""
+    agent and carries an `answer.ref` like words do, settles the question in `settled`,
+    and can be settled quietly with `--no-reply`."""
     from leaf.agents.presence import read_work
 
     serving(page_dir, 1)
@@ -1265,7 +1267,8 @@ def test_a_reaction_wakes_the_agent_and_owes_no_answer(page_dir, sessionless, ca
     _payload, _, events = printed(capsys.readouterr().out)
     shown = {event["id"]: event for event in events}
     assert shown[cut["id"]]["emoji"] == "✂️"
-    assert "answer" not in shown[cut["id"]] and "answer" not in shown[nod["id"]]
+    assert shown[cut["id"]]["answer"]["kind"] == "reply"
+    assert shown[nod["id"]]["answer"]["kind"] == "reply"
     assert [each["id"] for each in shown[nod["id"]]["settled"]] == [
         f"message:{question['id']}"
     ]

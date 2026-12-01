@@ -5922,7 +5922,7 @@ export function createFloatingPanel({
     // The route reads where the user is before anything moves, so Back returns to this
     // view, then draws the thread on the page and has this view put away, handing the
     // reply box the field drew to the page's drawing. Where the page draws no view of
-    // the thread, as a window with no room for the rail does, it lands on the thread's
+    // the thread, as a phone-width window does, it lands on the thread's
     // place (records/thread/destination.js, `reader: "page"`) and the view goes once it has,
     // keeping its reply's words as a close does. A route that lands nowhere leaves the
     // view where the user was.
@@ -6083,7 +6083,7 @@ export function createFloatingPanel({
       // is records/thread/destination.js's), even where a widget's seat draws it on the page
       // too. Under the cards choice one about a passage opens beside it, where the page draws it, widgets in its messages included, and here
       // only where nothing on the page shows it, as on a page drawing no margin or a
-      // window with no room for the rail, the destination's last resort
+      // phone-width window, the destination's last resort
       // (`request.last`), or for one of its messages
       // while the view already shows it, so a walk to an ask in it leaves the user
       // where they read. Declining (`request.page` false) leaves any open view standing

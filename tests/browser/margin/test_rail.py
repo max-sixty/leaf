@@ -130,9 +130,7 @@ def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
     for width, expected in ((641, True), (640, False)):
         resized(page, width, 900)
         assert (
-            page.evaluate(
-                "async () => (await window.__lfCheckApi()).windowHoldsCard()"
-            )
+            page.evaluate("async () => (await window.__lfCheckApi()).windowHoldsCard()")
             is expected
         ), width
 

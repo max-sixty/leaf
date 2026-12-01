@@ -1060,7 +1060,7 @@ def rewritten_quote_card(page: Page) -> None:
 
 def thread_by_marker(page: Page) -> None:
     """The plan's stop thread, opened by a press on its marker: a margin card on a
-    window with room for the rail, the floating panel's view of it on a phone."""
+    window wider than 640px, the floating panel's view of it on a phone."""
     marker = page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker')
     marker.evaluate("m => scrollBy(0, m.getBoundingClientRect().top - innerHeight / 3)")
     settle(page)

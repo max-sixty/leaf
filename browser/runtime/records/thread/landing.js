@@ -52,7 +52,6 @@ import {
   threadReplyInput,
 } from "./focus.js";
 
-export { scrollThreadIntoView } from "./reply-landing.js";
 
 
 export const threadInput = (node                ) => threadReplyInput(threadIn(node));

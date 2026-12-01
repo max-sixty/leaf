@@ -127,6 +127,7 @@ import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyThreadKey } from "./replies.js";
 import { threadNamed } from "./state.js";
 import { heldThread, openingPart, threadIn } from "./focus.js";
+import { scrollThreadIntoView } from "./reply-landing.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { reveal } from "../../dom/widget-elements.js";
@@ -629,23 +630,46 @@ export function createThreadDestinations({
           if (!page) dismissPrimary();
           if (!(await opened.presented) || !mayPresent()) return null;
           if (page) dismissPrimary();
-          if (
-            focus !== false &&
-            !(await arrive(
-              () => {
-                const current = threadFocusTarget(id, { part, page: true });
-                return (
-                  current && {
-                    where: current,
-                    focus: current,
-                    scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                  }
-                );
-              },
-              { intent },
-            ))
-          )
-            return null;
+          if (focus !== false) {
+            if (part === "message") {
+              if (
+                !(await arrive(
+                  () => {
+                    const current = threadFocusTarget(id, { part, page: true });
+                    return (
+                      current && {
+                        where: current,
+                        focus: current,
+                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
+                      }
+                    );
+                  },
+                  { intent },
+                ))
+              )
+                return null;
+              if (scroll) {
+                const thread = threadFocusTarget(id, { part: "thread", page: true });
+                if (thread) intent.handoff(() => scrollThreadIntoView(thread, thread));
+              }
+            } else {
+              // The card's thread and reply box stand open as soon as `presented`
+              // resolves, with no closed disclosure to reveal. Landing in that same
+              // microtask avoids an extra placement frame after `presented`, and
+              // `scrollThreadIntoView` brings an off-screen card back (`bringBackSurfaceOf`)
+              // without scrolling its transcript past `showReturnTurn`.
+              const current = threadFocusTarget(id, { part, page: true });
+              const thread = threadFocusTarget(id, { part: "thread", page: true });
+              if (!current) return null;
+              if (
+                !intent.handoff(() => {
+                  focusDestination(current, "move");
+                  if (scroll && thread) scrollThreadIntoView(thread, thread);
+                })
+              )
+                return null;
+            }
+          }
         }
         return threadFocusTarget(id, { part, page: true });
       }

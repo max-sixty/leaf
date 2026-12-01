@@ -2883,7 +2883,7 @@ def thread_a_press_opened(page):
     """The thread a press on a mark landed in, or None if none ever took focus.
 
     The preview card the press opens places itself and only then hands over focus, from
-    the placement promise `deferThreadPreviewFocus` waits on — so the thread arrives a
+    the placement promise `openPageThread` awaits — so the thread arrives a
     frame after the press rather than inside it. This states that ordering rather than
     reading across it. It answers None rather than raising, so a caller still reports
     which thread opened instead of raising over the reading.

@@ -102,7 +102,6 @@ import {
   declareThreadKeys,
   landInThread,
   landSent,
-  scrollThreadIntoView,
   currentLocationThread,
 } from "./runtime/records/thread/landing.js";
 import { createFloatingPanel } from "./runtime/panel/floating-panel.js";
@@ -464,7 +463,6 @@ async function boot() {
       openPageMap: (...args) => pageMapDialog.openPageMap(...args),
       pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
       renderPageMapDialog: (...args) => pageMapDialog.renderPageMapDialog(...args),
-      scrollThreadIntoView,
       openInPanel: (id) => floatingPanel.openThread(id),
       resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     },

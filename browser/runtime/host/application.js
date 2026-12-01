@@ -99,10 +99,8 @@ import { raiseError } from "../transport/errors.js";
 
 
 
-
 /** What host hands the factory of the margin overlay
  * (annotations/annotation-overlay/margin-projection.js, `createMarginProjection`). */
-
 
 
 
@@ -545,7 +543,6 @@ function createApplication                               (
     leavePageMap: dependencies.annotationCommands.leavePageMap,
     openPageMap: dependencies.annotationCommands.openPageMap,
     pageMapDialogContains: dependencies.annotationCommands.pageMapDialogContains,
-    scrollThreadIntoView: dependencies.annotationCommands.scrollThreadIntoView,
     // A card a gesture opens draws its thread outside the presenter's paint, and
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).

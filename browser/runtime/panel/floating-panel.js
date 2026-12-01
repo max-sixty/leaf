@@ -522,7 +522,7 @@ let copyRefused = false;
 // Keyboard conveniences also stand under Navigate where a finger needs them.
 /** @param {ReturnType<typeof pageControls>[number]} entry */
 const groupOf = (entry) =>
-  entry.group === "keys" && !advertisesKeys() ? "navigate" : entry.group;
+  entry.group === "keys" && coarsePointer.matches ? "navigate" : entry.group;
 // What passes in the panel's one seat for words that pass, as a surface of the panel
 // hears it (`passingFacts`), on the page, as field-readings.js orders it
 // (`passingWords`), or null. The user asked that whatever is not anchored to the page
@@ -2810,8 +2810,14 @@ export function createFloatingPanel({
    * @returns {import("./menu-view.js").MenuRowItem} */
   function disableMenuRow(row) {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
-    if (row.kind === "group" || row.kind === "copy" || row.kind === "control")
+    if (row.kind === "group" || row.kind === "copy")
       return { ...row, disabled: true };
+    if (row.kind === "control")
+      return {
+        ...row,
+        disabled: true,
+        shortcut: advertisesKeys() ? row.shortcut : [],
+      };
     return row;
   }
   // The menu: the On view's first tab, either its state over seated rows or what its

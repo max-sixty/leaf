@@ -479,6 +479,47 @@ export const focused = (tree              = null) => {
   return tree ? hostIn(at, tree) : at;
 };
 
+// Whether keyboard input currently reaches this document: the document holds focus and
+// focus is not inside a child frame, which takes keystrokes of its own. Surfaces that
+// advertise live keys read `documentHoldsKeys` (dom/keyboard/bindings.js,
+// `advertisesKeys`), and owners that clear or repaint key hints on departure subscribe
+// through `onDocumentKeyboardFocus`.
+const readsKeyboardFocus = () =>
+  document.hasFocus() && deepFocus()?.localName !== "iframe";
+const keyboardFocus = signal(readsKeyboardFocus());
+const keyboardFocusReaders                                     = new Set();
+export const onDocumentKeyboardFocus = (read                               ) => {
+  keyboardFocusReaders.add(read);
+  return () => keyboardFocusReaders.delete(read);
+};
+export const documentHoldsKeys = () => {
+  void keyboardFocus.value;
+  return readsKeyboardFocus();
+};
+function syncKeyboardFocus() {
+  const next = readsKeyboardFocus();
+  if (next === keyboardFocus.peek()) return;
+  keyboardFocus.value = next;
+  for (const read of keyboardFocusReaders) {
+    try {
+      read(next);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+}
+window.addEventListener("focus", (event) => {
+  if (event.target === event.currentTarget) syncKeyboardFocus();
+});
+window.addEventListener("blur", (event) => {
+  if (event.target !== event.currentTarget) return;
+  syncKeyboardFocus();
+  // Focus moving into a child frame, or leaving where `hasFocus()` updates after `blur`
+  // dispatches, settles by the next task.
+  setTimeout(syncKeyboardFocus);
+});
+document.addEventListener("visibilitychange", syncKeyboardFocus);
+
 // Holding the user's place across a change to the tree they are in. Moving a node
 // blurs whatever it holds to the body in the same call, and hiding one does the same a
 // frame later, on no frame an owner can count; the node keeps its value and selection,
@@ -807,6 +848,7 @@ function publish(node                , cause                      ) {
     returnPaintPending = false;
     queueFocusPaint();
   }
+  syncKeyboardFocus();
   if (node === (published?.deref() ?? null) && !departed) return;
   departed = false;
   const left = published?.deref() ?? null;

@@ -138,6 +138,7 @@
    reference. Call `paintKeys` when a state change moves row liveness so this projection
    and the visible surfaces change together. */
 import { coarsePointer } from "../../base/pointer.js";
+import { documentHoldsKeys } from "../focus.js";
 import { runtime } from "../../state/context.js";
 
 
@@ -228,13 +229,15 @@ export const spell = (binding        ) => {
 const softKeyboard = () => coarsePointer.matches;
 export const submitBindings = () =>
   softKeyboard() ? ["Mod+Enter"] : ["Enter", "Mod+Enter"];
-// Whether a surface advertises keys: a key drawn where the user has no keyboard names a
-// press they cannot make, and costs room on the smallest window there is. Every
-// runtime surface that paints a key it was not asked for — a field's send key, the
-// contextual key that enters it — asks this rather than the pointer. A map the user
-// armed from a keyboard (Go-to, the target picker) is an answer, not an advert, and
-// draws regardless.
-export const advertisesKeys = () => !coarsePointer.matches;
+// Whether a surface advertises keys: a key drawn where the user has no keyboard, or
+// while keyboard focus is outside this document (another window, another pane, or an
+// embedded frame), names a press they cannot make, and on a touch screen costs room on
+// the smallest window there is. Every runtime surface that paints a key it was not asked
+// for — a field's send key, the contextual key that enters it, a control's binding
+// badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
+// the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
+// and draws whenever this document holds keyboard focus.
+export const advertisesKeys = () => !coarsePointer.matches && documentHoldsKeys();
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that

@@ -75,7 +75,6 @@ import {
   reactionEmoji,
   sendReaction,
 } from "./runtime/annotations/reactions.js";
-import { createAnchorPlacement } from "./runtime/annotations/anchor-placement.js";
 import { createAnchorControls } from "./runtime/annotations/anchor-controls.js";
 import { createAnchorTravel } from "./runtime/features/anchor-travel.js";
 import {
@@ -274,7 +273,6 @@ async function boot() {
     },
   });
 
-  const anchorPlacement = createAnchorPlacement();
   // Every page marks its commented words, previews their threads under the pointer
   // and opens one on a press, whoever draws its margin.
   const anchorPaint = createAnchorPaint({
@@ -284,9 +282,7 @@ async function boot() {
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => app.overlay?.pointedThread() ?? null,
-    settle: () => anchorPlacement.settle(),
   });
-  anchorPlacement.hearPlaced((change) => anchorPaint.replace(change));
   const drawingPaint = createDrawingInk({
     drawings: () => [
       ...(annotationRenderer?.postedDrawings(threadList()) ?? []),
@@ -355,7 +351,6 @@ async function boot() {
     labelAnchor: anchorLabel,
     invalidateThread: () => app.refreshThread(),
     invalidatePageGeometry: pageGeometry.invalidate,
-    placement: anchorPlacement,
     messageReferenceRoot: chromeRoot,
     draftQuote: composerQuote,
   });
@@ -422,7 +417,6 @@ async function boot() {
     createEngagement,
     targetPickerOpen: () => targets.targetPickerOpen(),
     wireInput: inputs.wireInput,
-    anchorPlacement,
     anchorPaint,
     anchorControls,
     drawingPaint,

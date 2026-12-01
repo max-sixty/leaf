@@ -2295,7 +2295,7 @@ type WordsChange = {
 };
 
 // What keeps a record of where things stand in the page's words, as anchor placement
-// keeps where each anchor stands (annotations/anchor-placement.js), hears that the page's reading
+// keeps where each anchor stands (records/thread/anchor-placement.js), hears that the page's reading
 // changed, as it happens (`hearPageWords`, `hear`), and reads what changed off the two readings
 // (`quotesChanged`), by the reading's own rules: its text, its edges and fences, and the
 // order its walk puts the page's trees in. It hears what no reading shows besides: the

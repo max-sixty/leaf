@@ -10,7 +10,7 @@
    commit together after every required member is ready. A mechanical
    repaint — a draft, a hover — claims the same region through `present`.
    The pass paints no other owner's region: what it decides about a thread reaches the
-   margin as readings the margin's paint follows (annotations/anchor-placement.js `placedAt`,
+   margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
    repainted before the pass settles, and one that moves none leaves it drawn once.
    Reply continuity begins once the margin has committed, since the route it lands on
@@ -26,7 +26,11 @@ import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
-import type { PlacementReading, Thread, ThreadDraft } from "./placement.js";
+import {
+  anchorPlacement,
+  type PlacementReading,
+  type ThreadDraft,
+} from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { Resume } from "../../state/semantic-state.js";
 import type { createPrimaryReader } from "./primary-reader.js";
@@ -39,7 +43,6 @@ type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 
 export function createThreadPresentation({
   surfaceView,
-  anchorPlacement,
   anchorPaint,
   anchorControls,
   drawingPaint,
@@ -59,14 +62,6 @@ export function createThreadPresentation({
     composition: CompositionSurface & {
       finishPlacement: () => unknown;
     };
-  };
-  anchorPlacement: {
-    read: (options: {
-      threads: readonly Thread[];
-      draft: ThreadDraft;
-      actionAnchor: Anchor | null;
-      saved: readonly { context: string; anchor: Anchor }[];
-    }) => PlacementReading | null;
   };
   anchorPaint: { paint: (reading: PlacementReading) => unknown };
   anchorControls: {

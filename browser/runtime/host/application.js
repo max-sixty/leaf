@@ -68,10 +68,6 @@ import { raiseError } from "../transport/errors.js";
 
 
 
-import {
-  setThreadPlacements,
-
-} from "../records/thread/placement.js";
 
 
 
@@ -126,7 +122,6 @@ import {
 
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
-
 
 
 
@@ -419,7 +414,6 @@ function createApplication                               (
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
-  setThreadPlacements(dependencies.anchorPlacement);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
@@ -561,7 +555,6 @@ function createApplication                               (
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorPlacement: dependencies.anchorPlacement,
     anchorPaint: dependencies.anchorPaint,
     anchorControls: dependencies.anchorControls,
     drawingPaint: dependencies.drawingPaint,

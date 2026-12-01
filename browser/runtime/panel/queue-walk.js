@@ -104,7 +104,7 @@ import {
 import { readPlan, readQueues } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
-import { drawnThreadId, messageWithId } from "../records/thread/selectors.js";
+import { drawnThreadId } from "../records/thread/selectors.js";
 import { partOver } from "../records/thread/placement.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
@@ -579,15 +579,10 @@ export function createQueueWalk({
       stops: list,
       identity: (stop) => stop.key,
       ...(explicitOrigin ? { origin: explicitOrigin } : {}),
-      resolveSettled: (origin) => {
-        const { current, next } = step(list, dir, region, origin);
-        const stay = !(
-          current?.kind === "thread" &&
-          current.message !== null &&
-          !closestAcross(origin.node, messageWithId(current.message))
-        );
-        return { current, next, stay };
-      },
+      // Standing in a stop is not being where its arrival puts the user, as on an
+      // obligation's Done, or in the panel holding the stop's place, so even the only
+      // stop is arrived at again rather than stayed on.
+      resolveSettled: (origin) => ({ ...step(list, dir, region, origin), stay: false }),
       arrive: arriveAt,
       position: {
         noun: null,

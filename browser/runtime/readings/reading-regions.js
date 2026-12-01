@@ -101,7 +101,7 @@ import {
   layoutBox,
   pageDocument,
 } from "./passages.js";
-import { deepFocus, onCurrentLocation, pressing } from "../dom/focus.js";
+import { deepFocus, onCurrentLocation, onLanding, pressing } from "../dom/focus.js";
 
 
 
@@ -402,6 +402,9 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
 onCurrentLocation((node) => {
   if (node) actedAt(node, true);
 });
+// A landing in the document, which publishes no current location (dom/focus.js,
+// `landAtReading`), puts the user back in the region of the block it lands on.
+onLanding((at) => actedAt(at, true));
 export const recentReadingRegion = () => readingRegion(recentRegionId);
 // A region hidden from layout — a closed panel's list, a pane in a tab not shown — is not
 // where the user reads. One scrolled out of the window still is.

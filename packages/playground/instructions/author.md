@@ -144,10 +144,13 @@ keeps the configuration, applying a preset keeps the case, and every candidate s
 the same case. When editing the data is itself the task, the data belongs in the
 configuration.
 
-Factor the decision to keep cardinality low: put mutually exclusive designs in the
-candidate radios, put only orthogonal parameters that apply to every candidate and
-visibly change the preview in `<aside>`, and settle minor defaults on each candidate
-rather than turning every detail into a radio group.
+Factor the decision to keep cardinality low. Mutually exclusive whole designs belong in
+the candidate radios, with secondary choices (icons, labels, field sizing) settled as
+coherent defaults on each candidate rather than split into extra controls. Put a
+parameter in `<aside>` only when it is an independent axis the user needs to decide
+alongside the candidate, applies to every candidate, and visibly changes the preview. If
+the user didn't ask to tune a parameter and a sensible default would do, drop the
+control even if it could be wired to every candidate.
 
 Offer presets when combinations of several independent parameters make useful starting
 points for further tuning; skip presets that only mirror candidate names. Choose each
@@ -155,7 +158,7 @@ preset's values together so they produce a consistent appearance on every surfac
 change, rather than optimizing each control separately. A preset sets every field its
 look depends on, since a field it leaves out keeps the user's last value. Before handoff,
 look at each preset in both themes on every surface it changes, and rework or drop any
-you would not ship. Name a preset for its outcome: `Status strip`, not `Preset 2`.
+you would not ship. Name a preset for its outcome: `Compact`, not `Preset 2`.
 
 In this comparison, the `format` radios name which candidate to build. Each candidate
 holds its own radio, and pressing the noninteractive body of the box that holds that

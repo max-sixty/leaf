@@ -127,6 +127,7 @@ import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { replyThreadKey } from "./replies.js";
 import { threadNamed } from "./state.js";
 import { heldThread, openingPart, threadIn } from "./focus.js";
+import { scrollThreadIntoView } from "./reply-landing.js";
 import { showHeld } from "./held-news.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 import { reveal } from "../../dom/widget-elements.js";
@@ -646,6 +647,14 @@ export function createThreadDestinations({
             ))
           )
             return null;
+          // `arrive`'s scroll stops at a `position: fixed` card (`landing-scroll.js`).
+          // Register the thread landing so an off-screen card is brought back into view
+          // (`off-flow.js`, `bringBackSurfaceOf`) and subsequent fits keep it in view
+          // (`keepThreadLanding`), without moving a message-targeted landing.
+          if (focus !== false && scroll && part !== "message") {
+            const thread = threadFocusTarget(id, { part: "thread", page: true });
+            if (thread) intent.handoff(() => scrollThreadIntoView(thread, thread));
+          }
         }
         return threadFocusTarget(id, { part, page: true });
       }

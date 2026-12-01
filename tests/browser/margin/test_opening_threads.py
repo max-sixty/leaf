@@ -1666,3 +1666,34 @@ def test_open_in_panel_moves_the_cards_thread_and_its_reply_to_the_panel(
     expect(preview).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     expect(reply).to_have_js_property("value", "Halfway through a reply")
+
+
+def test_opening_a_margin_marker_by_keyboard_closes_a_standing_panel_thread(
+    browser, serve
+):
+    """Activating a margin marker routes through `openPageThread`, so opening a margin
+    card closes any thread standing open in the floating panel instead of leaving two
+    threads open at once."""
+    page_comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Whole-page question.",
+    }
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[page_comment, LONG_THREAD_ROOT])
+    )
+    resized(page, 1440, 900)
+    open_threads(page)
+    page.locator(PANEL).get_by_text("Whole-page question.").click()
+    panel_settled(page, view="thread")
+    expect(page.locator(PANEL_THREAD)).to_contain_text("Whole-page question.")
+
+    marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker')
+    marker.focus()
+    page.keyboard.press("Enter")
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    expect(preview.locator(".lf-page-thread")).to_contain_text(LONG_THREAD_ROOT["text"])
+    expect(preview.locator(".lf-page-thread")).to_be_focused()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)

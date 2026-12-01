@@ -225,7 +225,6 @@ export function createMarginProjection({
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  scrollThreadIntoView,
   renderMarginThread,
   placedAt,
   marksFor,
@@ -262,7 +261,6 @@ export function createMarginProjection({
     inventory,
     renderMarginThread,
     placedAt,
-    scrollThreadIntoView,
     scrollToElement,
     openPageThread,
     openInPanel,
@@ -1451,8 +1449,8 @@ export function createMarginProjection({
         if (
           owner &&
           !away &&
+          !selected.accompanies &&
           !owner.checkVisibility() &&
-          forcedKey !== fresh.key &&
           expandedOptionsKey !== fresh.key &&
           !hosts.get(fresh.key)?.more.hidden
         ) {
@@ -1635,11 +1633,12 @@ export function createMarginProjection({
     return positioned;
   }
 
-  // A press on a marker opens its card, or puts away the card it already shows. Where
-  // no card stands, as on a phone-width window or once the user has chosen
-  // the panel for threads (header), the thread opens where every other route opens it
-  // (records/thread/destination.js): the floating panel. Either
-  // way the user lands where every opening puts them (records/thread/focus.js, `openingPart`).
+  // A press on a marker puts away the card it already shows, or opens the thread through
+  // the shared destination owner (records/thread/destination.js). Where a card can stand
+  // under the user's current choice, `reader: "card"` opens the card directly (so a
+  // page-embedded primary reader such as Feed does not hijack a press on a margin marker)
+  // while synchronously dismissing any standing primary thread view and preserving
+  // last-resort fallback; otherwise the thread opens through the panel route.
   // A marker may stand for its thread's part rather than by it: by what a widget gives
   // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
   // on it asks for the part, so the thread opens by travel, which has the widget draw
@@ -1657,9 +1656,11 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    const positioned = showPreview(entry, choice, button);
-    if (positioned) card.focusThread(positioned);
-    else void openPageThread(id, { travel: false });
+    const cardOpens = !designModeActive() && windowHoldsCard() && !threadsInPanel();
+    void openPageThread(
+      id,
+      cardOpens ? { travel: false, reader: "card" } : { travel: false },
+    );
   }
 
   // Closing the card hands a user who was in it on (dom/focus.js, `closeLayer`). A close

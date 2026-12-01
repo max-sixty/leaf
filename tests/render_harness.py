@@ -2275,9 +2275,10 @@ def issue(page, service, args=None):
     return page.evaluate(
         """async ([service, args]) => {
           const services = await window.__lfWidgetServices();
+          const {leafServices} = await window.__lfCheckApi();
           const {Effect} = await window.__lfVendorImport('effect-ui.js');
           const result = await Effect.runPromise(services[service].make(args).effect.pipe(
-            services.leafServices(document.body)));
+            leafServices(document.body)));
           return typeof result === 'string' ? result : null;
         }""",
         [service, args or {}],

@@ -29,7 +29,17 @@ import {
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { composedParentNode, upFrom } from "../../lib/shadow-tree.js";
+import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { focusElement, type FocusDestination } from "../../dom/focus.js";
+import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
+import {
+  targetElement,
+  targetPlace,
+  targetSegments,
+} from "../../readings/resolved-target.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
+import { livePoint } from "../../readings/pointed-place.js";
+import type { ScrollPlacement } from "../../dom/arrival-plan.js";
 import { readThreads as readPageThreads } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
@@ -88,6 +98,51 @@ export const threadPlace = (
 export const placedThread = anchorPlacement.placedAt;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const pendingPlacement = anchorPlacement.pendingAt;
+
+// Travel reads the first passage segment or semantic element from canonical placement,
+// independently of whether the selected presentation paints a mark. A thread pointed
+// into its target is travelled to at the row its own margin row stands by
+// (readings/pointed-place.js), which a target taller than the window would otherwise
+// leave off screen.
+export function threadDestination(id: string) {
+  const placement = placedThread(id);
+  const start = passageStart(targetSegments(placement));
+  const where = start.length
+    ? rangeOf(start)
+    : (targetElement(placement) ?? targetPlace(placement));
+  return (
+    livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
+    where
+  );
+}
+
+// Where an arrival at a thread lands: on `target`, a node of the thread's or in its
+// card, at the nearest edge, then at the thread's place unless that already shows,
+// centred, or by `block`, as `nearest` for a reader beside the page that moves the
+// page only as far as the place needs (records/thread/destination.js).
+// A part inside a place taller than its room, as a seat's thread can be inside its
+// element, skips the second landing, since landing the place would scroll the part
+// back out of view. A card stands fixed over the page by its thread's place, so an
+// arrival in it, as `m` reaching a question in an agent's answer, lands here too.
+export function threadLanding(
+  id: string,
+  target: FocusDestination | null,
+  block: "center" | "nearest" = "center",
+) {
+  const where = threadDestination(id);
+  if (!where) return null;
+  const at = target && focusElement(target);
+  const scroll: ScrollPlacement[] = [];
+  if (at) scroll.push({ at, block: "nearest" });
+  const inside =
+    at !== null && at !== where && where instanceof Element && under(at, where);
+  scroll.push({
+    at: where,
+    block,
+    when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
+  });
+  return { where, focus: target, scroll };
+}
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without

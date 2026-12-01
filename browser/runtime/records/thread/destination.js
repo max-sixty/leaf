@@ -115,12 +115,8 @@
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
 import { aborted } from "../../base/abort.js";
-import {
-  registerDraftHost,
-  replyContext,
-  rewriteContext,
-  threadDraft,
-} from "../drafts.js";
+import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
+import { registerDraftHost } from "../draft-editors.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
@@ -137,6 +133,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
+import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
@@ -204,10 +201,8 @@ export function createThreadDestinations({
   scrollToThread,
   revealThread,
   arrive,
-  prepareNavigationStep,
   preview = null,
 }
-
 
 
 
@@ -491,7 +486,7 @@ export function createThreadDestinations({
         // passage, only where the page draws it, so a passage the view opened over comes
         // clear of it. Focus stays in the view (the header). The route's departure is
         // planned on the view, a Back step where the user lands in a thread they weren't
-        // in (features/anchor-travel.js, `prepareNavigationStep`), and planned again by where the
+        // in (records/history.js, `prepareNavigationStep`), and planned again by where the
         // passage's landing puts the passage. It commits once the last landing is
         // reached, so a thread with no passage on the page, one about the whole page or
         // one whose passage a revision removed, is a step as well.

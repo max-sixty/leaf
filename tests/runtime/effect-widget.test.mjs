@@ -2343,6 +2343,62 @@ test("mountChrome.send before the first draw resolves without arming a focus hol
   }
 });
 
+test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
+  const Plain = Html.component({
+    name: "StyledPlain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+  }).make({
+    init: () => ({}),
+    view: (h) => h.span.children("ok"),
+  });
+
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Plain, {
+        styles: ":host { display: block; }",
+      }),
+    /styles requires shadow: true/,
+  );
+
+  const stringTag = `lf-effect-${++tags}`;
+  defineWidget(stringTag, Plain, {
+    shadow: true,
+    styles: "@layer lf-base { :host { display: block; } }",
+  });
+  const first = document.createElement(stringTag);
+  const second = document.createElement(stringTag);
+  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
+  assert.equal(
+    first.shadowRoot?.adoptedStyleSheets[0],
+    second.shadowRoot?.adoptedStyleSheets[0],
+  );
+});
+
+test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
+  const Props = Schema.Struct({ ...widgetProps });
+  const isProps = Schema.is(Props);
+  assert.equal(isProps({}), true);
+  assert.equal(isProps({ state: undefined }), true);
+  assert.equal(
+    isProps({
+      state: {
+        choose: {
+          action: "choose",
+          value: ["a"],
+          detail: { value: ["a"] },
+          undoable: true,
+          available: true,
+          unavailable: null,
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(isProps({ state: null }), false);
+  assert.equal(isProps({ state: "not-a-state" }), false);
+});
+
 test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
   /** @type {(() => void)[]} */
   const cleanups = [];

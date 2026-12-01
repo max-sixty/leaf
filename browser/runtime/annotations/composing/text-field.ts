@@ -14,7 +14,7 @@
  * unless the selection touches the construct, a table's while the selection is in the
  * table; the spaces that lead a line, and those round a cell's words, which the message
  * drops, stay hidden. A link's reference definition stays as typed (`DRAWN` in
- * field-editor.js lists what is drawn). List markers reveal their source only inside the marker: the
+ * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
  * character. Nothing is converted: the value is always the source, which is what the
@@ -25,9 +25,9 @@
  * and list items the message will hold, and Tab and Shift+Tab nest a list item and take
  * it out a level.
  * A fence is left as a code span is, by typing its marks, wherever the code's last line
- * ends, and the next words go below it (field-editor.js, `fenceBreak`). Down from the
+ * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
  * draft's last line leaves it too, and leaves the indented code a body reads
- * (`leaveCode`).
+ * (field-editor-motion.js, `leaveCode`).
  *
  * A field that edits words where they are shown, as a draft's does over its prose, names
  * the element that shows them (`facesOf`) and draws them in that display's faces
@@ -38,10 +38,10 @@
  * it stood and as it read"). Such a display is a Markdown body, which reads as a file,
  * so the field draws a line break inside a paragraph as a space, and Return among a
  * paragraph's words writes a hard break, which the body draws as a line too
- * (field-editor.js, `joints`, `newLine`).
+ * (field-editor-preview.js, `joints`; field-editor-blocks.js, `newLine`).
  *
  * Every blank line shows. In a run of them between two blocks, the first and last lines
- * stand as the gaps around a paragraph and the rest as its lines (field-editor.js,
+ * stand as the gaps around a paragraph and the rest as its lines (field-editor-faces.js,
  * `standBlocks`). So each Return shows a line, and Return on a blank line or before a
  * paragraph's first words leaves the caret with a blank line on each side, where the
  * words typed next stand as a paragraph of their own (`newLine`). Words typed after one
@@ -173,7 +173,7 @@
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
  * editing route is explicit. Shift+Enter inserts a line and continues each quote and
  * list item the caret stands in; on a line holding only their markers, it leaves the
- * innermost (`continueBlocks`, field-editor.js). A host the page marks `one-line`,
+ * innermost (`continueBlocks`, field-editor-blocks.js). A host the page marks `one-line`,
  * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
  * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
  * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
@@ -200,7 +200,8 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { moveScrollerBy } from "../../dom/scrolling.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
-import { loadFieldEditor, readFaces } from "./field-editor.js";
+import { loadFieldEditor } from "./field-editor.js";
+import { readFaces } from "./field-editor-faces.js";
 import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
@@ -294,7 +295,7 @@ sheet.replaceSync(`
   .lf-md-heading { font-weight: bold; }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
-  /* A quote and a list item are boxes around their lines (field-editor.js, \`box\`), as
+  /* A quote and a list item are boxes around their lines (field-editor-preview.js, \`box\`), as
      the message's blockquote and li are, so their words stand where the message's do at
      every level of nesting. An item stands one list inset in, under the platform's own
      list marker, as in the message, so it is the same bullet or number at the same
@@ -331,7 +332,7 @@ sheet.replaceSync(`
      line (base.css), and the mark after a link that leaves the page is the page's
      own (surfaces.css). */
   .lf-md-picture { max-width: 100%; height: auto; vertical-align: middle; }
-  /* A table is a grid around its rows (field-editor.js, \`decorate\`), each row a line
+  /* A table is a grid around its rows (field-editor-preview.js, \`decorate\`), each row a line
      taking the grid's columns and each cell one of its items, so a column is as wide as
      its widest cell and the table only as wide as its columns, set and ruled as the
      sent table's cells are (reading.css, \`th, td\`), a name in one breaking where it

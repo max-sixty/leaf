@@ -156,6 +156,13 @@
    transcript landing at Send belong to `records/thread/reply-landing.js`; width retention
    belongs to the preview's lifetime (`thread-preview.js`).
 
+   The maintainer approved the user-visible placement behavior this module shares with
+   `thread-preview.js`: typing-width growth and slim-to-wide card widening (`size-width`),
+   split growth around the reply box (`under`, `stood`, `rises`), and inner `data-bound`
+   block clipping (`room-block`). That approval covers the user-visible outcome, not the
+   implementation; a simpler design that preserves the same behavior can replace this
+   code.
+
    Every box here is a client rectangle. Floating UI works in the surface's positioning
    space, which a transformed ancestor scales, so each length crosses by the reference's
    scale, and `fit` is handed lengths in that space, as CSS sizes the surface in it. */

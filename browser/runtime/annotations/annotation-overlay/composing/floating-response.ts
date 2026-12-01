@@ -73,6 +73,11 @@ import { railEdge, railStandsBeside } from "../margin-layout.js";
 import { pointBand } from "../../../readings/pointed-place.js";
 import { keeps, roomPx } from "../../../lib/keeps.js";
 import { pageScroller } from "../../../dom/scrolling.js";
+import {
+  scrollToElement,
+  scrollToPassage,
+  scrollToRange,
+} from "../../../features/anchor-travel.js";
 import type {
   AutoUpdateOptions,
   Placement,
@@ -83,7 +88,6 @@ import type {
 import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import type { ResponseState } from "../../composing/surface.js";
-import type { createAnchorTravel } from "../../../features/anchor-travel.js";
 import type { SendFrame } from "../../../records/thread/destination.js";
 
 type EditingObserver = (
@@ -99,22 +103,12 @@ export function createFloatingResponsePlacement({
   response,
   positioned,
   dismiss,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
 }: {
   bar: HTMLElement;
   input: HTMLElement;
   response: ResponseState;
   positioned: (ready: boolean) => void;
   dismiss: () => void;
-  scrollToElement: (
-    element: Element,
-    behavior: ScrollBehavior,
-    block: ScrollLogicalPosition,
-  ) => unknown;
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
-  scrollToRange: (range: Range, behavior: ScrollBehavior) => unknown;
 }) {
   const floatBoundary = (scroller?: Element) => commentBoundary({ scroller });
   // The side the bar holds and its inline start, by the rule the thread card it becomes

@@ -10,7 +10,7 @@ import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { announce } from "../../transport/notifications.js";
-import { threadNamed } from "./state.js";
+import { readThreads, threadNamed } from "./state.js";
 import type { PendingCommand } from "../../../types/domain.js";
 import type { createCommandDispatch } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
@@ -21,6 +21,9 @@ type CommentInput<T> = T extends unknown
   ? Omit<T, "kind" | "revision"> & { revision?: number | null }
   : never;
 export type CreateComment = CommentInput<Extract<PendingCommand, { kind: "comment" }>>;
+
+// A toggle needs the saved reaction in force, including proof that none stands.
+export const reactionAvailable = () => readThreads().phase === "ready";
 
 export async function sendReaction(
   event: Extract<Parameters<Post>[0], { kind: "comment" | "reply" }>,

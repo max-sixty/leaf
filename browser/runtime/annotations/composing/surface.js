@@ -113,7 +113,7 @@ import {
   pendingAbout,
 } from "./selection.js";
 
-import { paintBarReactions, reactionAvailable } from "../reactions.js";
+import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys,              } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
@@ -158,7 +158,9 @@ import {
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
@@ -166,7 +168,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -231,10 +232,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
-
 export function createResponseSurface({
   rememberSelection,
   threadHere,
@@ -242,16 +239,12 @@ export function createResponseSurface({
   threadTarget,
   currentTarget,
   markAt,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
   visualActionAnchor,
   designModeActive,
   designTarget,
   openOnDesign,
   isReactArmed,
   reactionContextContains,
-  reactionEmoji,
   setReact,
   openPageThread,
   drawModeActive,
@@ -502,9 +495,6 @@ export function createResponseSurface({
       },
       positioned: answerFabPosition,
       dismiss: () => letGoOfFab(),
-      scrollToElement,
-      scrollToPassage,
-      scrollToRange,
     }) ?? null;
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
@@ -1161,8 +1151,6 @@ export function createResponseSurface({
   // gesture, so one owner builds both and boot wires neither to the other.
   const composer = createSelectionComposer({
     setReact,
-    reactionEmoji,
-    reactionAvailable,
     designModeActive,
     openPageThread,
     anchorTravelAt,

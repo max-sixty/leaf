@@ -15,7 +15,7 @@ import {
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
-import { keepRefusedWords } from "../records/drafts.js";
+import { keepRefusedWords } from "../records/draft-delivery.js";
 import type { Event } from "../../types/domain.js";
 import type { BrowserCommand, ServedEventAnswer } from "../../types/contract.js";
 import type { CompletedState, StateAnswer } from "../transport/layer-client.js";

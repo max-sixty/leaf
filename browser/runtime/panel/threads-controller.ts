@@ -10,12 +10,8 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import {
-  type createWritingResume,
-  draftAnchor,
-  draftSends,
-  draftsReading,
-} from "../records/drafts.js";
+import { draftAnchor, draftSends, draftsReading } from "../records/drafts.js";
+import type { createWritingResume } from "../records/draft-resume.js";
 import { gesturedOn, newsCount } from "../records/thread/held-news.js";
 import {
   anchorLabel,

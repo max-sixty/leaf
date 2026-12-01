@@ -1,12 +1,10 @@
-/* Shared route types, opening-record state, and view constants for the floating panel
-   and its controllers (`floating-panel.js`, `box-motion-controller.ts`,
-   `menu-controller.ts`, `threads-controller.ts`, `queue-controller.ts`,
-   `field-controller.ts`). */
-import type { Command } from "../dom/keyboard/bindings.js";
-import type {
-  NominationParts,
-  PrimaryCollection,
-} from "../records/thread/primary-reader.js";
+/* Shared route types, opening-record state, view constants, and thread lookup helpers
+   for the floating panel and its controllers (`floating-panel.ts`,
+   `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
+   `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
+   `panel-keyboard-controller.ts`). */
+import { threadName } from "../records/thread/messages.js";
+import { threadNamed } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 import type { MenuRowItem } from "./menu-view.js";
 
@@ -18,9 +16,12 @@ export const GROUPS = Object.freeze([
 
 export type MenuGroup = (typeof GROUPS)[number];
 
-// The On view's tabs, in their strip's order (`onTabs`), which ← and → turn (`turnTab`),
-// and the Go-to door to each list (page-keys/go-to-sequence.js), which its tab names.
+// The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
+// (`turnTab`, `panel-keyboard-controller.ts`), and the Go-to door to each list
+// (page-keys/go-to-sequence.js), which its tab names.
 export const ON_TABS = Object.freeze(["menu", "you", "agent", "threads"] as const);
+
+export type PanelTabId = (typeof ON_TABS)[number];
 
 export const ON_DOORS = Object.freeze({
   you: "navigation.panel.queue",
@@ -28,8 +29,25 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 } as const);
 
+// The On view's tabs, each a view of its own, which the leaf opens and puts away.
+export const ON_VIEW: ReadonlySet<PanelRoute["view"]> = new Set([
+  "menu",
+  "queue",
+  "threads",
+]);
+
+// What a press on the leaf opens (`leafOpens`), by the name its label and preview give it.
+export const LEAF_PRESSES = Object.freeze({
+  menu: "Page menu",
+  you: "On Me",
+  threads: "Threads",
+} as const);
+
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
+// The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
+export const LEAF = "panel.floating.leaf";
+export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
 export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
@@ -56,21 +74,28 @@ export interface PanelView<R extends PanelRoute> {
   title: (route: R) => string;
   key?: (route: R) => string;
   quiet?: (route: R) => boolean;
-  nominate?: (
-    route: R,
-    collection: PrimaryCollection,
-    parts: NominationParts,
-  ) => unknown;
   over?: readonly ("threads" | "queue" | "menu")[];
   rows?: string;
   at?: string;
   row?: PanelRoute;
   launcher?: boolean;
-  keys?: readonly Command[];
-  claims?: (binding: string) => boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };
+
+export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
+
+export const threadByKey = (key: string | null | undefined) =>
+  key ? threadNamed(key) : null;
+
+// The thread a route shows, where it shows one the reading holds.
+export const threadOf = (route: PanelRoute | null | undefined) =>
+  route?.thread ? threadByKey(route.thread) : null;
+
+export const threadTitle = (key: string) => {
+  const thread = threadByKey(key);
+  return thread ? threadName(thread) : "this thread";
+};
 
 export interface PressedViewControl {
   node: Element;

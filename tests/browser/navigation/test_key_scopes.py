@@ -2650,3 +2650,50 @@ def test_native_layer_transitions_change_state_without_rewriting_reflected_attri
         ("inert", "div#native-popover"),
     }, failures
     page.evaluate("() => { popover.hidePopover(); dialog.close(); }")
+
+
+def test_real_pointer_click_on_view_handled_button_deduplicates_with_invoke(
+    browser, serve
+):
+    """A real browser pointer click runs a microtask checkpoint between capture and
+    target listeners; pre-action recording must still capture the pre-press title and
+    deduplicate when the button's listener reaches `invoke()`."""
+    url = serve(
+        leaf_page(
+            "Viewed pointer press",
+            '<h1>Viewed pointer press</h1><section id="probe">'
+            '<button id="toggle" type="button">Toggle</button>'
+            '<button id="inner" type="button">Inner</button>'
+            "</section>",
+        )
+    )
+    page = open_page(browser, url)
+    page.evaluate("""async () => {
+      const { executeCommand } = await window.__lfCheckApi();
+      const probe = document.querySelector('#probe');
+      const toggle = document.querySelector('#toggle');
+      const inner = document.querySelector('#inner');
+      let open = false;
+      toggle.addEventListener('click', () => { open = !open; });
+      inner.addEventListener('click', () => { executeCommand('probe.inner-run'); });
+      probe.lfCommands = {
+        title: 'Viewed pointer probe',
+        rows: [
+          { id: 'probe.toggle', title: () => (open ? 'close' : 'open'), control: toggle },
+          { id: 'probe.inner', title: 'Inner', control: inner },
+          { id: 'probe.inner-run', title: 'Inner run', run: () => {} },
+        ],
+      };
+      probe.dispatchEvent(new Event('lf-commands', { bubbles: true, composed: true }));
+      window.heard = [];
+      document.addEventListener('lf-command-invoked', ({ detail }) =>
+        window.heard.push([detail.id, detail.title, detail.binding ?? null]));
+    }""")
+    page.locator("#toggle").click()
+    page.locator("#toggle").click()
+    page.locator("#inner").click()
+    assert page.evaluate("window.heard") == [
+        ["probe.toggle", "open", None],
+        ["probe.toggle", "close", None],
+        ["probe.inner-run", "Inner run", None],
+    ]

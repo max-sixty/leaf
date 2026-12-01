@@ -467,15 +467,14 @@ const saidOf = (
 // command's words are read as it starts, since its run changes them. `title` names a
 // step the row takes in place of its `run`, as a close request's `keep`.
 
-const pendingClicks = new WeakMap                     ();
-const activeClicks                 = [];
+let viewedClick                      = null;
 export function invoke(
   invocation                                                                     ,
   run               ,
   from                ,
   { key, title = null }                                                      = {},
 ) {
-  for (const click of activeClicks) click.invoked = true;
+  if (viewedClick) viewedClick.invoked = true;
   const { row } = invocation;
   const outer = gesture;
   const button = pressedButton(run);
@@ -554,10 +553,6 @@ function viewedCommand(
   }
   return null;
 }
-function releaseActiveClick(pending              ) {
-  const index = activeClicks.lastIndexOf(pending);
-  if (index !== -1) activeClicks.splice(index, 1);
-}
 function captureViewedClick(event            ) {
   if (event.defaultPrevented || event.button !== 0 || gesture) return;
   const path = event.composedPath();
@@ -574,20 +569,17 @@ function captureViewedClick(event            ) {
     return;
   const match = viewedCommand(control, path);
   if (!match) return;
-  const pending               = {
+  viewedClick = {
+    event,
     said: saidOf(match),
     travels: Boolean(match.row.travels),
     invoked: false,
   };
-  pendingClicks.set(event, pending);
-  activeClicks.push(pending);
-  queueMicrotask(() => releaseActiveClick(pending));
 }
 function finishViewedClick(event            ) {
-  const pending = pendingClicks.get(event);
-  if (!pending) return;
-  pendingClicks.delete(event);
-  releaseActiveClick(pending);
+  if (!viewedClick || viewedClick.event !== event) return;
+  const pending = viewedClick;
+  viewedClick = null;
   if (pending.invoked) return;
   document.dispatchEvent(
     new window.CustomEvent("lf-command-invoked", {

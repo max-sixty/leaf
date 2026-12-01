@@ -466,16 +466,15 @@ const saidOf = (
 // view declines the press while drawing it available still says its row ran. Each
 // command's words are read as it starts, since its run changes them. `title` names a
 // step the row takes in place of its `run`, as a close request's `keep`.
-type PendingClick = { said: Said; travels: boolean; invoked: boolean };
-const pendingClicks = new WeakMap<Event, PendingClick>();
-const activeClicks: PendingClick[] = [];
+type PendingClick = { event: Event; said: Said; travels: boolean; invoked: boolean };
+let viewedClick: PendingClick | null = null;
 export function invoke(
   invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
   run: () => unknown,
   from: Element | null,
   { key, title = null }: { key?: string | undefined; title?: string | null } = {},
 ) {
-  for (const click of activeClicks) click.invoked = true;
+  if (viewedClick) viewedClick.invoked = true;
   const { row } = invocation;
   const outer = gesture;
   const button = pressedButton(run);
@@ -554,10 +553,6 @@ function viewedCommand(
   }
   return null;
 }
-function releaseActiveClick(pending: PendingClick) {
-  const index = activeClicks.lastIndexOf(pending);
-  if (index !== -1) activeClicks.splice(index, 1);
-}
 function captureViewedClick(event: MouseEvent) {
   if (event.defaultPrevented || event.button !== 0 || gesture) return;
   const path = event.composedPath();
@@ -574,20 +569,17 @@ function captureViewedClick(event: MouseEvent) {
     return;
   const match = viewedCommand(control, path);
   if (!match) return;
-  const pending: PendingClick = {
+  viewedClick = {
+    event,
     said: saidOf(match),
     travels: Boolean(match.row.travels),
     invoked: false,
   };
-  pendingClicks.set(event, pending);
-  activeClicks.push(pending);
-  queueMicrotask(() => releaseActiveClick(pending));
 }
 function finishViewedClick(event: MouseEvent) {
-  const pending = pendingClicks.get(event);
-  if (!pending) return;
-  pendingClicks.delete(event);
-  releaseActiveClick(pending);
+  if (!viewedClick || viewedClick.event !== event) return;
+  const pending = viewedClick;
+  viewedClick = null;
   if (pending.invoked) return;
   document.dispatchEvent(
     new window.CustomEvent("lf-command-invoked", {

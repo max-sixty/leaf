@@ -1517,7 +1517,12 @@ export function createFloatingPanel({
     // Resume writing (`g i`) comes back to the page's words here, in the panel.
     mirrorDraft(input, sync, PAGE_DRAFT, {
       retained: true,
-      resume: () => ({ where: input, input: () => input, open: writeOnPage }),
+      resume: () => ({
+        where: input,
+        input: () => input,
+        open: openPageField,
+        present: whenCommitted,
+      }),
     });
     return general;
   }
@@ -2076,6 +2081,14 @@ export function createFloatingPanel({
     caretToField = true;
     clearRow();
   }
+  // The field standing for the page again, with the caret left to an arrival that
+  // places it itself once the panel has committed (Resume writing, records/drafts.js,
+  // `resumeAt`). A caret this panel moved in its own commit would land after the
+  // arrival's handoff, and read to it as the user going elsewhere.
+  function openPageField() {
+    leavePageModes();
+    clearRow();
+  }
   // Resolving a thread opened from Threads moves the user on: to the open thread after it
   // in the list's order, or before it at the end, standing on its view so `r`, `t` and
   // Escape go on from there; or, with none left, back to the list. A thread opened from
@@ -2170,7 +2183,7 @@ export function createFloatingPanel({
             (left && rowKey(node) === routeKey(left)) ||
             (thread && rowOf(node, thread.id)),
         );
-      const at = row ?? (left ? view : leaveReply ? leaf : null);
+      const at = row ?? (left || place ? view : leaveReply ? leaf : null);
       if (at) still.handoff(() => focusDestination(at, "return"));
       return Promise.resolve(drawn).then(() => {
         if (!still() || shownView() !== view) return;

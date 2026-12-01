@@ -23,7 +23,6 @@
 !/browser/runtime/panel/page-keys/page.js
 !/browser/runtime/panel/page-keys/status-context.js
 !/browser/runtime/panel/page-keys/touch-controls.js
-!/browser/runtime/panel/page-layout.js
 !/browser/runtime/panel/page-status.js
 !/browser/runtime/panel/queue-title.js
 !/browser/runtime/panel/queue-walk.js

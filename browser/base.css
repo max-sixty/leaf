@@ -304,7 +304,7 @@
  * not become a containing block, and the head's room pads it, which the live body's
  * minimum (below) fills the window with only at border-box. It is the shell, the
  * inline-size container a narrow column and a widget's `100cqi` ask (`lf-shell`,
- * panel/page-layout.js). */
+ * panel/page-geometry.js). */
 body {
   position: static !important;
   box-sizing: border-box !important;

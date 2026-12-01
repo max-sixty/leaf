@@ -115,7 +115,7 @@ export function createDesignMode({
   // resize, the page's markup changing under it (legendMoves — a diagram finishing its
   // draw, a details opening, a card dragged), and a size changing with no mutation to
   // say so (legendSizes — an image landing inside an element, a font swapping in). The
-  // shell observer in page-layout hears the body's own size and margin motion and sends
+  // shell observer in page-geometry hears the body's own size and margin motion and sends
   // them through pageShifted too. Coalesced to a frame off those
   // doors; the mode change paints in place, so the class and the legend land together.
   //

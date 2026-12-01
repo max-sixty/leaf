@@ -133,7 +133,6 @@ const forbiddenClosures = Object.fromEntries([
     "annotations/anchor-controls.js",
     "annotations/anchor-paint.js",
     "features/anchor-travel.js",
-    "panel/page-layout.js",
     "annotations/annotation-overlay/composing/drawing-paint.js",
     "annotations/annotation-overlay/margin-layout.js",
     "panel/page-geometry.js",

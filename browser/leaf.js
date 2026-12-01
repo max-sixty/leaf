@@ -121,7 +121,6 @@ import {
   legendRoot,
 } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
-import { createPageLayout } from "./runtime/panel/page-layout.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import {
   annotationsHidden,
@@ -170,7 +169,7 @@ import {
   reflectFirstScopes,
   reflectKeys,
 } from "./runtime/dom/keyboard/scopes.js";
-import { mountRepaint, repaint, repaintPage } from "./runtime/dom/repaint.js";
+import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
 import {
   createNavigation,
@@ -237,8 +236,6 @@ async function boot() {
 
   /** @type {ReturnType<typeof mountApplication<ReturnType<typeof import("./runtime/annotations/annotation-overlay/index.js").createMarginProjection>>>} */
   let app;
-  /** @type {ReturnType<typeof createPageLayout>} */
-  let layout;
   /** @type {ReturnType<typeof createPageMapDialog>} */
   let pageMapDialog;
   /** @type {ReturnType<typeof createObligationView>} */
@@ -342,6 +339,8 @@ async function boot() {
     legendScrolled: designMode.legendScrolled,
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     refreshActionBar: () => responseSurface.refreshFab(),
+    scheduleThreadPreviewPosition: () => app.overlay?.scheduleThreadPreviewPosition(),
+    syncReactLayout: () => reactions.syncReactLayout(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -392,7 +391,7 @@ async function boot() {
     midComposition: (...args) => app.midComposition(...args),
     hasPending: () => app.hasPending(),
     readAndApply: (...args) => app.readAndApply(...args),
-    syncLayout: () => layout.syncLayout(),
+    syncLayout: () => pageGeometry.refreshLayout(),
     captureRetainedCurrentLocation: captureChrome,
     /** @param {ReturnType<typeof captureChrome>} location */
     restoreRetainedCurrentLocation: async (location) => {
@@ -638,14 +637,6 @@ async function boot() {
     visibleTargets: targets.visibleTargets,
     openComposerWithMedia: responseSurface.openComposerWithMedia,
   });
-
-  layout = createPageLayout({
-    scheduleThreadPreviewPosition: app.overlay?.scheduleThreadPreviewPosition,
-    syncReactLayout: reactions.syncReactLayout,
-    refreshFab: responseSurface.refreshFab,
-    pageShifted: pageGeometry.pageShifted,
-    repaintPage,
-  });
   // The sample host binds to this child's owners, rather than importing another
   // window's runtime. This capability is ready before the child presents.
   if (document.documentElement.lfSample) {
@@ -704,10 +695,13 @@ async function boot() {
     stepReading: navigation.stepReading,
     readingStepAt,
   });
-  const currentLocationPainters = {
-    markHere: items.markHere,
-    paintCurrentLocation: () => anchorPaint.paintCurrentLocation(),
-    paintSelectedMarginEntries: () =>
+  const liveRepaintPainters = [
+    // Head: reflect newly registered scopes before any register reader runs.
+    reflectFirstScopes,
+    // Current location, margin selection, touch stand-ins, close requests and status.
+    items.markHere,
+    () => anchorPaint.paintCurrentLocation(),
+    () =>
       app.overlay?.paintSelectedMarginEntries([
         { kind: "on-me", target: items.currentLocationIn() },
         {
@@ -717,14 +711,17 @@ async function boot() {
       ]),
     paintTouchControls,
     paintCloseRequests,
-    paintStatusContext: () => paintStatusContext(goToSequence.goToStatus),
-    paintGoToHints: goToSequence.paintGoToHints,
-    paintTargetPickerHints: targets.paintTargetPickerHints,
-    paintCommandHints: commandHints.paint,
+    () => paintStatusContext(goToSequence.goToStatus),
+    // Contextual entry hints and resting comment box.
+    inputs.publishInputHint,
+    responseSurface.restFab,
+    // Key chips and control bindings, ending with the page-wide key reflection tail.
+    goToSequence.paintGoToHints,
+    targets.paintTargetPickerHints,
+    commandHints.paint,
     paintCoreControls,
-    publishInputHint: inputs.publishInputHint,
-    restFab: responseSurface.restFab,
-  };
+    reflectKeys,
+  ];
 
   if (!offlineInteractive) {
     // A served page's bootstrap adopted the chrome's sheet for the first paint, with the
@@ -779,7 +776,6 @@ async function boot() {
       targetPickerHintLayer,
     );
     app.mountRead();
-    layout.mountLayoutObservers();
     goToSequence.mountGoToSequence();
     mountCommandReference({
       beforeOpening: () => {
@@ -787,13 +783,7 @@ async function boot() {
         reactions.setReact(false);
       },
     });
-    mountRepaint({
-      ...currentLocationPainters,
-      reflectFirstScopes,
-      reflectKeys,
-      syncLayout: layout.syncLayout,
-      pageShifted: pageGeometry.pageShifted,
-    });
+    mountRepaint(liveRepaintPainters);
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
@@ -801,13 +791,13 @@ async function boot() {
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
-    mountRepaint({
-      publishInputHint: inputs.publishInputHint,
-      paintCloseRequests,
-      paintCoreControls,
+    mountRepaint([
       reflectFirstScopes,
+      paintCloseRequests,
+      inputs.publishInputHint,
+      paintCoreControls,
       reflectKeys,
-    });
+    ]);
   }
   // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
   mountPreviews(chromeRoot);
@@ -967,7 +957,6 @@ async function boot() {
       onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
     });
     if (!offlineInteractive) {
-      layout.syncLayout();
       items.buildBulkAnswers();
       items.syncObligations();
     }

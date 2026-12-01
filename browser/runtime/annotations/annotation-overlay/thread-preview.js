@@ -1372,8 +1372,15 @@ export function createThreadPreview({
         after: [previewClose],
       }),
       // A send from the card is the user's change joining the stream the card shows
-      // (dom/box-motion.js, "send"), read before the send draws.
-      reply: { options: { sending: following.stream } },
+      // (dom/box-motion.js, "send"), read before the send draws. Draft edits — words,
+      // newlines, pasted pictures, or clearing the box — change `keptLine` and the
+      // card's cap in the same frame rather than waiting for ResizeObserver delivery.
+      reply: {
+        options: {
+          sending: following.stream,
+          onChange: scheduleThreadPreviewPosition,
+        },
+      },
       // The card caps its transcript, which scrolls the thread's messages.
       scroller: (transcript) => transcript,
       endNewsMoves: () => endNewsMoves(session),
@@ -1588,11 +1595,7 @@ export function createThreadPreview({
         scheduleThreadPreviewPosition();
       const row =
         left && under(left, preview) && closestAcross(left, ".lf-thread-reply");
-      if (row && !(node && under(node, row))) {
-        /** @type {HTMLTextAreaElement | null} */
-        const field = row.querySelector(REPLY_BOX);
-        if (!field?.value) scheduleThreadPreviewPosition();
-      }
+      if (row && !(node && under(node, row))) scheduleThreadPreviewPosition();
     });
     declareOffFlowSurface(preview, {
       standing: standingThreadPreview,

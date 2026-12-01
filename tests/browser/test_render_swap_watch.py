@@ -657,7 +657,12 @@ def test_a_departure_reads_no_style_before_the_page_closes_its_arrival(browser):
     arrives, as Leaf restores a fold the tab kept, never draws the disclosure open, so
     its closing transition never runs. Before Leaf presents (`data-lf-entry`), the
     watch reads no style for the departure in between, which would give the disclosure
-    an open style to transition from."""
+    an open style to transition from.
+
+    Chrome dispatches no transition events for `::details-content` and leaves its
+    transitions out of `getAnimations()`, so the test reads the size instead: the
+    transition holds the open size (`step-end`) far longer than any runner takes to
+    measure it."""
     page = browser.new_page()
     page.goto(
         "data:text/html,"
@@ -665,7 +670,8 @@ def test_a_departure_reads_no_style_before_the_page_closes_its_arrival(browser):
             "<!doctype html><style>"
             "details { interpolate-size: allow-keywords }"
             "details::details-content { block-size: auto; overflow: clip;"
-            " transition: block-size 1s, content-visibility 1s allow-discrete }"
+            " transition: block-size 1000s step-end,"
+            " content-visibility 1000s allow-discrete }"
             "details:not([open])::details-content { block-size: 0 }"
             '</style><script data-lf-entry></script><div id="list"><p id="old">Old</p>'
             '</div><button id="swap">Swap</button><script>'

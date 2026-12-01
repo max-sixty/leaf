@@ -376,7 +376,7 @@ export function createThreadPreview({
   previewNext.setAttribute("data-lf-carry", "next");
   // Open in panel moves the card's thread into the floating panel's view of it, which
   // reads a long thread wider than the card's room beside the column, and chooses the
-  // panel for the threads after it (panel/floating-panel.js, `openThread`), which its
+  // panel for the threads after it (panel/panel-thread-controller.ts, `openThread`), which its
   // preview says. The card closes, so one thread stands open, and the view's Show on page comes
   // back. It is the card's press that moves its thread (`lf-thread-move`,
   // records/thread/selectors.js), which `p` presses (records/thread/landing.js).
@@ -610,9 +610,9 @@ export function createThreadPreview({
         )
           return;
         width = wide;
-        const shown = [...transcript.querySelectorAll(":scope > .lf-msg")].filter(
-          (message) => !(message as HTMLElement).hidden,
-        ).length;
+        const shown = [
+          ...transcript.querySelectorAll<HTMLElement>(":scope > .lf-msg"),
+        ].filter((message) => !message.hidden).length;
         const shape = `${wide} ${shown}`;
         if (overflows || shape !== decided)
           keeps(transcript, "data-lf-overflows", overflows ? "" : null);

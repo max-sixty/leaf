@@ -19,7 +19,7 @@
    A registered primary reader is asked first. Its `open(key, request)` may decline,
    returning false: Leaf's own chrome, the floating panel, declines a thread about a
    passage under the cards choice, which opens beside its passage, and takes it under
-   the panel's (panel/floating-panel.js, `reveal`). A message whose widgets the primary holds
+   the panel's (panel/panel-thread-controller.ts, `reveal`). A message whose widgets the primary holds
    goes there even where it declines (messages.js, `authoredHolders`). A part the
    primary declined uses the page's nearest drawing of its thread: the outlet a widget
    seats it in (surfaces.js, `surfaceFocusTarget`), whose Resolved disclosure opens for

@@ -14,16 +14,17 @@ import { LAYOUT } from "../../lib/widget-events.js";
 import { signal } from "/vendor/signals-core.js";
 
 import {
-  contextAround,
-  pageMatches,
   pageReadingVersion,
   readingHolding,
   quoteFrom,
-  rangeOf,
+} from "../../readings/passages.js";
+import {
   passageStart,
+  rangeOf,
   segmentPieces,
   segmentsBox,
-} from "../../readings/passages.js";
+} from "../../readings/passage-geometry.js";
+import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import { shownBox } from "../../dom/geometry.js";
 import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -62,9 +63,9 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { scrollToPassage } from "../../features/anchor-travel.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Signal } from "@preact/signals-core";
 import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
@@ -186,7 +187,6 @@ type Match = Segment[];
 type PlacementReading = ReturnType<typeof keyBadgePlacement>;
 type PickerTarget = AimTarget;
 export type TargetPickerOptions = {
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
   commentOnTarget: (target: PickerTarget) => unknown;
   updateFab: () => unknown;
   readTargets: () => PickerTarget[];
@@ -203,7 +203,6 @@ const WORD = /[\p{L}\p{N}]/u;
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,
@@ -225,7 +224,7 @@ export function createTargetPicker({
   let matchesIn: number | null = null; // the page reading `matches` were found in (`pageReadingVersion`)
   let matchesFor = ""; // the query they match
   let active = -1;
-  // A search's matches arrive a slice at a time (readings/passages.js, `pageMatches`): the first
+  // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
   // slice in the task the query changed in, each later one in a task of its own, so no
   // search holds the page while it reads documents the page hasn't read or checks a
   // million matches. `matches` holds what has arrived, in reading order. Its signal

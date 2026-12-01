@@ -58,8 +58,8 @@
    The walk carries its context down (`enter`): each element states once whether it
    starts chrome, silence, generated words, a block or a passage cell, rather than each
    text node climbing to ask. `pageText` indexes back from its string by segment
-   (`rawStart`), and `pointAt` is the one way from a position in `raw` to a node and
-   offset.
+   (`rawStart`), and `pointAt` (readings/segment-text.js) is the one way from a position
+   in `raw` to a node and offset.
 
    `GENERATED` is `.lf-ui, [data-lf-gen]`. It marks words that are not authored.
    `data-lf-said` is nearer than `.lf-ui` and declares that a label inside
@@ -83,13 +83,22 @@
    runtime-owned surfaces and widget apparatus, and its comment says which hole
    each half alone leaves.
 
-   A quote's copies are found in the reading's letters (`spell`, `scan`), kept with the
-   reading: a few quotes by the platform's string search, many by one automaton over
-   every quote's spelling, in time with the page however long or many the quotes, so the
-   stored quote is never truncated: it is the passage the user selected. The copies of
-   the quotes anchor placement keeps are carried from one reading to the next through
-   the span the two differ in (`carry`), so a change to the page is searched only around
-   it. An anchor asked of a reading again has the answer it had (`findQuote`).
+   A quote's copies are found in the reading's letters (`spell`, `scan` in
+   readings/quote-search.js), kept with the reading: a few quotes by the platform's
+   string search, many by one automaton over every quote's spelling, in time with the
+   page however long or many the quotes, so the stored quote is never truncated: it is
+   the passage the user selected. The copies of the quotes anchor placement keeps are
+   carried from one reading to the next through the span the two differ in (`carry` in
+   readings/quote-search.js), so a change to the page is searched only around it. An
+   anchor asked of a reading again has the answer it had (`findQuote`).
+
+   Sibling modules under `readings/` own the pure sub-engines over these segments and
+   readings: `segment-text.js` normalizes segments into prose or lines and maps raw
+   coordinates and cached word windows; `quote-search.js` owns letter spelling, the
+   Aho–Corasick automaton, incremental carry, and exact-context quote matching;
+   `passage-geometry.js` maps segments to DOM Ranges and rendered line boxes; and
+   `passage-search.js` owns live user search (`pageMatches`) and display context
+   (`contextAround`).
 
    Shadow trees: only open roots declared through `shadow` join the page reading;
    any other root is opaque, and its host reads by its light children (`walk`).
@@ -113,9 +122,19 @@
    content. */
 
 import {
-  isNode,
+  alongClimb,
   closestAcross,
+  composedParentNode,
+  eachRenderedElement,
+  isElement,
+  isHTML,
+  isNode,
+  isShadowRoot,
+  isText,
+  renderedParent,
   shadowHost,
+  skipper,
+  treesUnder,
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
@@ -137,19 +156,6 @@ import {
   refuseShadowRoot,
   queryAllUnder,
 } from "../dom/shadow.js";
-import {
-  alongClimb,
-  composedParentNode,
-  drawn,
-  eachRenderedElement,
-  isElement,
-  isShadowRoot,
-  isText,
-  isHTML,
-  renderedParent,
-  skipper,
-  treesUnder,
-} from "../lib/shadow-tree.js";
 import { decisionFor, registry, upgrades } from "../state/registry.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
@@ -158,27 +164,19 @@ import {
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { presentDocument, readPart } from "../state/semantic-state.js";
-import {
-  CLOSING,
-  COLLAPSE,
-  COLLAPSE_CHARS,
-  CONTEXT,
-  OPENING,
-  PHRASING,
-  TEXT_BLOCK,
-  marks,
-} from "../state/kernel-facts.js";
-import { textUnits } from "../lib/text-alignment.js";
-import { excerptWords } from "../lib/words.js";
-import { union } from "../dom/rect.js";
+import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
-
-
-
-
-
-
-
+import {
+  EDGE,
+  cut,
+  firstPassing,
+  linesFrom,
+  neighbourhood,
+  readSegments,
+  spacedFrom,
+  spanOf,
+} from "./segment-text.js";
+import { createQuoteIndex, eachPlace } from "./quote-search.js";
 
 
 
@@ -1105,25 +1103,6 @@ const beforePoint = (node      , container      , offset        ) => {
     ? readingOrder(node, next) < 0
     : readingUnder(node, container) || readingOrder(node, container) < 0;
 };
-// The first index from `from` whose item passes `test`, where `test` fails for every
-// item before that index and passes for every one after it. The reading holds its
-// segments, and the frame its marks, in `readingOrder`, so a test of whether one falls
-// after a point in that order has this form, and a binary search answers it in about
-// twenty comparisons on a page of two million segments.
-function firstPassing   (
-  items              ,
-  test                      ,
-  from         = 0,
-) {
-  let lo = from;
-  let hi = items.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (test(items[mid]     )) hi = mid;
-    else lo = mid + 1;
-  }
-  return lo;
-}
 
 // The page reading's segments a range covers, in reading order, clipped to where it
 // starts and ends: in each piece it touches, from the first segment that is not before
@@ -1201,132 +1180,11 @@ export const blockAt = (node             ) => {
 // else the element holding the text (the walk refuses text with none).
 export const segmentBlock = (segment         ) =>
   segment.block ?? segment.node.parentElement;
-// Whether the reading reads a space between two runs of words: a line break between
-// them, or their being read in different elements (`enter`, `words`). passages.py reads
-// the same.
-const spacedFrom = (segment         , previous         ) =>
-  Boolean(segment.breakBefore) || segment.words !== previous.words;
-// Whether the words the reading shows have a space between two runs: where it reads one
-// (`spacedFrom`), and at an edge where two elements outside any text block meet, as a
-// chip meets its title or a label its value, which a page most often draws apart. No
-// space goes before a closing mark or after an opening one, so
-// `<strong>Leave it</strong>; the send` reads "Leave it; the send"
-// (`$passages.why-closing-and-opening`). An edge inside a text block shows as nothing,
-// as `set<em>up</em>` reads "setup". A quote of either spelling resolves the same
-// (`scan`), and passages.py shows the same (`_write`).
-const shownApart = (segment         , previous         ) =>
-  spacedFrom(segment, previous) ||
-  ((segment.textBlock ?? segment.node.parentElement) !==
-    (previous.textBlock ?? previous.node.parentElement) &&
-    !CLOSING.has(segment.node.data[segment.start] ?? "") &&
-    !OPENING.has(previous.node.data[previous.end - 1] ?? ""));
-const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 
-
-
-
-
-// The normalized reading and, when requested, one DOM span for each character in it.
-// A block boundary or explicit line break contributes the same collapsed space as
-// authored whitespace, mapped to the start of the segment after it. Text and its DOM
-// route come from this one walk,
-// so a consumer that paints a reading cannot disagree with `quoteFrom` about its words.
-// `visit` hears where each character stands and how much text precedes it, before the
-// character is read: a space a collapsed run or a block's edge leaves goes in ahead of the
-// next word, so it falls after that word's place. `after` continues a reading past the
-// segment it names: the first segment's edge is weighed against it, and whitespace at the
-// start owes a space as it would with words behind it. Where none stand behind, that space
-// is at the reading's start, which a reader of a span drops.
-
-
-
-
-
-
-
-
-
-
-function readSegments(
-  segments                    ,
-  mapCharacters         ,
-  visit        ,
-  after          ,
-) {
-  let text = "";
-  const units             = [];
-  let pendingSpace                                              = null;
-  const push = (character        , start           , end           ) => {
-    if (COLLAPSIBLE.test(character)) {
-      if (text || after)
-        pendingSpace = pendingSpace
-          ? { start: pendingSpace.start, end }
-          : { start, end };
-      return;
-    }
-    if (pendingSpace) {
-      text += " ";
-      if (mapCharacters) units.push({ text: " ", ...pendingSpace });
-      pendingSpace = null;
-    }
-    text += character;
-    if (mapCharacters) units.push({ text: character, start, end });
-  };
-  let previous = after;
-  for (const seg of segments) {
-    if (previous && shownApart(seg, previous)) {
-      const point = { node: seg.node, offset: seg.start };
-      push(" ", point, point);
-    }
-    let offset = seg.start;
-    for (const character of seg.node.data.slice(seg.start, seg.end)) {
-      const end = offset + character.length;
-      visit?.(seg.node, offset, text.length);
-      push(character, { node: seg.node, offset }, { node: seg.node, offset: end });
-      offset = end;
-    }
-    previous = seg;
-  }
-  return mapCharacters ? { text, units } : text;
-}
 export const quoteFrom = (segments                    , visit        ) =>
   readSegments(segments, false, visit);
 export const readingFrom = (segments                    ) =>
   readSegments(segments, true);
-// Cutting one to length is the caller's business and always by code point: half a surrogate
-// pair is a character no UTF-8 file can hold, and a quote is written to one.
-const cut = (text        , from        , to        ) =>
-  [...text].slice(from, to).join("");
-
-// Copyable words use the same segments as prose, with the walk's computed line
-// boundaries and whitespace. They need no DOM-coordinate map; quote readings above
-// keep their own normalization unchanged.
-function linesFrom(segments                    ) {
-  let text = "";
-  let separator = "";
-  for (const segment of segments) {
-    if (segment.lineBefore && text)
-      separator = segment.lineBefore === "\n" || separator === "\n" ? "\n" : "\t";
-    const { whiteSpace } = segment;
-    const collapses =
-      whiteSpace === "preserve" || whiteSpace === "break-spaces"
-        ? null
-        : whiteSpace === "preserve-breaks"
-          ? /[\t\r\f ]/
-          : /[\t\n\r\f ]/;
-    for (const character of segment.node.data.slice(segment.start, segment.end)) {
-      if (collapses?.test(character)) {
-        if (text && !text.endsWith("\n")) separator ||= " ";
-        continue;
-      }
-      if (whiteSpace === "preserve-breaks" && character === "\n" && separator === " ")
-        separator = "";
-      text += separator + character;
-      separator = "";
-    }
-  }
-  return text;
-}
 
 // What an element says, read the way this file reads the page everywhere else. A widget
 // wanting the words in one of its own slots asks for them here rather than through
@@ -1423,386 +1281,6 @@ export function drawsWithin(element         , visibility          = true) {
 // the row's name.
 export const named = (el      ) => quoteFrom(textNodesUnder(el, "named"));
 
-// A passage as one Range: what selects it, and what tells two passages' bounds apart.
-// Both ends of a Range stand in one tree, so a passage that runs into a shadow tree, as
-// the words of a declared stage stand at their host's place in the page's string, makes
-// a range that collapses onto its end (DOM, "set the start or end"). What a passage's
-// words are drawn in is its segments' own lines (`segmentLines`).
-export function rangeOf(segments                    ) {
-  const first = segments[0];
-  const last = segments.at(-1);
-  if (!first || !last)
-    throw new RangeError("A passage range needs at least one segment");
-  const range = document.createRange();
-  const [startNode, startOffset] = segmentBounds(first);
-  const [, , endNode, endOffset] = segmentBounds(last);
-  range.setStart(startNode, startOffset);
-  range.setEnd(endNode, endOffset);
-  return range;
-}
-// Where a segment's range starts and ends: around its characters in their text node,
-// unless what draws them is another tree. A host whose shadow root no entry declares is
-// read by its light children (`walk`), and its tree may draw words it slots nowhere as
-// something else, as a typeset formula draws its LaTeX as MathML (formulas.js); words
-// drawn so have no box of their own, so their range stands at the host's edges, and
-// holds the drawing that shows them.
-export function segmentBounds({
-  node,
-  start,
-  end,
-}         )                               {
-  const host = node.parentElement;
-  const parent = host?.parentNode;
-  if (!host?.shadowRoot || !parent || node.assignedSlot || declaredRoot(host))
-    return [node, start, node, end];
-  const at = Array.prototype.indexOf.call(parent.childNodes, host);
-  return [parent, at, parent, at + 1];
-}
-// A passage's pieces in order: each segment, the block holding its words
-// (`segmentBlock`) and the lines it is drawn in, wherever it stands, in the page's tree
-// or a shadow tree. What clips a passage's lines, stands a mark over them or tells
-// whether a point is on them reads each piece against its own block, since a passage
-// runs across blocks and into shadow trees.
-export const segmentPieces = (segments                    ) =>
-  segments.map((segment) => ({
-    segment,
-    block: segmentBlock(segment),
-    lines: [...rangeOf([segment]).getClientRects()],
-  }));
-// Whether a character's box stands on a line after `line`, as lines follow one another
-// along the block axis of the writing mode they are set in: down the page, or across
-// it from the right or from the left.
-const lineBelow = (box         , line         ) => box.top >= line.bottom;
-const lineLeft = (box         , line         ) => box.right <= line.left;
-const lineRight = (box         , line         ) => box.left >= line.right;
-const LINE_AFTER                                   = {
-  "vertical-rl": lineLeft,
-  "sideways-rl": lineLeft,
-  "vertical-lr": lineRight,
-  "sideways-lr": lineRight,
-};
-// Where a passage starts: the first line the browser draws it on, which a passage is
-// travelled to and asked whether it shows by, so a passage taller than the window, or
-// one whose end alone shows, as one running into a shadow stage far below its start, is
-// brought to where it is read from, and the whole of that line, a panel covering part
-// of it included. Search, thread travel and the comment box all go there. Words the
-// page draws no box for, as hidden ones, start no line. The line runs on through the
-// segments after the first drawn one, as one set in an inline element of its own, until
-// a character stands on a line after it, found in each segment by halving it a
-// character's box at a time; it stops at a shadow root's edge, since a range is one
-// tree's.
-export function passageStart(segments                    )            {
-  const drawn = segments.findIndex((segment) =>
-    [...rangeOf([segment]).getClientRects()].some((box) => box.width || box.height),
-  );
-  const at = Math.max(0, drawn);
-  const first = segments[at];
-  if (!first) return [];
-  const character = (segment         , offset        ) =>
-    rangeOf([{ ...segment, start: offset, end: offset + 1 }]).getBoundingClientRect();
-  const mode = first.node.parentElement
-    ? getComputedStyle(first.node.parentElement).writingMode
-    : "horizontal-tb";
-  const below = LINE_AFTER[mode] ?? lineBelow;
-  const line = character(first, first.start);
-  // A character the page draws no box for, as a hidden one, stands on no later line.
-  const after = (box         ) => Boolean(box.width || box.height) && below(box, line);
-  const root = first.node.getRootNode();
-  const start            = [];
-  for (const segment of segments.slice(at)) {
-    const opening = segment === first;
-    if (!opening && segment.node.getRootNode() !== root) break;
-    if (!opening && segment.end > segment.start)
-      if (after(character(segment, segment.start))) break;
-    let low = opening ? segment.start + 1 : segment.start;
-    for (let high = segment.end; low < high;) {
-      const mid = (low + high) >> 1;
-      if (after(character(segment, mid))) high = mid;
-      else low = mid + 1;
-    }
-    start.push({ ...segment, end: low });
-    if (low < segment.end) break;
-  }
-  return start;
-}
-// The lines a passage's words are drawn in, all its pieces' in order.
-export const segmentLines = (segments                    ) =>
-  segmentPieces(segments).flatMap((piece) => piece.lines);
-// The box around them, as `Range.getBoundingClientRect` gives one tree's range: around
-// the lines with an area, else the first.
-export function segmentsBox(segments                    ) {
-  const lines = segmentLines(segments);
-  const drawn = lines.filter((line) => line.width || line.height);
-  const box = union(drawn.length ? drawn : lines.slice(0, 1));
-  return box ? new DOMRect(box.left, box.top, box.width, box.height) : new DOMRect();
-}
-
-// Find `quote` among `segments`; returns the segments it covers, or none. The quote's own
-// whitespace is treated as elastic and the page's is not, which is the asymmetry the
-// problem actually has. The same passage gets written down with a break where the source
-// wrapped it, with one where the rendering broke a block, and with none where two blocks
-// abut, so a gap in the quote has to match any gap in the page or none at all — otherwise
-// every producer has to agree on whitespace, and that agreement is the one this file kept
-// getting wrong. The converse is not true: where the quote runs two words together the
-// page may not, or a short quote starts matching inside longer words — "never" finding the
-// tail of "on every", in a different paragraph.
-// So a gap has to match whitespace: the page's own, or the space the reading reads
-// where a block ends or a line breaks (`quoteFrom`), which the raw text holds as one.
-// An inline element's boundary is not a gap — `<span>one</span><span>two</span>` reads
-// `onetwo`, as the file's reading does — but it leaves no character behind and may fall
-// anywhere, so the raw text holds an edge for it, which a gap may run through and which
-// may fall between the characters of a single word: `<strong>bold</strong>text` reads as
-// one word and is quoted as one. Without that floor a gap could match nothing at all,
-// so "set up" would find "setup" in an earlier sentence and anchor there for good.
-const EDGE = "\u0000"; // no document holds one, so it can't collide with page text
-// A quote names text, not a place, and a page is free to say the same thing twice. Where it
-// does, the words on either side decide which occurrence was meant. A unified diff holds
-// the same line on both sides by construction, so without this, commenting on a fixed line
-// would mark the broken one — the user's objection attached to the code they were objecting
-// to, and stored that way. Section scoping cannot reach it, because both sides of a diff
-// live under one id. Context rather than an offset: an offset goes stale silently when the
-// page is revised, while neighbours can be checked against the page as it now stands — see
-// `holds` for what checking them means, and what it deliberately refuses to do.
-// An anchor carrying none resolves its quote only when it has a
-// single candidate, since there is no evidence that can identify one repeated copy.
-// The way back from the reading to the page is its segments and where each one starts in
-// `raw`: each segment carries its `rawStart` alongside its DOM coordinates,
-// and the one raw character after each segment but the last is an EDGE. Every question
-// of the form "which node and offset is raw[i]" goes through `segmentAt`.
-//
-// The last segment starting at or before `i`, or -1 before the first.
-function segmentAt({ segments }             , i        ) {
-  return firstPassing(segments, (segment) => segment.rawStart > i) - 1;
-}
-// Where raw[i] came from, as `{node, offset, segment}`, or null for an EDGE or a position
-// outside the reading.
-export function pointAt(reading             , i        )               {
-  const segment = reading.segments[segmentAt(reading, i)];
-  if (!segment) return null;
-  const offset = i - segment.rawStart;
-  return offset < segment.end - segment.start
-    ? { node: segment.node, offset: segment.start + offset, segment }
-    : null;
-}
-// The characters of raw[lo..hi) as segments, so a neighbourhood can be read back with the
-// same function that wrote it down. Edges hold no character and are simply absent.
-function spanOf(reading             , lo        , hi        )            {
-  const { segments } = reading;
-  const out = [];
-  let seg;
-  for (let k = Math.max(0, segmentAt(reading, lo)); (seg = segments[k]); k++) {
-    const from = seg.rawStart;
-    if (from >= hi) break;
-    const a = Math.max(lo, from);
-    const b = Math.min(hi, from + seg.end - seg.start);
-    if (b > a)
-      out.push({
-        ...seg,
-        start: seg.start + a - from,
-        end: seg.start + b - from,
-        breakBefore: Boolean(seg.breakBefore && a === from),
-      });
-  }
-  return out;
-}
-// Context identifies a passage only when its neighbours are still exactly what they were.
-// A partial match is not weak evidence for the right copy — it is evidence the page moved
-// on, and acting on it is how a comment ends up somewhere it was never made: a version that
-// rewrites the sentence beside the anchored copy can leave an untouched copy elsewhere
-// matching better, and the comment would follow it there. Demanding the whole stored
-// context prevents that: without one exact contextual match, only a quote with a sole
-// candidate resolves, and repeated candidates resolve to no passage rather than
-// inheriting document order (`resolveAnchor` stands them on their section).
-//
-// Rare, not impossible. The bar is however much was stored, and the capture reads the
-// neighbours out of the reading the search uses: the whole document, where a section is a
-// filter on where a passage may sit, not on what surrounds it, or a datum's own words
-// (`pageText`). So both sides are full except against that reading's ends. Anchors written
-// before context reached past the section carry a side clipped at that edge; they confirm
-// at that shorter bar, which is the bar they were stored under.
-//
-// The bar is what the capture actually produces, not a number picked to fit: across every
-// selection in the shipped examples, an unmodified page confirms its stored context in full.
-//
-// An empty side is the case worth stating, because reading it as an absent constraint is
-// what sends a comment to a copy it was never made on. The capture reads the reading the
-// search reads, so a side comes out empty only where the passage had nothing at all beside
-// it there: the top or bottom of the page or of the datum, the one place no capture can
-// give two sides to. That is not a missing constraint but the tightest one there is, and
-// it is checkable — a candidate confirms it by also having nothing there, which exactly
-// one occurrence does. Refusing to read it that way handed the last copy's mark to the
-// first.
-//
-// A side is read from the words the reading keeps (`wordsBetween`), the words a fresh read
-// of the span gives, until it holds as many code units as `want` — the unit endsWith
-// compares in. Only copies that need telling apart are asked about, but a capture asks
-// about every copy at each width it tries, and the copies of a repeated paragraph agree
-// for thousands of characters before one differs.
-//
-// What a copy's sides were read from is kept on it (`near`), so the index of quotes
-// asks them again only once a change lands there (`carry`).
-//
-// A side's letters (`letters`, `want` less its spaces) are compared first, outward from
-// the copy through raw, and a letter that differs refutes it: the side's words hold the
-// reading's letters there in order and nothing else but spaces, so no read of words can
-// spell `want` past it, and only a change from that letter to the copy can make it. The
-// copies of a word the user selected mostly differ in the letter beside them, so telling
-// 17,000 of them apart costs about as many comparisons rather than reading every word
-// around them.
-const holds = (
-  reading             ,
-  at        ,
-  want        ,
-  letters        ,
-  before         ,
-  copy       ,
-) => {
-  const read = (lo        , hi        ) => {
-    if (copy)
-      copy.near = copy.near
-        ? [Math.min(copy.near[0], lo), Math.max(copy.near[1], hi)]
-        : [lo, hi];
-  };
-  const differs = lettersDiffer(reading.raw, at, letters, before);
-  if (differs) {
-    read(...differs);
-    return false;
-  }
-  const edge = fenceEdge(reading, at, before);
-  // One character is all it takes to refute an empty side, and asking for none would answer
-  // with none: doubling zero never grows.
-  const enough = want.length || 1;
-  for (let raw = 2 * enough; ; raw *= 2) {
-    const lo = before ? Math.max(edge, at - raw) : at;
-    const hi = before ? at : Math.min(edge, at + raw);
-    const there = wordsBetween(reading, lo, hi);
-    if (there.length >= enough || (before ? lo === edge : hi === edge)) {
-      read(lo, hi);
-      if (!want) return there === "";
-      return before ? there.endsWith(want) : there.startsWith(want);
-    }
-  }
-};
-// The raw span from raw place `at` out to the first letter, read away from it, that is
-// not `letters`' letter there, read the same way: before it for the words ahead of a
-// copy, from it for those after. Null where raw spells all of them.
-function lettersDiffer(
-  raw        ,
-  at        ,
-  letters        ,
-  before         ,
-)                          {
-  let i = before ? at : at - 1;
-  for (let k = 0; k < letters.length; k++) {
-    if (before) while (--i >= 0 && kindOf(raw.charCodeAt(i)) !== 0);
-    else while (++i < raw.length && kindOf(raw.charCodeAt(i)) !== 0);
-    const wanted = letters.charCodeAt(before ? letters.length - 1 - k : k);
-    if (i >= 0 && i < raw.length && raw.charCodeAt(i) === wanted) continue;
-    return before ? [Math.max(i, 0), at] : [at, Math.min(i + 1, raw.length)];
-  }
-  return null;
-}
-// The fence a neighbourhood of `at` stops at: the last at or before it, else the reading's
-// start, or the first at or after it, else its end. Fences stand in reading order.
-function fenceEdge({ fences, raw }             , at        , before         ) {
-  let low = 0;
-  let high = fences.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if ((fences[middle]          ) < at) low = middle + 1;
-    else high = middle;
-  }
-  if (!before) return fences[low] ?? raw.length;
-  return fences[low] === at ? at : (fences[low - 1] ?? 0);
-}
-// As much collapsed text as the caller asked for, however much raw text that takes.
-// A fixed raw budget reads less than the capture wrote wherever whitespace runs dense — an
-// indented line inside a <pre> — and the right occurrence then confirms none of its own
-// neighbours.
-//
-// Counted in code points, the unit `cut` slices the window this returns by, so a
-// neighbourhood holding an emoji holds as many characters as it was asked for.
-export function neighbourhood(
-  reading             ,
-  at        ,
-  want        ,
-  before         ,
-) {
-  const edge = fenceEdge(reading, at, before);
-  for (let raw = want * 2; ; raw *= 2) {
-    const lo = before ? Math.max(edge, at - raw) : at;
-    const hi = before ? at : Math.min(edge, at + raw);
-    const text = quoteFrom(spanOf(reading, lo, hi));
-    if ([...text].length >= want || (before ? lo === edge : hi === edge)) return text;
-  }
-}
-// The words of raw[lo..hi) as `quoteFrom` reads its span: the whole reading's words
-// between the two places, less the space ahead of the first.
-function wordsBetween(reading             , lo        , hi        ) {
-  let words = "";
-  for (let k = Math.floor(lo / PIECE); k * PIECE < hi; k++) {
-    const { text, places } = wordsPiece(reading, k);
-    const start = k * PIECE;
-    const from = places[Math.max(lo, start) - start]          ;
-    const to = places[Math.min(hi, start + PIECE) - start]          ;
-    words += text.slice(from, to);
-  }
-  return words.startsWith(" ") ? words.slice(1) : words;
-}
-// The reading's words are kept in pieces of this much raw text, each read the first time
-// something asks for words in it, so a question about a few places reads only around them.
-const PIECE = 4096;
-const readPieces
-
-
-  = new WeakMap();
-// Piece `k`: the words the whole reading has for raw[k·PIECE..(k+1)·PIECE), read from a
-// little before it, and where each raw place in it falls among them, as `visit` hears it.
-function wordsPiece(reading             , k        ) {
-  const { segments, raw } = reading;
-  let pieces = readPieces.get(segments);
-  if (!pieces) readPieces.set(segments, (pieces = new Map()));
-  const kept = pieces.get(k);
-  if (kept) return kept;
-  const lo = k * PIECE;
-  const hi = Math.min(raw.length, lo + PIECE);
-  // The read starts at the last character before the piece and continues the whole reading
-  // after the segment that reading read before it, so it reaches the piece as that reading
-  // does: owing a space or not, after the same block.
-  let held = segmentAt(reading, lo - 1);
-  let last;
-  while ((last = segments[held]) && last.end === last.start) held--;
-  let from = last ? Math.min(lo, last.rawStart + last.end - last.start) - 1 : lo;
-  if (isPair(raw, from - 1)) from -= 1;
-  // A pair the piece's end divides is read whole here, and its second half is the next
-  // piece's start, where the words after the pair begin.
-  const end = isPair(raw, hi - 1) ? hi + 1 : hi;
-  const places = new Int32Array(hi - lo + 1).fill(-1);
-  let node                  ;
-  let base = 0;
-  const visit = (at      , offset        , length        ) => {
-    if (at !== node) base = reading.positions.get((node = at))          ;
-    const place = base + offset - lo;
-    if (place >= 0 && place < places.length) places[place] = length;
-  };
-  const after = segments[segmentAt(reading, from - 1)];
-  const text = readSegments(spanOf(reading, from, end), false, visit, after);
-  // A place that holds no character — an edge between segments, a pair's second half, the
-  // piece's end — falls where the next character does.
-  let next = text.length;
-  for (let i = hi - lo; i >= 0; i--) {
-    const place = places[i]          ;
-    places[i] = next = place < 0 ? next : place;
-  }
-  const piece = { text, places };
-  pieces.set(k, piece);
-  return piece;
-}
-// Whether raw[i] and raw[i + 1] are the two halves of one character.
-const isPair = (raw        , i        ) =>
-  i >= 0 &&
-  /[\uD800-\uDBFF]/.test(raw.charAt(i)) &&
-  /[\uDC00-\uDFFF]/.test(raw.charAt(i + 1));
 // The reading is a function of the document and the user's settlements, so those are
 // what say when it may change. Everything it is built out of is here: the page's words
 // and their shape, the markers those words are read through, the vocabulary the markers
@@ -2204,7 +1682,7 @@ function hear(records                           ) {
   if (!records.length) return;
   const moved = new Set         ();
   const page = pageDocument();
-  const keeping = hearers.size > 0 || index.pieces.size > 0;
+  const keeping = hearers.size > 0 || quoteIndex.hasPieces();
   const written = new Set      ();
   const ids = new Set        ();
   const renamed = new Set         ();
@@ -2295,7 +1773,7 @@ function watchReading() {
 
 
 // What keeps a record of where things stand in the page's words, as anchor placement
-// keeps where each anchor stands (annotations/anchor-placement.js), hears that the page's reading
+// keeps where each anchor stands (records/thread/anchor-placement.js), hears that the page's reading
 // changed, as it happens (`hearPageWords`, `hear`), and reads what changed off the two readings
 // (`quotesChanged`), by the reading's own rules: its text, its edges and fences, and the
 // order its walk puts the page's trees in. It hears what no reading shows besides: the
@@ -2317,8 +1795,7 @@ const NOTHING_CHANGED              = Object.freeze({
   renamed: new Set         (),
 });
 function tellHearers(change             ) {
-  for (const piece of index.pieces.values())
-    for (const node of change.written) piece.rewritten.add(node);
+  quoteIndex.markRewritten(change.written);
   for (const hear of hearers) hear(change);
 }
 // The changes the watcher holds and hasn't yet delivered, heard now, so a reader in the
@@ -2741,7 +2218,7 @@ const frameCollected = () => (framePiece().collected ??= collect(pageDocument(),
 // reads them: a line break waiting at a stretch's edge goes to the next word, wherever it
 // stands, and each part's mark counts the words before it. Each segment is this
 // reading's own, since a reading writes where its segments stand (`indexed`) and the
-// next is told apart from it by comparing the two (`changedSpan`); a frame holding no
+// next is told apart from it by comparing the two (quote-search.js, `changedSpan`); a frame holding no
 // stretch is its own walk's.
 function flatCollected()       {
   if (flat) return flat;
@@ -3147,6 +2624,10 @@ function runsOf(segments                    , marks                     ) {
   runs.push(...marks.slice(m));
   return runs;
 }
+// The frame's part marks in reading order, for readers that interleave parts with the
+// frame's words (`pageMatches` in passage-search.js).
+export const framePartMarks = ()                      => flatCollected().marks;
+
 // Where a passage's segments start and stop in that reading, as [start, stop). A passage
 // is `{node, start, end}` segments and every question about the region it covers is asked
 // in the reading's own coordinates, so the join between the two is one function — the
@@ -3168,205 +2649,7 @@ export function spanIn(
   const start = first ? position(first.node) + first.start : 0;
   return [start, last ? position(last.node) + last.end : start];
 }
-const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// Whether no fence stands strictly inside raw[from..to).
-const withinCell = (text             , from        , to        ) =>
-  fenceEdge(text, from + 1, false) >= to;
 
-// Where a quote's words stand. Its spelling is its letters, its words run together, and
-// the page is spelled alike: each character but whitespace and edges. A copy of the
-// quote stands wherever the page spells it and parts its letters as the quote does: a
-// space or an edge where the quote has a space, and nothing or an edge where it has
-// none. An edge is where two inline elements meet, and only the page's CSS says whether
-// a word ends there, so it reads either way. The places are found in the reading's own letters (`spell`), and each
-// is held to its quote's spaces there (`copyAt`).
-//
-// What a code unit is to a quote: 0 a letter, 1 an edge, 2 whitespace by the rule a
-// quote is split into words by. Each code unit is put to the rule once.
-const unitKinds = new Uint8Array(0x10000).fill(3);
-function kindOf(code        ) {
-  let kind = unitKinds[code];
-  if (kind === 3) {
-    const unit = String.fromCharCode(code);
-    unitKinds[code] = kind = unit === EDGE ? 1 : COLLAPSIBLE.test(unit) ? 2 : 0;
-  }
-  return kind          ;
-}
-const gapAt = (raw        , i        ) => kindOf(raw.charCodeAt(i)) !== 0;
-
-
-// A run of a reading's letters, raw's characters but its gaps (`kindOf`), each word run
-// into the next, and where each STEP-th of them stands in raw (`marks`), so a place
-// among the letters is a place in the reading again by a walk of fewer than STEP
-// letters (`rawAt`). A quote's copies are searched for in the letters as a string, by
-// the platform's string search where the quotes are few (`eachPlace`), and a copy's
-// neighbours are told apart by them first (`holds`). Spelling the 4 MB of a text
-// document takes 15 ms in Chromium and 30 ms in Firefox, against 90 ms for one pass of
-// the automaton over its characters; a whole reading's letters are kept with it
-// (`spelledReading`), and a change spells only around itself (`carry`).
-const STEP = 32;
-// The letters of raw[lo..end), taken out by the platform's own replace, which keeps every
-// code unit as it stands, and the marks counted after.
-const GAPS = new RegExp(`[${EDGE}${COLLAPSE_CHARS}]+`, "g");
-// A quote's or a reading's spelling: its letters, its words run together. Two quotes
-// spelled alike can stand on the same words.
-export const spellingOf = (text        ) => text.replace(GAPS, "");
-function spell(raw        , lo        , end        )          {
-  const spelling = spellingOf(
-    lo === 0 && end === raw.length ? raw : raw.slice(lo, end),
-  );
-  const marks = new Int32Array(Math.ceil(spelling.length / STEP));
-  for (let i = lo, n = 0; n < spelling.length; i++) {
-    const code = raw.charCodeAt(i);
-    if ((unitKinds[code] === 3 ? kindOf(code) : unitKinds[code]) !== 0) continue;
-    if (n % STEP === 0) marks[n / STEP] = i;
-    n += 1;
-  }
-  return { spelling, marks };
-}
-const spellings = new WeakMap                      ();
-function spelledReading(reading             ) {
-  let spelled = spellings.get(reading);
-  if (!spelled)
-    spellings.set(reading, (spelled = spell(reading.raw, 0, reading.raw.length)));
-  return spelled;
-}
-// Where letter `s` of a run spelled from `raw` stands in raw.
-function rawAt(raw        , { marks }         , s        ) {
-  let i = marks[Math.floor(s / STEP)]          ;
-  for (let k = s % STEP; k > 0; k--) while (kindOf(raw.charCodeAt(++i)) !== 0);
-  return i;
-}
-// The raw place just past `count` letters at or after `at`, or raw's end.
-function lettersFrom(raw        , at        , count        ) {
-  let i = at;
-  for (let seen = 0; i < raw.length && seen < count; i++) if (!gapAt(raw, i)) seen += 1;
-  return i;
-}
-// The copy of a quote whose letters start at letter `s` of a run spelled from the
-// reading, where the reading parts them as the quote does: whatever parts each letter
-// from the one before (nothing, an edge or whitespace) is held to the quote's space or
-// none there. Null where it parts them otherwise.
-function copyAt(
-  reading             ,
-  spelled         ,
-  entry            ,
-  s        ,
-)              {
-  const { raw } = reading;
-  let i = rawAt(raw, spelled, s);
-  const from = i;
-  for (let j = 1; j < entry.spelling.length; j++) {
-    let parted = 0;
-    for (let kind; (kind = kindOf(raw.charCodeAt(++i))) !== 0;)
-      if (kind > parted) parted = kind;
-    if (parted === (entry.spaced[j] ? 0 : 2)) return null;
-  }
-  return { from, to: i + 1, fenced: !withinCell(reading, from, i + 1), near: null };
-}
-// An automaton over a set of strings (Aho–Corasick): a trie of their code units, each
-// state's longest proper suffix that is also a state (`fail`), and the nearest such
-// suffix at which a string ends (`link`). One pass over a run of code units then hears
-// every place each string ends in it, copies that overlap included, in time with the
-// run, the strings' total length and the places found, however many of the strings
-// share a start or how many lengths they come in.
-
-
-
-
-
-
-
-// A state's transitions are keyed in one map by the state and the code unit together.
-const edgeKey = (state        , code        ) => state * 0x10000 + code;
-function automatonOf   (strings                                )               {
-  const edges = new Map                ();
-  const [fail, link, parent, code, depth] = [[0], [0], [0], [0], [0]];
-  const ends                 = [null];
-  for (const [string, entry] of strings) {
-    let state = 0;
-    for (let t = 0; t < string.length; t++) {
-      const unit = string.charCodeAt(t);
-      let next = edges.get(edgeKey(state, unit));
-      if (next === undefined) {
-        next = fail.length;
-        edges.set(edgeKey(state, unit), next);
-        fail.push(0);
-        link.push(0);
-        ends.push(null);
-        parent.push(state);
-        code.push(unit);
-        depth.push((depth[state]          ) + 1);
-      }
-      state = next;
-    }
-    (ends[state] ??= []).push(entry);
-  }
-  // Each state's suffix links from those of the states above it, shallowest first.
-  const states = [...fail.keys()].slice(1);
-  states.sort((a, b) => (depth[a]          ) - (depth[b]          ));
-  for (const state of states) {
-    const unit = code[state]          ;
-    let suffix = 0;
-    for (let at = parent[state]          ; at !== 0;) {
-      at = fail[at]          ;
-      const next = edges.get(edgeKey(at, unit));
-      if (next !== undefined) {
-        suffix = next;
-        break;
-      }
-    }
-    fail[state] = suffix;
-    link[state] = ends[suffix] ? suffix : (link[suffix]          );
-  }
-  return { edges, fail, link, ends, depth };
-}
-// Every place in a run of code units where one of an automaton's strings starts: its
-// entry, and the place of its first code unit.
-function runAutomaton   (
-  { edges, fail, link, ends, depth }              ,
-  length        ,
-  codeAt                       ,
-  take                                   ,
-) {
-  let state = 0;
-  for (let t = 0; t < length; t++) {
-    const unit = codeAt(t);
-    for (;;) {
-      const next = edges.get(edgeKey(state, unit));
-      if (next !== undefined) {
-        state = next;
-        break;
-      }
-      if (state === 0) break;
-      state = fail[state]          ;
-    }
-    for (let at = ends[state] ? state : link[state]; at; at = link[at])
-      for (const entry of ends[at] ?? []) take(entry, t + 1 - (depth[at]          ));
-  }
-}
-// Every place each of `strings` starts in `text`, copies that overlap included, with the
-// entry it came with, each string's in order. A few strings are each found by the
-// platform's string search, which in the 3.3 million letters of a 4 MB text document
-// takes under 1 ms a string, against 60 to 90 ms for one pass of an automaton; more are
-// found by one pass of an automaton over them all (`automaton`, built where none is
-// handed in), so finding many strings costs the text and the strings, not their product.
-const FEW = 32;
-function eachPlace   (
-  text        ,
-  strings                                   ,
-  take                                   ,
-  automaton                     = () => automatonOf(strings),
-) {
-  if (strings.length > FEW) {
-    runAutomaton(automaton(), text.length, (t) => text.charCodeAt(t), take);
-    return;
-  }
-  for (const [string, entry] of strings)
-    if (string)
-      for (let at = text.indexOf(string); at >= 0; at = text.indexOf(string, at + 1))
-        take(entry, at);
-}
 export function findEach(
   text        ,
   strings                  ,
@@ -3381,193 +2664,6 @@ export function findEach(
   return found;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-// A quote's spelling, and which of its letters a space stands before.
-function quoteEntry(quote        )                    {
-  const words = quote.split(COLLAPSE).filter(Boolean);
-  if (!words.length) return null;
-  const spelling = words.join("");
-  const spaced = new Uint8Array(spelling.length);
-  let at = 0;
-  for (const word of words.slice(0, -1)) spaced[(at += word.length)] = 1;
-  return { quote, spelling, spaced, copies: [], changedAt: 0 };
-}
-const spellingsOf = (entries                      ) =>
-  [...entries].map((entry) => [entry.spelling, entry]         );
-const quotesAutomaton = (entries                      )                        =>
-  automatonOf(spellingsOf(entries));
-const widestOf = (entries                      ) => {
-  let widest = 0;
-  for (const { spelling } of entries) widest = Math.max(widest, spelling.length);
-  return widest;
-};
-// Every copy of `entries`' quotes that starts in raw[lo..hi): each place the page spells
-// a quote and parts its letters as the quote does, and whether a fence parts it. The
-// whole reading is searched in its kept letters, a span of it in letters spelled from
-// the span on to as many letters past it as the widest quote holds.
-/** @param automaton the automaton over `entries` */
-function scan(
-  reading             ,
-  entries                       ,
-  lo        ,
-  hi        ,
-  take                                         ,
-  automaton                              ,
-) {
-  const { raw } = reading;
-  const spelled =
-    lo === 0 && hi >= raw.length
-      ? spelledReading(reading)
-      : spell(raw, lo, lettersFrom(raw, hi, widestOf(entries)));
-  eachPlace(
-    spelled.spelling,
-    spellingsOf(entries),
-    (entry, s) => {
-      const copy = copyAt(reading, spelled, entry, s);
-      if (copy && copy.from < hi) take(entry, copy);
-    },
-    automaton,
-  );
-}
-// Where two readings of the page part, as the span of each that differs. Before it both
-// hold the same characters, in the same text nodes at the same offsets and in the same
-// blocks, with the same fences, and after it they do again, everything there standing
-// moved by the difference in their lengths. A change to the page's text, to the edges or
-// fences between its words, or to the order its trees are read in shows here by the
-// reading's own rules, since it is the readings that are compared. Null where nothing
-// differs.
-function changedSpan(
-  was             ,
-  now             ,
-)                                                    {
-  const [a, b] = [was.raw, now.raw];
-  const shift = b.length - a.length;
-  const shorter = Math.min(a.length, b.length);
-  const same = (x                , y                , by        ) =>
-    x.node === y.node &&
-    x.start === y.start &&
-    x.end === y.end &&
-    x.rawStart + by === y.rawStart &&
-    x.block === y.block &&
-    x.textBlock === y.textBlock &&
-    x.words === y.words &&
-    x.gen === y.gen;
-  let from = 0;
-  while (from < shorter && a.charCodeAt(from) === b.charCodeAt(from)) from++;
-  for (let k = 0; k < was.segments.length || k < now.segments.length; k++) {
-    const x = was.segments[k];
-    const y = now.segments[k];
-    // A segment begins at the edge before it, which says where it stands.
-    const start = Math.max(0, Math.min(x?.rawStart ?? from, y?.rawStart ?? from) - 1);
-    if (start >= from) break;
-    if (!x || !y || !same(x, y, 0)) {
-      from = start;
-      break;
-    }
-  }
-  for (let k = 0; ; k++) {
-    const x = was.fences[k];
-    const y = now.fences[k];
-    if (x === undefined && y === undefined) break;
-    if (x === y) {
-      if ((x          ) >= from) break;
-      continue;
-    }
-    from = Math.min(from, x ?? from, y ?? from);
-    break;
-  }
-  let back = 0;
-  while (
-    back < shorter - from &&
-    a.charCodeAt(a.length - 1 - back) === b.charCodeAt(b.length - 1 - back)
-  )
-    back++;
-  for (let k = 1; k <= was.segments.length && k <= now.segments.length; k++) {
-    const x = was.segments[was.segments.length - k]                  ;
-    const y = now.segments[now.segments.length - k]                  ;
-    const xEnd = x.rawStart + x.end - x.start;
-    if (a.length - xEnd >= back) break;
-    if (!same(x, y, shift)) {
-      back = Math.min(back, a.length - xEnd, b.length - (y.rawStart + y.end - y.start));
-      break;
-    }
-  }
-  for (let k = 1; ; k++) {
-    const x = was.fences[was.fences.length - k];
-    const y = now.fences[now.fences.length - k];
-    if (x === undefined && y === undefined) break;
-    if (x !== undefined && x + shift === y) {
-      if (x < a.length - back) break;
-      continue;
-    }
-    // A fence that moved is a change at the edge it stands at.
-    if (x !== undefined) back = Math.min(back, Math.max(0, a.length - x - 1));
-    if (y !== undefined) back = Math.min(back, Math.max(0, b.length - y - 1));
-    break;
-  }
-  const span = { from, was: a.length - back, now: b.length - back };
-  return span.was === from && span.now === from ? null : span;
-}
-// The place `count` of the page's letters before `at`, or its start.
-function lettersBefore(raw        , at        , count        ) {
-  let i = at;
-  for (let seen = 0; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
-  return i;
-}
-
-
-
-
-
-
-
-
-// The quotes anchor placement keeps (`trackQuotes`), each with every copy it has in each
-// kept reading a search asks for it: the frame's, where a quote in prose stands, and a
-// datum's own, where a quote in that datum stands (`pageText`), whether the datum is a
-// part or stands in one or in the frame. A reading's copies are found by one pass over it
-// for every quote it lacks, when a search first asks it for one, and are carried from one
-// reading of the same words to the next through what changed between the two (`carry`),
-// counting each carry that changed a quote (`version`), and which carry each quote's
-// copies, or the words a resolution read beside one, last changed in (`changedAt`), so a
-// reader asks for the quotes changed since it last asked (`quotesChanged`). A change to
-// one piece carries the copies of the readings it holds alone.
-const index = {
-  quotes: new Set        (),
-  // By the element each reading is of (`readingPieces`).
-  pieces: new Map                     (),
-  version: 0,
-};
-// Each of `quotes`' copies in a piece: those a pass of its own found in this reading
-// already (`askedOf`), and the rest by one search of its letters for all of them (`scan`).
-function addQuotes(piece            , quotes                  ) {
-  const { reading, entries } = piece;
-  const asked = askedOf.get(reading);
-  const fresh               = [];
-  for (const quote of quotes) {
-    const known = asked?.has(quote);
-    const found = known ? asked?.get(quote) : quoteEntry(quote);
-    asked?.delete(quote); // the index carries it from here
-    if (found) entries.set(quote, found);
-    if (found && !known) fresh.push(found);
-  }
-  piece.automaton = null;
-  if (fresh.length)
-    scan(reading, fresh, 0, reading.raw.length, (entry, copy) =>
-      entry.copies.push(copy),
-    );
-}
 // The reading the element keyed `key` has now, read again where it changed: the frame's
 // for the page's body, else the element's own words; null where the page reads it no
 // longer.
@@ -3575,439 +2671,11 @@ function pieceReading(key         ) {
   if (key === pageDocument()) return pageText();
   return inPage(key) ? pageText(key) : null;
 }
-// A piece's index brought to `now` from the reading it was last brought to. A copy before
-// the change stands where it stood, one after it stands moved by what the change put in
-// or took out, and one the change touched is gone; the copies there are now are read from
-// the change and as many letters before it as the widest quote holds, since a copy that
-// starts further back ends before the change. A text node a change rewrote (`rewritten`,
-// from `tellHearers`) counts as changed wherever it stands in both, since its copies'
-// ranges moved, and with the node, its place inside or outside a section. Each quote
-// whose copies moved has changed, and so has one with a change in the words a resolution
-// read beside a copy of it. A piece that is gone loses every copy.
-function carry(piece            , now             ) {
-  const was = piece.reading;
-  const rewritten = [...piece.rewritten];
-  piece.reading = now;
-  piece.rewritten.clear();
-  if (was === now || !piece.entries.size) return;
-  const parted = changedSpan(was, now);
-  // Where the change starts, and how far from each reading's end it stops.
-  let from = parted?.from ?? Infinity;
-  let back = parted ? was.raw.length - parted.was : Infinity;
-  for (const node of rewritten) {
-    const at = isText(node) ? now.positions.get(node) : undefined;
-    if (at === undefined || !was.positions.has(node        )) continue;
-    from = Math.min(from, at);
-    back = Math.min(back, now.raw.length - at - (node        ).data.length);
-  }
-  if (from === Infinity) return;
-  const span = { was: was.raw.length - back, now: now.raw.length - back };
-  const shift = span.now - span.was;
-  const moved = new Set            ();
-  for (const entry of piece.entries.values()) {
-    const copies         = [];
-    let changed = false;
-    for (const copy of entry.copies) {
-      const { near } = copy;
-      if (near && near[0] <= span.was && near[1] >= from) changed = true;
-      if (copy.to <= from) copies.push(copy);
-      else if (copy.from >= span.was) {
-        copies.push({
-          from: copy.from + shift,
-          to: copy.to + shift,
-          fenced: copy.fenced,
-          near: near && [near[0] + shift, near[1] + shift],
-        });
-      } else changed = true;
-    }
-    entry.copies = copies;
-    if (changed) moved.add(entry);
-  }
-  const entries = [...piece.entries.values()];
-  const lo = lettersBefore(now.raw, from, widestOf(entries));
-  const automaton = () => (piece.automaton ??= quotesAutomaton(entries));
-  scan(
-    now,
-    entries,
-    lo,
-    span.now,
-    (entry, copy) => {
-      if (copy.to <= from) return; // standing before the change, as it stood
-      entry.copies.push(copy);
-      moved.add(entry);
-    },
-    automaton,
-  );
-  if (moved.size) index.version += 1;
-  for (const entry of moved) {
-    entry.copies = entry.copies
-      .map((copy) => ({ ...copy, near: null }))
-      .sort((left, right) => left.from - right.from);
-    entry.changedAt = index.version;
-  }
-}
-// Keep the index for these quotes, each quote anchor placement's threads name: a quote it
-// names no longer is let go.
-export function trackQuotes(quotes                  ) {
-  index.quotes = new Set(quotes);
-  for (const piece of index.pieces.values())
-    for (const quote of piece.entries.keys())
-      if (!index.quotes.has(quote)) piece.entries.delete(quote);
-}
-// Each indexed reading brought to the one its element has now; one the page reads no
-// longer is carried to no copies and let go, and its quotes are returned.
-function bringPieces() {
-  const lost           = [];
-  for (const [key, piece] of index.pieces) {
-    const now = pieceReading(key);
-    if (now) carry(piece, now);
-    else {
-      index.pieces.delete(key);
-      const held = [...piece.entries.values()].filter(({ copies }) => copies.length);
-      if (held.length) index.version += 1;
-      lost.push(...held.map(({ quote }) => quote));
-    }
-  }
-  return lost;
-}
-// The quotes whose copies changed after the index's version `since`, the index brought
-// to the page as it reads now, and the version it stands at.
-export function quotesChanged(since        ) {
-  catchUpReading();
-  const lost = bringPieces();
-  const { version } = index;
-  if (version === since) return { version, quotes: [] };
-  const quotes = new Set(lost);
-  for (const piece of index.pieces.values())
-    for (const entry of piece.entries.values())
-      if (entry.changedAt > since) quotes.add(entry.quote);
-  return { version, quotes: [...quotes] };
-}
-// A quote the index keeps, asked of a kept reading, is found in that reading's index,
-// with every other quote it keeps that the reading lacks. Any other quote, as a draft's
-// before anchor placement keeps it, or one asked of a reading since read again, is
-// found by a pass of its own, kept with the reading, since a capture asks it at each
-// width of context; the index takes it from there when it comes to keep the quote.
-const askedOf = new WeakMap                                             ();
-function copiesOf(text             , quote        ) {
-  const key = readingPieces.get(text);
-  if (key && index.quotes.has(quote) && pieceReading(key) === text) {
-    let piece = index.pieces.get(key);
-    if (!piece)
-      index.pieces.set(
-        key,
-        (piece = {
-          reading: text,
-          entries: new Map(),
-          automaton: null,
-          rewritten: new Set(),
-        }),
-      );
-    carry(piece, text);
-    const { entries } = piece;
-    if (!entries.has(quote))
-      addQuotes(
-        piece,
-        [...index.quotes].filter((wanted) => !entries.has(wanted)),
-      );
-    const kept = entries.get(quote);
-    if (kept) return kept;
-  }
-  let asked = askedOf.get(text);
-  if (!asked) askedOf.set(text, (asked = new Map()));
-  if (asked.has(quote)) return asked.get(quote) ?? null;
-  const entry = quoteEntry(quote);
-  if (entry)
-    scan(text, [entry], 0, text.raw.length, (_, copy) => entry.copies.push(copy));
-  asked.set(quote, entry);
-  return entry;
-}
-// The copies of a quote the reading holds under `within`, or anywhere without one, that
-// a stored quote may name: each one past the last, and none a fence parts
-// (`findQuote`). Every copy in the words of an element under `within` stands under it,
-// unless a slot of the element's own tree shows it words from outside it.
-function candidatesOf(
-  text             ,
-  entry            ,
-  within                            ,
-) {
-  const key = readingPieces.get(text);
-  const all = !within || (key !== undefined && under(key, within) && !holdsSlot(key));
-  const candidates         = [];
-  let end = -1;
-  for (const copy of entry.copies) {
-    const inside =
-      all ||
-      (under(pointAt(text, copy.from)?.node, within) &&
-        under(pointAt(text, copy.to - 1)?.node, within));
-    if (!inside || copy.from < end) continue;
-    end = copy.to;
-    if (!copy.fenced) candidates.push(copy);
-  }
-  return candidates;
-}
-// How many copies of a quote the reading shows under `within`, as `findQuote` counts
-// the ones it chooses among.
-export function quoteCopies(text             , quote        , within                 ) {
-  const entry = copiesOf(text, quote);
-  return entry ? candidatesOf(text, entry, within).length : 0;
-}
-const chosen
 
-
-  = new WeakMap();
-export function findQuote(
-  text             ,
-  quote        ,
-  anchor                                      ,
-  within                 ,
-) {
-  const [pre, post] = [anchor.prefix, anchor.suffix];
-  // The copies first, every time: asking them is what brings a quote the index has
-  // come to keep into it (`copiesOf`), so a change to it is heard.
-  const entry = copiesOf(text, quote);
-  // An anchor asked of a reading again has the answer it had, which is kept with the
-  // reading: a selection's anchor is asked by everything that shows or acts on it.
-  let asked = chosen.get(text);
-  if (!asked) chosen.set(text, (asked = new Map()));
-  const question = JSON.stringify([quote, pre ?? null, post ?? null]);
-  let answers = asked.get(question);
-  if (!answers) asked.set(question, (answers = new Map()));
-  const known = answers.get(within ?? null);
-  if (known !== undefined) return known ? spanOf(text, known.from, known.to) : [];
-  if (!entry) {
-    answers.set(within ?? null, null);
-    return [];
-  }
-  // A unique exact-context occurrence wins. If no context survives, a sole quote
-  // occurrence is still identifiable; two are not. Document order is not identity:
-  // guessing the first copy after the intended one's neighbours changed quietly moves
-  // a comment to words it was never made on. The copies are taken in order within the
-  // section, each one past the last, so copies that overlap are one, the first: that is
-  // the quote repeating itself, as "aa" does in "aaa", not the page saying it twice. A
-  // copy a fence parts takes its place in that order and is no candidate, so the copy
-  // after it is the one past it (tests/quote_cases.json holds the cases). Context is
-  // read only to tell copies apart: a sole candidate is the answer
-  // whatever its neighbours say, and a second exact one settles that none is unique.
-  // An empty side says the copy's cell holds nothing there, and an absent side says
-  // nothing at all, as an agent's quote leaves both where the page's files don't hold
-  // its words once (anchor_capture.py): it names words, not one copy of them, so only a
-  // sole copy answers it.
-  const candidates = candidatesOf(text, entry, within);
-  const exact = [];
-  const [preLetters, postLetters] = [pre, post].map((side) =>
-    side?.replace(COLLAPSE, ""),
-  );
-  for (const hit of candidates.length > 1 ? candidates : []) {
-    if (
-      (pre !== undefined &&
-        !holds(text, hit.from, pre, preLetters          , true, hit)) ||
-      (post !== undefined &&
-        !holds(text, hit.to, post, postLetters          , false, hit))
-    )
-      continue;
-    exact.push(hit);
-    if (exact.length > 1) break;
-  }
-  const found =
-    candidates.length === 1 ? candidates[0] : exact.length === 1 ? exact[0] : null;
-  answers.set(within ?? null, found ?? null);
-  // The characters the match covers, cut out of the index the same way a neighbourhood is —
-  // walking the segments a second time to rebuild the span would be a second answer to
-  // "which text is this", and the two disagree wherever an edge falls inside the match.
-  return found ? spanOf(text, found.from, found.to) : [];
-}
-
-// Search can travel into native disclosures and hidden-until-found widget panels,
-// but cannot expose source data hidden by CSS. Keep that presentation question out of
-// the shared reading: stored quote resolution and file comparisons do not read styles.
-// display: contents has no box of its own yet still speaks through its children, and
-// visibility may be restored by a descendant, so neither is an ancestor veto.
-//
-// A style read inside content the browser skips makes Chromium style everything the
-// skipping box holds to answer it. So a word in a `content-visibility: auto` box that
-// is skipping what it holds, off screen, is asked of that box where the box is
-// `visibility: visible`, after the `hidden` attributes over the word. A long text
-// document's rows stand in such runs (lf-text-document.js, `run`), and each run's
-// forced style also recounted the line numbers of every run styled before it: over the
-// 616 runs of an 80,000-line document, from 6 ms a run to 32, 11.6 s in all. CSS
-// inside an off-screen `auto` box goes unread until the box draws, in either
-// direction: a word it hides counts, and a word it shows under a `hidden` element
-// doesn't. Leaf's own `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed tab's `hidden="until-found"` panel, a
-// shut details) is still asked of its own element, though the fold is styled whole the
-// first time a search reads inside it, since widgets hide words there by CSS: asking
-// the fold instead added 56 matches to a search for "the" on the corpus (2,651 against
-// 2,595), from widgets such as lf-playground and lf-chart.
-function searchableWords() {
-  const styles = new Map();
-  const reachable = new Map();
-  const style = (el         ) => {
-    let value = styles.get(el);
-    if (!value) styles.set(el, (value = getComputedStyle(el)));
-    return value;
-  };
-  const canReveal = (el                )          => {
-    if (!el) return true;
-    const kept = reachable.get(el);
-    if (kept !== undefined) return kept;
-    const css = style(el);
-    const result =
-      css.display !== "none" &&
-      (css.contentVisibility !== "hidden" ||
-        el.getAttribute("hidden") === "until-found") &&
-      canReveal(renderedParent(el));
-    reachable.set(el, result);
-    return result;
-  };
-  // Whether an `auto` box is skipping what it holds: none of its children is drawn.
-  const skipping = new Map                  ();
-  const skips = (box         ) => {
-    let value = skipping.get(box);
-    if (value === undefined)
-      skipping.set(
-        box,
-        (value =
-          style(box).contentVisibility === "auto" && ![...box.children].some(drawn)),
-      );
-    return value;
-  };
-  // The element a word under `parent` is asked of: the off-screen `auto` box that skips
-  // it (`skipper`), where that box is `visibility: visible` and no `hidden` element
-  // stands over the word, which leaves nothing to ask (null); else `parent` itself.
-  const askedFor = new Map                         ();
-  const asking = (parent         ) => {
-    let asked = askedFor.get(parent);
-    if (asked === undefined) {
-      const box = skipper(parent);
-      asked =
-        box && skips(box) && style(box).visibility === "visible"
-          ? closestAcross(parent, '[hidden]:not([hidden="until-found"])')
-            ? null
-            : box
-          : parent;
-      askedFor.set(parent, asked);
-    }
-    return asked;
-  };
-  return ({ node }         ) => {
-    const parent = renderedParent(node);
-    const asked = parent && asking(parent);
-    return !!asked && style(asked).visibility === "visible" && canReveal(asked);
-  };
-}
-
-// Every occurrence of a user's search, as passages in the page reading. This is not
-// anchor resolution: a search is allowed to find repeated words, while a stored anchor
-// must identify one occurrence or detach. It does keep the passage reader's other rules —
-// elastic whitespace, an edge read inside a word or as a gap between two (`scan`), and
-// no match crossing an opaque passage fence — so choosing a result produces exactly the
-// kind of segments capture and resolution use. Each is found as it is asked for, and a
-// match the page doesn't show is a step that finds nothing (null).
-function* findText(text             , query        )                              {
-  const words = query.split(COLLAPSE).filter(Boolean);
-  if (!words.length) return;
-  // A gap is whitespace and edges in any order, as one character class: a nested
-  // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
-  // word followed by a long run, and not by the next word, takes time exponential in
-  // the run's length.
-  const pattern = new RegExp(
-    words
-      .map((w) => [...w].map(escape).join(`${EDGE}*`))
-      .join(`[${COLLAPSE_CHARS}${EDGE}]+`),
-    "giu",
-  );
-  const searchable = searchableWords();
-  for (let match; (match = pattern.exec(text.raw));) {
-    const from = match.index;
-    const to = from + match[0].length;
-    const segments = spanOf(text, from, to);
-    if (withinCell(text, from, to) && segments.every(searchable)) yield segments;
-    // A rejected match must not consume the beginning of a reachable one.
-    else {
-      const start = text.raw.slice(from, from + 2);
-      const point = start[Symbol.iterator]().next();
-      if (!point.done) pattern.lastIndex = from + point.value.length;
-      yield null;
-    }
-  }
-}
-
-// Every match of a search over the page's words, in reading order: the frame's and each
-// part's, each found in its own reading, since a match stands in one passage cell
-// (`findText`) and every part stands in one (`pageText`). Each is found as it is asked
-// for, and a part is read when the search reaches it, so whoever asks can take them a
-// few at a time: on a page of large text documents, reading every part can take
-// seconds, and so can checking each match of a query that matches a great many times
-// is one the page shows (`searchableWords`). A step that
-// finds nothing, the step before a part is read or a match the page hides, is null, so a
-// reader can stop before each part too. The matches are of the page as it read when the
-// search began, and its reader asks again once the page has changed
-// (`pageReadingVersion`).
-export function* pageMatches(query        )                              {
-  const framed = pageText();
-  const { marks } = flatCollected();
-  const startOf = (mark          ) => framed.segments[mark.at]?.rawStart ?? Infinity;
-  function* inPart(mark          ) {
-    yield null;
-    yield* findText(pageText(mark.root), query);
-  }
-  let m = 0;
-  for (const match of findText(framed, query)) {
-    if (!match) {
-      yield null;
-      continue;
-    }
-    const [first] = match;
-    const at = first ? (framed.positions.get(first.node) ?? 0) + first.start : 0;
-    for (let mark = marks[m]; mark && startOf(mark) <= at; mark = marks[++m])
-      yield* inPart(mark);
-    yield match;
-  }
-  for (const mark of marks.slice(m)) yield* inPart(mark);
-}
-
-// How many characters of the words on each side of something a description of it
-// says.
-export const AROUND = 28;
-// Display context completes its outer language-aware word within the local window.
-// Oversized tokens use the existing bounded excerpt; stored anchors retain their exact
-// character windows. Search and Design descriptions share this presentation reading.
-export function contextAround(
-  text             ,
-  segments                    ,
-  { before = AROUND, after = AROUND }                                      = {},
-) {
-  const [start, end] = spanIn(text, segments);
-  function side(at        , length        , backwards         ) {
-    if (!length) return "";
-    const budget = length * 2 + 1;
-    const neighbourhoodPoints = [...neighbourhood(text, at, budget, backwards)];
-    const points = backwards
-      ? neighbourhoodPoints.slice(-budget)
-      : neighbourhoodPoints.slice(0, budget);
-    const context = points.join("");
-    const boundary = backwards
-      ? points.slice(0, Math.max(0, points.length - length)).join("").length
-      : points.slice(0, length).join("").length;
-    const word = textUnits
-      .segment(context)
-      .containing(backwards ? boundary : boundary - 1);
-    const outer = word?.isWordLike
-      ? backwards
-        ? word.index
-        : word.index + word.segment.length
-      : boundary;
-    const reachesEdge = backwards ? outer === 0 : outer === context.length;
-    if (reachesEdge && points.length >= budget) {
-      // An unfinished token at the local reading's edge cannot justify reading the
-      // whole passage. The caller supplies the visible/spoken outer ellipsis.
-      const excerpt = excerptWords(
-        backwards ? points.toReversed().join("") : context,
-        length,
-      ).slice(0, -1);
-      return backwards ? [...excerpt].toReversed().join("") : excerpt;
-    }
-    return (backwards ? context.slice(outer) : context.slice(0, outer)).trim();
-  }
-  return { before: side(start, before, true), after: side(end, after, false) };
-}
+const quoteIndex = createQuoteIndex         ({
+  pieceKey: (text) => readingPieces.get(text),
+  pieceReading,
+  catchUp: catchUpReading,
+  holdsSlot,
+});
+export const { trackQuotes, quotesChanged, quoteCopies, findQuote } = quoteIndex;

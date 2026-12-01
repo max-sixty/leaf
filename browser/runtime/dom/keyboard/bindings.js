@@ -36,13 +36,19 @@
      to its question and visible representatives. They always follow native editing,
      including on an exact editor scope. A route declares its own aliases when one row
      owns several results. No caller allocates or renumbers another widget's bindings.
-   - `control` is the visible element activating the command. `decision: true` marks a
+   - `control` is the visible element activating the command (gating availability when
+     disconnected or disabled, and delegating clicks). `target` is a visible element the
+     command acts on or enters without gating availability when absent or claiming click
+     activation (such as `comment.create`'s current reply box); a row or route declares
+     at most one of `control` and `target`, and `target` requires `run` or `runKey`.
+     `decision: true` marks a
      command that starts, advances, answers, or revises an obligation; the role does not assign
      bindings. `recommended: true` marks the answer the page advises, so a surface that
      answers the obligation away from its widget, as On Me does, can say so, and
      `commits: true` the press that commits the answer the user has composed, such as a
      group's Done, which wears the commit face there as on its widget. `bindingBadge` independently requests an inline hint: an Element lends
-     the widget's seat, null requests a corner badge, absence requests none. A route
+     the widget's seat, null requests a corner badge, absence or a cell returning
+     undefined requests none. A route
      inherits its row's seat only when its own field is undefined.
    - `when` says whether the capability exists. An owned native button derives its
      disabled state from this reading; a route may declare its own `when` for a sibling
@@ -140,6 +146,7 @@
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeys } from "../focus.js";
 import { runtime } from "../../state/context.js";
+
 
 
 
@@ -280,6 +287,9 @@ export const allBindings = (row         ) => [
   ]),
 ];
 export const commandRoutes = (row         ) => word(row.routes) ?? [];
+/** The visible element a command row or route names: its gating `control` or non-gating `target`. */
+export const commandElement = (row         , route                      = null) =>
+  word(route?.control ?? route?.target ?? row.control ?? row.target);
 export const commandBinding = (row         , route                      = null) =>
   route
     ? (route.binding ?? contextBindings(route)[0])
@@ -422,7 +432,7 @@ const scopeReadiness                                 = new WeakMap();
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
 // Whether the page has finished restoring the place a reload Leaf asked for handed it
-// (features/version.js, `installArrival`). Until then no key is ready, so a printed key waits
+// (features/version-continuity.js, `installArrival`). Until then no key is ready, so a printed key waits
 // in the early hold (panel/page-keys/controller.js, `takeHeldKeys`): a user typing through the reload
 // meant it for the box they were writing in, which the restore brings back, not as one
 // of the page's commands.
@@ -772,6 +782,10 @@ export function checked                              (
     named(row);
     if (row.decision && row.control == null)
       throw new Error(`leaf: ${row.id} is a Decision command with no control`);
+    if (row.control !== undefined && row.target !== undefined)
+      throw new TypeError(`leaf: ${row.id} cannot declare both control and target`);
+    if (row.target !== undefined && !row.run && !row.runKey)
+      throw new TypeError(`leaf: ${row.id} names a target without run or runKey`);
     if (row.lands !== undefined && typeof row.lands !== "function")
       throw new TypeError(`leaf: ${row.id} lands must be a function`);
     if (row.native && !row.run && !row.runKey)
@@ -799,6 +813,23 @@ export function checked                              (
       if (route.decision && route.control == null && row.control == null)
         throw new Error(
           `leaf: route ${route.id} of ${row.id} is a Decision command with no control`,
+        );
+      if (
+        (route.control !== undefined || row.control !== undefined) &&
+        (route.target !== undefined || row.target !== undefined)
+      )
+        throw new TypeError(
+          `leaf: route ${route.id} of ${row.id} cannot declare both control and target`,
+        );
+      if (
+        route.target !== undefined &&
+        !route.run &&
+        !route.runKey &&
+        !row.run &&
+        !row.runKey
+      )
+        throw new TypeError(
+          `leaf: route ${route.id} of ${row.id} names a target without run or runKey`,
         );
       if (
         (route.binding === undefined || !declared.includes(route.binding)) &&

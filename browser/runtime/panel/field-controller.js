@@ -5,6 +5,7 @@
    pointer handoff, and the `pageComment` comment destination. */
 
 import { signal } from "/vendor/signals-core.js";
+import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
 
@@ -44,12 +45,8 @@ import {
   innermostStance,
   pressCommand,
 } from "../dom/keyboard/dispatch.js";
-import { versionPicker } from "../features/version-picker.js";
-import {
-  comparisonBase,
-  comparisonChanges,
-  versionsReading,
-} from "../features/version.js";
+import { versionPicker, versionsReading } from "../features/version-picker.js";
+import { comparisonBase, comparisonChanges } from "../features/version.js";
 
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
@@ -57,16 +54,9 @@ import { keeps } from "../lib/keeps.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 
-import {
-  loadDraft,
-  mirrorDraft,
-  PAGE_DRAFT,
-  saveDraft,
-  sendMessage,
-  tellDraft,
-} from "../records/drafts.js";
-import { threadName } from "../records/thread/messages.js";
-import { threadNamed } from "../records/thread/state.js";
+import { loadDraft, PAGE_DRAFT, saveDraft, tellDraft } from "../records/drafts.js";
+import { mirrorDraft } from "../records/draft-editors.js";
+import { sendMessage } from "../records/draft-delivery.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
@@ -85,7 +75,14 @@ import {
   statusNodes,
 
 } from "./panel-helpers.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
+import {
+  LATEST_VERSION_COMMAND,
 
+  threadByKey,
+  threadOf,
+  threadTitle,
+} from "./panel-routes.js";
 
 
 
@@ -204,15 +201,11 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
-
-
-
 export function createFieldController({
   host,
   field,
   wireInput,
   threadActions,
-  annotationsHidden,
   observeFeedback,
   getStatus,
   getTop,
@@ -220,8 +213,6 @@ export function createFieldController({
   hasPointer,
   isDrafted,
   hasActiveSearch,
-  latestCommandId,
-  latestOffered,
   streamSend,
   open,
   openPageField,
@@ -231,15 +222,6 @@ export function createFieldController({
   setCaretToField,
   onReplySent,
 }                        ) {
-  const threadByKey = (key                           ) =>
-    key ? threadNamed(key) : null;
-  const threadOf = (route                               ) =>
-    route?.thread ? threadByKey(route.thread) : null;
-  const threadTitle = (key        ) => {
-    const thread = threadByKey(key);
-    return thread ? threadName(thread) : "this thread";
-  };
-
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
@@ -298,7 +280,7 @@ export function createFieldController({
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
   // words in the order they are said (`STANDING_PARTS`): the version the page shows
-  // where it is older than the latest (features/version.js, `shownBehind`), how many
+  // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
@@ -374,13 +356,13 @@ export function createFieldController({
   // offered there (`pagePress`). Its verb and its keys say it acts, as every other
   // press at the field's end says its key: "Latest" alone, in the dim face every word
   // at the field's end wears, read as a status. It names Versions' own `l`
-  // (`latestRow`), which opens the live page as the press does, where a version's digit
+  // (`latestRow`, `panel-keyboard-controller.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST             = {
     action: "open-latest",
-    command: latestCommandId,
+    command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
-    // the reply being written there (features/version.js, `restoreEditingContinuity`).
+    // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
   };
 
@@ -394,7 +376,7 @@ export function createFieldController({
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOffer = ()                    =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer                    = null;
   let offerShownAt = -1;
   function pagePress()                  {
@@ -586,7 +568,7 @@ export function createFieldController({
     input.name = "comment";
     input.dataset.lfCommand = "comment.page";
     // Pointing at the field reads its words whole where it cuts them short
-    // (floating-panel.js, "The row"); annotations/preview.js drops words the field shows
+    // (floating-panel.js, "The row"); annotations/preview-reading.js drops words the field shows
     // whole (`beyondFace`). A draft hides the words, so the field previews nothing while
     // it holds one.
     input.lfPreview = () =>
@@ -638,7 +620,7 @@ export function createFieldController({
           // and its view goes with it (`paintPanel`); the words go back to the page's
           // draft. Unless the user has opened another view since, the field stands for
           // the page again holding them, and the user who has done nothing since in it
-          // (records/drafts.js, `sendMessage`).
+          // (records/draft-delivery.js, `sendMessage`).
           () => {
             if (getTrailLength() && getTop() !== route) return;
             setCaretToField();
@@ -672,7 +654,7 @@ export function createFieldController({
 
   // A thread's reply is the reply box every thread view has (records/thread/replies.js),
   // which the thread draws into the field where the panel gives it a place
-  // (`nominateThread`), so ↑ to the user's last message, the draft's editing session
+  // (`nominateThread`, `panel-thread-controller.ts`), so ↑ to the user's last message, the draft's editing session
   // and Send work as in a card.
   // The panel says what the empty box reads, and a send leaves the user on the view, as
   // in a card (records/thread/landing.js, `landSent`), landing the view at its end. A

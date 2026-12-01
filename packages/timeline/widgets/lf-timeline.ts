@@ -50,6 +50,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
@@ -316,35 +317,24 @@ type TimelineMessage = typeof TimelineMessage.Type;
  * before it prints but runs no size observer there; it does report the print media
  * change, at the paper's width. */
 const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
-  Stream.callback<TimelineMessage>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const measure = () => {
-          if (!node.clientWidth) return;
-          const style = getComputedStyle(node);
-          Queue.offerUnsafe(
-            queue,
-            TimelineMessage.MeasuredRuler({
-              width: node.clientWidth,
-              font: `600 ${style.fontSize} ${style.fontFamily}`,
-            }),
-          );
-        };
-        const listening = new AbortController();
-        const { signal } = listening;
-        document.fonts.addEventListener("loadingdone", measure, { signal });
-        matchMedia("print").addEventListener("change", measure, { signal });
-        const sizes = sizeObserver(measure);
-        sizes.observe(node);
-        measure();
-        return () => {
-          listening.abort();
-          sizes.disconnect();
-        };
-      }),
-      (stop) => Effect.sync(stop),
-    ),
-  ),
+  listenEvents<TimelineMessage>((send, signal) => {
+    const measure = () => {
+      if (!node.clientWidth) return;
+      const style = getComputedStyle(node);
+      send(
+        TimelineMessage.MeasuredRuler({
+          width: node.clientWidth,
+          font: `600 ${style.fontSize} ${style.fontFamily}`,
+        }),
+      );
+    };
+    document.fonts.addEventListener("loadingdone", measure, { signal });
+    matchMedia("print").addEventListener("change", measure, { signal });
+    const sizes = sizeObserver(measure);
+    sizes.observe(node);
+    measure();
+    return () => sizes.disconnect();
+  }),
 );
 
 /** The timeline's keys at the step `current` (`lfCommands`), which the view draws.
@@ -416,14 +406,15 @@ const DeclareTimeline = Mount.makeStream(
       ruler: TimelineModel.fields.ruler,
     },
   },
-  (node: HTMLElement, { reading }, changes) =>
+  (node: HTMLElement, { reading: initial }, changes) =>
     Stream.callback<TimelineMessage>((queue) =>
       Effect.gen(function* () {
-        const byId = new Map(reading.events.map((event) => [event.id, event]));
+        let current = initial;
+        let byId = new Map(current.events.map((event) => [event.id, event]));
         const eventOf = (id: string) => byId.get(id.slice("event:".length));
         const lfParts: NonNullable<Element["lfParts"]> = {
           read: () =>
-            reading.events.flatMap((event) => {
+            current.events.flatMap((event) => {
               const element = node.querySelector(
                 `.lf-timeline-event[data-lf-event="${CSS.escape(event.id)}"]`,
               );
@@ -436,13 +427,13 @@ const DeclareTimeline = Mount.makeStream(
                   id: `event:${event.id}`,
                   element,
                   surface,
-                  label: describe(reading, event),
+                  label: describe(current, event),
                 },
               ];
             }),
           label: (id: string) => {
             const event = eventOf(id);
-            return event ? describe(reading, event) : null;
+            return event ? describe(current, event) : null;
           },
           reveal: (id: string) => {
             const event = eventOf(id);
@@ -454,19 +445,26 @@ const DeclareTimeline = Mount.makeStream(
           },
         };
         const host = node.closest<HTMLElement>("lf-timeline")!;
-        for (const problem of reading.problems)
-          host.dispatchEvent(
-            new ErrorEvent("error", {
-              error: new Error(problem),
-              bubbles: true,
-              composed: true,
-            }),
-          );
-        // `changes` starts with the args the view first drew.
-        yield* Stream.runForEach(changes, () =>
-          Effect.sync(() => {
-            declare(node, { lfParts });
-          }),
+        let reported: TimelineReading | null = null;
+        const apply = (reading: TimelineReading) => {
+          if (reading !== reported) {
+            reported = reading;
+            current = reading;
+            byId = new Map(reading.events.map((event) => [event.id, event]));
+            for (const problem of reading.problems)
+              host.dispatchEvent(
+                new ErrorEvent("error", {
+                  error: new Error(problem),
+                  bubbles: true,
+                  composed: true,
+                }),
+              );
+          }
+          declare(node, { lfParts });
+        };
+        apply(initial);
+        yield* Stream.runForEach(changes, ({ reading }) =>
+          Effect.sync(() => apply(reading)),
         ).pipe(Effect.forkScoped);
       }),
     ),

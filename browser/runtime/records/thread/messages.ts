@@ -81,6 +81,7 @@ import { loadDraft } from "../drafts.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
+import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
 import { agentName, pageClaimed } from "../../state/semantic-state.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -338,7 +339,7 @@ export const saidWhen = (timestamp: string | null | undefined) => {
  * opening words, so a thread whose last message is its first says them once. A target
  * holding several threads is named by their count, as the card a press opens lists
  * them, and lists each, its name and where it stands, which the preview owner fits to
- * the room its face stands in (annotations/preview.js, `fit`), saying how many more past those:
+ * the room its face stands in (annotations/preview-placement.js, `fit`), saying how many more past those:
  * a press still reaches them, as the card it opens steps through every thread, and on
  * a window too narrow for the card, the thread it opens in the panel goes back to the
  * panel's list of them, where each row previews its thread. A line in the user's turn
@@ -445,13 +446,6 @@ type PreparedAuthoredMessage = {
 const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>();
 /** Each message → the island the adopted reading draws its widgets from. */
 const adoptedIslands = new Map<string, PreparedAuthoredMessage>();
-// Each element with an id that an adopted island keeps, with its message's document,
-// so finding one by id (`messageHolding`) costs one read however many messages the
-// page holds. Its ids are the authored ones, which no other message takes.
-const keptElements: Map<
-  string,
-  { element: Element; document: { thread: string; message: string } }
-> = new Map();
 // The markup a drawing that doesn't hold an authored message draws in its place
 // (`authoredHolders`): the message less what a second copy would duplicate, each id
 // and each custom element, which a module upgrades once. A widget set among words
@@ -523,16 +517,14 @@ export function islandChange(
     commit() {
       for (const [key, prior, prepared] of changed) {
         for (const element of prior ? islandElements(prior) : [])
-          if (keptElements.get(element.id)?.element === element)
-            keptElements.delete(element.id);
+          dropMessageElement(element);
         if (!prepared) {
           adoptedIslands.delete(key);
           continue;
         }
         adoptedIslands.set(key, prepared);
         for (const element of islandElements(prepared))
-          if (!keptElements.has(element.id))
-            keptElements.set(element.id, { element, document: prepared.body.document });
+          keepMessageElement(element, prepared.body.document);
       }
     },
   };
@@ -1072,16 +1064,6 @@ export class MessageHandle implements PresentedMessage {
     this.#stopKept?.();
     this.#stopKept = null;
   }
-}
-
-// Where an element an agent sent in a message stands, by its id: the one instance of it
-// the message keeps (`prepareAuthoredMessage`), with the message and its thread. It
-// stands on the page only while a drawing of that message does, as a margin card or the
-// floating panel's view of its thread, so a thread about it is named by its words, and
-// placed in its message (annotations/anchor-placement.js), while the message is put away.
-export function messageHolding(id: string) {
-  const kept = keptElements.get(id);
-  return kept ? { element: kept.element, ...kept.document } : null;
 }
 
 // The element an id names: the page's, else one a message keeps, drawn or not.

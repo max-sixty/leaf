@@ -299,7 +299,7 @@
       for (const node of record.addedNodes) if (node instanceof Element) visit(node);
   });
   earlyContent.observe(document, { childList: true, subtree: true });
-  // The handoff a reload hands the document it loads (features/version.js, `captureHandoff`):
+  // The handoff a reload hands the document it loads (features/version-continuity.js, `captureHandoff`):
   // what the document carried, the values typed into the page's form, its disclosures,
   // the comparison and the pointer, and where the user was, which belongs to the entry
   // it was read on. Prepaint alone writes it to the tab and reads it back. The tab
@@ -316,21 +316,21 @@
   // entry's.
   //
   // As the user types through the reload, the key hold and the drafts edit the handoff
-  // this script read (features/version.js, `captureHandoff`), and a document that hands it on
+  // this script read (features/version-continuity.js, `captureHandoff`), and a document that hands it on
   // hands on their edits too.
   //
   // It puts the user back where they were only while the document stands at the entry
   // that place was read at (`placesUser`, by the entry's key, which a replace keeps):
   // elsewhere, as after Back taken before Leaf starts, and where it holds no place, it
   // carries what it holds of the document alone. The bootstrap's key hold and the
-  // arrival both ask (bootstrap.js, `holdEarlyKeys`; features/version.js, `installArrival`).
+  // arrival both ask (bootstrap.js, `holdEarlyKeys`; features/version-continuity.js, `installArrival`).
   //
   // What a document hands on is `handingOn()`. Until its runtime installs the arrival,
   // that is what it owes of the document, none of which has reached the page yet: the
   // handoff it was handed, if any, with the state of each control the user has changed
   // since (base/document-inputs.js, `edited`), and without where they were once they have
   // acted within the entry, steps Back or Forward and leaving the window aside
-  // (`away`). From then on it is what the arrival says (`handOnWith`; features/version.js,
+  // (`away`). From then on it is what the arrival says (`handOnWith`; features/version-continuity.js,
   // `installArrival`). A document's own departure fires its `pagehide` before the hide
   // that follows it, which writes nothing over it; one put into the back/forward cache
   // may come back, so its hide writes, and its return removes what it wrote.
@@ -356,7 +356,7 @@
   // its carried record with focus that names no generated part (records/carry.js,
   // `captureCarry`). The key hold types the words the user types through the reload
   // into it where it holds a caret, and the arrival leaves its focus, and its caret, to
-  // the handoff (bootstrap.js, `typeIntoField`; features/version.js, `installArrival`).
+  // the handoff (bootstrap.js, `typeIntoField`; features/version-continuity.js, `installArrival`).
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
   // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`).

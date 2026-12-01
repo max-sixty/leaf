@@ -442,7 +442,7 @@ def antigravity_send_message(
     daemon thread waits for the child's exit (`proc.communicate()`, with no kill
     timeout so a slow-but-succeeding send is never aborted into a double-wake)
     and invokes `on_failure(returncode, stderr_tail)` on non-zero exit so callers
-    can log the failure and clear `messaged_ending`; an `atexit` drain lets
+    can log the failure and advance the claim's wake backoff state; an `atexit` drain lets
     short-lived CLI hooks observe the loopback RPC after releasing the page lock."""
     import atexit
     import subprocess

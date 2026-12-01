@@ -1,4 +1,4 @@
-/* Browser input lifecycle. The dispatcher resolves declarations; this owner applies
+/* Compiled from controller.ts by build/typescript.mjs; edit that file. */ /* Browser input lifecycle. The dispatcher resolves declarations; this owner applies
    page policy around a real input (transient modes), and
    releases bootstrap's ordered keys as their declared input becomes available.
 
@@ -49,23 +49,25 @@ import { authoredScope } from "../../readings/passages.js";
 // a server serving another layer, ends bootstrap's hold: nothing in it will run what
 // was held, so those keys are dropped and later ones reach the page as they come.
 export function letHeldKeysGo() {
-  /** @type {DocumentEventMap["lf-held-keys"]} */
-  const taking = new CustomEvent("lf-held-keys", {
+  const taking                                   = new CustomEvent("lf-held-keys", {
     detail: { ready: () => false, keep: () => false },
   });
   document.dispatchEvent(taking);
   taking.detail.release?.();
 }
 
-/** @param {{goToSequenceActive: () => boolean, setGoToSequence: (on: boolean) => void, reactArmed: () => boolean, setReact: (on: boolean) => void}} options */
 export function mountKeyboard({
   goToSequenceActive,
   setGoToSequence,
   reactArmed,
   setReact,
-}) {
-  /** @param {KeyboardEvent} event @param {boolean} [waiting] */
-  const run = (event, waiting = false) => {
+}
+
+
+
+
+ ) {
+  const run = (event               , waiting = false) => {
     const handled = dispatchKey(event, waiting);
     // A Leaf command that ran keeps its key from the listeners after it, the page's
     // on the document and the window. Native activation is left to the focused control.
@@ -77,8 +79,7 @@ export function mountKeyboard({
     setGoToSequence(false);
     setReact(false);
   };
-  /** @param {KeyboardEvent} ev */
-  const press = (ev) => {
+  const press = (ev               ) => {
     if (ev.isComposing) return;
     if (run(ev)) return;
     // Any other key disarms the sequence and keeps its ordinary meaning, so a mistyped g costs
@@ -94,8 +95,7 @@ export function mountKeyboard({
     }
   };
   // Whether `ev` lets go of focus the user can't see (see the header).
-  /** @param {KeyboardEvent} ev */
-  const letsGo = (ev) => {
+  const letsGo = (ev               ) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
       return false;
     const at = focused();
@@ -165,8 +165,7 @@ export function mountKeyboard({
   // Escape there from the moment it opens, as UI SDK's tooltip, Web Awesome's select and
   // Headless UI's dialog do, puts itself away first and prevents the key, and focus
   // stays on its trigger.
-  /** @param {KeyboardEvent} ev */
-  const last = (ev) => {
+  const last = (ev               ) => {
     if (!ev.defaultPrevented && !ev.isComposing) run(ev, true);
   };
   // The window hears a key twice, first in capture and last in bubble, and the browser
@@ -199,11 +198,10 @@ export function mountKeyboard({
   // Until a reload's place is handed back, the run waits wherever focus is, even in a
   // box the page opened before the hand-back put the user back in theirs, and the hold
   // lets it go at any other input (bootstrap.js, `holdEarlyKeys`); the hand-back begins
-  // before the page upgrades (features/version.js, `installArrival`).
+  // before the page upgrades (features/version-continuity.js, `installArrival`).
   const takeHeldKeys = () => {
     if (!pageUpgraded() || pressingHeld || !placeHandedBack()) return;
-    /** @type {DocumentEventMap["lf-held-keys"]} */
-    const taking = new CustomEvent("lf-held-keys", {
+    const taking                                   = new CustomEvent("lf-held-keys", {
       detail: {
         ready: keyReady,
         keep: () => runtime.statePhase === "waiting",

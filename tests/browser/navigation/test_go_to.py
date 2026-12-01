@@ -1346,16 +1346,36 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
 
 
 def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
-    """On `g`, the floating panel's comment field wears `C`, and an open panel thread's
-    reply field enters the Go-to map so taking either unlocks the field and accepts
-    typing immediately."""
+    """On `g`, the floating panel's comment field wears `C`, and a thread's reply field
+    that `c` enters wears `c` through `comment.create`'s `target` (both in a focused
+    margin card and in an open panel thread), so taking either unlocks the field and
+    accepts typing immediately."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
     page = open_page(browser, url)
 
+    # On a focused margin card, `c` (the card's reply box, via `comment.create`'s
+    # non-gating `target`) and `C` (the floating panel's page comment box) coexist on `g`.
+    page.keyboard.press("t")
+    card_reply = page.locator(".lf-margin-preview leaf-text")
+    expect(card_reply).to_be_visible()
+    page.keyboard.press("g")
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="c"]')
+    ).to_be_visible()
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]')
+    ).to_be_visible()
+    page.keyboard.press("c")
+    expect(card_reply).to_be_focused()
+    page.keyboard.type("Card note")
+    expect(card_reply).to_have_js_property("value", "Card note")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+
     # In an open panel thread, the panel row holds the thread's reply field rather than
-    # the page comment field: it receives a generated Go-to hint (not `C`), and taking
-    # that hint unlocks the field and accepts typing at once.
+    # the page comment field: it wears `c` (not `C`), and `g c` unlocks it and accepts
+    # typing at once.
     open_panel_thread(page, root)
     panel_reply = page.locator(".lf-fp-reply-outlet leaf-text")
     expect(panel_reply).to_be_focused()
@@ -1363,20 +1383,15 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     expect(panel_reply).not_to_be_focused()
 
     page.keyboard.press("g")
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="c"]')
+    ).to_be_visible()
     expect(page.locator(f'{CHIPS}[data-lf-hint-code="C"]')).to_have_count(0)
-    routes = heard_routes(page)
-    reply_code = next(
-        (code for label, code in routes.items() if label.startswith("Field, Reply")),
-        None,
-    )
-    assert reply_code, routes
-    page.keyboard.press("Escape")
-    page.keyboard.press("g")
-    page.keyboard.type(reply_code)
+    page.keyboard.press("c")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(panel_reply).to_be_focused()
     page.keyboard.type("Fits the cache")
-    expect(panel_reply).to_have_js_property("value", "Fits the cache")
+    expect(panel_reply).to_have_js_property("value", "Card noteFits the cache")
 
     # Entering Draw mode still leaves `C` on the page comment field, and taking it
     # through Tab + Enter exits Draw mode and focuses it.
@@ -1399,6 +1414,111 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+
+
+def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
+    """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
+    selector beside `PRESSABLE` and respects `--lf-focus-box` for transparent controls
+    like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
+    admitting read-only text fields."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Native controls",
+                """
+<h1>Native controls</h1>
+<lf-group id="pick-group" label="Pick a path">
+  <lf-options id="pick">
+    <lf-option id="opt-a" label="Alpha">Alpha</lf-option>
+    <lf-option id="opt-b" label="Beta">Beta</lf-option>
+  </lf-options>
+</lf-group>
+<div id="authored">
+  <button id="plain-btn" type="button">Run check</button>
+  <input id="submit-btn" type="submit" value="Save" />
+  <label id="speed-wrap"><span>Speed
+    <select id="speed-select">
+      <option value="1">1×</option>
+      <option value="2">2×</option>
+    </select>
+  </span></label>
+  <label id="compact-wrap"><input id="compact-check" type="checkbox" /> Compact spacing</label>
+  <label id="urgent-wrap"><input id="urgent-radio" type="radio" name="tone" value="urgent" /> Urgent</label>
+  <span id="radius-label">Corner radius</span>
+  <input id="radius-range" type="range" min="0" max="20" value="10" aria-labelledby="radius-label" />
+  <span id="aria-switch" role="switch" aria-checked="false" tabindex="0">Notifications</span>
+  <label id="ro-wrap">Read only <input id="ro-text" type="text" value="fixed" readonly /></label>
+</div>
+<script>
+  window.__clicked = 0;
+  document.getElementById("plain-btn").addEventListener("click", () => window.__clicked++);
+  const sw = document.getElementById("aria-switch");
+  sw.addEventListener("click", () => sw.setAttribute("aria-checked", "true"));
+</script>
+""",
+            )
+        ),
+    )
+
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    routes = heard_routes(page)
+    assert "Control, Run check" in routes, routes
+    assert "Control, Save" in routes, routes
+    assert "Control, Speed" in routes, routes
+    assert "Control, Compact spacing" in routes, routes
+    assert "Control, Urgent" in routes, routes
+    assert "Control, Corner radius" in routes, routes
+    assert "Control, Notifications" in routes, routes
+    assert not any("Read only" in label for label in routes), routes
+    # Wrapping `<label>` elements must not produce a second hint beside their control.
+    assert page.locator(f'{CHIPS}[data-lf-go-to-target="speed-wrap"]').count() == 0
+    assert page.locator(f'{CHIPS}[data-lf-go-to-target="compact-wrap"]').count() == 0
+    page.keyboard.press("Escape")
+
+    # Button clicks via native press.
+    go_to_address(page, "Control", "plain-btn")
+    assert page.evaluate("() => window.__clicked") == 1
+
+    # Checkbox toggles and radio selects.
+    go_to_address(page, "Control", "compact-check")
+    expect(page.locator("#compact-check")).to_be_checked()
+    go_to_address(page, "Control", "urgent-radio")
+    expect(page.locator("#urgent-radio")).to_be_checked()
+
+    # Range focuses without mutating its value.
+    go_to_address(page, "Control", "radius-range")
+    expect(page.locator("#radius-range")).to_be_focused()
+    expect(page.locator("#radius-range")).to_have_value("10")
+
+    # Select focuses cleanly (and owns letters via typeahead until Escape leaves it).
+    go_to_address(page, "Control", "speed-select")
+    expect(page.locator("#speed-select")).to_be_focused()
+    page.keyboard.press("Escape")
+    if page.locator("#speed-select").evaluate("(el) => el === document.activeElement"):
+        page.keyboard.press("Escape")
+    expect(page.locator("#speed-select")).not_to_be_focused()
+
+    # ARIA switch focuses and clicks.
+    go_to_address(page, "Control", "aria-switch")
+    expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
+
+    # On Me's Arrange `<select>` (opacity: 0 over `--lf-focus-box: .lf-fp-chooser`) gets
+    # a Go-to hint and focuses when taken.
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+M")
+    arrange = page.locator(".lf-fp-chooser select")
+    expect(arrange).to_be_attached()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    on_me_routes = heard_routes(page)
+    arrange_code = on_me_routes.get("Control, Group On Me")
+    assert arrange_code, on_me_routes
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.type(arrange_code)
+    expect(arrange).to_be_focused()
 
 
 def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser, serve):

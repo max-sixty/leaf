@@ -21,7 +21,7 @@
    says why the user chose that over keeping the caret in the box): `c` or Enter on
    the thread opens the box again for the next message. A refusal gives the words back
    to the box, and the user with them while they have done nothing since the send
-   (records/drafts.js, `sendMessage`). A saved draft preserves words independently of the
+   (records/draft-delivery.js, `sendMessage`). A saved draft preserves words independently of the
    editor. External settlement retains a reply the user is
    editing; deliberate Resolve leaves that editing place and closes the editor. Native
    Tab preserves the row's session independently of focus. The complete presentation
@@ -44,17 +44,19 @@
    primary reader's reply part (primary-reader.js) as a card does. */
 import { REPLY_HINT } from "../../base/voice.js";
 import {
-  captureDraftEditing,
-  loadDraft,
   draftHasContent,
-  draftEditingStands,
-  mirrorDraft,
+  loadDraft,
   replyContext,
   rewriteContext,
   saveDraft,
-  sendMessage,
   tellDraft,
 } from "../drafts.js";
+import {
+  captureDraftEditing,
+  draftEditingStands,
+  mirrorDraft,
+} from "../draft-editors.js";
+import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import {
   drawn,
@@ -618,7 +620,7 @@ export const replyIsEditing = (key        ) => {
 // retires. Ordinary reload carries no editing capability and never enters this path.
 // A session that no longer stands, as one whose words another tab sent or cleared,
 // keeps nothing open, and `land` runs all the same, since it carries more of the
-// arrival than the session (features/version.js, `keepReplySession`).
+// arrival than the session (features/version-continuity.js, `keepReplySession`).
 export async function restoreReplyEditing(
   editing                                        ,
   land                               ,

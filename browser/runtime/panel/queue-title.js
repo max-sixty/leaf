@@ -1,4 +1,4 @@
-/* An obligation's subject, shared by On Me and package lists.
+/* Compiled from queue-title.ts by build/typescript.mjs; edit that file. */ /* An obligation's subject, shared by On Me and package lists.
    Membership remains with the publisher. A title reads the current conversation
    or the rendered obligation or widget it names, without interpreting events. */
 import { addressableLabel } from "../readings/addressable-names.js";
@@ -8,9 +8,9 @@ import { obligationPlace, readObligations } from "../records/obligations/place.j
 import { threadNamed } from "../records/thread/state.js";
 import { threadName } from "../records/thread/messages.js";
 
-/** The title On Me and On <agent> give an obligation record, whichever list it is on.
-    @param {import("../state/semantic-application.js").ObligationRecord} record */
-export function queueTitle(record) {
+
+/** The title On Me and On <agent> give an obligation record, whichever list it is on. */
+export function queueTitle(record                  ) {
   const thread = record.thread ? threadNamed(record.thread) : null;
   const topic = thread ? threadName(thread) : "";
   // An obligation's prompt, which a to-do's title is.

@@ -296,37 +296,26 @@ def gesture_answers(
     return said
 
 
-def anchors_with_agent(threads: dict, owed: list[dict]) -> list[dict]:
-    """The anchors of threads the agent owes: one holding a turn the agent has
-    not answered (`events.owed_turns`), or an open to-do, the work a reply there
-    promised (`todos.todo_reading`). `owed` is `todos.TodoReading.owed`.
+def anchors_with_agent(threads: dict) -> list[dict]:
+    """The anchors of threads holding a turn the agent has not answered
+    (`events.owed_turns`).
 
     An open obligation such a thread is about is the agent's turn rather than the user's:
     the user has said something about it and waits on the answer, so it leaves
-    their list until the agent answers. A reply that promises work settles the
-    message but leaves the obligation the agent's until the agent ends the to-do.
-    Both hold through the user's resolve, which takes the thread off their list and
-    settles nothing the agent owes, so a decision the user put off until an answer
-    or other work lands stays off their list. Neither is an answer, since the
-    widget's state is untouched, and the obligation stays open, its controls live.
-    The browser receives the lists this leaves rather than deciding again, so On
-    Me's count and `page state` cannot disagree about whose turn it is.
+    their list until the agent answers, through the user's resolve, which takes the
+    thread off their list and settles nothing the agent owes. Once the agent replies,
+    the obligation returns to On Me even if that reply opens a `--todo`: a to-do never
+    implicitly hides an On Me decision. The comment is not an answer, since the widget's
+    state is untouched, and the obligation stays open, its controls live. The browser receives
+    the lists this leaves rather than deciding again, so On Me's count and `page state`
+    cannot disagree about whose turn it is.
 
     Which kind of thread does not enter into it: a seat's, a quote on the obligation's
-    words, a design note, or one the agent opened that the user has answered. A to-do
-    the agent opened on an element is not a thread's and holds nothing: work on a
-    section doesn't say whether the user's decision there waits on it."""
-    promised = {
-        todo["source"]["subject"]["id"]
-        for todo in owed
-        if todo["source"]["subject"]["kind"] == "thread"
-    }
+    words, a design note, or one the agent opened that the user has answered."""
     return [
         anchor
-        for identity, thread in threads.items()
-        if (owed_turns(thread) or identity in promised)
-        and (anchor := thread["anchor"])
-        and anchor.get("section")
+        for thread in threads.values()
+        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
     ]
 
 
@@ -673,7 +662,6 @@ def page_obligation_readings(
     dropped: set,
     threads: dict,
     within: dict,
-    owed: list[dict],
     *,
     settled_away: set[str] | None = None,
     prior=None,
@@ -681,13 +669,13 @@ def page_obligation_readings(
     events: list | None = None,
 ) -> dict:
     """Obligations in one document basis; a discussion changes attention, not answer:
-    an obligation a thread with the agent is about is the agent's (`anchors_with_agent`).
-    `owed` is the work the agent's replies promised (`todos.TodoReading.owed`)."""
+    an obligation a thread with the agent is about is the agent's
+    (`anchors_with_agent`)."""
     reducer = _ObligationReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
     records = reducer.inventory(settled_away or set(), prior)
-    discussed(records, anchors_with_agent(threads, owed), within)
+    discussed(records, anchors_with_agent(threads), within)
     return collection(records)
 
 
@@ -695,17 +683,14 @@ def thread_obligation_readings(
     events: list,
     registry: dict,
     threads: dict,
-    owed: list[dict],
     *,
     reading: ThreadMarkupReading,
 ) -> dict:
     """Message and thread widget obligations retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
-    that asks hands the obligation to the agent until the agent answers that turn, and
-    until the work a reply after it promised ends, as a thread anchored on a page
-    obligation does (`anchors_with_agent`). That turn instead answers a message
-    obligation, whether it says words or an emoji. `owed` is
-    the work replies promised (`todos.TodoReading.owed`)."""
+    that asks hands the obligation to the agent until the agent answers that turn,
+    as a thread anchored on a page obligation does (`anchors_with_agent`). That turn
+    instead answers a message obligation, whether it says words or an emoji."""
     reducer = _ObligationReducer(
         obligation_sources(reading.structure, registry),
         reading.projection,
@@ -744,14 +729,6 @@ def thread_obligation_readings(
         }
         for question, (identity, message) in newest.items()
     )
-    # The newest open to-do on each thread.
-    newest_todo: dict[str, int] = {}
-    for todo in owed:
-        subject = todo["source"]["subject"]
-        if subject["kind"] == "thread":
-            newest_todo[subject["id"]] = max(
-                newest_todo.get(subject["id"], 0), todo["seq"]
-            )
     readings: dict[str, ThreadAnswers] = {}
     for record in records:
         thread = threads[record["thread"]]
@@ -783,10 +760,7 @@ def thread_obligation_readings(
         # Only the user's message answers a question asked in words, so a turn the
         # agent owes after it, such as one a user's edit up the thread opens, leaves it
         # theirs.
-        elif not in_words and (
-            (turn is not None and turn["seq"] > asked)
-            or newest_todo.get(record["thread"], 0) > asked
-        ):
+        elif not in_words and turn is not None and turn["seq"] > asked:
             record["next_actor"] = "agent"
     return collection(records)
 

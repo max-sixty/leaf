@@ -13,7 +13,8 @@
 
 import { shownParts } from "../dom/geometry.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
-import { rangeOf, segmentLines, segmentsBox, segmentsIn } from "./passages.js";
+import { segmentsIn } from "./passages.js";
+import { rangeOf, segmentLines, segmentsBox } from "./passage-geometry.js";
 import type { Segment } from "./passages.js";
 
 type Resolution = {
@@ -189,7 +190,7 @@ export const passageBoxes = (resolved: ResolvedTarget | null | undefined) =>
     : [];
 
 // A passage's geometry as `rangeGeometry` gives a selection's, read from its segments'
-// own lines, which hold where one range across a shadow root collapses (passages.js,
+// own lines, which hold where one range across a shadow root collapses (passage-geometry.js,
 // `rangeOf`).
 export function passageGeometry(resolved: ResolvedTarget | null | undefined) {
   const range = targetRange(resolved);

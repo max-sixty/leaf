@@ -155,6 +155,7 @@ import { agentName, documentChanged } from "../../state/semantic-state.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
+import { landInThread } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
 import { newsNotice, threadChange } from "./held-news.js";
@@ -162,7 +163,7 @@ import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import { ThreadCardView } from "./thread-view.js";
-import { partTrail } from "./placement.js";
+import { partTrail, placedThread } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
@@ -236,14 +237,14 @@ export type ThreadReading = {
 // place of their own, and the head's title for any other.
 function quoteReading(
   thread: ThreadRecord,
-  anchors: Pick<ThreadPlacements, "placedAt">,
+  anchors: { placedAt?: ThreadPlacements["placedAt"] },
 ) {
   const quoted = threadPassage(thread);
   const gone = goneLabel(thread);
   const place = anchorPlace(quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
-  const placement = anchors.placedAt(thread.id);
+  const placement = (anchors.placedAt ?? placedThread)(thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
   // A version that moved the thread off what it was about left it on its section
@@ -540,8 +541,7 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
     Parameters<typeof settleThread>[0],
     "parent" | "key" | "resolved" | "prepareLanding"
   >;
-  placedAt: Parameters<typeof quoteReading>[1]["placedAt"];
-  landInThread: ReplyCommands["landInThread"];
+  placedAt?: ThreadPlacements["placedAt"];
 };
 
 /* Where a container stands the thread's parts, and what it asks the thread to draw and
@@ -763,8 +763,6 @@ export class ThreadView {
         this.#showNews();
         this.#transcript.expandAround(id);
       },
-      landInThread: commands.reply.landInThread,
-      landSent: commands.reply.landSent,
     });
     // A press on a reply's reactions is the user acting in this thread, so what the
     // thread holds shows with it (held-news.js).
@@ -989,9 +987,7 @@ export class ThreadView {
               this.#handOn === "thread"
                 ? this.node
                 : this.#handOn === "reply" &&
-                  this.#commands.landInThread(
-                    this.node.querySelector(SAY_BOX) ?? this.node,
-                  ),
+                  landInThread(this.node.querySelector(SAY_BOX) ?? this.node),
           ],
         },
       });
@@ -1628,7 +1624,7 @@ export class ThreadView {
       const place = this.#fold?.querySelector(":scope > summary") ?? this.node;
       const places = [place, ...Object.values(this.#apart)];
       if (!mayLand() || !places.some((at) => currentLocationIn(at))) return false;
-      if (reopening) this.#commands.landInThread(this.#reply?.input ?? this.node);
+      if (reopening) landInThread(this.#reply?.input ?? this.node);
       // A floating card stands itself (`CardOutlets`, `endNewsMoves`), so landing in
       // it scrolls nothing into view.
       const control = focused();

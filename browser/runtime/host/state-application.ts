@@ -31,6 +31,7 @@ import {
   messageText,
 } from "../records/thread/messages.js";
 import { keptEach } from "../state/kept.js";
+import { acceptData, notifyDataSubscribers } from "./data.js";
 import {
   combineSemanticNews,
   currentSemanticNews,
@@ -64,13 +65,9 @@ const writable = <K, V>(map: ReadonlyMap<K, V>, prior: ReadonlyMap<K, V>) =>
 
 export function createStateApplication({
   prepareActivation,
-  acceptData,
-  notifyDataSubscribers,
   accountPending,
 }: {
   prepareActivation: ReturnType<typeof createVersionController>["prepareActivation"];
-  acceptData: typeof import("./data.js").acceptData;
-  notifyDataSubscribers: typeof import("./data.js").notifyDataSubscribers;
   accountPending: (events: readonly Event[]) => void;
 }) {
   type PresentedNews = { reading: NewsReading; observed: ObservedNews };

@@ -91,6 +91,11 @@ const ICONS                                      = {
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
+  info: [
+    circle({ cx: "8", cy: "8", r: "5.25" }),
+    path("M8 7.5v3.25"),
+    circle({ cx: "8", cy: "5.25", r: ".65", ...SOLID }),
+  ],
   link: [
     path(
       "M6.67 8.67a3.33 3.33 0 0 0 5.03.36l2-2a3.33 3.33 0 0 0-4.71-4.71l-1.15 1.14M9.33 7.33a3.33 3.33 0 0 0-5.03-.36l-2 2a3.33 3.33 0 0 0 4.71 4.71l1.14-1.14",
@@ -229,6 +234,7 @@ export const ACTIONS                                                 = {
   copy: { name: "Copy", icon: "copy" },
   "copy-link": { name: "Copy link", icon: "link" },
   delete: { name: "Delete", icon: "delete" },
+  details: { name: "Details", icon: "info" },
   dictate: { name: "Dictate", icon: "microphone" },
   discard: { name: "Discard", icon: "undo" },
   edit: { name: "Edit", icon: "edit" },

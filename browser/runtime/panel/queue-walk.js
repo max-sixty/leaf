@@ -1,4 +1,4 @@
-/* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
+/* Compiled from queue-walk.ts by build/typescript.mjs; edit that file. */ /* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
    in the order the floating panel's On Me view lists it (`onMeGroups`). The view opens
    with `g M`, as Threads opens with `g T` and `t` walks the threads.
 
@@ -77,7 +77,7 @@
    expected to change a lot. Change them freely.
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
-import { cycledRow, savedReadingSettled } from "../dom/keyboard/bindings.js";
+import { cycledRow, savedReadingSettled,           } from "../dom/keyboard/bindings.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
@@ -88,11 +88,15 @@ import {
   stepFrom,
   stepWalk,
   walkOrigin,
+
 } from "../records/current-target.js";
 import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import { byRenderedOrder, under, closestAcross } from "../lib/shadow-tree.js";
-import { hasObligationSource } from "../state/obligations/source.js";
+import {
+  hasObligationSource,
+
+} from "../state/obligations/source.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import { obligationEnding, obligationWord } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -101,34 +105,38 @@ import {
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
-import { readPlan, readQueues } from "../state/queue-api.js";
+import { readPlan, readQueues,                       } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOver } from "../records/thread/placement.js";
+import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
+import { threadNamed } from "../records/thread/state.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
 import { kept, keptEach } from "../state/kept.js";
 import { agentName } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { prepareNavigationStep } from "../records/history.js";
 import { announce, notice } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 
-/** @typedef {import("../state/queue-api.js").CurrentQueueItem} QueueItem
- * @typedef {import("../state/obligations/source.js").AnswerableObligation} Obligation
- * @typedef {import("../../types/contract.js").ServedPlanStep} PlanStep
- * @typedef {import("../records/current-target.js").WalkOrigin} Origin
- * @typedef {import("../dom/keyboard/bindings.js").Step} Step
- * @typedef {{kind: "obligation", id: string, thread: string | null, obligation: Obligation}
- * | {kind: "thread", id: string, thread: string, message: string | null}
- * | {kind: "subject", id: string, subject: import("../../types/contract.js").ServedSubject, thread: null}} Stop
- * @typedef {Stop & {key: string, noun: string}} QueueStop
- * @typedef {QueueStop & {place: Element | null}} PlacedStop
- * @typedef {{stop: QueueStop, place: Element | null, heading: Element | null}} Seat
- * @typedef {"place" | "kind" | "plan"} Grouping
- * @typedef {ReturnType<typeof import("../features/anchor-travel.js").createAnchorTravel>} Travel
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
@@ -140,8 +148,7 @@ const NOUNS = Object.freeze({
 // What a stop is called: an obligation by its widget's own word, else by where it is arrived
 // at, but the agent's to-do is a To-do rather than the Update a subject's stop otherwise
 // is.
-/** @param {QueueItem} item @param {Stop} stop */
-const nounOf = (item, stop) =>
+const nounOf = (item           , stop      ) =>
   carriesObligation(item)
     ? obligationWord(item.obligation)
     : stop.kind === "subject" && itemNoun(item) === "todo"
@@ -156,8 +163,7 @@ const nounOf = (item, stop) =>
 // or else where its subject stands (`subjectPlace`), as an action
 // handed back is arrived at on the widget it was made on and the agent's to-do at its
 // element.
-/** @param {QueueItem} item @returns {Stop} */
-const stopOf = (item) =>
+const stopOf = (item           )       =>
   carriesObligation(item) && (item.thread === null || item.kind === "widget")
     ? {
         kind: "obligation",
@@ -182,18 +188,19 @@ const stopOf = (item) =>
 // An item as the walk reads it: where it is arrived at, the key the walk's position
 // names that stop by, and the word By kind groups it under. An On Me card reads the
 // same, so it knows when the walk stands on it.
-/** @param {QueueItem} item @returns {QueueStop} */
-export function queueStop(item) {
+export function queueStop(item           )            {
   const stop = stopOf(item);
   return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(item, stop) };
 }
 
 // On Me's groupings, in the order its chooser offers them, and the one the user chose.
-/** @type {readonly Grouping[]} */
-export const ON_ME_GROUPINGS = Object.freeze(["place", "kind", "plan"]);
+export const ON_ME_GROUPINGS                      = Object.freeze([
+  "place",
+  "kind",
+  "plan",
+]);
 const chosenGrouping = userChoice("lf-on-me-grouping", ON_ME_GROUPINGS);
-/** @param {Grouping} grouping */
-export const groupingLabel = (grouping) =>
+export const groupingLabel = (grouping          ) =>
   grouping === "plan"
     ? `By ${agentName()}`
     : grouping === "kind"
@@ -201,50 +208,41 @@ export const groupingLabel = (grouping) =>
       : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
 // and whether a step, or one under it, names something asked of the user.
-/** @param {PlanStep} step @returns {string[]} */
-export const namedIn = (step) => [
+export const namedIn = (step          )           => [
   ...(step.item ? [step.item.id] : []),
   ...step.steps.flatMap(namedIn),
 ];
-/** @param {PlanStep} step @returns {boolean} */
-const givesUser = (step) =>
+const givesUser = (step          )          =>
   step.item?.kind === "obligation" || step.steps.some(givesUser);
 
-/** @param {{
- * arriveAtRecord: ReturnType<typeof import("../records/obligations/view.js").createObligationView>["arriveAtRecord"],
- * arriveAtThread: ReturnType<typeof import("./navigation.js").createNavigation>["arriveAtThread"],
- * threadPlace: (id: string) => Element | null,
- * prepareNavigationStep: Travel["prepareNavigationStep"], arrive: Travel["arrive"],
- * }} dependencies */
 export function createQueueWalk({
   arriveAtRecord,
   arriveAtThread,
-  threadPlace,
-  prepareNavigationStep,
   arrive,
-}) {
+}
+
+
+
+ ) {
   // The element a stop stands at on the page, if it has one.
-  /** @param {Stop} stop */
-  const stopElement = (stop) =>
+  const stopElement = (stop      ) =>
     stop.kind === "obligation"
       ? stop.thread !== null
-        ? threadPlace(stop.thread)
+        ? resolveThreadPlace(threadNamed(stop.thread))
         : obligationPlace(stop.obligation).node
       : stop.thread !== null
-        ? threadPlace(stop.thread)
+        ? resolveThreadPlace(threadNamed(stop.thread))
         : subjectPlace(stop.subject);
 
   // Where a stop stands on the page, if anywhere.
-  /** @param {Stop} stop */
-  const pagePlace = (stop) => {
+  const pagePlace = (stop      ) => {
     const at = stopElement(stop);
     return at?.isConnected && !inChrome(at) ? at : null;
   };
 
   // An item's seat: its stop, the element the stop stands at (`pagePlace`) and the
   // heading over that element (`partOver`).
-  /** @param {QueueItem} item @returns {Seat} */
-  const seatFor = (item) => {
+  const seatFor = (item           )       => {
     const stop = queueStop(item);
     const place = pagePlace(stop);
     return { stop, place, heading: place ? partOver(place) : null };
@@ -260,8 +258,8 @@ export function createQueueWalk({
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
-  /** @template {QueueItem} T @param {readonly T[]} items */
-  const inWalkOrder = (items) => byRenderedOrder(items, (item) => seats(item).place);
+  const inWalkOrder =                      (items              ) =>
+    byRenderedOrder(items, (item) => seats(item).place);
 
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
@@ -269,8 +267,7 @@ export function createQueueWalk({
     chosenGrouping.read() ??
     ((readPlan()?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
-  /** @param {QueueItem} item */
-  const itemPlace = (item) => {
+  const itemPlace = (item           ) => {
     const { heading } = seats(item);
     return heading ? addressableLabel(heading) : "";
   };
@@ -297,8 +294,11 @@ export function createQueueWalk({
   // draws on another item's card (`carried`, record ids), so a question a decision's
   // card carries, standing on a row of its own once the decision is answered, moves no
   // group while the card holds it.
-  /** @param {readonly QueueItem[]} items @param {Grouping} by @param {Set<string>} carried */
-  function onMeGroups(items, by = grouping(), carried = new Set()) {
+  function onMeGroups(
+    items                      ,
+    by           = grouping(),
+    carried              = new Set(),
+  ) {
     const keyed = new Map(
       [...heldOnMe().filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
@@ -306,17 +306,23 @@ export function createQueueWalk({
       ]),
     );
     const basis = inWalkOrder([...keyed.values()]);
-    /** @typedef {{key: string | Element, title: string, order: number, named: string[] | null,
-     * held: {rank: number, items: QueueItem[]}[]}} Group */
-    /** @type {Map<string | Element | null, Group>} */
-    const groups = new Map();
-    /** @param {string | Element | null} identity @param {string | Element} key
-     * @param {string} title @param {string[] | null} named */
-    function group(identity, key, title, named = null) {
+
+
+
+
+
+
+
+    const groups = new Map                                ();
+    function group(
+      identity                         ,
+      key                  ,
+      title        ,
+      named                  = null,
+    ) {
       const previous = groups.get(identity);
       if (previous) return previous;
-      /** @type {Group} */
-      const created = { key, title, order: groups.size, named, held: [] };
+      const created        = { key, title, order: groups.size, named, held: [] };
       groups.set(identity, created);
       return created;
     }
@@ -328,8 +334,7 @@ export function createQueueWalk({
       by === "plan"
         ? group(`goal:${goals.length}`, `goal:${goals.length}`, "Not in the plan")
         : null;
-    /** @param {QueueItem} item */
-    const groupOf = (item) => {
+    const groupOf = (item           ) => {
       if (unplanned)
         return planGroups.find((held) => held.named?.includes(item.id)) ?? unplanned;
       if (by === "kind") {
@@ -345,8 +350,7 @@ export function createQueueWalk({
     };
     // The basis establishes group order before the visible items select their seats.
     for (const item of basis) groupOf(item);
-    /** @type {Map<string, {at: number, items: QueueItem[]}>} */
-    const stops = new Map();
+    const stops = new Map                                            ();
     basis.forEach((item, at) => {
       const key = seats(item).stop.key;
       const previous = stops.get(key);
@@ -354,8 +358,7 @@ export function createQueueWalk({
       else stops.set(key, { at, items: [item] });
     });
     const shown = new Set(items.map((item) => item.id));
-    /** @type {Set<QueueItem>} */
-    const leads = new Set();
+    const leads = new Set           ();
     for (const stop of stops.values()) {
       const listed = stop.items.filter((item) => shown.has(item.id));
       const lead = listed[0];
@@ -387,10 +390,8 @@ export function createQueueWalk({
 
   // The walk's stops among `items`, in their order: an item's stop, once, where its
   // first item stands.
-  /** @param {readonly QueueItem[]} items */
-  function stopsAmong(items) {
-    /** @type {PlacedStop[]} */
-    const list = [];
+  function stopsAmong(items                      ) {
+    const list               = [];
     const listed = new Set();
     for (const item of items) {
       const { stop, place } = seats(item);
@@ -415,15 +416,14 @@ export function createQueueWalk({
   // The stops of a walk within `region`: every On Me stop whose queue item `region`
   // holds (`readObligations(region).user`), in page order whatever On Me's grouping, as
   // the region is read on the page.
-  /** @param {Element} region */
-  function stopsWithin(region) {
+  function stopsWithin(region         ) {
     const held = new Set(readObligations(region).user.map((item) => item.id));
     return stopsAmong(
       inWalkOrder(readQueues().on_user.filter((item) => held.has(item.id))),
     );
   }
-  /** @param {Element | null | undefined} region */
-  const stopsOf = (region) => (region ? stopsWithin(region) : stops());
+  const stopsOf = (region                            ) =>
+    region ? stopsWithin(region) : stops();
 
   // The item the user is on, if any: the thread holding them, else the question that
   // thread asks them (`questionAsked`, records/current-target.js), else the innermost of the
@@ -435,8 +435,10 @@ export function createQueueWalk({
   // it. `origin` names the user's place unless a walk supplies its own starting point;
   // only a current location can be on a stop, so a place they let go of or a reading in
   // the viewport starts a walk but selects no task to finish or count.
-  /** @param {readonly PlacedStop[]} list @param {Origin | null} [origin] */
-  function currentLocationStop(list, origin = currentLocationOrigin()) {
+  function currentLocationStop(
+    list                       ,
+    origin                = currentLocationOrigin(),
+  ) {
     if (origin?.kind !== "current-location") return null;
     const thread = drawnThreadId(threadIn(origin.node));
     const shown = cardItem(origin);
@@ -452,8 +454,7 @@ export function createQueueWalk({
 
   // The item the On card the user is on shows, if they are on one: undefined off a card,
   // and null on a card whose item no longer waits on them, as in Done.
-  /** @param {Origin} origin */
-  function cardItem(origin) {
+  function cardItem(origin        ) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
     return readQueues().on_user.find((item) => item.id === card) ?? null;
@@ -462,13 +463,12 @@ export function createQueueWalk({
   // A list's obligation stops and their records, read once for each list (state/kept.js), so
   // that asking which holds a place costs the place's depth for a list the walk keeps
   // (`obligationHolding`).
-  const obligationStops = keptEach((/** @type {readonly PlacedStop[]} */ list) => {
+  const obligationStops = keptEach((list                       ) => {
     const listed = list.filter((stop) => stop.kind === "obligation");
     return { listed, records: listed.map((stop) => stop.obligation) };
   });
   // The obligation or subject stop the user is on, if any.
-  /** @param {readonly PlacedStop[]} list @param {Origin} origin */
-  function placeStop(list, { node, place: here }) {
+  function placeStop(list                       , { node, place: here }        ) {
     const { listed, records } = obligationStops(list);
     const item =
       questionAsked(node) ??
@@ -488,8 +488,13 @@ export function createQueueWalk({
   // records/current-target.js). Within a region, a place outside it enters at the end the step
   // faces. `enter` starts inside a selected tab's panel; `at` starts at a visible obligation
   // without stepping off it.
-  /** @param {readonly PlacedStop[]} list @param {Step} dir @param {Element | null} region @param {Origin} origin @param {string | null} [stopKey] */
-  function step(list, dir, region, origin, stopKey = null) {
+  function step(
+    list                       ,
+    dir      ,
+    region                ,
+    origin        ,
+    stopKey                = null,
+  ) {
     if (stopKey) {
       const pinned = list.find((candidate) => candidate.key === stopKey) ?? null;
       if (pinned) return { current: pinned, next: cycledRow(list, pinned, dir) };
@@ -515,8 +520,7 @@ export function createQueueWalk({
 
   // What no owner arrives at, such as a page widget action handed back to the user,
   // travel arrives at where its subject stands.
-  /** @param {() => Element | null} find */
-  function arriveAtElement(find) {
+  function arriveAtElement(find                      ) {
     const intent = retainUserIntent({ available: () => Boolean(find()) });
     const where = find();
     if (!where) return Promise.resolve(false);
@@ -539,8 +543,7 @@ export function createQueueWalk({
 
   // An answered obligation is arrived at the same way, which is how On Me's Done
   // rows return the user to one to review or revise it.
-  /** @param {Stop} stop */
-  function arriveAt(stop) {
+  function arriveAt(stop      ) {
     if (stop.kind === "obligation") {
       const record = readObligations().byId.get(stop.id);
       if (
@@ -558,8 +561,7 @@ export function createQueueWalk({
   // Where the walk stands in the list, named by the list since it counts every kind.
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
-  /** @param {Element | null} region */
-  function position(region) {
+  function position(region                ) {
     const list = stopsOf(region);
     const at = listWalkPosition(list, currentLocationStop(list), {
       identity: (stop) => stop.key,
@@ -568,13 +570,16 @@ export function createQueueWalk({
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
-  /** @param {Element | null} region @param {readonly QueueStop[]} list */
-  const qualifier = (region, list) =>
+  const qualifier = (region                , list                      ) =>
     region && list.length < stopsOf(null).length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
-  /** @param {Step} dir @param {Element | null} [region] @param {Origin} [explicitOrigin] @param {string | null} [explicitStopKey] */
-  function walk(dir, region = null, explicitOrigin, explicitStopKey = null) {
+  function walk(
+    dir      ,
+    region                 = null,
+    explicitOrigin         ,
+    explicitStopKey                = null,
+  ) {
     const list = stopsOf(region);
     if (!list.length) return Promise.resolve(false);
     return stepWalk({
@@ -634,8 +639,7 @@ export function createQueueWalk({
   });
 
   // An On Me row arrives where the walk would, whichever list its obligation is on.
-  /** @param {QueueItem} item */
-  const arriveAtItem = (item) => arriveAt(stopOf(item));
+  const arriveAtItem = (item           ) => arriveAt(stopOf(item));
 
   // A press naming one obligation outright, as a Page Map row or
   // `OpenObligation` does, arrives where the walk would and says where the
@@ -644,10 +648,8 @@ export function createQueueWalk({
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
-  /** @param {Obligation} record */
-  function goToObligation(record) {
-    /** @type {Stop} */
-    const stop = {
+  function goToObligation(record            ) {
+    const stop       = {
       kind: "obligation",
       id: record.id,
       thread: record.thread,
@@ -675,8 +677,7 @@ export function createQueueWalk({
   // offer: its place on the page, or a widget in a thread the page draws no passage for,
   // which the panel opens with the user on the widget. A question can also arrive at
   // its exact message, including in an unanchored thread.
-  /** @param {QueueItem} item */
-  const arrivesAt = (item) => {
+  const arrivesAt = (item           ) => {
     const stop = stopOf(item);
     return (
       Boolean(seats(item).place) ||
@@ -689,8 +690,7 @@ export function createQueueWalk({
   // from outside it. Sequential navigation passes over what it crosses, so it keeps the
   // stop across Tab to a tally's Next On Me button (for anchored threads and resends as
   // well as widget obligations).
-  /** @type {{key: string | null, place: Element | null} | null} */
-  let wentTo = null;
+  let wentTo                                                       = null;
   onCurrentLocation((node, cause) => {
     if (cause === "step" || !node) return;
     const place = placeOf(node);
@@ -709,8 +709,7 @@ export function createQueueWalk({
   });
 
   // The walk within a region that a widget's `NextOnMe` steps.
-  /** @param {{within: Element, dir?: number}} options */
-  function nextWithin({ within, dir = 1 }) {
+  function nextWithin({ within, dir = 1 }                                   ) {
     if (!(within instanceof Element))
       throw new TypeError("leaf: NextOnMe needs an element `within`");
     const here = walkOrigin();
@@ -760,9 +759,9 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groups: onMeGroups,
     grouping,
-    choose: (/** @type {Grouping | null} */ value) => chosenGrouping.write(value),
+    choose: (value                 ) => chosenGrouping.write(value),
     place: itemPlace,
-    lists: (/** @type {Element | null} */ node) =>
+    lists: (node                ) =>
       Boolean(
         node &&
         currentLocationStop(stops(), {

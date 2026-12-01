@@ -14,16 +14,17 @@ import { LAYOUT } from "../../lib/widget-events.js";
 import { signal } from "/vendor/signals-core.js";
 
 import {
-  contextAround,
-  pageMatches,
   pageReadingVersion,
   readingHolding,
   quoteFrom,
-  rangeOf,
+} from "../../readings/passages.js";
+import {
   passageStart,
+  rangeOf,
   segmentPieces,
   segmentsBox,
-} from "../../readings/passages.js";
+} from "../../readings/passage-geometry.js";
+import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import { shownBox } from "../../dom/geometry.js";
 import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -62,7 +63,7 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-
+import { scrollToPassage } from "../../features/anchor-travel.js";
 
 
 
@@ -196,14 +197,12 @@ function paintSearchStatus(reading                    ) {
 
 
 
-
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words        ) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,
@@ -225,7 +224,7 @@ export function createTargetPicker({
   let matchesIn                = null; // the page reading `matches` were found in (`pageReadingVersion`)
   let matchesFor = ""; // the query they match
   let active = -1;
-  // A search's matches arrive a slice at a time (readings/passages.js, `pageMatches`): the first
+  // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
   // slice in the task the query changed in, each later one in a task of its own, so no
   // search holds the page while it reads documents the page hasn't read or checks a
   // million matches. `matches` holds what has arrived, in reading order. Its signal

@@ -360,3 +360,72 @@ test("mountChrome marks DOM nodes in props for reference equality so redrawing n
   await view.draw({ label: "same", items: [{ node: second }] });
   assert.equal(box.querySelector(".node-view")?.textContent, "same:two");
 });
+
+test("mountChrome onCommit runs once per coalesced flush and chains follow-up draws", async (t) => {
+  const box = document.createElement("div");
+  const commits = [];
+  const view = mountChrome(Count, box, {
+    onCommit: () => {
+      const value = box.querySelector(".count")?.textContent ?? null;
+      commits.push(value);
+      if (value === "2") void view.draw({ count: 3 });
+    },
+  });
+  t.after(view.close);
+
+  // Initial mount draws synchronously and does not fire onCommit.
+  view.draw({ count: 0 });
+  assert.deepEqual(commits, []);
+
+  // Overlapping draws in one task fire onCommit once, and the earlier promise waits
+  // for the latest draw and any follow-up draw started inside onCommit.
+  const earlier = view.draw({ count: 1 });
+  const later = view.draw({ count: 2 });
+  await earlier;
+  assert.equal(box.querySelector(".count")?.textContent, "3");
+  assert.deepEqual(commits, ["2", "3"]);
+  await later;
+  assert.deepEqual(commits, ["2", "3"]);
+
+  // Closing before a pending flush cancels onCommit.
+  const cancelled = view.draw({ count: 4 });
+  view.close();
+  await cancelled;
+  assert.deepEqual(commits, ["2", "3"]);
+});
+
+test("mountChrome skips onCommit on a superseded draw when focus restoration triggers another draw", async (t) => {
+  const box = document.createElement("div");
+  const after = document.createElement("button");
+  document.body.append(box, after);
+  const commits = [];
+  const view = mountChrome(Rows, box, {
+    keep: { standIns: [after] },
+    onCommit: () => {
+      commits.push([...box.querySelectorAll("button")].map((node) => node.textContent));
+    },
+  });
+  let triggered = false;
+  const stop = onCurrentLocation((node) => {
+    if (node === after && !triggered) {
+      triggered = true;
+      void view.draw({ names: ["a", "final"] });
+    }
+  });
+  t.after(() => {
+    stop();
+    view.close();
+    box.remove();
+    after.remove();
+  });
+
+  view.draw({ names: ["a", "b"] });
+  focusDestination(box.querySelector('[data-name="b"]'), "move");
+
+  // Removing "b" makes focus restoration move to `after`, whose listener immediately
+  // queues a follow-up draw. onCommit must skip the superseded ["a"] DOM and run once
+  // for ["a", "final"].
+  await view.draw({ names: ["a"] });
+  assert.equal(triggered, true);
+  assert.deepEqual(commits, [["a", "final"]]);
+});

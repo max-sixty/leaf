@@ -2,8 +2,8 @@
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
    and renders every panel view (`errorsListView`, `versionsListView`, `pagesListView`,
-   `menuView`, `threadsListView`, `queueView`) inline as plain view functions, alongside
-   Threads' `NewsNotice` component.
+   `menuView`, `threadsListView`, `queueView`) and Threads' `newsNoticeView` inline as
+   plain view functions.
 
    It keeps no state of its own: `floating-panel.js` owns the panel's navigation trail,
    openings, holds, search query, expanded state and keyboard scopes, derives one props
@@ -23,7 +23,7 @@ import {
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { voicedNodes } from "../base/voice.js";
-import { NewsNotice } from "../records/thread/held-news.js";
+import { newsNoticeView } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { Adopt, SameNode } from "../readings/effect-root.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
@@ -616,15 +616,12 @@ export const FloatingPanelView = Html.component({
                           .class("lf-fp-joined")
                           .children(
                             h.span.class("lf-fp-news-outlet").children(
-                              NewsNotice(h, {
-                                key: "joined-news",
-                                props: {
-                                  news: joinedNotice,
-                                  primary: false,
-                                  reflows: false,
-                                  header: null,
-                                },
-                              }),
+                              newsNoticeView(h, {
+                                news: joinedNotice,
+                                primary: false,
+                                reflows: false,
+                                header: null,
+                              }).key("joined-news"),
                             ),
                           )
                       : null,

@@ -48,7 +48,10 @@ import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
-
+import { chromeRoot } from "../base/chrome.js";
+import { anchorPlacement } from "../records/thread/anchor-placement.js";
+import { anchorLabel } from "../records/thread/messages.js";
+import { composerQuote } from "./composing/selection.js";
 
 
 
@@ -65,22 +68,12 @@ const missingReference = (id               ) => `§ ${id} isn't in the version s
 
 
 
-
-
 export function createAnchorControls({
   commentOnTarget,
   openThread,
-  labelAnchor,
   invalidateThread,
   invalidatePageGeometry,
-  placement,
-  messageReferenceRoot,
-  draftQuote,
 }
-
-
-
-
 
 
 
@@ -91,7 +84,7 @@ export function createAnchorControls({
 
 
    ();
-  const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
+  const anchorNotes = createAnchorNoteProjection({ openThread });
   let mounted = false;
   let stopHearing                      = null;
   // Each thread the last render read, and the blocks it seated the thread's notes at.
@@ -243,7 +236,7 @@ export function createAnchorControls({
     // Missing targets share the quote's detached meaning, but retain the message
     // link's own contour: muted ink and a dashed underline, its press refused. A live
     // one previews the place it names (place-preview.js), so it carries no title.
-    for (const anchor of messageReferenceRoot.querySelectorAll(MSG_REF)) {
+    for (const anchor of chromeRoot.querySelectorAll(MSG_REF)) {
       const href = anchor.getAttribute("href");
       if (href === null) throw new Error("A message fragment reference has no href");
       const alive = Boolean(fragmentTarget(href));
@@ -254,10 +247,10 @@ export function createAnchorControls({
   }
 
   function paintDraft({ open, anchor, about, resolved }                        ) {
-    const label = open ? labelAnchor(anchor, about) : "";
-    keepsText(draftQuote, label);
+    const label = open ? anchorLabel(anchor, about) : "";
+    keepsText(composerQuote, label);
     const located = Boolean(resolved && resolved.status !== "outdated");
-    draftQuote.classList.toggle("lf-quiet", !label || (located && !about));
+    composerQuote.classList.toggle("lf-quiet", !label || (located && !about));
   }
 
   // Where a thread's notes stand, by its placement: at each block its passage spans. A
@@ -350,22 +343,23 @@ export function createAnchorControls({
     document.addEventListener("lf-layout", onLayoutInvalidated);
     // A script can move a thread with no widget to announce it, as one that draws its
     // block anew or moves its words into another block does. Placement hears it and
-    // names the threads it placed again (anchor-placement.js, `hearPlaced`), and where
+    // names the threads it placed again (records/thread/anchor-placement.js, `hearPlaced`), and where
     // one of them now seats its note elsewhere than the last render did, a
     // pass seats it there, as a widget's `lf-layout` asks. Words rewritten inside a
     // block, as a counter redrawn each frame, move no seat and ask for none. A thread
     // the last render didn't read is the anchor paint's to present (anchor-paint.js,
     // `replace`).
-    stopHearing = placement.hearPlaced(({ threads }) => {
+    stopHearing = anchorPlacement.hearPlaced(({ threads }) => {
       const moved = threads.some((id) => {
         const was = seated.get(id);
         return (
-          was && !sameSeats(was.seats, seatsOf(was.thread, placement.placedAt(id)))
+          was &&
+          !sameSeats(was.seats, seatsOf(was.thread, anchorPlacement.placedAt(id)))
         );
       });
       if (moved) queueInvalidation();
     });
-    messageReferenceRoot.addEventListener("click", onMessageReference);
+    chromeRoot.addEventListener("click", onMessageReference);
   }
 
   function destroy() {
@@ -373,7 +367,7 @@ export function createAnchorControls({
       document.removeEventListener("lf-layout", onLayoutInvalidated);
       stopHearing?.();
       stopHearing = null;
-      messageReferenceRoot.removeEventListener("click", onMessageReference);
+      chromeRoot.removeEventListener("click", onMessageReference);
     }
     mounted = false;
     anchorNotes.destroy();

@@ -35,7 +35,7 @@ from leaf.agents.presence import (
     PRESENCE_CACHE_S,
     live_facts,
 )
-from leaf.agents.wake import wake_interrupted
+from leaf.agents.wake import wake_interrupted, wake_retry_at
 from leaf.base.page_memory import memory_of
 from leaf.base.rows import ROW, row_path
 from leaf.base.service import page_claim
@@ -99,10 +99,14 @@ class RowPublisher:
         assert live is not None
         wake_interrupted(self.page_dir, live)
         row, self.reading, self.live = self.service.activity_row()
+        now = time.time()
         deadline = row["activity"]["next_transition_at"]
-        self.transition = (
+        activity_due = (
             datetime.fromisoformat(deadline).timestamp() if deadline else None
         )
+        retry_due = wake_retry_at(page_claim(self.page_dir))
+        deadlines = [t for t in (activity_due, retry_due) if t is not None and t > now]
+        self.transition = min(deadlines) if deadlines else None
         if row != self.row or not ROW.file(self.path).is_file():
             ROW.write(
                 self.path,

@@ -1,4 +1,4 @@
-/* A document's disposable view context for its author. Nothing here changes page
+/* Compiled from user-view.ts by build/typescript.mjs; edit that file. */ /* A document's disposable view context for its author. Nothing here changes page
    state, layout, or the event log. Geometry stays with its mechanical owners;
    passive checks run only after presentation, never as a presentation prerequisite.
    An unallocated document has no view to report; normal observation resumes when
@@ -18,19 +18,27 @@ import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { watchSemantic } from "../state/semantic-state.js";
 
+
 const REPORT_MS = 10_000;
 const QUIET_MS = 300;
-/** @param {{x: number, y: number, width: number, height: number}} rect */
-const rectangle = ({ x, y, width, height }) => ({ x, y, width, height });
+const rectangle = ({
+  x,
+  y,
+  width,
+  height,
+}
+
+
+
+
+ ) => ({ x, y, width, height });
 
 const session = randomId();
 let sequence = 0;
-/** @typedef {typeof import("/checks/view.js").readViewChecks} ViewReader */
-/** @typedef {NonNullable<ReturnType<typeof context>>} ViewContext */
-/** @type {ViewReader | null} */
-let reading = null;
-/** @type {Promise<ViewReader> | null} */
-let loading = null;
+
+
+let reading                    = null;
+let loading                             = null;
 
 // One lazy probe and one context producer serve periodic author observations and an
 // explicit inspection. A failed load may be retried on the next request.
@@ -85,8 +93,7 @@ function context() {
   };
 }
 
-/** @param {ViewContext} view @param {ViewReader} reader */
-function readChecks(view, reader) {
+function readChecks(view             , reader            ) {
   const open = tagsDeclaring(
     (entry) => entry.content === "markup" || entry.content === "members",
   );
@@ -107,9 +114,8 @@ function readChecks(view, reader) {
 // change which regions are observable. This reads only; it neither reports a lease
 // nor activates a website session. Exports can still report their browser context.
 export async function readCurrentUserView() {
-  let unavailable = null;
-  /** @type {ViewReader | null} */
-  let reader = null;
+  let unavailable                = null;
+  let reader                    = null;
   if (offlineInteractive) unavailable = "Layout probes are unavailable in an export.";
   else {
     try {
@@ -132,17 +138,12 @@ export async function readCurrentUserView() {
 
 export function observeUserView() {
   if (offlineInteractive) return;
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let pending;
-  /** @type {ReturnType<typeof readChecks> | null} */
-  let checks = null;
-  /** @type {string | null} */
-  let checkedBasis = null;
-  /** @type {string | null} */
-  let lastSent = null;
+  let pending                                           ;
+  let checks                                       = null;
+  let checkedBasis                = null;
+  let lastSent                = null;
 
-  /** @param {ViewContext} view @param {boolean} [keepalive] */
-  function send(view, keepalive = false) {
+  function send(view             , keepalive = false) {
     // Optional context has no delivery obligation. A failed report expires at the
     // server; the next observation replaces it rather than queuing old geometry.
     void fetch(pageUrl("api/user-view"), {

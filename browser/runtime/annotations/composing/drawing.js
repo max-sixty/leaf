@@ -30,8 +30,8 @@
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
  * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
  * moving visual can freeze the evidence the drawing names.
- * SVG replay, anchor placement, composers, reactions, and page geometry enter through
- * explicit capabilities, and the drafts are the one record of the strokes already drawn.
+ * SVG replay, composers, and page geometry enter through explicit capabilities,
+ * and the drafts are the one record of the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
@@ -51,9 +51,15 @@ import {
   quoteFrom,
 } from "../../readings/passages.js";
 import { mayShow } from "../../readings/reading-place.js";
-import { anchoringIsReady, sectionOf } from "../../readings/anchor-resolution.js";
-import { pressIsKeyboardActivation } from "../../base/pointer.js";
+import {
+  aimTargetAt,
+  anchoringIsReady,
+  resolveAnchor,
+  sectionOf,
+} from "../../readings/anchor-resolution.js";
+import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { pressHolds, pressRecords } from "../../dom/focus.js";
+import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import {
@@ -71,8 +77,7 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
-
-
+import { announce } from "../../transport/notifications.js";
 
 
 
@@ -195,17 +200,8 @@ function wordsUnder(ink                                        ) {
 
 
 
-
-
-
-
-
-
-
 export function createDrawingController({
-  anchors: { aimTargetAt, resolveAnchor },
   pageGeometry: { refreshAim },
-  pointer,
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
@@ -213,10 +209,8 @@ export function createDrawingController({
   draftKey,
   openAnchoredDrawing,
   replaceDrawing,
-  announce,
   paintDrawings,
   shiftDrawingPaint,
-  repaint,
 }                ) {
   let drawModeOn = false;
   let stroke                = null;
@@ -288,7 +282,7 @@ export function createDrawingController({
   }
 
   function targetAtPointer() {
-    const atPointer = pointer();
+    const atPointer = pointerAt();
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;

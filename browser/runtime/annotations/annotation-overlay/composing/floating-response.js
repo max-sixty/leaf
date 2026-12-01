@@ -1,4 +1,4 @@
-/* Floating presentation of the one native response bar.
+/* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the one native response bar.
 
    Composition owns its durable target and native editor. This owner chooses its initial
    side, measure and CSS attachment. Each scroll around its words solves the box again,
@@ -74,27 +74,44 @@ import { railEdge, railStandsBeside } from "../margin-layout.js";
 import { pointBand } from "../../../readings/pointed-place.js";
 import { keeps, roomPx } from "../../../lib/keeps.js";
 import { pageScroller } from "../../../dom/scrolling.js";
+import {
+  scrollToElement,
+  scrollToPassage,
+  scrollToRange,
+} from "../../../features/anchor-travel.js";
 
-/** @typedef {import("../../../../types/domain.js").Anchor} Anchor */
-/** @param {{bar: HTMLElement, input: HTMLElement,
- * response: import("../../composing/surface.js").ResponseState,
- * positioned: (ready: boolean) => void, dismiss: () => void,
- * scrollToElement: (element: Element, behavior: ScrollBehavior, block: ScrollLogicalPosition) => unknown,
- * scrollToPassage: ReturnType<typeof import("../../../features/anchor-travel.js").createAnchorTravel>["scrollToPassage"],
- * scrollToRange: (range: Range, behavior: ScrollBehavior) => unknown,
- * }} capabilities */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 export function createFloatingResponsePlacement({
   bar: fabBar,
   input: fabInput,
   response,
   positioned,
   dismiss,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
-}) {
-  /** @param {Element} [scroller] */
-  const floatBoundary = (scroller) => commentBoundary({ scroller });
+}
+
+
+
+
+
+ ) {
+  const floatBoundary = (scroller          ) => commentBoundary({ scroller });
   // The side the bar holds and its inline start, by the rule the thread card it becomes
   // stands by too (comment-placement.js).
   const fabPlacement = commentPlacement();
@@ -102,8 +119,7 @@ export function createFloatingResponsePlacement({
   // Whether the bar the user has is waiting out of view for room to stand
   // (withholdFab), and where it takes them back to when it stands again.
   let fabWithheld = false;
-  /** @type {ReturnType<typeof holdFocus> | null} */
-  let fabWithheldFocus = null;
+  let fabWithheldFocus                                      = null;
   // What invalidates the placement, a scroll included, invalidates the attachment too.
   const fabPosition = floatingPlacement({
     floating: fabBar,
@@ -115,23 +131,19 @@ export function createFloatingResponsePlacement({
   let nativeAttachment = false;
   // The attachment the seated editor last landed on, separate from whichever
   // geometry a later read resolves. Only a completed placement advances this tenure.
-  /** @type {{owner: Node | null, passage: boolean} | null} */
-  let editingAttachment = null;
+  let editingAttachment                                                  = null;
   // An explicit open on a hidden subject retains a window seat until it returns.
   let windowPosture = false;
   // The box that scrolled the box's row at its last placement, whose boundary holds a
   // carry in.
-  /** @type {Element} */
-  let fabScroller = pageScroller;
+  let fabScroller          = pageScroller;
   // The element whose box bounds that placement, as a workspace pane does, or the page
   // scroller where the window does (`commentBoundary`).
-  /** @type {Element} */
-  let fabRegion = pageScroller;
+  let fabRegion          = pageScroller;
   // The editing watch's size observer and the region it observes, which follows
   // `fabRegion`: a workspace's layout can hand the box's text from the page's scroll
   // to a pane's and back while the box stays open.
-  /** @type {{sizes: ResizeObserver, region: Element} | null} */
-  let watchedRegion = null;
+  let watchedRegion                                                    = null;
   function watchRegion() {
     if (!watchedRegion || watchedRegion.region === fabRegion) return;
     const { sizes, region } = watchedRegion;
@@ -173,8 +185,7 @@ export function createFloatingResponsePlacement({
   // The motion follows the field it was built around for the page's life: the floating
   // composer lasts (input.js, `lasting`), so its frame keeps its field wherever the
   // composer stands, in the page or out of it.
-  /** @type {ReturnType<typeof boxMotion> | null} */
-  let following = null;
+  let following                                      = null;
   // The open box a placement stands, whose motion asks that placement again when the
   // box's size changes.
   const followedOpen = () =>
@@ -185,9 +196,7 @@ export function createFloatingResponsePlacement({
     // The composer holding the composition is the root, since the composition's frame is
     // a wrapper with no box of its own (`display: contents`), whose empty rectangle
     // carries nothing with the plane.
-    const composer = /** @type {HTMLElement} */ (
-      response.composition().frame.parentElement
-    );
+    const composer = response.composition().frame.parentElement               ;
     const motion = boxMotion({
       root: composer,
       box,
@@ -214,15 +223,12 @@ export function createFloatingResponsePlacement({
   // semantic resolution is the only way to identify that passage again after the node
   // lifetime ends. The detached draft itself remains reachable in the unanchored window
   // posture.
-  /** @type {{anchor: Anchor, range: Range, start: Node, end: Node} | null} */
-  let selectedPassage = null;
+  let selectedPassage                                                                  =
+    null;
   // The box's frame as its rectangles read, shifted back by `lag`.
-  /** @param {{x: number, y: number}} lag
-   * @returns {import("../../../records/thread/destination.js").SendFrame | null} */
-  const frameShifted = (lag) => {
+  const frameShifted = (lag                          )                   => {
     if (!response.open || !response.floating) return null;
-    /** @param {import("../../../base/box.js").Box} rect */
-    const shown = (rect) =>
+    const shown = (rect     ) =>
       new DOMRect(
         rect.left - lag.x,
         rect.top - lag.y,
@@ -287,9 +293,7 @@ export function createFloatingResponsePlacement({
   // where its offset takes back more of its padding. `mediaSide` reads the shelf
   // before the placement writes, and the function it returns chooses the side for the
   // box where the placement stands it.
-  /** @param {import("@floating-ui/dom").Placement} placement
-   * @param {ReturnType<typeof floatBoundary>} boundary */
-  function mediaSide(placement, boundary) {
+  function mediaSide(placement           , boundary                                  ) {
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
@@ -299,8 +303,7 @@ export function createFloatingResponsePlacement({
       height: fabBar.offsetHeight,
       top: parseFloat(getComputedStyle(fabBar).paddingTop),
     };
-    /** @param {DOMRectReadOnly} box */
-    return (box) => {
+    return (box                 ) => {
       if (!height || !frame.height) return "top";
       const scale = box.height / frame.height;
       const room = boundary.across({ left: box.left, right: box.right });
@@ -353,17 +356,14 @@ export function createFloatingResponsePlacement({
     });
   }
 
-  /** @typedef {(reference: import("@floating-ui/dom").VirtualElement & {contextElement: Element},
-   * floating: HTMLElement, update: () => void,
-   * options: import("@floating-ui/dom").AutoUpdateOptions) => () => void} EditingObserver */
-  /** @type {{editing: EditingObserver, compact: typeof import("@floating-ui/dom").autoUpdate} | null} */
-  let observationModes = null;
+  let observationModes
+
+
+           = null;
   // Built outside `watchFabPosition`, whose scope holds the target it watches: the
   // modes outlive every watch, and a closure made there would keep its first target
   // alive for the session, after a revision removed it.
-  /** @param {typeof import("@floating-ui/dom").autoUpdate} autoUpdate
-   * @returns {EditingObserver} */
-  function editingObserver(autoUpdate) {
+  function editingObserver(autoUpdate                   )                  {
     return (reference, floating, update, options) => {
       // The placement stands the box by the window's size, its region's and its
       // reference's, and by the box's own. The open box a placement stands asks for
@@ -408,9 +408,16 @@ export function createFloatingResponsePlacement({
       };
     };
   }
-  /** @param {Element} target
-   * @param {Pick<typeof import("@floating-ui/dom"), "autoUpdate" | "getOverflowAncestors">} ui */
-  function watchFabPosition(target, { autoUpdate, getOverflowAncestors }) {
+  function watchFabPosition(
+    target         ,
+    {
+      autoUpdate,
+      getOverflowAncestors,
+    }
+
+
+     ,
+  ) {
     const reference = {
       contextElement: response.pointIn(target) ?? target,
       getBoundingClientRect: () => {
@@ -435,8 +442,7 @@ export function createFloatingResponsePlacement({
   // A retained native Range and a resolved passage are two routes to geometry. Only
   // the former is allowed to outlive a selection's focus handoff, not its endpoints
   // or words. Recovery and placement ask the same validity rule.
-  /** @param {Anchor} anchor */
-  function selectedRange(anchor) {
+  function selectedRange(anchor        ) {
     if (
       selectedPassage &&
       sameAnchor(anchor, selectedPassage.anchor) &&
@@ -451,8 +457,7 @@ export function createFloatingResponsePlacement({
   // The native selected place owns a live response transaction; after replacement,
   // only the durable coordinate can find it again. A pointed element keeps the row
   // the hand named and reads its current box (readings/pointed-place.js).
-  /** @param {Anchor | null} anchor */
-  function anchorGeometry(anchor) {
+  function anchorGeometry(anchor               ) {
     if (anchor?.quote) {
       const selection = pageSelection();
       const current = selection ? selectionAnchor(selection) : null;
@@ -486,7 +491,7 @@ export function createFloatingResponsePlacement({
     // Its visibility is presentation, and cannot make Resume writing reject the target.
     const box = union(
       targetParts(found)
-        .map(/** @param {Element} part */ (part) => shownBox(part))
+        .map((part         ) => shownBox(part))
         .filter(Boolean),
     );
     // A pointed row is small enough to stand by whole. An element has no passage
@@ -563,8 +568,7 @@ export function createFloatingResponsePlacement({
     // writes nothing. If a later resize makes the chosen side narrower than the bar's
     // minimum, use the whole boundary and let shift overlap the target instead of
     // silently moving the draft.
-    /** @param {number} available @param {number} scale */
-    const setWidth = (available, scale) => {
+    const setWidth = (available        , scale        ) => {
       const room =
         response.open || response.rests
           ? Math.min(available, cardMeasure())
@@ -581,8 +585,7 @@ export function createFloatingResponsePlacement({
     // the editor what remains. Typing never scrolls the page to make room. The box grows
     // from the edge that holds it, then slides inside the window, over its passage if it
     // must, and once it fills the window scrolls its own words.
-    /** @param {{height: number}} room @param {number} scale */
-    const setHeight = (room, scale) => {
+    const setHeight = (room                    , scale        ) => {
       if (!response.open) return;
       fabBar.style.setProperty(
         "--lf-float-h",
@@ -723,7 +726,7 @@ export function createFloatingResponsePlacement({
       floats: () => Boolean(response.anchor && response.floating),
       away: () => fabWithheld,
       box: fabField,
-      bringBack: /** @param {ScrollBehavior} behavior */ (behavior) => {
+      bringBack: (behavior                ) => {
         const found = response.resolved;
         const anchor = response.anchor;
         if (anchor?.quote && targetRange(found))

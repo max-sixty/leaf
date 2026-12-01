@@ -73,7 +73,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { rememberWriting } from "../../records/drafts.js";
+import { rememberWriting } from "../../records/draft-editors.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
@@ -99,6 +99,7 @@ import {
   writeAttachedMedia,
 } from "../../records/media.js";
 import { announce, NOTICE_PRESS } from "../../transport/notifications.js";
+import { uploadMedia } from "../../transport/layer-client.js";
 import { drawingThumbnail } from "./drawing-context.js";
 import { attachedPicture, BoxHint, CompositionFrame, NEW_LINE } from "./field-frame.js";
 import type {
@@ -184,8 +185,8 @@ export const takesNoWords = (
 // leave it room, over a key chip hung on the box's corner, which stood over the page
 // beside the box, and over a column kept for the key beside Send, which wrapped the
 // words sooner. This is the box's frame and the key it lends the key hints, while its
-// words cover its placeholder and the caret isn't in them. The key is the comment key
-// (annotations/composing/surface.js, `coveredEntry`); a box focus stands on lends it
+// words cover its placeholder and the caret isn't in them. The key is `comment.create`'s
+// `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
 // `text.enter`'s instead (below).
 export const coveredBox = (
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
@@ -198,14 +199,12 @@ export const standsAtItsBox = (error: RaisedError) => {
     error.subject;
   return Boolean(subject?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
-// Boot binds one input owner to the app's upload command and contextual-hint
-// reading. Fields keep those capabilities for their lifetime; importing this module
-// never installs or replaces application callbacks.
+// Boot binds one input owner to the app's contextual-hint reading. Fields keep that
+// capability for their lifetime; importing this module never installs or replaces
+// application callbacks.
 export function createCompositionInputs({
-  uploadMedia,
   inputHint,
 }: {
-  uploadMedia: (blob: Blob) => Promise<string | null>;
   inputHint: () => { box: Element | null; label: string } | null;
 }) {
   // Contextual destinations include geometry the application reads in its repaint.

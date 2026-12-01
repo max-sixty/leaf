@@ -208,3 +208,10 @@ export const holdsFor = (el: Element, rule: unknown): unknown =>
 // An occurrence quotes its descendants only while its declared condition holds.
 export const exhibits = (el: Element, entry: WidgetDeclaration | null | undefined) =>
   !!holdsFor(el, entry?.exhibit);
+
+// The layer's reactions, each its emoji, in declared order. The bar, a reply's strip,
+// the page row and the keyboard accelerators all read this one list, so a layer that
+// adds or removes an emoji moves every surface at once, and core never names one.
+// Empty until the registry has arrived: the register checks every core row's bindings
+// as the module evaluates, before the vocabulary is known.
+export const reactionEmoji = (): readonly string[] => registry.$reactions?.emoji ?? [];

@@ -361,7 +361,10 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
         if revival == "died again":
             assert passed.outcome is None
             # Past the recheck interval, as the next pass five seconds on would be.
-            watch._check_at.clear()
+            watch._revival = {
+                k: session_model.PageRevival(v.phase, 0.0)
+                for k, v in watch._revival.items()
+            }
             passed = session_model.read_watch_pass(watch, page_dir, unexpected_delivery)
     finally:
         watch.release()

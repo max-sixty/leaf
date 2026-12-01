@@ -10,7 +10,7 @@
    commit together after every required member is ready. A mechanical
    repaint — a draft, a hover — claims the same region through `present`.
    The pass paints no other owner's region: what it decides about a thread reaches the
-   margin as readings the margin's paint follows (annotations/anchor-placement.js `placedAt`,
+   margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
    repainted before the pass settles, and one that moves none leaves it drawn once.
    Reply continuity begins once the margin has committed, since the route it lands on
@@ -21,17 +21,16 @@ import { reportPageError } from "../../transport/layer-client.js";
 import { readThreads, threadList } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
-import { surfaceFocusTarget } from "./surfaces.js";
+import { renderSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
-import type {
-  PlacementReading,
-  Thread,
-  ThreadDraft,
-  ThreadPlacements,
-} from "./placement.js";
+import {
+  anchorPlacement,
+  type PlacementReading,
+  type ThreadDraft,
+} from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { Resume } from "../../state/semantic-state.js";
 import type { createPrimaryReader } from "./primary-reader.js";
@@ -44,14 +43,12 @@ type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 
 export function createThreadPresentation({
   surfaceView,
-  anchorPlacement,
   anchorPaint,
   anchorControls,
   drawingPaint,
   pageGeometry,
   readDraft,
   activeActionAnchor,
-  renderSurfaces,
   openThread,
   continueThread,
   returnToPage,
@@ -65,14 +62,6 @@ export function createThreadPresentation({
       finishPlacement: () => unknown;
     };
   };
-  anchorPlacement: Pick<ThreadPlacements, "placedAt" | "pendingAt"> & {
-    read: (options: {
-      threads: readonly Thread[];
-      draft: ThreadDraft;
-      actionAnchor: Anchor | null;
-      saved: readonly { context: string; anchor: Anchor }[];
-    }) => PlacementReading | null;
-  };
   anchorPaint: { paint: (reading: PlacementReading) => unknown };
   anchorControls: {
     render: (reading: PlacementReading) => unknown;
@@ -82,7 +71,6 @@ export function createThreadPresentation({
   pageGeometry: { pageShifted: () => unknown };
   readDraft: () => ThreadDraft;
   activeActionAnchor: () => Anchor | null;
-  renderSurfaces: typeof import("./surfaces.js").renderSurfaces;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
@@ -167,7 +155,7 @@ export function createThreadPresentation({
         drawingPaint.paint();
       };
       readTargets();
-      const surface = renderSurfaces(collection, anchorPlacement, surfaceView);
+      const surface = renderSurfaces(collection, surfaceView);
       surfaces = surface;
       void surface.completion.catch(() => {});
       const primaryPreparation = primary?.owner.isConnected

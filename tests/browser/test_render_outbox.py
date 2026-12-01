@@ -1537,10 +1537,13 @@ def test_an_outer_refusal_preserves_a_different_nested_widgets_state(
     declarations["lf-column"]["owners"].append("lf-outer-board")
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-outer-board.js").write_text(
-        """import { LeafElement } from "/runtime/lib/leaf-element.js";
-customElements.define("lf-outer-board", class extends LeafElement {
-  render() {
-    for (const [id, order] of Object.entries(this.state.move.value)) {
+        """import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-outer-board", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) {
+    for (const [id, order] of Object.entries(state.move.value)) {
       const column = document.getElementById(id);
       for (const id of order) {
         const card = document.getElementById(id);

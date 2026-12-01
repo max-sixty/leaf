@@ -484,18 +484,29 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
     page.evaluate(
         """async holding => {
           const api = await window.__lfWidgetApi();
-          const {LeafElement} = await window.__lfLibImport('leaf-element.js');
+          const {effect, signal} = await window.__lfVendorImport('signals-core.js');
           const {
             projectionRegionsPresented,
             readApplicationPresentation,
             whenApplicationRegionsPresented,
           } = await window.__lfCheckApi();
-          const {noChange} = await window.__lfVendorImport('lit.js');
           const owner = document.getElementById('ag-wren');
           window.__proofClock = 0;
           window.__proofReads = [];
-          customElements.define('lf-report-proof', class extends LeafElement {
-            render() {
+          customElements.define('lf-report-proof', class extends HTMLElement {
+            #bump = signal(0);
+            #stop = null;
+            connectedCallback() {
+              this.#stop = effect(() => {
+                this.#bump.value;
+                this.draw();
+              });
+            }
+            disconnectedCallback() {
+              this.#stop?.();
+              this.#stop = null;
+            }
+            draw() {
               // The watcher draws nothing until the owner's own drawing is in, and
               // asks to draw again once it is.
               if (!projectionRegionsPresented([owner.id])) {
@@ -505,18 +516,16 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
                   `widget:${owner.id}:preparation`,
                 ]).then(() => {
                   this.waiting = null;
-                  this.requestUpdate();
+                  this.#bump.value += 1;
                 });
-                return noChange;
+                return;
               }
               api.clockValue(() => window.__proofClock);
               window.__proofReads.push(api.readReports({kind: 'widget', id: owner.id}).reports.map(report => report.text));
-              return noChange;
             }
           });
           window.__proofWatching = document.createElement('lf-report-proof');
           document.body.append(window.__proofWatching);
-          await window.__proofWatching.updateComplete;
           window.__proofTick = () => { window.__proofClock += 1; };
           window.__proofPending = () => {
             const proof = readApplicationPresentation();
@@ -550,9 +559,7 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
         # A same-epoch reopen has no semantic notification. The next clock paint
         # must still check proof rather than bypassing its readiness guard.
         reads = page.evaluate("window.__proofReads.length")
-        page.evaluate(
-            "window.__proofWatching.requestUpdate(); window.__proofWatching.performUpdate()"
-        )
+        page.evaluate("window.__proofWatching.draw()")
         assert page.evaluate("window.__proofReads.length") == reads
         page.evaluate("window.__proofTick()")
         ticked(page)

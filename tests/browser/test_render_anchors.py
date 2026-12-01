@@ -2437,18 +2437,19 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         for line in lines
     )
 
-    # The same host then serves as a widget's shadow stage. Restaging retains a Lit
+    # The same host then serves as a widget's shadow stage. Restaging retains a
     # container and its editor while other nodes leave, and a passage spanning the
     # stage's children reads the stage as the host's section.
     result = page.evaluate(
         """async () => {
           const {shadowStage} = await window.__lfWidgetApi();
-          const {html, render} = await window.__lfVendorImport('lit.js');
           const host = document.querySelector('lf-diff');
           const container = document.createElement('div');
+          const label = document.createElement('p');
           const input = document.createElement('input');
           input.value = 'draft reply';
-          const paint = text => render(html`<p>${text}</p>${input}`, container);
+          container.append(label, input);
+          const paint = text => { label.textContent = text; };
           paint('Before restaging');
           const old = document.createElement('p');
           old.textContent = 'old reading';

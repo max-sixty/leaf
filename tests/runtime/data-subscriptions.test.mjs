@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { nothing, html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget } from "/runtime/effect-widget.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
 import "/runtime/host/element-integration.js";
 
 let fixtureSequence = 0;
@@ -35,14 +37,9 @@ async function scene() {
   await notifyDataSubscribers();
 }
 
-// Whatever the element owes has drawn its DOM, without the drawing its own
-// `updateComplete` goes on to wait for.
-const committed = (element) =>
-  Object.getPrototypeOf(LeafElement.prototype).getUpdateComplete.call(element);
-
 // A widget bound to the deployments source, as the scene's <lf-feed> is, drawing each
-// delivered value through `draw(value)`; a promise it returns is the draw's drawing,
-// which its `updateComplete` waits for.
+// delivered value through `draw(value)`; a promise it returns is the draw's pending
+// task, which presentation readiness waits for.
 let feeds = 0;
 async function feed(
   draw,
@@ -57,23 +54,35 @@ async function feed(
   });
   customElements.define(
     tag,
-    class extends LeafElement {
-      static properties = { value: { attribute: false } };
-      constructor() {
-        super();
-        this.value = null;
+    class extends HTMLElement {
+      #value = null;
+      #needsDraw = false;
+      get value() {
+        return this.#value;
       }
-      render() {
-        return nothing;
+      set value(next) {
+        this.#value = next;
+        this.#needsDraw = false;
+        this.redraw();
       }
-      updated(changed) {
-        super.updated(changed);
-        this.work = draw(this.value);
+      set state(_next) {
+        if (!this.#needsDraw) return;
+        this.#needsDraw = false;
+        this.redraw();
       }
-      async getUpdateComplete() {
-        const result = await super.getUpdateComplete();
-        await this.work;
-        return result;
+      connectedCallback() {
+        this.#needsDraw = true;
+        const hosted = !this.dispatchEvent(
+          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+        );
+        if (!hosted && this.#needsDraw) {
+          this.#needsDraw = false;
+          this.redraw();
+        }
+      }
+      redraw() {
+        const work = draw(this.#value);
+        if (work) this.dispatchEvent(new PendingTaskEvent(work));
       }
     },
   );
@@ -82,7 +91,6 @@ async function feed(
   bind(element);
   document.querySelector("main").append(element);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  await committed(element);
   return element;
 }
 
@@ -116,27 +124,33 @@ test("a widget reads its own binding, captured at its first read", async () => {
   assert.deepEqual(unbound, [null]);
 });
 
-test("a Lit renderer follows conditional clock reads and its owner lifetime", async () => {
+test("a widget follows conditional clock reads and its owner lifetime", async () => {
   await scene();
   const { clockValue, tickClock } = await import("/runtime/state/presence.js");
   let clock = 0;
   let calls = 0;
   let trackClock = false;
-  customElements.define(
-    "leaf-conditional-clock",
-    class extends LeafElement {
-      render() {
-        calls += 1;
-        if (trackClock) clockValue(() => clock);
-        return html`<span>Clock</span>`;
-      }
+  let reread;
+  const ConditionalClock = Html.component({
+    name: "ConditionalClock",
+    props: Schema.Struct({ calls: Schema.Number }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.children("Clock"),
+  });
+  defineWidget("leaf-conditional-clock", ConditionalClock, {
+    inputs: (_element, ask) => {
+      reread = ask;
+      calls += 1;
+      if (trackClock) clockValue(() => clock);
+      return { calls };
     },
-  );
+  });
   const owner = document.createElement("leaf-conditional-clock");
-  const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve));
-    if (owner.isConnected) await owner.updateComplete;
-  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
   const tick = async () => {
     clock += 1;
     await tickClock((reason) => {
@@ -151,31 +165,30 @@ test("a Lit renderer follows conditional clock reads and its owner lifetime", as
     await tick();
     assert.equal(calls, 1, "an unread clock does not repaint");
     trackClock = true;
-    owner.requestUpdate();
-    owner.performUpdate();
-    assert.equal(calls, 2, "a mechanical redraw establishes its current dependencies");
+    reread();
+    await settle();
+    assert.equal(calls, 2, "a reread establishes its current dependencies");
     await tick();
     assert.equal(calls, 3);
-    // Native connection callbacks redraw on a move; Lit retains the rendered nodes.
+    // Moving within a turn retains the mounted root and its rendered nodes.
     const content = owner.querySelector("span");
     owner.remove();
     document.body.append(owner);
     await settle();
-    assert.equal(calls, 4);
     assert.equal(owner.querySelector("span"), content);
     owner.remove();
     await settle();
     await tick();
-    assert.equal(calls, 4, "a disconnected element does not repaint");
+    assert.equal(calls, 3, "a disconnected element does not repaint");
     document.body.append(owner);
     await settle();
-    assert.equal(calls, 5, "reconnection draws the reading that aged while away");
+    assert.equal(calls, 4, "reconnection draws the reading that aged while away");
     trackClock = false;
-    owner.requestUpdate();
-    owner.performUpdate();
-    assert.equal(calls, 6);
+    reread();
+    await settle();
+    assert.equal(calls, 5);
     await tick();
-    assert.equal(calls, 6, "a conditional read that ends releases its dependency");
+    assert.equal(calls, 5, "a conditional read that ends releases its dependency");
   } finally {
     owner.remove();
   }
@@ -270,7 +283,6 @@ test("a return redraws delivered data after interrupted or completed drawing", a
     await settle();
     main.append(widget);
     await settle();
-    await committed(widget);
   };
   let draws = 0;
   let finish;
@@ -292,8 +304,8 @@ test("a return redraws delivered data after interrupted or completed drawing", a
     superseding += 1;
     if (superseding === 1) return new Promise(() => {});
   });
-  superseded.requestUpdate();
-  await superseded.updateComplete;
+  superseded.redraw();
+  await settle();
   await leaveAndReturn(superseded);
   superseded.remove();
   assert.deepEqual(
@@ -326,7 +338,7 @@ test("data readiness does not wait for an unrelated widget region", async () => 
 });
 
 // A widget holds an output as a property and says `change`; its readers use the same
-// LeafElement reader and presentation region as sources.
+// data reader and presentation region as sources.
 let outputScenes = 0;
 function outputScene(draw) {
   const suffix = ++outputScenes;
@@ -345,19 +357,34 @@ function outputScene(draw) {
   });
   customElements.define(
     consumerTag,
-    class extends LeafElement {
-      static properties = { value: { attribute: false } };
-      render() {
-        return nothing;
+    class extends HTMLElement {
+      #value = null;
+      #needsDraw = false;
+      get value() {
+        return this.#value;
       }
-      updated(changed) {
-        super.updated(changed);
-        this.work = draw(this, this.value);
+      set value(next) {
+        this.#value = next;
+        this.#needsDraw = false;
+        const work = draw(this, next);
+        if (work) this.dispatchEvent(new PendingTaskEvent(work));
       }
-      async getUpdateComplete() {
-        const result = await super.getUpdateComplete();
-        await this.work;
-        return result;
+      set state(_next) {
+        if (!this.#needsDraw) return;
+        this.#needsDraw = false;
+        const work = draw(this, this.#value);
+        if (work) this.dispatchEvent(new PendingTaskEvent(work));
+      }
+      connectedCallback() {
+        this.#needsDraw = true;
+        const hosted = !this.dispatchEvent(
+          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+        );
+        if (!hosted && this.#needsDraw) {
+          this.#needsDraw = false;
+          const work = draw(this, this.#value);
+          if (work) this.dispatchEvent(new PendingTaskEvent(work));
+        }
       }
     },
   );
@@ -510,7 +537,7 @@ test("a producer arriving or leaving under another name leaves a reader's readin
   await settleOutput();
 });
 
-test("source readiness includes asynchronous LeafElement output consumers", async () => {
+test("source readiness includes asynchronous output consumers", async () => {
   let release;
   let started;
   const begun = new Promise((resolve) => (started = resolve));
@@ -523,14 +550,19 @@ test("source readiness includes asynchronous LeafElement output consumers", asyn
   });
   customElements.define(
     producerTag,
-    class extends LeafElement {
-      static properties = { value: { attribute: false } };
-      render() {
-        return nothing;
+    class extends HTMLElement {
+      #value = null;
+      get value() {
+        return this.#value;
       }
-      updated(changed) {
-        super.updated(changed);
-        holdRows(this, this.value ?? null);
+      set value(next) {
+        this.#value = next;
+        holdRows(this, next ?? null);
+      }
+      connectedCallback() {
+        this.dispatchEvent(
+          new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+        );
       }
     },
   );

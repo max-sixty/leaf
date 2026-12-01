@@ -481,19 +481,23 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
     page.evaluate(
         """async () => {
           const {clockValue} = await window.__lfWidgetApi();
-          const {LeafElement} = await window.__lfLibImport('leaf-element.js');
-          const {noChange} = await window.__lfVendorImport('lit.js');
+          const {effect} = await window.__lfVendorImport('signals-core.js');
+          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.probeVersion = 0;
           window.probePaints = 0;
-          customElements.define('lf-pending-paint', class extends LeafElement {
-            render() {
-              clockValue(() => window.probeVersion);
-              window.probePaints += 1;
-              return noChange;
+          customElements.define('lf-pending-paint', class extends HTMLElement {
+            #stop = null;
+            connectedCallback() {
+              this.#stop = effect(() => {
+                clockValue(() => window.probeVersion);
+                window.probePaints += 1;
+                // A drawing that never finishes.
+                this.dispatchEvent(new PendingTaskEvent(new Promise(() => {})));
+              });
             }
-            // A drawing that never finishes.
-            getUpdateComplete() {
-              return new Promise(() => {});
+            disconnectedCallback() {
+              this.#stop?.();
+              this.#stop = null;
             }
           });
           const probe = document.createElement('lf-pending-paint');

@@ -9,7 +9,7 @@ import { layoutBox, layoutParts, pageDocument } from "./passages.js";
 import { pageControlsChanged } from "../base/page-controls.js";
 import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
-import { layoutWindow, shellRight } from "../dom/geometry.js";
+import { shellRight } from "../dom/geometry.js";
 import { syncLayoutRegion } from "./reading-regions.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -123,11 +123,11 @@ export const railStands = (main: Element | null = layoutBox()) => {
 };
 // Whether the window is wide enough for floating thread cards: wider than a phone's
 // 640px breakpoint (`base.css`, `@media screen and (max-width: 640px)`;
-// `annotation-theme.css`, `width > 640px`). Above it, desktop sidecars, split windows
-// and tablets keep margin cards beside or above/below their targets; at or below it,
-// every thread opens in the floating panel so tall cards do not slide over their subject.
-const CARD_WINDOW_FLOOR = 640;
-export const windowHoldsCard = () => layoutWindow().right > CARD_WINDOW_FLOOR;
+// `annotation-theme.css`, `@media screen and (width > 640px)`). Above it, desktop
+// sidecars, split windows and tablets keep margin cards beside or above/below their
+// targets; at or below it, every thread opens in the floating panel.
+const cardWindow = matchMedia("(width > 640px)");
+export const windowHoldsCard = () => cardWindow.matches;
 
 // A page of parts' title scrolls within its fixed column. Declare that
 // surface alongside the layout, so reach need not discover it by scanning content.

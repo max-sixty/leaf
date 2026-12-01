@@ -418,7 +418,7 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
         {"section": "only", "quote": "single discussed passage"},
     )
     page = open_page(browser, url)
-    resized(page, 766, 996)
+    resized(page, 600, 996)
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
     page.keyboard.press("t")
     expect(view).to_be_focused()
@@ -478,7 +478,7 @@ def test_t_on_narrow_viewport_switches_threads_directly_and_chains_rapid_presses
     press or bouncing back."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
-    resized(page, 766, 996)
+    resized(page, 600, 996)
 
     def view(name):
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')

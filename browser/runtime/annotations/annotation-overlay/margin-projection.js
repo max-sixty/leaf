@@ -45,8 +45,8 @@
    card under the cards choice (destination.js, `returnToPage`). The user chose keeping
    cards down to 640px (so desktop sidecars and split windows keep submitted comments
    beside their targets without jumping into the bottom panel) over requiring room for the
-   margin rail, while keeping the bottom panel on phone-width windows where a tall card
-   slides over its target. Its cost is that the panel covers most of a phone's
+   margin rail, while keeping the bottom panel at phone widths (`<= 640px`). Its cost is
+   that the panel covers most of a phone's
    window, so the passage shows there only in the quote and in the strip above the
    panel, where a route that travels brings it (records/thread/destination.js), until Show on
    page.

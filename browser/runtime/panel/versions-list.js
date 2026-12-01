@@ -10,15 +10,11 @@
    Versions opens at the version it offers to compare with, else at the version shown,
    the row marked `data-lf-at`, which the panel's walk starts from.
 
-   One Effect UI component (`VersionsList`). Its props are the versions as the panel
-   reads them (features/version.js, `versionsReading`), each named by the key the
-   panel's place record restores it by. It keeps no state of its own, and asks the
-   panel to show the version the user pressed (`RequestedShow`), or to compare with
-   it or stop (`RequestedCompare`), each with what the picker reads of the version to
-   do it (features/version-picker.js). Each row is drawn from its own facts (`h.lazy`),
-   so a panel paint draws again only a row whose facts changed, and the list and the
-   failed save's block are keyed, so one coming or going leaves the other, and the
-   user's place in it, standing. */
+   A stateless Effect UI view (`versionsListView`) rendered directly inside
+   `FloatingPanelView` (`panel/panel-view.ts`). Each row is drawn from its own facts
+   (`h.lazy`), so a panel paint draws again only a row whose facts changed, and the list
+   and the failed save's block are keyed, so one coming or going leaves the other, and
+   the user's place in it, standing. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
 import { menuRow } from "./menu-row.js";
@@ -43,7 +39,7 @@ const VersionRow = Schema.Struct({
   comparing: Schema.Boolean,
 });
 
-const VersionsListProps = Schema.Struct({
+export const VersionsListProps = Schema.Struct({
   // What the check found in the agent's latest save, where it failed.
   failed: Schema.NullOr(Schema.Struct({ label: Schema.String, error: Schema.String })),
   rows: Schema.Array(VersionRow),
@@ -59,21 +55,14 @@ const Show = {
 };
 const Compare = { version: Schema.NullOr(Schema.Number) };
 
-const VersionsListMessage = UiSchema.TaggedEnum({
-  PressedShow: Show,
-  PressedCompare: Compare,
-});
-
-
-
-const VersionsListEvents = UiSchema.TaggedEnum({
+export const VersionsListEvents = UiSchema.TaggedEnum({
   RequestedShow: Show,
   RequestedCompare: Compare,
 });
 
 
-const VersionView = (
-  h   ,
+const VersionView =      (
+  h             ,
   key        ,
   version               ,
   active         ,
@@ -83,6 +72,7 @@ const VersionView = (
   at         ,
   comparable         ,
   comparing         ,
+  onEvent                                    ,
 ) =>
   h.div
     .key(key)
@@ -105,7 +95,10 @@ const VersionView = (
       )
         .attr("data-lf-key", key)
         .attr("aria-current", current ? "location" : undefined)
-        .on("click", VersionsListMessage.PressedShow({ version, current, active })),
+        .on(
+          "click",
+          onEvent(VersionsListEvents.RequestedShow({ version, current, active })),
+        ),
       current
         ? h.span.class("lf-fp-showing").attr("aria-hidden", "true").children("Showing")
         : null,
@@ -119,7 +112,7 @@ const VersionView = (
               "aria-label",
               comparing ? `Hide changes since ${name}` : `Compare with ${name}`,
             )
-            .on("click", VersionsListMessage.PressedCompare({ version }))
+            .on("click", onEvent(VersionsListEvents.RequestedCompare({ version })))
             .children(
               h.span
                 .attr("data-lf-room", "Compare")
@@ -128,56 +121,43 @@ const VersionView = (
         : null,
     );
 
-export const VersionsList = Html.component({
-  name: "VersionsList",
-  props: VersionsListProps,
-  model: Schema.Struct({}),
-  message: VersionsListMessage,
-  events: VersionsListEvents,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedShow: ($, show) => $.emit(VersionsListEvents.RequestedShow(show)),
-    PressedCompare: ($, compare) =>
-      $.emit(VersionsListEvents.RequestedCompare(compare)),
-  },
-  view: (h) => {
-    const { failed, rows, token } = h.props;
-    return h.div.children(
-      failed
-        ? h.div
-            .key("failed")
-            .class("lf-fp-failed")
-            .children(
-              h.b.children(failed.label),
-              h.p
-                .class("lf-fp-failed-error")
-                .attr("data-lf-scroll", "")
-                .children(failed.error),
-            )
-        : null,
-      h.div
-        .key("versions")
-        .class("lf-fp-versions lf-rows")
-        .children(
-          rows.map((row) =>
-            h.lazy(
-              VersionView,
-              row.key,
-              row.version,
-              row.active,
-              row.name,
-              row.note,
-              row.current,
-              row.at,
-              row.comparable,
-              row.comparing,
-            ),
+export const versionsListView =      (
+  h             ,
+  { failed, rows, token }                   ,
+  onEvent                                    ,
+) =>
+  h.div.children(
+    failed
+      ? h.div
+          .key("failed")
+          .class("lf-fp-failed")
+          .children(
+            h.b.children(failed.label),
+            h.p
+              .class("lf-fp-failed-error")
+              .attr("data-lf-scroll", "")
+              .children(failed.error),
+          )
+      : null,
+    h.div
+      .key("versions")
+      .class("lf-fp-versions lf-rows")
+      .children(
+        rows.map((row) =>
+          h.lazy(
+            VersionView,
+            row.key,
+            row.version,
+            row.active,
+            row.name,
+            row.note,
+            row.current,
+            row.at,
+            row.comparable,
+            row.comparing,
+            onEvent,
           ),
         ),
-      rows.length ? null : h.p.class("lf-rows-empty").children(`Showing ${token}`),
-    );
-  },
-});
-
-export { VersionsListEvents, VersionsListProps };
+      ),
+    rows.length ? null : h.p.class("lf-rows-empty").children(`Showing ${token}`),
+  );

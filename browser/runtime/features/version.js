@@ -12,7 +12,7 @@
  * shown offers a Compare that marks what changed since it, and names the version the
  * user last saw (host/since-seen.js) "last seen" while the page has changed since it.
  * Versions opens on the version it offers (`selection.offered`), whose Compare
- * Versions' `v` presses (panel/floating-panel.js). A lit Compare clears the comparison. The
+ * Versions' `v` presses (panel/panel-keyboard-controller.ts). A lit Compare clears the comparison. The
  * comparison and the picker's presentation need no application capability, so they
  * live at module scope, one per document, and other surfaces import their readers
  * directly; the controller keeps travel and activation, which do. Block marks show
@@ -1609,7 +1609,7 @@ export async function showComparison(base                ) {
   if (diffHold === hold) releaseDiffHold("settle");
   else hold("settle");
   // A notice about the comparison, which the page field's standing words say as it
-  // starts ("5 changes since v2", panel/floating-panel.js, `standing`), so it shows where
+  // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
   // they don't, as on the folded leaf, and while this comparison stands.
   const n = diff.changes.length;
   notice(
@@ -1727,7 +1727,9 @@ function revisionDocument(revision                ) {
   return arriving;
 }
 
-export function createVersionController                                      ({
+
+
+export function createVersionController({
   initialDocument,
   openThread,
   refreshThread,
@@ -1735,18 +1737,12 @@ export function createVersionController                                      ({
   hasPending,
   readAndApply,
   syncLayout,
-  captureRetainedCurrentLocation,
-  restoreRetainedCurrentLocation,
+  patchLocations,
   captureObligationCurrentLocation,
   restoreObligationCurrentLocation,
   // The chrome's Versions, which `g V` opens or puts away (panel/floating-panel.js, `doors`).
   versions,
 }
-
-
-
-
-
 
 
 
@@ -2096,7 +2092,9 @@ export function createVersionController                                      ({
     if (!currentIntent()) return;
     const { draftEditing, replyThread, replyInView, obligationCurrentLocation } =
       continuity;
-    restoreObligationCurrentLocation(obligationCurrentLocation);
+    currentIntent.handoff(() =>
+      restoreObligationCurrentLocation(obligationCurrentLocation),
+    );
     if (!draftEditing) return;
     const mayRestore = restrictUserIntent(currentIntent, () =>
       draftEditingStands(draftEditing),
@@ -2123,7 +2121,9 @@ export function createVersionController                                      ({
   async function activateRevision(doc          , target                ) {
     const currentIntent = retainUserIntent();
     const view = captureView();
-    const retainedCurrentLocation = captureRetainedCurrentLocation();
+    const restoreLocations = patchLocations
+      .map((keep) => keep())
+      .filter((restore) => restore !== null);
     const editingContinuity = captureEditingContinuity();
     // A pending selection counts too: cancel its old-document request before the
     // authored page changes, then restore that base against the arriving revision.
@@ -2274,8 +2274,9 @@ export function createVersionController                                      ({
           syncLayout();
           if (currentIntent()) {
             restoreView(view, currentIntent);
-            void restoreRetainedCurrentLocation(retainedCurrentLocation);
             restoreCarryScroll();
+            for (const restore of restoreLocations)
+              void landContinuity(() => restore(currentIntent));
             await restoreEditingContinuity(editingContinuity, currentIntent);
           }
           if (comparedFrom !== null) showComparison(comparedFrom);

@@ -114,7 +114,7 @@ rule draws at once is drawn.
   scrolls glides to its end (`records/thread/thread-card.js`) and one that grows carries its
   parts (`dom/box-motion.js`).
   Check: `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
-  and `threadsListing` in `panel/floating-panel.js` for the rows of Threads.
+  and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring holds it while content above changes height, so a render keeps the
   nodes it doesn't change, as a revision's patch, a widget whose module declares `lfPatch`
@@ -146,7 +146,7 @@ rule draws at once is drawn.
   panel stands over the page too, with no room kept for it: the page lays out in the
   whole window, and the user folds the panel to its leaf where it covers what they
   read; it folds itself where focus lands on a place it alone would hide
-  (`panel/floating-panel.js`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
+  (`panel/panel-keyboard-controller.ts`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
   (`dom/geometry.js`, `declareCover`). Checks:
   `test_a_comment_leaves_its_block_as_the_page_wrote_it` and the shift watch. Owner:
   `annotations/annotation-overlay/margin-placement.js`.
@@ -394,11 +394,17 @@ directly as in a terminal").
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).
-- **A mark's colour says one thing, the same on every surface.** A mark reads the
-  role for whose mark it is (`styles/tokens.css`, "Leaf's own marks"), never a hue, so
-  the user's turn, a thread, the agent's work, what is unread, what changed and what
-  is settled each look alike in the margin, the contents and the panel. Every surface
-  paints a thread's `unread` and `attention` from one value, so the leaf's dot,
+- **A mark's colour says one thing, the same on every surface, and On Me outranks
+  threads.** A mark reads the role for whose mark it is (`styles/tokens.css`, "Leaf's
+  own marks"), never a hue, so the user's turn (`--lf-ok` on margin badges, contents
+  marks, side-list tab marks, unread dots and panel/preview accents; deck waiting pips
+  stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
+  a thread or the agent's work (`--lf-accent`), what changed (`--lf-muted`) and what is
+  settled look consistent across surfaces. On Me is a higher level than threads: where a
+  surface marks or counts what waits on the user (contents, side-list tabs and parts,
+  tallies, decks, regional walks and unread dots), an open anchored thread waiting on
+  the user elevates to On Me, and On Me leads over ordinary threads. Every surface that
+  shows unread state paints `unread` and `attention` from one value, so the leaf's dot,
   Threads, the panel, a margin entry and the Page Map change together, and marking read
   never moves the user.
 
@@ -441,7 +447,7 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   agent work in progress. It stops when the work ends and is static under reduced
   motion.
 - **The panel's leaf has a personality, and the user is still evolving it.** Leaf's
-  mark answers moments with a brief gesture (`runtime/panel/floating-panel.js`, `MOTIONS`),
+  mark answers moments with a brief gesture (`runtime/panel/box-motion-controller.ts`, `MOTIONS`),
   such as a nod at the user's own key or a twirl as On Me empties, and droops while the
   agent is away. A change that adds a moment the user notices, such as a new kind of news,
   asks whether the leaf should answer it (`runtime/transport/notifications.js`, `gesture`). Each
@@ -721,14 +727,11 @@ Each port, the change that moves one view to Effect UI, is worth making because 
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
 leaves the view no harder to work on, and follows this rule:
 
-- **A port deletes the view it replaces, and adds to the package interface only the
-  names its component needs.** It exports each module of Effect or Effect UI it needs
-  from Leaf's Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and chooses each
-  name of Leaf's own by the questions in `../packages/AGENTS.md`, "A widget's need of
-  Leaf". A change to `defineWidget` that settles the form ports share chooses its names
-  the same way. The commit of either change lists each name it adds as a call the
-  maintainer may reverse. A port that removes the last use of a `widget-api.js`
-  function or protocol event takes it out of the package interface.
+- **A port deletes the view it replaces, and retires any interface name it leaves
+  unused.** It exports each module of Effect or Effect UI it needs from Leaf's
+  Effect UI bundle (`build/entries/effect-ui/entry.mjs`), and removes from the
+  package interface any `widget-api.js` function or protocol event whose last use
+  it drops.
 - **A port names in its commit what it made easier** to build, verify or maintain,
   such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the

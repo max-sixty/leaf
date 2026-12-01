@@ -260,8 +260,9 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
     ends that return, so a reload the user then asks for comes back to where they
     went, as the entry's record says, rather than into the reply, and the value the
     handoff carried doesn't come back over the one they typed after the scroll: the
-    tab keeps the handoff only while its arrival owes it. The thread the address names
-    opens again, as on any reload."""
+    tab keeps the handoff only while its arrival owes it. Focus back in a field of the
+    page's own puts the card away, as any step to one does, and the reply's words come
+    back when the user opens the thread's card again."""
     page, reply = writing_a_reply(
         browser,
         serve,
@@ -276,8 +277,12 @@ def test_a_reload_the_user_asks_for_after_moving_on_returns_where_they_went(
     # A carried value lands as the arrival begins, long before readiness, so it would
     # stand by now. The browser keeps no value of its own on this reload.
     expect(who).not_to_have_value("Ada")
+    expect(who).to_be_focused()
+    # The reload's address names the thread until the card that opens there goes.
+    expect(page).not_to_have_url(re.compile(r"thread="))
+    expect(reply).to_have_count(0)
+    page.locator('[data-lf-margin-for="result"] .lf-margin-marker').click()
     expect(reply).to_have_js_property("value", "Hold")
-    expect(reply).not_to_be_focused()
 
 
 # Where the user is writing a reply, and the page's address: its live root or a

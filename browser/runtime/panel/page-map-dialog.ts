@@ -645,18 +645,13 @@ export function createPageMapDialog({
       .registration.activate(record.key, { origin: control, surface: "map", input });
   }
 
-  // What the component tells: a row pressed, by its key, or Close. It hears them in
-  // the component's update, where a throw would close the component for good, so a
-  // contributor's failing activation is reported as a click listener's would be.
+  // What the component tells: a row pressed, by its key, or Close. `mountChrome`
+  // catches throws from `onEmit` and reports them without closing the root.
   function heard(event: PageMapEventType) {
-    try {
-      if (event._tag === "Closed") return cancelPageMap();
-      const action = actions.get(event.key);
-      if (action?.kind === "item") activateItem(action.item, action.entry);
-      else if (action) activateSheetControl(action, event.keyboard);
-    } catch (error) {
-      reportError(error);
-    }
+    if (event._tag === "Closed") return cancelPageMap();
+    const action = actions.get(event.key);
+    if (action?.kind === "item") activateItem(action.item, action.entry);
+    else if (action) activateSheetControl(action, event.keyboard);
   }
 
   const present = () =>

@@ -298,12 +298,12 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         z-index: 5;
         transition: none;
       }
-      /* The nav is the labels' measure, a short label to a line and a long one in two, and
-     * the first and last labels extend past their markers into its padding. It takes no
-     * pointer, so the pointer finds the map's own box in the track, under its spine and
-     * markers, and the page's words past it. */
+      /* The nav is the track, as wide as the map's own box, and the first and last labels
+     * extend past their markers into its padding. It takes no pointer, so the pointer
+     * finds the map's own box in the track, under its spine and markers, and the page's
+     * words past it. Only the labels' layer (below) reaches over the page, so at rest
+     * nothing over the page's words is a box Axe reads as covering them. */
       lf-toc .lf-toc-nav {
-        width: 320px;
         height: 100%;
         border: 0;
         box-sizing: border-box;
@@ -325,6 +325,10 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         /* A details element with display: contents gives percentages no height. */
         height: calc(var(--lf-toc-height) - 2 * var(--lf-sp-4));
         --lf-toc-spine-width: 1px;
+        /* Room from the spine to where a label's box, and so its focus ring, starts:
+         half the widest marker with its halo, so the spine, the lens and the markers,
+         which paint over the labels, leave the ring whole. */
+        --lf-toc-ring-room: 8px;
       }
       lf-toc .lf-toc-rows::before {
         content: "";
@@ -401,28 +405,31 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       }
       /* The labels stand in one layer over the spine, apart from the markers, so the map
      * reveals them, with the paper behind them, as one fade of one box. The layer covers
-     * the nav, padding included, and stands under the spine and its markers, which the
-     * paper would otherwise hide. At rest nothing in it takes the pointer, and the moment
-     * the map hides, the words past the track are the page's again while the labels
-     * still fade out. Revealed, the paper's box (`::before`) and the labels on the map
-     * take the pointer. The layer's own setting stays the same, since every label
-     * inherits it: switching it would restyle each label, those off the map too, and
-     * the reveal would cost more on a route of five hundred sections than of ten. The
-     * rule names the labels on the map by the mark they wear (`data-lf-toc-on`,
-     * lf-toc.js) rather than as links not off it, since the browser restyles every
-     * element a revealing rule names by its class or tag, whatever else the rule asks,
-     * and the map holds only the labels the track has room for. Each label stands
-     * at its marker's place, hanging half a line above it. Go-to shows the labels at once
-     * rather than fading them in: it reads which controls show once the frame arming paints
-     * is drawn, and a fade begun that frame still stands at opacity 0, so the labels would
-     * get no hint. They still fade out as Go-to ends. Rejected: a clip path holding
-     * the resting map to its track. Returning at once, it cut every label at the track
-     * while the part inside faded; held until the fade ended, it kept the page's words
-     * from the pointer through the fade. */
+     * the nav's height, padding included, and the labels' measure past the track, and
+     * stands under the spine and its markers, which the paper would otherwise hide. At
+     * rest nothing in it takes the pointer, and the moment the map hides, the words past
+     * the track are the page's again while the labels still fade out. Revealed, the
+     * paper's box (`::before`) and the labels on the map take the pointer. The layer's
+     * own setting stays the same, since every label inherits it: switching it would
+     * restyle each label, those off the map too, and the reveal would cost more on a
+     * route of five hundred sections than of ten. The rule names the labels on the map
+     * by the mark they wear (`data-lf-toc-on`, lf-toc.js) rather than as links not off
+     * it, since the browser restyles every element a revealing rule names by its class
+     * or tag, whatever else the rule asks, and the map holds only the labels the track
+     * has room for. Each label stands at its marker's place, hanging half a line above
+     * it. Go-to shows the labels at once rather than fading them in: it reads which
+     * controls show once the frame arming paints is drawn, and a fade begun that frame
+     * still stands at opacity 0, so the labels would get no hint. They still fade out as
+     * Go-to ends. Rejected: a clip path holding the resting map to its track. Returning
+     * at once, it cut every label at the track while the part inside faded; held until
+     * the fade ended, it kept the page's words from the pointer through the fade. */
       lf-toc .lf-toc-labels {
         position: absolute;
         z-index: -1;
-        inset: calc(-1 * var(--lf-sp-4)) 0;
+        inset-block: calc(-1 * var(--lf-sp-4));
+        inset-inline-start: 0;
+        /* The labels' measure, a short label to a line and a long one in two. */
+        inline-size: 320px;
         background: color-mix(in srgb, var(--lf-paper) 92%, transparent);
         opacity: 0;
         pointer-events: none;
@@ -457,15 +464,20 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       lf-toc .lf-toc-labels :is(.lf-toc-start, ol, li) {
         display: contents;
       }
+      /* A label clips only its block axis, for its two-line clamp, so its pointer strip
+       (below) can reach back over the spine. So a word wider than the label, such as a
+       long identifier, breaks wherever it must, whatever wrapping the page sets, rather
+       than painting past the labels' paper over the page. */
       lf-toc .lf-toc-labels a {
         position: absolute;
         display: -webkit-box;
         top: calc(var(--lf-sp-4) + var(--lf-toc-at));
-        inset-inline: 0;
-        overflow: hidden;
+        inset-inline: var(--lf-toc-ring-room) 0;
+        overflow: visible clip;
+        overflow-wrap: anywhere;
         max-height: 2lh;
         padding-block: 0 2px;
-        padding-inline: calc(14px + var(--lf-toc-indent)) 2px;
+        padding-inline: calc(14px - var(--lf-toc-ring-room) + var(--lf-toc-indent)) 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         translate: 0 -0.5lh;
@@ -479,7 +491,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         content: "";
         position: absolute;
         inset-block: 0;
-        inset-inline-start: 0;
+        inset-inline-start: calc(-1 * var(--lf-toc-ring-room));
         inline-size: 40px;
         pointer-events: auto;
       }

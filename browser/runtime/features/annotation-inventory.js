@@ -78,7 +78,12 @@ import { inChrome } from "../base/ui-marks.js";
 
 
 
+import {
+  placedThread,
+  savedDraftPlace,
 
+
+} from "../records/thread/placement.js";
 
 
 
@@ -162,8 +167,8 @@ export const annotationSelection = (root              ) => ({
 
 export function createAnnotationInventory({
   readObligations,
-  placedAt,
-  savedAt,
+  placedAt = placedThread,
+  savedAt = savedDraftPlace,
   openThread,
   goToObligation,
   scrollToElement,

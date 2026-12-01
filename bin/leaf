@@ -26,7 +26,8 @@
 #
 # uv opens its cache even with nothing to sync, and Codex's workspace-write sandbox
 # writes only to the workspace and the temporary directories, so inside that
-# sandbox uv keeps its cache under $TMPDIR, letting a direct call such as
+# sandbox uv keeps its cache under $TMPDIR, whatever UV_CACHE_DIR the caller set
+# (a cache outside those directories is refused there), letting a direct call such as
 # `leaf --root` work and a refusal name the way out. CODEX_SANDBOX and
 # CODEX_SANDBOX_NETWORK_DISABLED are Codex's markers for that sandbox, the ones
 # `machine.SANDBOX_REMEDIES` reads; Codex's hooks and Leaf's MCP server run outside
@@ -48,14 +49,12 @@
 # (`bridge.py`). `-I` keeps the agent's directory off the module path.
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 python="$root/.venv/bin/python"
-if [ -z "${UV_CACHE_DIR:-}" ]; then
-    if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
+if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
+    export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
+elif [ -z "${UV_CACHE_DIR:-}" ] && [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+    uv_cache="${HOME:-/nonexistent}/.cache/uv"
+    if { [ -e "$uv_cache" ] && [ ! -w "$uv_cache" ]; } || { [ ! -e "$uv_cache" ] && [ ! -w "${HOME:-/nonexistent}/.cache" ]; }; then
         export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-    elif [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
-        uv_cache="${HOME:-/nonexistent}/.cache/uv"
-        if { [ -e "$uv_cache" ] && [ ! -w "$uv_cache" ]; } || { [ ! -e "$uv_cache" ] && [ ! -w "${HOME:-/nonexistent}/.cache" ]; }; then
-            export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-        fi
     fi
 fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded

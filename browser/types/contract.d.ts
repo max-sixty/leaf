@@ -14,6 +14,7 @@ export interface EventMap {
 "start": { "attention": boolean; "id": string; "ts": string; "author": "agent"; "kind": "start"; "seq": number; "item": string; "text": string; "turn"?: string; "agent"?: string; "session"?: string; };
 "status": { "attention": boolean; "id": string; "ts": string; "author": "agent"; "kind": "status"; "seq": number; "state": "waiting" | "idle"; "agent"?: string; "session"?: string; };
 "plan": { "attention": boolean; "id": string; "ts": string; "author": "agent"; "kind": "plan"; "seq": number; "steps": ReadonlyArray<{ "depth": number; "title": string; } | { "depth": number; "item": string; }>; "agent"?: string; "session"?: string; };
+"todo_wait": { "attention": boolean; "id": string; "ts": string; "author": "agent"; "kind": "todo_wait"; "seq": number; "todo": string; "waiting_on": string; "agent"?: string; "session"?: string; };
 "todo_end": { "attention": boolean; "id": string; "ts": string; "author": "agent"; "kind": "todo_end"; "seq": number; "todo": string; "outcome": "done" | "failed" | "dropped"; "detail"?: string; "agent"?: string; "session"?: string; };
 "activation": { "attention": boolean; "id": string; "ts": string; "author": "page"; "kind": "activation"; "seq": number; "revision": number; "publication": string; };
 "reanchor": { "attention": boolean; "id": string; "ts": string; "author": "page"; "kind": "reanchor"; "seq": number; "thread": string; "revision": number; "anchor": { "section": string; } | null; };

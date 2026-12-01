@@ -261,11 +261,21 @@ export function focusDestination(
 // route after a press would land unseen in Firefox, as a composer return does, and a
 // press after a key would land ringed, as on the first reaction of a list a click
 // opens. A field that takes typing shows its focus however the user arrived, as the
-// platform's own rule has it.
+// platform's own rule has it. A press-led placement asks for unseen focus only where
+// the focus being left shows its ring: an explicit `focusVisible: false` holds through
+// later keys in both engines, so asking for it where the platform's guess is already
+// unseen would keep a key the user presses next from ringing the node, as Chromium's
+// own rule rings it.
 function placeOn(node: Element, itself = false): Element | null {
+  const visible =
+    !pressLed() || typesText(node)
+      ? true
+      : deepFocus()?.matches(":focus-visible")
+        ? false
+        : undefined;
   const options = {
     preventScroll: true,
-    focusVisible: !pressLed() || typesText(node),
+    ...(visible !== undefined && { focusVisible: visible }),
   };
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
@@ -711,7 +721,7 @@ export function visibleFocus(node: Element | null = focused()) {
 // `node` names in `--lf-focus-box`, short of the document roots, or none. A name that
 // isn't a selector, such as a quoted one, is reported and names no box, so the rest of
 // the paint still runs.
-function focusBox(node: Element) {
+export function focusBox(node: Element) {
   const selector = getComputedStyle(node).getPropertyValue("--lf-focus-box").trim();
   if (!selector) return null;
   try {

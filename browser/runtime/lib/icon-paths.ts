@@ -259,7 +259,7 @@ export const ACTIONS: Record<string, { name: string; icon: string }> = {
   // A find bar's steps run up and down its matches, as a browser's do.
   "next-match": { name: "Next match", icon: "down" },
   // The presses the floating panel's field offers at its end, a notice's or the page's
-  // own (panel/floating-panel.js, `pressReading`), in the title case the user asked for.
+  // own (panel/field-controller.ts, `pressReading`), in the title case the user asked for.
   "next-on-me": { name: "Next On Me", icon: "inbox" },
   "next-thread": { name: "Next thread", icon: "next" },
   // A thread's way between Leaf's two places for it, its card beside the passage and the

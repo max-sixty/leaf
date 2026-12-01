@@ -211,8 +211,9 @@ A row is *withheld* while no part of its target shows in its region, as inside a
 `lf-toc` requests the **contents outline**, navigation built from the page's headings.
 In a document's sidebar that the page narrows to it, it shows the **contents spine**
 instead, which spreads the headings over the document's height. Each row's **section marks** say whether its
-section holds open threads, On Me items and, while the changes view is on, changes;
-its link's preview counts them.
+section holds On Me items (widget questions and anchored threads waiting on the user),
+other open threads and, while the changes view is on, changes; On Me outranks threads,
+and the row's link preview counts them in that order.
 
 ## Keyboard interactions
 
@@ -225,7 +226,7 @@ its link's preview counts them.
 | **Go-to sequence** | The `g` keys: Leaf paints hint codes on the current Go-to targets and goes to the one whose code the user types |
 | **Target picker** | The `s` interaction that shows addressable elements and ends when the user picks one or closes it |
 | **Page search** | The `/` interaction that filters or steps through text matches for a query |
-| **Walk** | Stepping in order through one kind of destination: open threads and the drafts Threads lists (`t`), the user's On Me list (`m`), the changes a version comparison marks, each a run of changed blocks (`h`), a list's rows. A press steps off the stop the user is on, in its destination, and arrives at one they are only at, such as one they just left with Escape (`records/current-target.js`) |
+| **Walk** | Stepping in order through one kind of destination: the user's On Me list (`m`), open threads and the drafts Threads lists (`t`), the changes a version comparison marks, each a run of changed blocks (`h`), a list's rows. A press steps off the stop the user is on, in its destination, and arrives at one they are only at, such as one they just left with Escape (`records/current-target.js`) |
 | **Obligation** | What a widget or an agent's message waits on the user for, what an update the user handed over is owed, or a to-do the agent opened (`obligations.py`, `readObligations()`): its prompt, its answer once given, its next actor and where it stands, under an id that never changes (`widget:<id>`, `message:<message>`, `update:<event-id>`, or a to-do's own). On the page, only its source answers it, through the widget's own actions or a reply in the thread; the agent ends a thread question the user answered elsewhere by resolving its thread. A thread is never one |
 | **Standing** | Where a piece of work stands, in the one vocabulary every record and surface reads (`standing.py`): whose move it is (`next_actor`), its `state` (`waiting`, `running`, `blocked` or `done`), the `reason` a state leaves out, and how a done one ended (`outcome`). An obligation, an update's delivery, a plan step, a thread and the page each say it the same way, so a status that says *waiting* names what is awaited: **waiting on me**, **waiting on Claude**, or what the agent named a to-do waiting on, never a bare *waiting* |
 | **On Me** | The user's list of everything waiting on them (`queues.on_user`): the open obligations whose next actor is the user. `m` walks it. A label that leads into the list, such as **Next On Me** or **New On Me**, writes its name in title case, as **On Claude** is. A phrase about what waits on the user keeps *me* in lower case, as in **Waiting on me** and **Nothing waiting on me**, beside the agent's **Waiting on Claude**. Its By kind grouping names an obligation by the widget's word (its `aria-roledescription`, or its module's `lfWord()`) |

@@ -33,7 +33,13 @@ import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { threadNamed } from "../records/thread/state.js";
 import { threadPreview } from "../records/thread/messages.js";
-import { declareRanges, pointRange } from "./preview.js";
+import {
+  pendingPlacement,
+  placedThread,
+
+} from "../records/thread/placement.js";
+import { pointRange } from "./preview.js";
+import { declareRanges } from "./preview-placement.js";
 import { holds } from "../dom/rect.js";
 import { shadowHost, upFrom, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
@@ -114,12 +120,8 @@ export function createAnchorPaint({
   rowThread,
   threadRow,
   marginThread,
-  placedAt,
-  pendingAt,
   settle,
 }
-
-
 
 
 
@@ -400,7 +402,7 @@ export function createAnchorPaint({
   }
   const markAt = (x        , y        ) => markHit(x, y)?.id ?? null;
   // A mark under a point beneath a preview, which the preview keeps clear of as it does
-  // a control, since a press there opens its thread (preview.js, `declareRanges`): the
+  // a control, since a press there opens its thread (preview-placement.js, `declareRanges`): the
   // box of the mark's line there, across the line's leading (`lined`).
   function markBox(x        , y        , under         ) {
     const where = markHit(x, y, under, true)?.where;
@@ -439,7 +441,7 @@ export function createAnchorPaint({
   // The draft's marks: its passage's words, or the element it stands on, unless the
   // draft draws (`draftDraws`) or its anchor stands on an outdated datum.
   let draftDraws = false;
-  function paintPending(resolved                              ) {
+  function paintPending(resolved                  ) {
     const marked = Boolean(resolved && resolved.status !== "outdated") && !draftDraws;
     pendingOutline = marked && targetElement(resolved) ? targetParts(resolved) : [];
     // The live ranges placement keeps of the draft's passage, as of a thread's.
@@ -464,13 +466,13 @@ export function createAnchorPaint({
   function replace({ threads: ids, pending }        ) {
     if (pending) {
       const before = outlined();
-      paintPending(pendingAt());
+      paintPending(pendingPlacement());
       paintOutlines(before);
       paintVisualStates();
     }
     const arrived = ids.some((id) => {
       if (passages.has(id) || unmarked.has(id)) return false;
-      const found = placedAt(id);
+      const found = placedThread(id);
       return Boolean(found && found.status !== "outdated");
     });
     if (arrived) return void presentDocument();
@@ -481,7 +483,7 @@ export function createAnchorPaint({
     const nodes = new Set      ();
     let whole = false;
     for (const id of affected) {
-      const found = placedAt(id);
+      const found = placedThread(id);
       const segments = targetSegments(found);
       const ranges =
         found?.kind === "passage" && found.status !== "outdated" ? found.ranges : null;

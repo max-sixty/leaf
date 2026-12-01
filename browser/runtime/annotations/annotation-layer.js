@@ -16,7 +16,7 @@
    changes `h` walks, as `g T` and `g M` open the lists `t` and `m` walk. Hiding it is
    no mode, though it lasts until the user shows it again: it changes what the page
    shows, not what a key or the panel's field does. So the field keeps taking words, and
-   its standing words say the layer is hidden ("Annotations hidden", panel/floating-panel.js,
+   its standing words say the layer is hidden ("Annotations hidden", panel/field-controller.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
    `setAnnotationsHidden` is the one writer. It states the fact on the chrome's root

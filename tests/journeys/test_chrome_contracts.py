@@ -375,26 +375,30 @@ def test_sending_a_comment_restyles_only_the_rows_it_changes(browser, serve):
 
 @pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
 def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
-    """Resolve closes the thread's card and returns focus to the thread's words, and
-    focus marks every ancestor of them, the column's `main` and its article included.
-    Restyling one of those ancestors must not restyle everything under it. Two rules
-    make it do so, each restyling the whole page on a resolve: a rule keyed on the
-    focus mark whose last compound names no type (reading.css, the sticky row names),
-    and the column's room, a length less a percentage, registered as a
-    `<length-percentage>` (layouts.css). Counted in the browser's own restyled elements,
-    a page of six times the sections restyles no more."""
+    """Resolve closes the thread's card and lets the user go beside its words, and Tab
+    then brings focus back into the column, to the first section's question. Focus
+    marks every ancestor of where it lands, the column's `main` and its article
+    included. Restyling one of those ancestors must not restyle everything under it.
+    Two rules make it do so, each restyling the whole page as focus returns: a rule
+    keyed on the focus mark whose last compound names no type (reading.css, the sticky
+    row names), and the column's room, a length less a percentage, registered as a
+    `<length-percentage>` (layouts.css). Counted in the browser's own restyled
+    elements, a page of six times the sections restyles no more."""
 
     def restyled(sections):
         page = comment_ready(browser, serve, sections)
         send_comment(page)
 
-        def resolve():
+        def resolve_and_return():
             with sending(page, "the resolve"):
                 page.locator(".lf-margin-preview .lf-resolve").click()
             rendered(page)
+            page.keyboard.press("Tab")
+            rendered(page)
 
-        counts = restyle_counts(page, resolve)
-        expect(page.locator("#p1")).to_have_attribute("data-lf-focus-within", "")
+        counts = restyle_counts(page, resolve_and_return)
+        expect(page.locator("#o1-1")).to_be_focused()
+        expect(page.locator("main")).to_have_attribute("data-lf-focus-within", "")
         page.close()
         return counts
 

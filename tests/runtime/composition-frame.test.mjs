@@ -15,7 +15,6 @@ import {
   attachedPicture,
   BoxHint,
   CompositionFrame,
-  RestPress,
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
@@ -239,30 +238,3 @@ test("a placeholder that says more draws its owner's words and its keys", () =>
       assert.match(Locator.textOf(line), /New line/);
     },
   ));
-
-/** @param {object} props @param {(s: any) => void} read */
-const restPress = (props, read) =>
-  Effect.gen(function* () {
-    read(yield* Scene.make(RestPress, props));
-  }).pipe(Effect.scoped, Effect.runSync);
-
-test("the press at rest stands in the editor's end slot, and its click asks for it", () =>
-  restPress({ press: { word: "Next", keys: ["n"] } }, (s) => {
-    const press = s.get(Locator.className("lf-compose-press"));
-    assert.equal(press.attrs?.slot, "end");
-    assert.equal(press.attrs?.tabindex, "-1");
-    assert.equal(
-      Locator.textOf(s.get(Locator.className("lf-compose-press-word"))),
-      "Next",
-    );
-    s.fire(Locator.className("lf-compose-press"), "click").emitted({
-      _tag: "RequestedPress",
-    });
-  }));
-
-test("with no press at rest, the editor's end slot stays empty", () =>
-  restPress({ press: null }, (s) => {
-    const empty = s.get(Locator.tag("span"));
-    assert.equal(empty.attrs?.slot, undefined);
-    assert.equal(empty.attrs?.hidden, "");
-  }));

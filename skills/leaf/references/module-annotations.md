@@ -152,7 +152,10 @@ the visual shows.
 ### Reading and acting on Threads from a widget
 
 `readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render
-that calls it redraws when it changes. A thread the user just started is there at once;
+that calls it redraws when it changes. `readThreads(region)` returns
+`{phase, threads, places}` for the threads whose anchor stands inside `region` (open and
+resolved alike, matching `readThreads()`), with `places` a `ReadonlyMap<string, Element>`
+mapping each returned thread's `id` to its element inside `region`. A thread the user just started is there at once;
 only `phase === "ready"` means every saved thread is. A Thread's `turns` are the
 messages a drawing of it shows, in order: its opening message and each later message
 but the user's reactions, which a message's `reactions` holds. `nameOf(thread)` returns its name in words

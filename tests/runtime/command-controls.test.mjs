@@ -1464,14 +1464,14 @@ test("a painter projecting an equal command every frame asks for no next frame",
     );
   let frames = 0;
   const frame = () => new Promise((resolve) => nextRender(resolve));
-  mountRepaint({
+  mountRepaint([
     reflectFirstScopes,
-    paintCommandHints: () => {
+    () => {
       frames++;
       project();
     },
     reflectKeys,
-  });
+  ]);
   try {
     await frame();
     // One more frame asked for, as any change does.
@@ -1481,7 +1481,7 @@ test("a painter projecting an equal command every frame asks for no next frame",
     for (let turn = 0; turn < 3; turn++) await frame();
     assert.equal(frames, settled);
   } finally {
-    mountRepaint({});
+    mountRepaint([]);
     projectCommandScope(control, projector, null);
     control.remove();
   }
@@ -2366,7 +2366,6 @@ test("a lent hint inside a button keeps its out-of-flow seat after withdrawal", 
   control.focus();
   const hints = createCommandHints({
     presentedControl: (control) => control,
-    coveredEntry: () => null,
   });
   try {
     hints.paint();
@@ -2448,7 +2447,6 @@ test("a face shows over its control or the box that holds it, and is withheld ov
   mark.focus();
   const hints = createCommandHints({
     presentedControl: (control) => control,
-    coveredEntry: () => null,
   });
   try {
     hints.paint();
@@ -2464,6 +2462,134 @@ test("a face shows over its control or the box that holds it, and is withheld ov
     delete document.elementFromPoint;
     owner.remove();
   }
+});
+
+test("a row with target stays live when absent, maps its mounted target, and skips an undefined bindingBadge", async () => {
+  const { createCommandHints } =
+    await import("../../browser/runtime/readings/key-badges/command-hints.js");
+  const { readReaching } =
+    await import("../../browser/runtime/dom/keyboard/control-keys.js");
+  const owner = document.createElement("section");
+  const holder = document.createElement("div");
+  const target = document.createElement("textarea");
+  const badge = document.createElement("kbd");
+  holder.append(target, badge);
+  owner.append(holder);
+  document.body.append(owner);
+  const box = new DOMRect(0, 0, 100, 40);
+  const badgeRect = new DOMRect(80, 10, 14, 14);
+  for (const [el, rect] of [
+    [holder, box],
+    [target, box],
+    [badge, badgeRect],
+  ]) {
+    el.getBoundingClientRect = () => rect;
+    el.getClientRects = () => [rect];
+    el.checkVisibility = () => true;
+  }
+  document.elementFromPoint = () => target;
+  let current = /** @type {Element | null} */ (null);
+  let showBadge = false;
+  keys(owner, "Target row", [
+    {
+      id: "probe.target-entry",
+      title: "Enter box",
+      keys: ["c"],
+      target: () => current,
+      bindingBadge: () => (showBadge ? badge : undefined),
+      run: () => {},
+    },
+  ]);
+  reflectFirstScopes();
+  const hints = createCommandHints({
+    presentedControl: (control) => control,
+  });
+  try {
+    // Absent target keeps the command live without mapping a control.
+    owner.tabIndex = 0;
+    owner.focus();
+    const absent = readReaching();
+    assert.deepEqual(absent.commands.get("probe.target-entry"), ["c"]);
+    assert.equal(absent.controls.has(target), false);
+
+    // Mounted target maps `c` to the target, and undefined bindingBadge paints no face or chip.
+    current = target;
+    const mounted = readReaching();
+    assert.deepEqual(mounted.controls.get(target), ["c"]);
+    hints.paint();
+    assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
+
+    // Returning the badge element lends it the key.
+    showBadge = true;
+    hints.paint();
+    assert.equal(badge.hasAttribute("data-lf-binding-badge"), true);
+    assert.equal(badge.textContent, "c");
+
+    // Switching back to undefined restores the badge.
+    showBadge = false;
+    hints.paint();
+    assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
+  } finally {
+    hints.destroy();
+    delete document.elementFromPoint;
+    owner.remove();
+  }
+});
+
+test("checked rejects declaring both control and target or target without run", async () => {
+  const { checked } = await import("../../browser/runtime/dom/keyboard/bindings.js");
+  const button = document.createElement("button");
+  assert.throws(
+    () =>
+      checked(
+        [
+          {
+            id: "probe.both-control-target",
+            title: "Both",
+            keys: ["x"],
+            control: button,
+            target: button,
+            run: () => {},
+          },
+        ],
+        "both",
+      ),
+    /cannot declare both control and target/,
+  );
+  assert.throws(
+    () =>
+      checked(
+        [
+          {
+            id: "probe.target-no-run",
+            title: "No run",
+            keys: ["x"],
+            target: button,
+          },
+        ],
+        "no run",
+      ),
+    /names a target without run or runKey/,
+  );
+  assert.throws(
+    () =>
+      checked(
+        [
+          {
+            id: "probe.mixed-route",
+            title: "Mixed",
+            keys: ["x"],
+            control: button,
+            routes: [
+              { id: "probe.mixed-sub", title: "Sub", binding: "x", target: button },
+            ],
+            run: () => {},
+          },
+        ],
+        "mixed",
+      ),
+    /cannot declare both control and target/,
+  );
 });
 
 // Titles describe a declared action, so validating them needs no rendered browser.

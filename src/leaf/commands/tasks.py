@@ -1,8 +1,8 @@
 """The `leaf task` commands, the agent's writes about its own work: a to-do
-(`cmd_create`), a start taking an item in hand (`cmd_start`), a to-do's end
-(`cmd_end`) and the plan (`cmd_plan`). Each activates the page's saved source
-(`revisioning.activate_source`), then appends through the append door
-(`event_contracts`).
+(`cmd_create`), a start taking an item in hand (`cmd_start`), parking a to-do on
+something external (`cmd_wait`), a to-do's end (`cmd_end`), and the plan (`cmd_plan`).
+Each activates the page's saved source (`revisioning.activate_source`), then appends
+through the append door (`event_contracts`).
 
 What each record means, and what admission accepts of it, is `todos`' and `plans`'.
 """
@@ -103,6 +103,24 @@ def cmd_start(page_dir: Path, item: str, text: str) -> dict:
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         return take_in_hand(page, item, text, message_identity())
+
+
+@contract_writer
+def cmd_wait(page_dir: Path, todo: str, waiting_on: str) -> dict:
+    """Park an open or started `todo` in `waiting_on`, clearing any active start on
+    it (`todos`); the record. A long wait is fitted (`thread.fitted`)."""
+    with PageTransaction(page_dir) as page:
+        activate_source(page_dir, transaction=page)
+        record, _ = append_admitted(
+            page,
+            {
+                "kind": "todo_wait",
+                "author": "agent",
+                "todo": todo,
+                "waiting_on": fitted(waiting_on, wait_limit()),
+            },
+        )
+        return record
 
 
 @contract_writer

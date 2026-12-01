@@ -132,7 +132,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -1392,6 +1392,7 @@ const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
+const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
 
 
 
@@ -2012,31 +2013,8 @@ const ShowSubject = Mount.make(
     }),
 );
 
-// Web Awesome's change event carries no value. Read the group's value here so both its
-// pointer and keyboard routes send the same message.
-const ChooseScope = Mount.makeStream("ChooseTraceScope", {}, (choices             ) =>
-  Stream.callback     ((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const lifetime = new AbortController();
-        choices.addEventListener(
-          "change",
-          ({ target }) => {
-            if (
-              target instanceof HTMLElement &&
-              target.localName === "wa-radio-group" &&
-              "value" in target &&
-              typeof target.value === "string"
-            )
-              Queue.offerUnsafe(queue, Message.ChoseScope({ scope: target.value }));
-          },
-          { signal: lifetime.signal },
-        );
-        return lifetime;
-      }),
-      (lifetime) => Effect.sync(() => lifetime.abort()),
-    ).pipe(Effect.andThen(Effect.never)),
-  ),
+const ChooseScope = watchWaRadioGroup("ChooseTraceScope", (scope) =>
+  Message.ChoseScope({ scope }),
 );
 
 // The gesture behind a moment chosen from the Moments list, captured as its visit
@@ -2050,32 +2028,29 @@ const ChooseScope = Mount.makeStream("ChooseTraceScope", {}, (choices           
 const HoldTravel = Mount.makeStream(
   "HoldTraceTravel",
   { args: { ready: Schema.Boolean } },
-  (mark             , initial, changes) =>
-    Stream.callback     ((queue) =>
+  (_mark             , initial, changes) =>
+    Stream.callback                           ((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const mayArrive = retainUserIntent();
-        const reached = ({ ready }                ) => {
-          if (!ready) return false;
-          const viewport = mark
-            .closest(".lf-trace-body")
-            ?.querySelector(".lf-trace-image-viewport");
-          Queue.offerUnsafe(
-            queue,
-            Message.ReachedMoment({
-              stands: mayArrive(),
-              shown: !viewport || alreadyShown(viewport),
-            }),
-          );
-          return true;
-        };
-        if (reached(initial)) return;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => {
-              reached(next);
-            }),
-          ),
+        let arrived = false;
+        const reached = ({ ready }                ) =>
+          Effect.gen(function* () {
+            if (arrived || !ready) return false;
+            arrived = true;
+            const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+            Queue.offerUnsafe(
+              queue,
+              Message.ReachedMoment({
+                stands: mayArrive(),
+                shown: !viewport || alreadyShown(viewport),
+              }),
+            );
+            return true;
+          });
+        if (yield* reached(initial)) return;
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.andThen(afterCommit, Effect.asVoid(reached(next))),
         );
       }),
     ),
@@ -2668,7 +2643,6 @@ function draw(h             , props       , stored       ) {
       h.div
         .attrs(offerAttributes("div", "lf-trace-choices"))
         .attr("hidden", choices.length < 2 ? "" : undefined)
-        .onMount(ChooseScope({}))
         .children(
           WaRadioGroup(h)
             .attrs(
@@ -2681,6 +2655,7 @@ function draw(h             , props       , stored       ) {
             .orientation("horizontal")
             .disabled(!trace || quoted)
             .value(model.scope ?? "")
+            .onMount(ChooseScope({}))
             .children(
               ...choices.map(([value, label]) =>
                 WaRadio(h)
@@ -3013,6 +2988,7 @@ function draw(h             , props       , stored       ) {
                 })
                 .children(
                   h.div
+                    .ref(ImageViewportRef)
                     .class("lf-trace-image-viewport")
                     .attrs({
                       style: extent

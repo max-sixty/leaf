@@ -778,13 +778,12 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     anchor, held
 ):
     """The user's comment about an open obligation hands it to the agent without answering
-    it: the obligation leaves On Me while the comment's answer stands on On <agent>, and comes
-    back once the agent replies, or once the agent ends the work its reply promised. The
-    user's resolve leaves both standing: that is how a decision the user put off until an
-    answer or other work lands stays off their list. A comment on one obligation, or on
-    the part of the group holding it, leaves its sibling in the group with the user; one
-    on the heading naming the group, on a widget there that asks nothing or on the
-    section holding the group is about both, and one elsewhere about none."""
+    it: the obligation leaves On Me while the comment's answer stands on On <agent>,
+    through the user's resolve, and returns to On Me once the agent replies — even when
+    that reply opens a `--todo`. A comment on one obligation, or on the part of
+    the group holding it, leaves its sibling in the group with the user; one on the
+    heading naming the group, on a widget there that asks nothing or on the section
+    holding the group is about both, and one elsewhere about none."""
     comment = {
         "kind": "comment",
         "id": "c1",
@@ -809,25 +808,19 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
         "text": "It means the first route.",
     }
     assert lists(model.reading(FRAMED, [comment, reply])) == (items, [], [])
-    promise = {**reply, "id": "p1", "todo": "Ask again once the other work lands"}
-    end = {"kind": "todo_end", "author": "agent", "todo": "p1", "outcome": "done"}
+    promise = {**reply, "id": "p1", "todo": "Follow up on docs"}
     assert lists(model.reading(FRAMED, [comment, promise, resolve])) == (
-        owed,
-        ["p1"],
-        held,
-    )
-    assert lists(model.reading(FRAMED, [comment, promise, resolve, end])) == (
         items,
-        [],
+        ["p1"],
         [],
     )
 
 
 def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_replies():
     """A widget an agent sent into a thread is the agent's turn once the user writes
-    after it, and the user's again once the agent answers, or once the agent ends the
-    work its answer promised. A user turn the agent still owes from before the widget
-    leaves the widget with the user."""
+    after it, and the user's again once the agent answers — even when that reply opens
+    a `--todo`. A user turn the agent still owes from before the widget leaves
+    the widget with the user."""
     asked = {
         "kind": "reply",
         "id": "obligation",
@@ -860,16 +853,10 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         [],
         [],
     )
-    promised = {**answered, "id": "p", "todo": "Find out whether C exists"}
+    promised = {**answered, "id": "p", "todo": "Follow up on C"}
     assert lists(model.reading(document, [opened, asked, later, promised])) == (
-        [],
+        ["widget:t-choice"],
         ["p"],
-        ["widget:t-choice"],
-    )
-    end = {"kind": "todo_end", "author": "agent", "todo": "p", "outcome": "done"}
-    assert lists(model.reading(document, [opened, asked, later, promised, end])) == (
-        ["widget:t-choice"],
-        [],
         [],
     )
 

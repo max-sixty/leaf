@@ -1,20 +1,18 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
-   panel/panel-view.ts) draws of the panel's state, how it hosts every view
-   (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`, `ThreadsList`, `QueueView`)
-   and `NewsNotice` directly as Effect UI child components, how it adopts retained editor
-   and search nodes, and what each interaction emits back to `floating-panel.js`. */
+   panel/panel-view.ts) draws of the panel's state, how it renders every view inline
+   (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
+   `queueView`) and `newsNoticeView`, how it adopts retained editor and search nodes,
+   and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
-import { ErrorsList } from "/runtime/panel/errors-list.js";
-import { MenuView } from "/runtime/panel/menu-view.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
-import { QueueView } from "/runtime/panel/queue-view.js";
-import { ThreadsList } from "/runtime/panel/threads-list.js";
-import { VersionsList } from "/runtime/panel/versions-list.js";
+import { PressNews } from "/runtime/records/thread/held-news.js";
+import { timeOfDay } from "/runtime/state/presence.js";
+import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -59,7 +57,7 @@ test("initial drawing renders the served field, placeholder words, and dock row"
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("live drawing adopts editor, page search input, search controls, and composes NewsNotice and resolved mark", () => {
+test("live drawing adopts editor, page search input, search controls, and renders newsNoticeView and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
   const pageSearch = Equal.byReferenceUnsafe(document.createElement("input"));
   const control = Equal.byReferenceUnsafe(document.createElement("button"));
@@ -79,6 +77,7 @@ test("live drawing adopts editor, page search input, search controls, and compos
       const opened = s.get(Locator.attr("class", "lf-fp-opened"));
       assert.equal(opened.attrs["data-lf-resolved"], "");
       s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
+      s.expectMount(PressNews({ open: openJoined }));
       s.expectMount(Adopt({ nodes: [editor] }));
       s.expectMount(Adopt({ nodes: [pageSearch] }));
       s.expectMount(Adopt({ nodes: [control] }));
@@ -89,8 +88,9 @@ test("live drawing adopts editor, page search input, search controls, and compos
   );
 });
 
-test("hosts ErrorsList directly as a child component and forwards its events", () => {
+test("renders Errors view inline and emits its events directly", () => {
   const at = Date.parse("2026-11-30T17:05:00.000Z");
+  const said = timeOfDay(at);
   scene(
     baseProps({
       head: {
@@ -131,10 +131,10 @@ test("hosts ErrorsList directly as a child component and forwards its events", (
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: 240, declareView: null }));
-      s.childEmit(ErrorsList, "errors:1", { _tag: "Pressed", id: 7 });
+      s.expectMount(PresentView({ room: 240, mountView: null }));
+      s.click(HtmlLocator.role("button", { name: `Retry: Save failed, ${said}` }));
       s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Pressed", id: 7 } });
-      s.childEmit(ErrorsList, "errors:1", { _tag: "Dismissed", id: 7 });
+      s.click(HtmlLocator.role("button", { name: `Dismiss: Save failed, ${said}` }));
       s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Dismissed", id: 7 } });
       s.click(HtmlLocator.role("button", { name: "Back to Menu" }));
       s.emitted({ _tag: "PressedBack" });
@@ -144,7 +144,7 @@ test("hosts ErrorsList directly as a child component and forwards its events", (
   );
 });
 
-test("hosts VersionsList directly as a child component and forwards its events", () =>
+test("renders Versions view inline and emits its events directly", () =>
   scene(
     baseProps({
       head: {
@@ -198,18 +198,13 @@ test("hosts VersionsList directly as a child component and forwards its events",
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null }));
-      s.childEmit(VersionsList, "versions:2", {
-        _tag: "RequestedShow",
-        version: 1,
-        current: false,
-        active: false,
-      });
+      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       s.emitted({
         _tag: "VersionsEvent",
         event: { _tag: "RequestedShow", version: 1, current: false, active: false },
       });
-      s.childEmit(VersionsList, "versions:2", { _tag: "RequestedCompare", version: 1 });
+      s.click(HtmlLocator.role("button", { name: "Compare with v1" }));
       s.emitted({
         _tag: "VersionsEvent",
         event: { _tag: "RequestedCompare", version: 1 },
@@ -217,7 +212,7 @@ test("hosts VersionsList directly as a child component and forwards its events",
     },
   ));
 
-test("emits dock, tab, search, arrangement, and thread head events", () => {
+test("emits dock, tab, search, arrangement, queue, and thread head events", () => {
   scene(
     baseProps({
       searchMode: "threads",
@@ -243,9 +238,40 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
           kind: "queue",
           props: {
             kind: "list",
-            plans: [],
-            empty: "Nothing waiting on you.",
-            groups: [],
+            plans: [
+              {
+                key: "goal:0",
+                item: false,
+                title: "Ship",
+                done: 0,
+                total: 1,
+                steps: [
+                  {
+                    key: "goal:0.0",
+                    face: "waiting",
+                    word: "Waiting",
+                    mark: null,
+                    title: "Approve",
+                    onUser: true,
+                    runningAge: null,
+                    runningText: null,
+                    detail: null,
+                    steps: [],
+                  },
+                ],
+              },
+            ],
+            empty: null,
+            groups: [
+              {
+                key: "done:you",
+                title: "Done",
+                count: 1,
+                folds: true,
+                open: false,
+                items: [],
+              },
+            ],
           },
         },
       },
@@ -275,11 +301,14 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null }));
-      s.childEmit(QueueView, "queue:3", { _tag: "PressedPlanOnMe" });
+      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.click(HtmlLocator.role("button", { name: "On Me" }));
       s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
-      s.childEmit(QueueView, "queue:3", { _tag: "ToggledItem", key: "ob-1" });
-      s.emitted({ _tag: "QueueEvent", event: { _tag: "ToggledItem", key: "ob-1" } });
+      s.click(Locator.attr("data-lf-band", ""));
+      s.emitted({
+        _tag: "QueueEvent",
+        event: { _tag: "ToggledGroup", key: "done:you" },
+      });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
@@ -438,7 +467,7 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
   }
 });
 
-test("hosts PagesList, MenuView, and ThreadsList directly and forwards their events", async () => {
+test("renders Pages, Menu, and Threads views inline and emits their events directly", async () => {
   scene(
     baseProps({
       stage: {
@@ -449,18 +478,50 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
         room: null,
         body: {
           kind: "menu",
-          props: { status: null, rows: [], searchQuery: null, observeFeedback: null },
+          props: {
+            status: null,
+            rows: [
+              {
+                kind: "group",
+                key: "group:navigate",
+                name: "navigate",
+                label: "Navigate",
+                value: "",
+                disabled: false,
+              },
+              {
+                kind: "copy",
+                key: "copy:path",
+                row: "copy:path",
+                label: "Page path",
+                copies: "/tmp/page",
+                disabled: false,
+                title: null,
+              },
+            ],
+            searchQuery: null,
+            observeFeedback: null,
+          },
         },
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null }));
-      s.childEmit(MenuView, "menu:5", { _tag: "PressedGroup", name: "navigate" });
+      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.expectMount(
+        PresentCopy({
+          className: "lf-fp-copy-item",
+          label: "",
+          success: "Page path copied",
+          error: "Page path not copied · select it to copy",
+          trigger: true,
+        }),
+      );
+      s.click(Locator.attr("data-lf-row", "group:navigate"));
       s.emitted({
         _tag: "MenuEvent",
         event: { _tag: "PressedGroup", name: "navigate" },
       });
-      s.childEmit(MenuView, "menu:5", { _tag: "Copied" });
+      s.fireElement(WaCopyButton, Locator.tag("wa-copy-button"), "wa-copy", {});
       s.emitted({ _tag: "MenuEvent", event: { _tag: "Copied" } });
     },
   );
@@ -476,11 +537,21 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
           kind: "threads",
           props: {
             drafts: [],
-            open: [],
-            openCount: 0,
+            open: [
+              {
+                key: "t-1",
+                heading: { pending: false, name: "Thread one", titled: true },
+                unread: false,
+                resolved: false,
+                userTurn: false,
+                status: null,
+                resolvedAge: null,
+              },
+            ],
+            openCount: 1,
             resolved: [],
-            hasResolved: false,
-            resolvedCount: 0,
+            hasResolved: true,
+            resolvedCount: 1,
             resolvedOpen: false,
             searched: false,
             phase: "ready",
@@ -490,23 +561,34 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null }));
-      s.childEmit(ThreadsList, "threads:6", { _tag: "PressedThread", key: "t-1" });
+      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.click(Locator.attr("data-lf-key", "t-1"));
       s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
-      s.childEmit(ThreadsList, "threads:6", { _tag: "ToggledGroup", key: "resolved" });
+      s.click(Locator.attr("data-lf-band", ""));
       s.emitted({
         _tag: "ThreadsEvent",
         event: { _tag: "ToggledGroup", key: "resolved" },
       });
     },
   );
-  // Mounted root renders PagesList and NewsNotice inline.
+  // Mounted root renders PagesList, newsNoticeView, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   const root = mountChrome(FloatingPanelView, host);
+  let mountedViews = 0;
+  let unmountedViews = 0;
+  const callbacks = {
+    mountView: () => {
+      mountedViews += 1;
+      return () => {
+        unmountedViews += 1;
+      };
+    },
+  };
   try {
     await root.draw(
       baseProps({
         resolved: true,
+        callbacks,
         joinedNotice: {
           text: "1 new",
           label: "1 new thread",
@@ -538,6 +620,8 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
         },
       }),
     );
+    assert.equal(mountedViews, 1);
+    assert.equal(unmountedViews, 0);
     assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
     assert.equal(
       host.querySelector(".lf-fp-joined .lf-thread-news")?.textContent,
@@ -547,6 +631,36 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
       host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
       "Current page",
     );
+    // Switching to another opening unmounts the previous view.
+    await root.draw(
+      baseProps({
+        callbacks,
+        stage: {
+          openingKey: "5",
+          route: "queue",
+          threadId: null,
+          rises: false,
+          room: null,
+          body: {
+            kind: "queue",
+            props: {
+              kind: "summary",
+              summary: {
+                inHandCount: 1,
+                longest: { datetime: "2026-11-30T16:50:00.000Z", text: "2m" },
+                owed: "",
+                now: null,
+                progress: null,
+                lastDone: null,
+              },
+            },
+          },
+        },
+      }),
+    );
+    assert.equal(mountedViews, 2);
+    assert.equal(unmountedViews, 1);
+    assert.equal(host.querySelector("time")?.textContent, "2m");
   } finally {
     root.close();
   }

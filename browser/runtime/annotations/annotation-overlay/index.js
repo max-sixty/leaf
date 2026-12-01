@@ -1,4 +1,4 @@
-/* The physical annotation renderer: pins, contextual floating placement, posted
+/* Compiled from index.ts by build/typescript.mjs; edit that file. */ /* The physical annotation renderer: pins, contextual floating placement, posted
  * drawing paint.
  * Boot imports this entry only for overlay presentation, so a page that presents its
  * own annotations (`data-annotations=page`) loads none of this closure; no other

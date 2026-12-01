@@ -176,7 +176,7 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
 // stops, so a step within a list standing whole in view is declined (`stepTo`); a list
 // whose stops all stand in view whenever it can be walked, as Go-to's hints do,
 // declares no walk. `about` names the fact where the user stands whose list the walk
-// is over (panel/floating-panel.js, `standing`), as "comparison" does for its changes.
+// is over (panel/field-controller.ts, `standing`), as "comparison" does for its changes.
 export function beginWalk(
   key: string,
   noun: string | null,

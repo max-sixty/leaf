@@ -193,13 +193,28 @@ included, `user` the open obligations waiting on the user, `unanswered` every op
 obligation, including those with the agent, and `byId` a `Map` from each one's `id` to
 its record.
 
-`readObligations(region)` returns the three lists holding only what a region of the
-page holds, by the rule `lf-tabs` and `lf-tally` count with: the obligations whose
-widget is `region` or stands inside it, shadow trees included, less those withdrawn.
-It adds `asks`, whether the region's markup holds a widget declaring `awaits`, even one
-whose obligation has yet to arrive or was withdrawn, as a side list keeps a row's room
-for an answer through both. A module that marks every card or section reads each one
-this way. Each record looks like this:
+`readObligations(region)` returns `{phase, all, user, unanswered, places, asks}` for a
+region of the page, keeping widget answer progress separate from actionable On Me work:
+
+- `all` and `unanswered` hold only the region's live widget obligations — those whose
+  widget is `region` or stands inside it (shadow trees included, less those withdrawn) —
+  so widget progress counts (`"2 of 3 answered"`) stay stable when a conversation opens
+  or closes.
+- `user` holds the leading obligations of the region's actionable On Me queue rows
+  (`lf-tabs`, `lf-parts`, `lf-tally`, `lf-deck`, `lf-toc`, and `NextOnMe` all read it):
+  page widgets, mounted inline-message widgets (filed inside their message region as well
+  as their thread's outer page anchor), open anchored threads waiting on the user
+  (including failed updates in an anchored thread, placed at the thread's element), and
+  page-widget failed-update resends. Because the server's On Me queue already groups a
+  conversational question onto its unanswered page widget while keeping independent
+  thread widgets separate, regional counts agree with the panel badge and On Me list.
+- `places` is a `ReadonlyMap<string, Element>` mapping each obligation id in `user` or
+  `all` to its element inside `region`.
+- `asks` says whether the region's markup holds a widget declaring `awaits`, even one
+  whose obligation has yet to arrive or was withdrawn, as a side list keeps a row's room
+  for an answer through both.
+
+Each record looks like this:
 
 ```js
 {
@@ -247,7 +262,10 @@ arrives. Each `source.kind` adds its own facts:
   widget the update concerns. Its next actor is the agent while it owes a reply or a version,
   the user when it was handed back to send again, and `null` once a reply, named by
   `answer.event`, answered it. Where the user sends several of these in one Thread
-  before an answer, only the newest has one. No region holds an update.
+  before an answer, only the newest has one. An update handed back to the user stands
+  in its region's `user` list while open — at its widget for a page-widget update, or at
+  its thread's resolved anchor for an anchored thread — and other updates stand in no
+  region.
 
 `answerWords(obligation)` words an answer for display, using a widget's `answerWords`
 (`module-state.md`, "Declared widget state").

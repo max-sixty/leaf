@@ -68,7 +68,10 @@ import type { OpenPrimary } from "../records/thread/destination.js";
 import type { PageMapCommands } from "../features/annotation-inventory.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ViewOutlets } from "../records/thread/thread-card.js";
-import type { ThreadPlacements } from "../records/thread/placement.js";
+import {
+  setThreadPlacements,
+  type ThreadPlacements,
+} from "../records/thread/placement.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { Anchor, ContentVersion } from "../../types/domain.js";
 import type { createVersionController } from "../features/version.js";
@@ -77,7 +80,6 @@ import type { ReactionCommands } from "../records/thread/reaction-strips.js";
 import type { MessageCommands } from "../records/thread/messages.js";
 import type { DraftRoute } from "../records/drafts.js";
 import type { DeliveryHandle } from "../records/pending/state.js";
-import type { scrollThreadIntoView } from "../records/thread/reply-landing.js";
 import type { CreateComment } from "../records/thread/actions.js";
 import type { landSent } from "../records/thread/landing.js";
 
@@ -113,13 +115,11 @@ type MarginProjectionOptions = Pick<
   returnToPage: ThreadDestinations["returnToPage"];
   designModeActive: () => boolean;
   pointerModeActive: () => boolean;
-  scrollThreadIntoView: typeof scrollThreadIntoView;
   renderMarginThread: (
     host: HTMLElement,
     thread: ThreadRecord,
     outlets: ViewOutlets,
   ) => { drawn: ReturnType<typeof renderMarginThread>; stop: () => void };
-  placedAt: ThreadPlacements["placedAt"];
   marksFor: (id: string | null) => (Element | Range)[];
   scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   openInPanel: (id: string) => unknown;
@@ -143,8 +143,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   };
   activeActionAnchor: ThreadPresentationOptions["activeActionAnchor"];
   targetPickerOpen: () => boolean;
-  anchorPlacement: ThreadPresentationOptions["anchorPlacement"] &
-    Pick<ThreadPlacements, "savedAt">;
+  anchorPlacement: ThreadPresentationOptions["anchorPlacement"] & ThreadPlacements;
   anchorPaint: ThreadPresentationOptions["anchorPaint"] &
     Pick<MarginProjectionOptions, "marksFor">;
   anchorControls: ThreadPresentationOptions["anchorControls"];
@@ -172,7 +171,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   annotationCommands: PageMapCommands &
     Pick<
       MarginProjectionOptions,
-      "designModeActive" | "pointerModeActive" | "scrollThreadIntoView" | "openInPanel"
+      "designModeActive" | "pointerModeActive" | "openInPanel"
     > & { resumeDraft: (context: string, route?: DraftRoute) => Promise<void> };
   createMarginProjection?: ((options: MarginProjectionOptions) => Overlay) | undefined;
 };
@@ -420,12 +419,11 @@ function createApplication<Overlay extends MarginOverlay>(
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
+  setThreadPlacements(dependencies.anchorPlacement);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
     reaction: reactionView,
-    // Where the words a thread is about stand, which a thread quoting them reads.
-    placedAt: dependencies.anchorPlacement.placedAt,
     read,
     openThread: openPageThread,
     landInThread: dependencies.landInThread,
@@ -439,8 +437,6 @@ function createApplication<Overlay extends MarginOverlay>(
 
   const annotations = createAnnotationInventory({
     readObligations,
-    placedAt: dependencies.anchorPlacement.placedAt,
-    savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
@@ -545,20 +541,17 @@ function createApplication<Overlay extends MarginOverlay>(
     leavePageMap: dependencies.annotationCommands.leavePageMap,
     openPageMap: dependencies.annotationCommands.openPageMap,
     pageMapDialogContains: dependencies.annotationCommands.pageMapDialogContains,
-    scrollThreadIntoView: dependencies.annotationCommands.scrollThreadIntoView,
     // A card a gesture opens draws its thread outside the presenter's paint, and
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
-    placedAt: dependencies.anchorPlacement.placedAt,
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
     scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotations.threadIdsAt,
-    placedAt: dependencies.anchorPlacement.placedAt,
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,

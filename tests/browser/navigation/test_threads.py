@@ -1264,7 +1264,7 @@ def test_submitting_a_reply_reveals_its_new_message(browser, serve):
     )
     expect(view).to_be_focused()
 
-    write(box, "Long reply. " * 90)
+    write(box, "Long reply. " * 200)
     box.press("Enter")
     round_trip(page)
     long_message = view.locator(".lf-msg[data-lf-author=user]").last

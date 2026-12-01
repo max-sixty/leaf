@@ -55,28 +55,36 @@
 //
 // One Effect UI component draws the box's frame, its shelf and its controls
 // (field-frame.js, `CompositionFrame`), mounted into a seat that stands where the editor
-// stood, and Send in the group a caller seats it in (`SendSeat`). They stand while the
-// box does: a box that leaves the page lets them go and draws them anew as it comes
-// back, unless its owner keeps it for the page's life (`lasting`), so the box reads
-// their nodes when it is asked for them (`sync.composition`, `sync.button`). This
-// module is their owner: it reads the draft, the page and the caller's options into
-// props in one paint, and decides what each press the components report does. The editor is the box's own node, which the frame adopts and never draws,
-// so no paint replaces its words, caret or history. A paint follows every signal it
-// reads, focus and errors included, and runs once in each microtask that asks for it, so
-// a script's changes paint once, as they end; the box's own changes ask too
-// (`refresh`). A box out of the document follows nothing and paints as it comes back.
-// The frame declares the keys of the box and its microphone on the nodes it draws for
-// them (dom/keyboard/scopes.js, `DeclareKeys`), each time it draws them.
-// The placeholder, where it says more than its plain words, and the box's press at rest
-// draw in components of their own (`BoxHint`, `RestPress`), mounted into the editor
-// itself, which slots them into its placeholder and its far end (text-field.js), since
-// the frame draws nothing inside the editor.
+// stood. Where a caller seats Send in its own action row (`submitIn`), a retained
+// plain-DOM button stands directly in that row. They stand while the box does: a box
+// that leaves the page lets them go and draws them anew as it comes back, unless its
+// owner keeps it for the page's life (`lasting`), so the box reads their nodes when it
+// is asked for them (`sync.composition`, `sync.button`). This module is their owner: it
+// reads the draft, the page and the caller's options into props in one paint, and
+// decides what each press reports. The editor is the box's own node, which the frame
+// adopts and never draws, so no paint replaces its words, caret or history. A paint
+// follows every signal it reads, focus and errors included, and runs once in each
+// microtask that asks for it, so a script's changes paint once, as they end; the box's
+// own changes ask too (`refresh`). A box out of the document follows nothing and paints
+// as it comes back. The frame declares the keys of the box and its microphone on the
+// nodes it draws for them (dom/keyboard/scopes.js, `DeclareKeys`), each time it draws
+// them. The placeholder, where it says more than its plain words, draws in `BoxHint`
+// mounted into the editor's placeholder slot, while the box's press at rest is a
+// plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
 import { rememberWriting } from "../../records/drafts.js";
 import { keys, paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
-import { keeps } from "../../lib/keeps.js";
+import { offerAction, selectableAttributes } from "../../lib/controls.js";
+import { showAction } from "../../lib/icon-paths.js";
+import { keeps, keepsText } from "../../lib/keeps.js";
+import {
+  KeySequence,
+  keySequenceModel,
+  neutralSteps,
+  paintKeySequence,
+} from "../../dom/keyboard/key-sequence.js";
 import {
   advertisesKeys,
   ariaBindings,
@@ -90,24 +98,17 @@ import {
   scopedMediaUrl,
   writeAttachedMedia,
 } from "../../records/media.js";
-import { announce } from "../../transport/notifications.js";
+import { announce, NOTICE_PRESS } from "../../transport/notifications.js";
 import { drawingThumbnail } from "./drawing-context.js";
-import {
-  attachedPicture,
-  BoxHint,
-  RestPress,
-  CompositionFrame,
-  NEW_LINE,
-  SendSeat,
-} from "./field-frame.js";
+import { attachedPicture, BoxHint, CompositionFrame, NEW_LINE } from "./field-frame.js";
 import type {
   FrameEventType,
   FrameProps,
   HintProps,
-  RestPressProps,
   SendProps,
   ThumbnailContext,
 } from "./field-frame.js";
+import type { Html } from "/vendor/effect-ui.js";
 import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
@@ -183,8 +184,8 @@ export const takesNoWords = (
 // leave it room, over a key chip hung on the box's corner, which stood over the page
 // beside the box, and over a column kept for the key beside Send, which wrapped the
 // words sooner. This is the box's frame and the key it lends the key hints, while its
-// words cover its placeholder and the caret isn't in them. The key is the comment key
-// (annotations/composing/surface.js, `coveredEntry`); a box focus stands on lends it
+// words cover its placeholder and the caret isn't in them. The key is `comment.create`'s
+// `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
 // `text.enter`'s instead (below).
 export const coveredBox = (
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
@@ -331,13 +332,6 @@ export function createCompositionInputs({
     // Where Return sends a box that holds lines, Shift+Return makes one.
     const lineKeyOf = (sendKeys: string) =>
       sendKeys === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
-    // A rewrite's Send draws in a seat of its own after the group's own controls, as
-    // its Discard, which takes no box of its own.
-    const sendSeat = submitIn && document.createElement("span");
-    if (sendSeat) {
-      sendSeat.className = "lf-compose-seat";
-      submitIn?.append(sendSeat);
-    }
     // The box's own nodes the frame's field holds: the editor, then the caller's.
     const fieldHolds = [ta, ...fieldNodes];
     let composing = false;
@@ -501,17 +495,102 @@ export function createCompositionInputs({
         context: thumbnail.context,
       };
     };
-    // The frame and the rewrite's Send, made by the first paint, the placeholder and
-    // the press at rest, made by the first paint that has them to draw, and the press
-    // at rest last drawn.
+    // The frame and placeholder view, plus plain-DOM nodes for a rewrite's seated Send
+    // button and the press at rest in the editor's `end` slot.
     let frame: ReturnType<typeof mountFrame> | null = null;
     let hintRoot: ReturnType<typeof mountHint> | null = null;
-    let pressRoot: ReturnType<typeof mountPress> | null = null;
     let shownPress: BoxPress | null = null;
+    let restPressNode: {
+      root: HTMLSpanElement;
+      word: HTMLSpanElement;
+      keys: HTMLSpanElement | null;
+    } | null = null;
+    let seatedSend: { button: HTMLButtonElement; latest: SendProps } | null = null;
     const mountHint = () => mountChrome(BoxHint, ta);
-    const mountPress = () =>
-      mountChrome(RestPress, ta, { onEmit: () => shownPress?.run() });
-    let seatedSend: ReturnType<typeof mountSend> | null = null;
+    const paintRestPress = (
+      press: { word: string; keys: readonly string[] } | null,
+    ) => {
+      if (!press) {
+        restPressNode?.root.remove();
+        restPressNode = null;
+        return;
+      }
+      if (!restPressNode) {
+        const root = document.createElement("span");
+        for (const [attr, value] of Object.entries(
+          selectableAttributes("button", "lf-compose-press", "inline"),
+        ))
+          root.setAttribute(attr, value);
+        root.setAttribute("slot", "end");
+        root.setAttribute("data-lf-hint", "");
+        root.setAttribute("tabindex", "-1");
+        root.setAttribute(NOTICE_PRESS, "");
+        root.addEventListener("mousedown", (event) => event.preventDefault());
+        root.addEventListener("click", () => shownPress?.run());
+        const word = document.createElement("span");
+        word.className = "lf-compose-press-word";
+        root.append(word);
+        ta.append(root);
+        restPressNode = { root, word, keys: null };
+      } else if (restPressNode.root.parentNode !== ta) {
+        move(ta, restPressNode.root);
+      }
+      keepsText(restPressNode.word, press.word);
+      if (press.keys.length) {
+        if (!restPressNode.keys) {
+          restPressNode.keys = document.createElement("span");
+          restPressNode.root.append(restPressNode.keys);
+        }
+        paintKeySequence(
+          restPressNode.keys,
+          keySequenceModel(neutralSteps(press.keys)),
+        );
+      } else if (restPressNode.keys) {
+        restPressNode.keys.remove();
+        restPressNode.keys = null;
+      }
+    };
+    const paintSeatedSend = (into: HTMLElement, sendProps: SendProps) => {
+      if (!seatedSend) {
+        const button = offerAction(
+          "symbol",
+          `${sendProps.className} lf-compose-submit`.trim(),
+          sendProps.label,
+          { action: sendProps.action },
+        );
+        button.setAttribute("data-lf-tone", "accent");
+        const entry = { button, latest: sendProps };
+        button.lfPreview = () => {
+          const { binding, line } = entry.latest;
+          return {
+            keys: [binding === null ? [] : [binding]],
+            detail: [
+              line &&
+                ((h: Html.H<never>) => [
+                  `${NEW_LINE} `,
+                  KeySequence(h, keySequenceModel(neutralSteps([line]))),
+                ]),
+            ],
+          };
+        };
+        button.addEventListener("mousedown", (event) => {
+          if (!entry.latest.composing) event.preventDefault();
+        });
+        button.addEventListener("click", () => pressed());
+        into.append(button);
+        seatedSend = entry;
+      } else {
+        seatedSend.latest = sendProps;
+        if (seatedSend.button.parentNode !== into) move(into, seatedSend.button);
+      }
+      const { button } = seatedSend;
+      showAction(button, sendProps.action, "lf-action-icon");
+      keeps(button, "aria-label", sendProps.label);
+      keeps(button, "aria-disabled", sendProps.disabled ? "true" : "false");
+      keeps(button, "data-lf-empty", sendProps.empty ? "" : null);
+      keeps(button, "hidden", sendProps.hidden ? "" : null);
+      keeps(button, "aria-keyshortcuts", sendProps.keys);
+    };
     // The picture `addMedia` attached to a sent message since the last paint, which the
     // next paint's draw brings into view while the attachment is still the user's latest
     // word (`mayReveal`).
@@ -527,11 +606,6 @@ export function createCompositionInputs({
       mountChrome(CompositionFrame, seat, {
         onEmit: heard,
         onFailure: holdOut,
-        keep: { standIns: [ta] },
-      });
-    const mountSend = (into: Element) =>
-      mountChrome(SendSeat, into, {
-        onEmit: () => pressed(),
         keep: { standIns: [ta] },
       });
     function heard(event: FrameEventType) {
@@ -622,11 +696,7 @@ export function createCompositionInputs({
       if (hintRoot || hintProps.rich)
         draws.push((hintRoot ??= mountHint()).draw(hintProps));
       shownPress = shown && !status ? shown : null;
-      const pressProps: RestPressProps = {
-        press: shownPress && { word: shownPress.word, keys: pressKeys },
-      };
-      if (pressRoot || pressProps.press)
-        draws.push((pressRoot ??= mountPress()).draw(pressProps));
+      paintRestPress(shownPress && { word: shownPress.word, keys: pressKeys });
       let error = inputError.value;
       if (error && !(ta.isConnected && ta.checkVisibility())) {
         passErrorsAt(ta);
@@ -685,7 +755,7 @@ export function createCompositionInputs({
       if (revealing?.mayReveal())
         draws.push(frame.send(attachedPicture(revealing.index)));
       revealing = null;
-      if (sendSeat) draws.push((seatedSend ??= mountSend(sendSeat)).draw(sendProps));
+      if (submitIn) paintSeatedSend(submitIn, sendProps);
       afterPaint(draws);
     };
     // The box paints once in each microtask that asks for it, so the changes a script
@@ -781,9 +851,9 @@ export function createCompositionInputs({
       return field && key ? { frame: field, key } : null;
     };
     sync.button = () =>
-      (sendSeat ?? drawnField())?.querySelector<HTMLButtonElement>(
-        "button.lf-compose-submit",
-      ) ?? null;
+      seatedSend?.button ??
+      drawnField()?.querySelector<HTMLButtonElement>("button.lf-compose-submit") ??
+      null;
     ta[INPUT_DRAFT] = sync;
     // The keys the frame answers while the user stands on it rather than in its words, as
     // a walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
@@ -1098,9 +1168,12 @@ export function createCompositionInputs({
         // paint that brings it back mounts them again.
         if (!lasting) {
           holdOut();
-          for (const mounted of [frame, seatedSend, hintRoot, pressRoot])
-            mounted?.close();
-          frame = seatedSend = hintRoot = pressRoot = null;
+          for (const mounted of [frame, hintRoot]) mounted?.close();
+          frame = hintRoot = null;
+          seatedSend?.button.remove();
+          seatedSend = null;
+          restPressNode?.root.remove();
+          restPressNode = null;
         }
         watchError.disconnect();
         watchedError = false;

@@ -17,10 +17,15 @@
    "4 of 5 to answer" beside the deck's cards read as the fifth card's position. */
 
 
-export function tally(held                                                           ) {
+export function tally(
+  held                                                           ,
+  user                                                            ,
+) {
   const open = held.filter((item) => item.state !== "done");
   return {
-    onUser: open.filter((item) => item.next_actor === "user").length,
+    onUser: user
+      ? user.length
+      : open.filter((item) => item.next_actor === "user").length,
     onAgent: open.filter((item) => item.next_actor === "agent").length,
     open: open.length,
     total: held.length,
@@ -37,9 +42,9 @@ export function tallyWords(
   }                                                            ,
   agent        ,
 ) {
-  if (!total) return "Nothing to answer";
   if (onUser && onAgent) return `${onUser} left to answer · ${onAgent} on ${agent}`;
   if (onUser) return `${onUser} left to answer`;
+  if (!total) return "Nothing to answer";
   if (onAgent) return `${onAgent} on ${agent}`;
   if (open) return `${open} open`;
   return total === 1 ? "Answered" : `All ${total} answered`;

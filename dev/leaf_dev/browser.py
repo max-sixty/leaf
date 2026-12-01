@@ -452,19 +452,21 @@ POINTER = """for (const type of ["pointermove", "pointerdown", "pointerup", "dra
 # Firefox can hover a radio button's host but not the slot under the pointer.
 # A held button keeps the hover where the press began, and a mouse over a child frame
 # moves where this document can't follow it. A subtree hidden under the pointer keeps
-# its hover after the hover moves on, so only drawn elements count: Chromium can
-# leave `.lf-fp-opened` hovered once the panel's view closes under a press, through
-# every later move.
+# its hover after the hover moves on, with every ancestor of its hovered element:
+# Chromium can leave the floating panel's closed view hovered, from `.lf-chrome`
+# down to `.lf-fp-stage`, through every later move. So the hover is read at the end
+# of each hovered chain, and a chain that ends in an element not drawn is stale.
 HOVER_CAUGHT_UP = """() => {
   const at = globalThis.__lfPointer;
   if (!at || at.buttons) return true;
-  const hovered = [...document.querySelectorAll(":hover")]
-    .filter((node) => node.checkVisibility())
-    .at(-1);
-  if (hovered instanceof HTMLIFrameElement) return true;
+  const hovered = [...document.querySelectorAll(":hover")];
+  const ends = hovered
+    .filter((node, i) => !hovered[i + 1] || !node.contains(hovered[i + 1]))
+    .filter((node) => node.checkVisibility());
+  if (ends.some((node) => node instanceof HTMLIFrameElement)) return true;
   const under = document.elementFromPoint(at.x, at.y);
   // A hovered label also hovers the control it labels, which is no hover still to move.
-  return !under || under === hovered || under.control === hovered;
+  return !under || ends.some((node) => under === node || under.control === node);
 }"""
 
 
@@ -553,7 +555,7 @@ LEAF = ".lf-fp-leaf"
 PANEL = ".lf-floating-panel"
 
 # The words in the panel's one seat for what passes, such as a notice or a walk's
-# position (panel/floating-panel.js, `passing`): the leaf's peek while it shows one over an
+# position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
 # open view, else an error standing over the field's words (annotations/composing/input.js), else
 # the empty field's placeholder.
 PANEL_SAYS = """() => {

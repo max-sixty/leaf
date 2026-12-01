@@ -18,7 +18,7 @@
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
    the gesture its notice reports (records/undo.js, `offerUndo`). The field shows the press
    with the keys that would make that command now, and only while some would
-   (panel/floating-panel.js, `pressReading`): so never on a touchscreen, where the panel's
+   (panel/field-controller.ts, `pressReading`): so never on a touchscreen, where the panel's
    menu and lists reach
    what it does. The live region hears the words alone, and a screen reader meets the
    press as the button it is, its key inside. So a notice's words name no key: one
@@ -31,7 +31,7 @@
    for the rest of its moment what the screen beside it contradicts. A notice of a change
    to where the user stands names that fact (`about`), as "Annotations hidden" names
    the annotations, so a surface whose words already say where the user stands, as the
-   page field's do (panel/floating-panel.js, `standing`), leaves it to them, unless it offers
+   page field's do (panel/field-controller.ts, `standing`), leaves it to them, unless it offers
    a press, which those words don't, while the folded leaf's peek and a thread's field,
    which say none, show it. Only the panel knows which
    surface draws the seat, so such a notice holds it as any other does, unseen on the

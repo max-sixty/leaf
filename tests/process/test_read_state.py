@@ -156,7 +156,7 @@ def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
     )
     nudges = []
 
-    def nudge(self, page, quoted):
+    def nudge(self, page, quoted, **_kw):
         nudges.append((page, quoted()))
         return True
 

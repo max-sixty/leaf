@@ -969,19 +969,18 @@ def pickup_receipts(
     ]
 
 
-def reminded(events: list[dict], input_id: str) -> bool:
-    """Whether a prompt has named `input_id` to the agent since its newest
-    delivery: an opened pickup without its `answer.ref`, which the prompt hook
-    records as it re-presents an update already received and still owed
-    (`hook_transport.pick_up_acknowledged`), after the newest pickup that carried
-    one."""
+def reminded(events: list[dict], item_id: str, *, since_seq: int = 0) -> bool:
+    """Whether a prompt has named `item_id` to the agent since its newest progress
+    (`since_seq`, or its newest delivery with an `answer.ref` for an update): an
+    opened pickup without a ref (`hook_transport.pick_up_acknowledged`), after
+    `max(delivered, since_seq)`."""
     delivered = named = 0
-    for pickup in pickup_receipts(events, phase="opened", input_id=input_id):
-        if input_id in pickup.get("refs", {}):
+    for pickup in pickup_receipts(events, phase="opened", input_id=item_id):
+        if item_id in pickup.get("refs", {}):
             delivered = pickup["seq"]
         else:
             named = pickup["seq"]
-    return named > delivered
+    return named > max(delivered, since_seq)
 
 
 def opened_input_ids(events: list[dict]) -> set[str]:
@@ -1002,8 +1001,11 @@ def record_pickup(
     turn: str | None = None,
     failure: str | None = None,
     refs: dict[str, dict] | None = None,
+    reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs.
+    """Durably record one delivery transition for exact attention-bearing inputs,
+    or (`reminder=True`) a ref-less `opened` reminder for owed updates and stalled
+    to-dos (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
     ``opened``, which the page shows as Delivered, means the batch was handed into
@@ -1023,15 +1025,18 @@ def record_pickup(
     owes, each with the claim the batch was captured under (`batch_refs`), which
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._receipt_bindings`). A
-    transition that carries no envelope, such as the prompt re-presenting debt an
-    earlier receipt recorded, passes none.
+    transition that carries no envelope, such as a prompt or Stop hook re-presenting
+    owed updates or stalled to-dos (`reminder=True`, skipping the user-attention
+    filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [event["id"] for event in events if requires_agent_attention(event)]
+    wanted = [
+        event["id"] for event in events if reminder or requires_agent_attention(event)
+    ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])

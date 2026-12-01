@@ -66,7 +66,7 @@ addEventListener("resize", () => {
 });
 
 /** Where each document control with a footprint stands over its block, shown or
- * hidden at rest, so a margin pin keeps off it (margin-layout.js, `coverIn`) and
+ * hidden at rest, so a margin pin keeps off it (pin-seating.js, `coverIn`) and
  * takes no press meant for it. Each control's insets are read from its block first,
  * every block before any control is written, since a deck moves and scales its
  * slides with no resize to say so (`readInsets`). */

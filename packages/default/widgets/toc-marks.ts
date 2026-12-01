@@ -1,5 +1,5 @@
-/* Where the page's open threads, its On Me items and, while the changes view is on, its
- * changes stand along the contents: how many of each the section each row leads holds.
+/* Where the page's On Me items, its other open threads and, while the changes view is on,
+ * its changes stand along the contents: how many of each the section each row leads holds.
  *
  * A row's section is its stretch of the page, as the map draws it: from its destination
  * (lf-toc.js), the element its heading titles or an identified one inside that
@@ -12,12 +12,15 @@
  * the start row. Items outside the document the outline covers count nowhere, and one
  * inside a widget's shadow tree stands where its host does.
  *
- * Threads are the open ones, each at the element its anchor names, as a heading's link
- * preview counts them. On Me items are the obligations waiting on the user that the
- * outline's document holds, by the rule every count of a region's obligations reads
- * (`readObligations(region)`), each at the widget that asks it; a question answered in words
- * stands nowhere on the page, so it counts here only as its thread. A change counts once
- * in each section its blocks stand in, and a removal in the section it was taken from,
+ * On Me is a higher level than threads. On Me items are the actionable On Me queue rows
+ * that the outline's document holds (`readObligations(scope)`), each placed at the
+ * element the runtime already resolved in `places`, matching the panel badge and On Me
+ * walk (including quote-only and broader-section quoted threads). Remaining open
+ * anchored threads from `readThreads(scope)` (those whose `attention?.next_actor` is
+ * not `"user"`) count as threads at their resolved `places` element; once an On Me
+ * thread is answered while staying open, it leaves `onMe` and counts as a thread in the
+ * same section. A change counts
+ * once in each section its blocks stand in, and a removal in the section it was taken from,
  * by where its gap stands: a paragraph taken from a section's end, whose gap stands
  * before the next section's heading, counts in the section that held it.
  *
@@ -27,17 +30,23 @@
  * question in a different row from the map's.
  *
  * Each item costs a binary search over the rows, comparing positions in the document. */
-import { elementById } from "/runtime/widget-api.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 
 type SectionMarks = { threads: number; onMe: number; changes: number };
 type MarkedSection = { heading: Element | null; destination: Element };
 type MarkedReadings = {
-  threads: readonly {
-    resolved?: unknown;
-    anchor: { section?: string | null } | null;
-  }[];
-  onMe: readonly { source: { id: string } }[];
+  threads: {
+    readonly threads: readonly {
+      id?: string;
+      resolved?: unknown;
+      attention?: { id?: string; next_actor?: string | null } | null;
+    }[];
+    readonly places: ReadonlyMap<string, Element>;
+  };
+  onMe: {
+    readonly user: readonly { id?: string }[];
+    readonly places: ReadonlyMap<string, Element>;
+  };
   changes: readonly {
     blocks: readonly Element[];
     at: Element;
@@ -46,8 +55,8 @@ type MarkedReadings = {
 };
 
 /** Each section's marks, by its heading (the start row's may be null), for those that
- *  hold any: from the page's threads (`readThreads().threads`), the obligations waiting
- *  on the user its document holds (`readObligations(scope).user`), and
+ *  hold any: from the document's threads (`readThreads(scope)`), the obligations waiting
+ *  on the user its document holds (`readObligations(scope)`), and
  *  the comparison's changes in it (`comparisonChanges(scope)`).
  * @param scope the document the outline covers
  * @param sections the outline's rows, the start row first */
@@ -93,14 +102,14 @@ export function sectionMarks(
     marks.set(row.heading, held);
   };
 
-  for (const thread of threads) {
-    const section = thread.resolved ? null : thread.anchor?.section;
-    const element = section ? elementById(section) : null;
+  for (const thread of threads.threads) {
+    if (thread.resolved || thread.attention?.next_actor === "user") continue;
+    const element = thread.id ? threads.places.get(thread.id) : null;
     if (element && under(element, scope)) count(rowFor(element), "threads");
   }
-  for (const item of onMe) {
-    const element = elementById(item.source.id);
-    if (element) count(rowFor(element), "onMe");
+  for (const item of onMe.user) {
+    const element = item.id ? onMe.places.get(item.id) : null;
+    if (element && under(element, scope)) count(rowFor(element), "onMe");
   }
   for (const change of changes) {
     const touched = new Set(
@@ -112,14 +121,14 @@ export function sectionMarks(
 }
 
 /** What a section's marks say, in the words its link's preview shows them in, or ""
- *  for none: "2 threads · 1 waiting on me · 1 change". */
+ *  for none: "1 waiting on me · 2 threads · 1 change". */
 export function marksWords(marks: SectionMarks | undefined) {
   if (!marks) return "";
   const counted = (count: number, one: string) =>
     `${count} ${one}${count === 1 ? "" : "s"}`;
   return [
-    marks.threads ? counted(marks.threads, "thread") : "",
     marks.onMe ? `${marks.onMe} waiting on me` : "",
+    marks.threads ? counted(marks.threads, "thread") : "",
     marks.changes ? counted(marks.changes, "change") : "",
   ]
     .filter(Boolean)

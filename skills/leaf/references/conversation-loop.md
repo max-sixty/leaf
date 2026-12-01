@@ -174,10 +174,12 @@ the `<todo>` above.
 The to-do keeps the thread on your list until you end it,
 even after the user resolves the thread or your session ends. A turn's own message cannot
 open one. Handing the work to another session, a background job, or a later turn is
-such a promise too; a `--done` reply would tell the user nothing more is coming. So is
-holding a decision the user put off until other work lands: while the to-do stays open,
-the decision their thread is about stays off On Me, and ending the to-do puts it back.
-Name what such a to-do waits on with `--waiting-on` (`threads.md`).
+such a promise too; a `--done` reply would tell the user nothing more is coming. When
+the user puts a decision off until other work lands, track that wait with
+`--todo ... --waiting-on` (`threads.md`), and update the page if the decision should
+leave On Me — a to-do never implicitly hides an On Me decision. Park an
+already-open or started to-do with `leaf task wait <page> <todo> --on "<what>"`,
+which clears its active start and suppresses idle wakes until you start or end it.
 
 The progress line starts the to-do, so the user sees it under your reply and in On
 <your name> while the work runs, rather than a promise that reads the same whether or

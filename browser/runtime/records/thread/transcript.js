@@ -125,7 +125,7 @@ import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { NewsNotice } from "./held-news.js";
+import { newsNoticeView,                 } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
@@ -532,7 +532,7 @@ const spaced =    (parts                       ) =>
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
 // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
-// the to-do's row, its card open (panel/floating-panel.js, `showTodo`), since the row says
+// the to-do's row, its card open (panel/queue-controller.ts, `showTodo`), since the row says
 // what the agent is doing about it and where it stands among the rest; its Discuss
 // leads back here. The word is underlined, as a link is (`data-lf-link`), in the
 // head's ink (`data-lf-hint`), and is a Tab stop, since only a promise still open
@@ -716,10 +716,9 @@ function messageView(
       meta,
       " ",
       news
-        ? NewsNotice(h, {
-            key: "news",
-            props: { news, primary: true, reflows: false, header: null },
-          })
+        ? newsNoticeView(h, { news, primary: true, reflows: false, header: null }).key(
+            "news",
+          )
         : null,
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );

@@ -1279,7 +1279,7 @@ function uncovered(
 }
 // Whether the boxes the chrome covers will stand over any of `box` for `item`, by the
 // rule `seenRect` cuts with, read where each comes to rest: a surface asks it before
-// giving way to a place a landing is about to show (panel/floating-panel.js, `clearFor`), and
+// giving way to a place a landing is about to show (panel/panel-keyboard-controller.ts, `clearFor`), and
 // a view still opening will cover what its drawn box doesn't reach yet. A cover's cut
 // answers, not whether anything is left, so an empty box, such as a seat with nothing
 // in it yet, is covered only where a cover stands over it.

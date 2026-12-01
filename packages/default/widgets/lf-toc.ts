@@ -66,11 +66,12 @@
  * usually stands at its scroll end, so an outline that read it marked the last section
  * as current at every scroll.
  *
- * Marks. Each row also marks where the page's open threads, its On Me items and, while
- * the changes view is on, its changes stand (toc-marks.js), and its link previews how
- * many of each its section holds. `inputs` reads them, so they draw again exactly when
- * those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
- * section holds an On Me item, else `thread`. While the changes view is on,
+ * Marks. Each row also marks where the page's On Me items, its other open threads and,
+ * while the changes view is on, its changes stand (toc-marks.js), and its link previews
+ * how many of each its section holds. `inputs` reads them, so they draw again exactly
+ * when those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
+ * section holds an On Me item (a widget question or an anchored thread waiting on the
+ * user), else `thread`. While the changes view is on,
  * `data-lf-toc-changed` marks a changed section. toc.css draws both on the outline's rule
  * or the map's spine; the start row's go on the outline's head too, its toggle or its
  * label, which stands where that row would where the row is left out. On the map, the
@@ -84,7 +85,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -861,9 +864,13 @@ const TocMessage = UiSchema.TaggedEnum({
 // as by a script, is that choice, and the outline stands open still; as it returns,
 // that choice comes back, or the outline stays open where focus is on a link in it.
 // Each fold made while the summary shows is the reader's, which the Mount says.
+const RowsRef = Html.ref("Toc.rows", "div");
+
 const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElement) =>
-  Stream.callback<boolean>((queue) =>
+  Stream.callback<boolean, never, Renderer.Refs>((queue) =>
     Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
       let exposed: boolean | undefined;
       let chosen = false;
       const details = summary.parentElement as HTMLDetailsElement;
@@ -889,7 +896,6 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElemen
         } else if (was) {
           // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
           if (!details.open) chosen = false;
-          const rows = details.querySelector(".lf-toc-rows");
           const focused = (summary.getRootNode() as Document | ShadowRoot)
             .activeElement;
           open = chosen || Boolean(focused && rows?.contains(focused));
@@ -1064,6 +1070,7 @@ const Toc = Html.component({
                 ),
               ),
             h.div
+              .ref(RowsRef)
               .class("lf-toc-rows")
               .onMount(
                 FitMap({
@@ -1135,8 +1142,8 @@ defineWidget("lf-toc", Toc, {
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {
-            threads: readThreads().threads,
-            onMe: readObligations(main).user,
+            threads: readThreads(main),
+            onMe: readObligations(main),
             changes: comparisonChanges(main),
           })
         : new Map();

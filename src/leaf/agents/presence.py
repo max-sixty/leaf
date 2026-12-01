@@ -475,7 +475,9 @@ def presence_reading(page_dir: Path, files: str) -> str:
 
 
 def turn_ending(claim: dict) -> str:
-    """The ending of the claimant's turn a message to its session answers: the
-    turn's id and its close stamp, or for an interrupted turn its last opening
-    (`PageTransaction.note_messaged`)."""
+    """The ending of the claimant's turn a wake or watch answers: the turn's id
+    and its close stamp, or for an open/interrupted turn its last opening.
+
+    Keying on `turn_closed` once closed keeps a mid-turn watch wake (`turn_opened`)
+    from suppressing a post-close nudge when input arrives after the turn ends."""
     return f"{claim['turn']}@{claim['turn_closed'] or claim['turn_opened']}"

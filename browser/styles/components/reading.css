@@ -522,11 +522,21 @@
       box-sizing: border-box;
       padding: var(--lf-focus-region-room);
     }
-    /* A list keeps the browser's markers at each depth. */
+    /* A list keeps the browser's markers at each depth, over a page's `reset` that
+       clears them. `revert` gets there by reaching past every author rule to the
+       browser's own sheet, and so past the markers an `ol`'s `type` asks for, such as
+       the letters prose cites the list by, which the browser maps as an author-level
+       hint. So a list with a `type` keeps the browser's markers without the face, and
+       a page's `reset` can clear them. Rejected: restating the HTML standard's mapping
+       as `ol[type="A" s]` rules, since Chromium has no `s` flag and matches `type`
+       without case, so it can't tell "a" from "A". */
     ul,
     ol {
       margin: 10px 0;
       padding-inline-start: var(--lf-list-inset);
+    }
+    ul:where(:not([type])),
+    ol:where(:not([type])) {
       list-style: revert;
     }
     li {

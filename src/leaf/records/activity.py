@@ -27,7 +27,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from leaf.base.sessions import turn_closed, turn_open
 from leaf.base.standing import STRANDED, strength
@@ -241,16 +241,26 @@ def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
     return bool(live.get("state") == "busy" and since and since <= covered)
 
 
-def in_hand(obligation: dict, state: dict) -> bool:
+def in_hand(obligation: dict, state: dict, *, ended: datetime | None = None) -> bool:
     """Whether a start of the claimant's session holds this update now
     (`start_holds`, `tasks.take_in_hand`): one covering it (`workflows.handed_over`,
     `started_by`), written since its pickup.
+
+    Uses the caller's `ended` (`WorkState.turn.ended`), or `state["turn_ended"]`
+    when populated from `WorkState`, falling back to `state["turn_closed"]`, so
+    Escape interrupts (`claimant_turn`) release starts consistently with
+    `_start_age` without duplicating interrupt rules.
 
     Read from the covering starts rather than the update's own standing, which follows
     the one input a start names: a thread's one reply answers every input it holds,
     so a start on an earlier input there covers the newest that carries the answer."""
     delivered = obligation["delivery_seq"] or obligation["seq"]
-    ended = _moment(state["turn_closed"])
+    if ended is None:
+        if "turn_ended" in state:
+            raw = state["turn_ended"]
+            ended = raw if isinstance(raw, datetime) else _moment(raw)
+        else:
+            ended = _moment(state["turn_closed"])
     return any(
         start["session"] == state["claim_session"]
         and start["seq"] >= delivered
@@ -327,13 +337,26 @@ def turn_obligations(state: dict) -> list[dict]:
     ]
 
 
+TurnPhase = Literal[
+    "dead",
+    "unstarted",
+    "running",
+    "awaiting_user",
+    "quiet",
+    "interrupted",
+    "closed_idle",
+    "closed_background",
+]
+
+
 class Turn(NamedTuple):
     """The claimant session's current turn, as the one reading every rule of the
     fold takes: whether it is running; when it was seen to end, where something saw
     that; until when a running turn is believed on its stamps alone; an observed
     step while it waits on the user in its own window, with when that wait began;
-    and whether the harness's own record says the session works, in its open turn
-    or, after the turn ended, in the background."""
+    whether the harness's own record says the session works, in its open turn
+    or, after the turn ended, in the background; and the explicit `TurnPhase`
+    naming which reachable state those fields represent."""
 
     running: bool
     ended: datetime | None = None
@@ -341,6 +364,7 @@ class Turn(NamedTuple):
     step: str | None = None
     step_since: datetime | None = None
     busy: bool = False
+    phase: TurnPhase = "dead"
 
 
 def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
@@ -374,7 +398,7 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     opened = _moment(present.get("turn_opened"))
     closed = _moment(present.get("turn_closed"))
     if present["session_alive"] is not True:
-        return Turn(False, ended=closed)
+        return Turn(False, ended=closed, phase="dead")
     live = present.get("live_turn") or {}
     since = _moment(live.get("since"))
     stamped = max((moment for moment in (opened, closed) if moment), default=None)
@@ -383,21 +407,30 @@ def claimant_turn(present: dict, declared: str | None, now: datetime) -> Turn:
     step_since = since if dialog else None
     busy = live.get("state") == "busy"
     if not turn_open(present) or opened is None:
+        closed_busy = busy and closed is not None
+        phase: TurnPhase = (
+            "unstarted"
+            if closed is None
+            else ("closed_background" if closed_busy else "closed_idle")
+        )
         return Turn(
             False,
             ended=closed,
-            busy=busy and closed is not None,
+            busy=closed_busy,
             step=step,
             step_since=step_since,
+            phase=phase,
         )
     if dialog:
-        return Turn(True, step=step, step_since=step_since)
+        return Turn(True, step=step, step_since=step_since, phase="awaiting_user")
     renewals = [opened, _moment(declared)]
     renewed = max(moment for moment in renewals if moment and moment >= opened)
     if live.get("state") == "idle" and since and since >= renewed:
-        return Turn(False, ended=since)
+        return Turn(False, ended=since, phase="interrupted")
     until = renewed + WORKING_GRACE
-    return Turn(now < until, until=until, busy=busy)
+    if now < until:
+        return Turn(True, until=until, busy=busy, phase="running")
+    return Turn(False, until=until, busy=busy, phase="quiet")
 
 
 def declared_at(present: dict, events: list) -> str | None:

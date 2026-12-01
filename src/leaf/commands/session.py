@@ -6,8 +6,8 @@ projections without importing a server. Receipt remains `delivery`'s."""
 
 import shlex
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
@@ -154,6 +154,62 @@ class PageTick(NamedTuple):
     work: "WorkState | None" = None
 
 
+RevivalPhase = Literal["healthy", "unserved", "revived_once", "lost"]
+
+
+@dataclass(frozen=True)
+class PageRevival:
+    """Per-page server revival state held by a `Watch`: `healthy`, `unserved`
+    (no `service.json` yet, which reads as lost until one is written),
+    `revived_once` (one revival succeeded since last seen running), or `lost`
+    (revival was refused or the server died again after revival)."""
+
+    phase: RevivalPhase = "healthy"
+    check_at: float = 0.0
+
+    @property
+    def is_lost(self) -> bool:
+        return self.phase in {"unserved", "lost"}
+
+
+def step_revival(
+    state: PageRevival,
+    *,
+    watching: bool,
+    live: bool,
+    service_exists: bool,
+    service_enabled: bool,
+    now: float,
+    server_running: Callable[[], bool],
+) -> tuple[PageRevival, bool]:
+    """Advance one page's revival state machine and return `(next_state, revive)`.
+
+    Desired service state owns revival: a disabled service is neither revived
+    nor lost, an `unserved` page may still take its first revival once a service
+    file appears, and a page already `lost` after a failed or dying revival
+    stays `lost` instead of re-attempting revival every `REVIVAL_CHECK_S` unless
+    an external start brings its server back (`server_running()`)."""
+    if not watching or not live:
+        return PageRevival("healthy", state.check_at), False
+    if not service_exists:
+        return PageRevival("unserved", state.check_at), False
+    if not service_enabled:
+        return PageRevival("healthy", state.check_at), False
+    if now <= state.check_at:
+        return state, False
+    next_check = now + REVIVAL_CHECK_S
+    if server_running():
+        return PageRevival("healthy", next_check), False
+    if state.phase in {"revived_once", "lost"}:
+        return PageRevival("lost", next_check), False
+    return PageRevival("healthy", next_check), True
+
+
+def revival_outcome(state: PageRevival, *, started: bool) -> PageRevival:
+    """Record the outcome of one server revival attempt."""
+    return PageRevival("revived_once" if started else "lost", state.check_at)
+
+
 class Watch:
     """A session's watch, one locked page reading at a time.
 
@@ -190,9 +246,7 @@ class Watch:
             lease_paths.append(path)
         self.lease_paths = tuple(lease_paths)
         self.leases = []
-        self._revived: set = set()
-        self._lost: set = set()
-        self._check_at: dict = {}
+        self._revival: dict[str, PageRevival] = {}
         self.claims = (
             session_claims(self.session_id) if self.session_id else claims_home()
         )
@@ -375,11 +429,9 @@ class Watch:
                 )
                 started = None
             key = str(page_dir)
-            if started:
-                self._revived.add(key)
-                self._lost.discard(key)
-            else:
-                self._lost.add(key)
+            self._revival[key] = revival_outcome(
+                self._revival.get(key, PageRevival()), started=bool(started)
+            )
 
             # Ownership or status may have changed while the service transition
             # ran. Only this second transactional reading may be delivered.
@@ -409,30 +461,17 @@ class Watch:
         batch = deliverable(page, work) if work is not None else []
         service = read_service(page_dir)
         enabled = bool(service and service["enabled"])
-        key, now, revive = str(page_dir), time.time(), False
-        # Desired service state owns revival. Status says what the page is doing;
-        # it does not turn a disabled service back on, and a disabled one is not
-        # lost either: whoever stopped it may start it again.
-        if watch_state == "watching" and live and service is None:
-            self._lost.add(key)
-        elif watch_state == "watching" and live and not enabled:
-            self._lost.discard(key)
-            self._revived.discard(key)
-        elif watch_state == "watching" and live and now > self._check_at.get(key, 0):
-            self._check_at[key] = now + REVIVAL_CHECK_S
-            if running_server(page_dir):
-                # A server seen running earns the next death its own revival —
-                # one attempt per death, so a server dying on arrival still
-                # can't respawn every five seconds.
-                self._revived.discard(key)
-                self._lost.discard(key)
-            elif key in self._revived:
-                self._lost.add(key)
-            else:
-                revive = True
-        elif watch_state != "watching" or not live:
-            self._lost.discard(key)
-            self._revived.discard(key)
+        key = str(page_dir)
+        revival, revive = step_revival(
+            self._revival.get(key, PageRevival()),
+            watching=watch_state == "watching",
+            live=live,
+            service_exists=service is not None,
+            service_enabled=enabled,
+            now=time.monotonic(),
+            server_running=lambda: bool(running_server(page_dir)),
+        )
+        self._revival[key] = revival
         return (
             PageTick(
                 page_dir,
@@ -440,7 +479,7 @@ class Watch:
                 batch,
                 live,
                 watch_state,
-                key in self._lost,
+                revival.is_lost,
                 None,
                 page,
                 work,
@@ -701,6 +740,84 @@ def left_owed(page: PageTransaction) -> list[dict]:
     return [*updates, *todos]
 
 
+@dataclass
+class WatchGate:
+    """Turn-boundary wake gate for `watch_between_turns`.
+
+    Holds the watch's startup grace (`began_epoch` in wall-clock POSIX seconds
+    to compare against logged event timestamps, and `settled_monotonic` in
+    `time.monotonic()` seconds), the turn it follows (`followed`, None for a
+    prompt's watch), whether an Interrupt started it, and when each later turn's
+    ending was first seen (`successor_due`, monotonic) so a subsequent watch has
+    `HOOK_TIMEOUT_S` to take over before this watch wakes."""
+
+    interrupted: bool
+    at_prompt: bool
+    followed: str | None
+    began_epoch: float
+    settled_monotonic: float
+    successor_due: dict[str, float] = field(default_factory=dict)
+
+    def later_turn_wakes(
+        self,
+        claim: dict,
+        *,
+        now_monotonic: float,
+        live_turn: Callable[[], dict | None],
+        prompt_dropped: Callable[[str], bool],
+    ) -> bool:
+        """Whether input wakes the session in a turn opened after `followed`.
+
+        While that turn runs it takes input at its next tool boundary or Stop
+        hook, so a wake would only show the user a second notice of input the
+        turn is about to read. Escape ends a turn with no Stop hook and leaves
+        its record open, so the harness's own `idle` is the reading that moves
+        then. A harness that gives none keeps the immediate wake, except for a
+        prompt's watch. Nothing follows a turn that Escape stopped while it ran,
+        so this watch wakes at once for it.
+
+        Two other endings start a watch that takes over from this one: a Stop
+        hook that closes a turn, and a queued prompt Escape dropped before it
+        ran (`prompt_dropped`), which Claude Code resubmits under a new id.
+        After either ending, this watch wakes only if no successor has come
+        within `HOOK_TIMEOUT_S`."""
+        if not turn_closed(claim):
+            live = live_turn()
+            if live is None:
+                return not self.at_prompt
+            if live["state"] != "idle":
+                return False
+            if not prompt_dropped(claim["turn"]):
+                return True
+        seen = self.successor_due.setdefault(turn_ending(claim), now_monotonic)
+        return now_monotonic > seen + HOOK_TIMEOUT_S
+
+    def should_wake(
+        self,
+        claim: dict | None,
+        event_epoch_timestamps: Sequence[float],
+        *,
+        now_monotonic: float,
+        live_turn: Callable[[], dict | None],
+        prompt_dropped: Callable[[str], bool],
+    ) -> bool:
+        """Whether wakeable events on a page may wake the session now."""
+        if self.interrupted:
+            return True
+        if claim is not None and claim["turn"] != self.followed:
+            return self.later_turn_wakes(
+                claim,
+                now_monotonic=now_monotonic,
+                live_turn=live_turn,
+                prompt_dropped=prompt_dropped,
+            )
+        return (
+            turn_closed(claim)
+            or any(ts >= self.began_epoch for ts in event_epoch_timestamps)
+            or now_monotonic > self.settled_monotonic
+        )
+
+
 def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     """Wake for meaningful unreceived input, without treating a log look as pickup,
     from the hook `payload` that started the watch: a Stop's, a prompt's, or an
@@ -746,40 +863,13 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     followed = (
         None if at_prompt else (session_record(harness.session) or {}).get("turn")
     )
-    successor_due: dict[str, float] = {}
-
-    def later_turn_wakes(claim: dict) -> bool:
-        """Whether input wakes the session in a turn opened after the one this
-        watch follows. While that turn runs it takes input at its next tool
-        boundary or Stop hook, so a wake would only show the user a second notice
-        of input the turn is about to read.
-
-        Escape ends a turn with no Stop hook and leaves its record open, so the
-        harness's own `idle` is the reading that moves then. A harness that gives
-        none keeps the immediate wake, except for a prompt's watch. Nothing follows
-        a turn that Escape stopped while it ran, so this watch wakes at once for it.
-
-        Two other endings start a watch that takes over from this one. The Stop
-        hook that closes a turn starts one. So does a queued prompt, such as a
-        watch's wake, that Escape dropped before it ran (`Harness.prompt_dropped`):
-        Claude Code submits it again under a new id, 46 ms after the Escape at
-        2.1.316, and that prompt's hooks start a watch. A wake from this watch in
-        between would open a second turn for the input the new turn carries. After
-        either ending, this watch wakes only if no successor has come within the
-        hooks' time, which still wakes the session for a typed prompt Escape
-        dropped: Claude Code puts that back in the composer and submits nothing."""
-        if not turn_closed(claim):
-            live = harness.live_turn()
-            if live is None:
-                # A prompt's watch follows the running turn itself, which its Stop
-                # hook hands over to the next watch.
-                return not at_prompt
-            if live["state"] != "idle":
-                return False
-            if not harness.prompt_dropped(payload, claim["turn"]):
-                return True
-        seen = successor_due.setdefault(turn_ending(claim), time.monotonic())
-        return time.monotonic() > seen + HOOK_TIMEOUT_S
+    gate = WatchGate(
+        interrupted=interrupted,
+        at_prompt=at_prompt,
+        followed=followed,
+        began_epoch=began,
+        settled_monotonic=settled,
+    )
 
     # What `left_owed` found on each page, by the log, the turn and the harness's
     # word on the session it read, so a pass that finds nothing changed folds no
@@ -846,18 +936,15 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         if found is None:
             return False
         found_on[reading.page_dir] = found
-        if interrupted:
-            return True
-        claim = reading.transaction.active_claim
-        if claim is not None and claim["turn"] != followed:
-            return later_turn_wakes(claim)
-        return (
-            turn_closed(claim)
-            or any(
-                datetime.fromisoformat(event["ts"]).timestamp() >= began
-                for event in found[1]
-            )
-            or time.monotonic() > settled
+        timestamps = [
+            datetime.fromisoformat(event["ts"]).timestamp() for event in found[1]
+        ]
+        return gate.should_wake(
+            reading.transaction.active_claim,
+            timestamps,
+            now_monotonic=time.monotonic(),
+            live_turn=harness.live_turn,
+            prompt_dropped=lambda turn: harness.prompt_dropped(payload, turn),
         )
 
     # How the watch ended, which its record in each page it read keeps.

@@ -1,0 +1,804 @@
+"""State machines for session/turn phases, delivery/reminder pickup, wake
+backoff, server revival, and between-turn watch gating, plus cross-harness
+interleaving regressions."""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime, timedelta
+
+from interact_support import append_carried_log_record, record_claim, serving
+
+from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
+from leaf.agents import wake as wake_model
+from leaf.base import detached as detached_model
+from leaf.base import service as service_model
+from leaf.base import sessions as sessions_model
+from leaf.base.detached import StartRefused
+from leaf.base.harnesses import antigravity as antigravity_model
+from leaf.base.harnesses.base import HOOK_TIMEOUT_S
+from leaf.commands import hook_transport
+from leaf.commands import hooks as hooks_model
+from leaf.commands import session as session_model
+from leaf.pages import hosting as hosting_model
+from leaf.records import activity as activity_model
+from leaf.records.transaction import PageTransaction
+from leaf.serving import server_rows
+
+
+def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_dir):
+    """`session_phase` maps session records and claim readings (`service.claim_reading`,
+    which omit `ended`) to one of four phases, refuses reopening a closed turn id,
+    and `end_session` preserves an already-recorded `turn_closed` timestamp."""
+    assert sessions_model.session_phase(None) is None
+
+    # A session closed before naming a turn still enters `closed` (matching `turn_closed`).
+    sid = "sess-phase-1"
+    unstarted = sessions_model.write_session(
+        sessions_model.new_session(sid, {"pid": os.getpid()})
+    )
+    assert sessions_model.session_phase(unstarted) == "unstarted"
+    assert not sessions_model.turn_open(unstarted)
+    assert not sessions_model.turn_closed(unstarted)
+
+    assert sessions_model.close_session_turn(sid) is True
+    closed_unnamed = sessions_model.session_record(sid)
+    assert sessions_model.session_phase(closed_unnamed) == "closed"
+    assert sessions_model.turn_closed(closed_unnamed)
+
+    # Full `open -> closed -> ended` cycle with a held claim so the lifecycle
+    # record stays readable after `end_session`.
+    sid2 = "sess-phase-2"
+    record_claim(page_dir, id=sid2)
+    opened = sessions_model.prompt_turn(sid2, "t1")
+    assert sessions_model.session_phase(opened) == "open"
+    assert sessions_model.turn_open(opened, "t1")
+    # Claim readings omit `ended` and must work with `session_phase`.
+    claim_open = service_model.page_claim(page_dir)
+    assert sessions_model.session_phase(claim_open) == "open"
+
+    assert sessions_model.close_session_turn(sid2, "t1") is True
+    closed = sessions_model.session_record(sid2)
+    assert sessions_model.session_phase(closed) == "closed"
+    assert sessions_model.turn_closed(closed, "t1")
+    assert closed is not None
+    first_close = closed["turn_closed"]
+
+    # Re-opening the closed turn id is refused.
+    with sessions_model.flocked(sessions_model.session_lock_path(sid2)):
+        assert sessions_model.advance_turn(sid2, "t1", running=True) is None
+
+    # Real `end_session` preserves `first_close` rather than overwriting `turn_closed`.
+    sessions_model.end_session(sid2)
+    ended = sessions_model.session_record(sid2)
+    assert sessions_model.session_phase(ended) == "ended"
+    assert ended is not None and ended["turn_closed"] == first_close
+
+
+def test_turn_phase_and_escape_interrupt_releases_in_hand():
+    """`claimant_turn` tags every reachable state with `TurnPhase`, and `in_hand`
+    uses `WorkState.turn.ended` (`turn_ended`) so Escape interrupts release
+    starts consistently with `_start_age` while unstarted sessions and
+    multi-start renewals stay aligned."""
+    base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
+
+    def iso(mins: int) -> str:
+        return (base + timedelta(minutes=mins)).isoformat()
+
+    def present(**overrides):
+        return {
+            "session_alive": True,
+            "claim_session": "s1",
+            "turn": "t1",
+            "turn_opened": iso(0),
+            "turn_closed": None,
+            "live_turn": None,
+            "status": {"state": "waiting", "ts": iso(0)},
+            **overrides,
+        }
+
+    assert (
+        activity_model.claimant_turn(present(session_alive=False), None, base).phase
+        == "dead"
+    )
+    unstarted_turn = activity_model.claimant_turn(
+        present(
+            turn=None, turn_opened=None, live_turn={"state": "idle", "since": iso(2)}
+        ),
+        None,
+        base + timedelta(minutes=3),
+    )
+    assert unstarted_turn.phase == "unstarted"
+    assert unstarted_turn.ended is None
+
+    assert (
+        activity_model.claimant_turn(present(), None, base + timedelta(minutes=1)).phase
+        == "running"
+    )
+    assert (
+        activity_model.claimant_turn(
+            present(live_turn={"state": "waiting", "since": iso(1)}),
+            None,
+            base + timedelta(minutes=2),
+        ).phase
+        == "awaiting_user"
+    )
+    quiet_turn = activity_model.claimant_turn(
+        present(), None, base + timedelta(minutes=20)
+    )
+    assert quiet_turn.phase == "quiet"
+    assert quiet_turn.ended is None
+
+    interrupted = activity_model.claimant_turn(
+        present(live_turn={"state": "idle", "since": iso(2)}),
+        iso(1),
+        base + timedelta(minutes=3),
+    )
+    assert interrupted.phase == "interrupted"
+    assert interrupted.ended == base + timedelta(minutes=2)
+
+    assert (
+        activity_model.claimant_turn(
+            present(turn_closed=iso(5)), None, base + timedelta(minutes=6)
+        ).phase
+        == "closed_idle"
+    )
+    assert (
+        activity_model.claimant_turn(
+            present(turn_closed=iso(5), live_turn={"state": "busy", "since": iso(0)}),
+            None,
+            base + timedelta(minutes=6),
+        ).phase
+        == "closed_background"
+    )
+
+    obligation = {
+        "seq": 1,
+        "delivery_seq": 2,
+        "started_by": [{"session": "s1", "turn": "t1", "seq": 3, "ts": iso(1)}],
+    }
+    # Escape interrupt -> `interrupted.ended` releases start.
+    assert (
+        activity_model.in_hand(
+            obligation,
+            present(
+                live_turn={"state": "idle", "since": iso(2)},
+                turn_ended=interrupted.ended,
+            ),
+        )
+        is False
+    )
+    # Multi-start renewal (`declared=iso(3) > idle.since=iso(2)`) -> `turn.ended is None` -> stays in hand.
+    renewed_turn = activity_model.claimant_turn(
+        present(live_turn={"state": "idle", "since": iso(2)}),
+        iso(3),
+        base + timedelta(minutes=4),
+    )
+    assert renewed_turn.ended is None
+    assert (
+        activity_model.in_hand(
+            obligation,
+            present(
+                live_turn={"state": "idle", "since": iso(2)},
+                turn_ended=renewed_turn.ended,
+            ),
+        )
+        is True
+    )
+    # Unstarted session (`turn=None`, `unstarted_turn.ended is None`) -> stays in hand.
+    unstarted_ob = {
+        "seq": 1,
+        "delivery_seq": 2,
+        "started_by": [{"session": "s1", "turn": None, "seq": 3, "ts": iso(1)}],
+    }
+    assert (
+        activity_model.in_hand(
+            unstarted_ob,
+            present(
+                turn=None,
+                turn_opened=None,
+                live_turn={"state": "idle", "since": iso(2)},
+                turn_ended=unstarted_turn.ended,
+            ),
+        )
+        is True
+    )
+
+
+def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
+    page_dir, monkeypatch, capsys
+):
+    """On an unwatched harness (Antigravity), delivering an update into turn T1
+    records a ref-bearing `opened` pickup; when Stop #1 continues T1 with a
+    reminder, `pick_up_acknowledged` records a distinct ref-less `opened` pickup
+    so `reminded()` turns True and Stop #2 does not trigger a spurious wake."""
+    sid = "agy-stop-remind-1"
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
+    record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
+    serving(page_dir, 1)
+    session_model.cmd_waiting(page_dir)
+    sessions_model.close_session_turn(sid)
+
+    comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Needs a reply."}
+    )
+    hooks_model.cmd_hook(
+        "antigravity",
+        {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
+    )
+    capsys.readouterr()
+
+    with PageTransaction(page_dir) as page:
+        assert delivery_model.reminded(page.events, comment["id"]) is False
+
+    hooks_model.cmd_hook(
+        "antigravity",
+        {
+            "hookEventName": "Stop",
+            "conversationId": sid,
+            "terminationReason": "NO_TOOL_CALL",
+        },
+    )
+    capsys.readouterr()
+
+    with PageTransaction(page_dir) as page:
+        assert delivery_model.reminded(page.events, comment["id"]) is True
+        assert (
+            len(
+                delivery_model.pickup_receipts(
+                    page.events, phase="opened", input_id=comment["id"]
+                )
+            )
+            == 2
+        )
+        rec = sessions_model.session_record(sid)
+        assert rec is not None
+        assert (
+            delivery_model.record_pickup(
+                page,
+                [comment],
+                phase="opened",
+                session=sid,
+                turn=rec["turn"],
+                reminder=True,
+            )
+            is None
+        )
+
+    sessions_model.close_session_turn(sid)
+    with PageTransaction(page_dir) as page:
+        updates, todos = wake_model.left_owed_page(page)
+        assert updates == []
+        assert todos == []
+
+
+def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
+    page_dir, monkeypatch, capsys
+):
+    """Codex `queued` updates, transferred `redelivered` (`unreferenced`) updates,
+    and a Codex `Stop` that exits early when `offer_hook_delivery` returns None
+    must never record a false `opened` reminder."""
+    from leaf.agents import codex as codex_model
+
+    # 1. Queued update is excluded from `plan.acknowledged` and `pick_up_acknowledged`.
+    sid = "codex-queued-1"
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    record_claim(page_dir, id=sid, harness="codex", agent="Codex")
+    serving(page_dir, 1)
+    session_model.cmd_waiting(page_dir)
+    sessions_model.prompt_turn(sid, "t-codex-1")
+
+    queued_comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Queued for next turn."}
+    )
+    with PageTransaction(page_dir) as page:
+        delivery_model.receive_passed(page, {queued_comment["id"]})
+        delivery_model.record_pickup(
+            page, [queued_comment], phase="queued", session=sid
+        )
+
+    plans = hook_transport.read_plans(sid)
+    assert len(plans) == 1
+    assert plans[0].acknowledged == []
+    hook_transport.pick_up_acknowledged(sid, plans)
+    with PageTransaction(page_dir) as page:
+        assert (
+            delivery_model.pickup_receipts(
+                page.events, phase="opened", input_id=queued_comment["id"]
+            )
+            == []
+        )
+
+    # 2. Transferred `redelivered` (`unreferenced`) update from a previous owner
+    # is excluded from `plan.acknowledged` so Codex UserPromptSubmit does not
+    # stamp an `opened` reminder before the batch is actually delivered.
+    prior_sid = "prior-owner"
+    record_claim(page_dir, id=prior_sid, harness="claude-code", agent="Claude Code")
+    sessions_model.prompt_turn(prior_sid, "t-prior")
+    transferred = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "From prior session."}
+    )
+    with PageTransaction(page_dir) as page:
+        work = presence_model.read_work(page_dir, page.events)
+        batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
+        frozen = delivery_model.freeze_delivery([batch])["batches"][0]
+    delivery_model.receive_one(frozen, prior_sid)
+
+    # Transfer page to Codex session `sid`.
+    record_claim(page_dir, id=sid, harness="codex", agent="Codex")
+    sessions_model.prompt_turn(sid, "t-codex-2")
+    plans2 = hook_transport.read_plans(sid)
+    assert len(plans2) == 1
+    assert all(item["input"] != transferred["id"] for item in plans2[0].acknowledged)
+    hook_transport.pick_up_acknowledged(sid, plans2)
+    with PageTransaction(page_dir) as page:
+        opened_by_codex = [
+            p
+            for p in delivery_model.pickup_receipts(
+                page.events, phase="opened", input_id=transferred["id"]
+            )
+            if p["session"] == sid
+        ]
+        assert opened_by_codex == []
+
+    # 3. Codex `Stop` where `offer_hook_delivery` returns None and `repeated=True`
+    # aborts cleanly (returns `ended=True`) without stamping a reminder for
+    # already-owed updates.
+    monkeypatch.setattr(
+        codex_model, "offer_hook_delivery", lambda s, exp, received=True: (None, exp)
+    )
+    # Give `sid` its own owed update (with ref) AND a new pending comment so
+    # `batches` is the sole reason `stop_continues(..., repeated=True)` enters.
+    with PageTransaction(page_dir) as page:
+        work = presence_model.read_work(page_dir, page.events)
+        batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
+        frozen2 = delivery_model.freeze_delivery([batch])["batches"][0]
+    delivery_model.receive_one(frozen2, sid)
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Pending on Stop."}
+    )
+    expected = sessions_model.session_record(sid)
+    harness = service_model.page_claim(page_dir)
+    assert harness is not None
+    from leaf.base.harness import claim_harness
+
+    codex_harness = claim_harness(harness)
+    assert codex_harness is not None
+    ended, _ = hook_transport.carry_turn(
+        codex_harness,
+        "Stop",
+        sid,
+        {"turn_id": "t-codex-2", "stop_hook_active": True},
+        expected,
+        started=0.0,
+        unserved=[],
+    )
+    assert ended is True
+    assert capsys.readouterr().out == ""
+    with PageTransaction(page_dir) as page:
+        assert delivery_model.reminded(page.events, transferred["id"]) is False
+
+
+def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
+    page_dir, monkeypatch
+):
+    """`note_woken` stamped on a closed turn suppresses duplicate wakes for that
+    ending, while closing an open turn or opening/renewing a turn moves
+    `turn_ending` so post-close or post-renewal input can wake again."""
+    sid = "agy-mark-1"
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
+    record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
+    serving(page_dir, 1)
+    session_model.cmd_waiting(page_dir)
+
+    sessions_model.prompt_turn(sid)
+    open_claim = service_model.page_claim(page_dir)
+    assert open_claim is not None
+    mark_open = presence_model.turn_ending(open_claim)
+
+    wake_model.note_woken(sid)
+    sessions_model.close_session_turn(sid)
+
+    closed_claim = service_model.page_claim(page_dir)
+    assert closed_claim is not None
+    mark_closed = presence_model.turn_ending(closed_claim)
+    assert mark_closed != mark_open
+    assert wake_model.wake_due(closed_claim.get("wake"), mark_closed, 1000.0) is True
+
+    wake_model.note_woken(sid)
+    after_woken = service_model.page_claim(page_dir)
+    assert after_woken is not None
+    assert wake_model.wake_due(after_woken.get("wake"), mark_closed, 1000.0) is False
+
+    sessions_model.prompt_turn(sid)
+    renewed = service_model.page_claim(page_dir)
+    assert renewed is not None
+    mark_renewed = presence_model.turn_ending(renewed)
+    assert mark_renewed != mark_closed
+    assert wake_model.wake_due(renewed.get("wake"), mark_renewed, 1000.0) is True
+
+
+def test_wake_backoff_state_machine_exhaustion_and_stale_callback():
+    """Consecutive wake failures escalate through `detached.retry_delay` to
+    terminal `failed`, preserving attempt counts across retries, ignoring late
+    failures from older turn endings, and resetting on a new turn ending."""
+    ending = "t1@2026-12-01T10:00:00+00:00"
+    state = None
+    now = 1000.0
+
+    for attempt in range(1, wake_model.MAX_WAKE_ATTEMPTS):
+        assert wake_model.wake_due(state, ending, now) is True
+        state = wake_model.mark_nudged(state, ending)
+        assert state["state"] == "nudged"
+        assert state["attempts"] == attempt - 1
+        assert wake_model.wake_due(state, ending, now) is False
+
+        # Late failure for a different ending is ignored.
+        assert wake_model.mark_failed(state, "other@ts", now=now) is None
+
+        expected_delay = detached_model.retry_delay(attempt)
+        state = wake_model.mark_failed(state, ending, now=now)
+        assert state is not None
+        assert state["state"] == "backoff"
+        assert state["attempts"] == attempt
+        assert state["retry_at"] == now + expected_delay
+        assert wake_model.wake_due(state, ending, now + expected_delay - 0.1) is False
+        now += expected_delay
+
+    # Final retry fails -> terminal `failed`, no retry_at, no further wakes.
+    assert wake_model.wake_due(state, ending, now) is True
+    state = wake_model.mark_nudged(state, ending)
+    state = wake_model.mark_failed(state, ending, now=now)
+    assert state == {
+        "ending": ending,
+        "state": "failed",
+        "attempts": wake_model.MAX_WAKE_ATTEMPTS,
+        "retry_at": None,
+    }
+    assert wake_model.wake_due(state, ending, now + 9999.0) is False
+
+    # A new turn ending resets cleanly.
+    next_ending = "t2@2026-12-01T10:05:00+00:00"
+    assert wake_model.wake_due(state, next_ending, now) is True
+    fresh = wake_model.mark_nudged(state, next_ending)
+    assert fresh == {
+        "ending": next_ending,
+        "state": "nudged",
+        "attempts": 0,
+        "retry_at": None,
+    }
+
+
+def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
+    page_dir, monkeypatch
+):
+    """`RowPublisher.refresh()` drives due backoff retries even when `live_turn`
+    is None (`agy` CLI / Desktop HTTP 401), escalates synchronous `nudge()`
+    failures, clears stale backoff when nothing is owed, ignores backoff from an
+    older turn ending, and never arms `self.transition <= now`."""
+    sid = "agy-row-backoff-1"
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    monkeypatch.setenv("ANTIGRAVITY_CONVERSATION_ID", sid)
+    record_claim(page_dir, id=sid, harness="antigravity", agent="Antigravity")
+    serving(page_dir, 1)
+    session_model.cmd_waiting(page_dir)
+    sessions_model.prompt_turn(sid)
+    sessions_model.close_session_turn(sid)
+    comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Wake me."}
+    )
+
+    # No GetConversation (`live_turn` is None, as on `agy` CLI or Desktop 401).
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness, "live_turn", lambda self: None
+    )
+    now = [2000.0]
+    monkeypatch.setattr(wake_model.time, "time", lambda: now[0])
+    monkeypatch.setattr(server_rows.time, "time", lambda: now[0])
+
+    # Put claim into `backoff` due at 2001.0 (attempt 1).
+    claim = service_model.page_claim(page_dir)
+    assert claim is not None
+    mark = presence_model.turn_ending(claim)
+    with PageTransaction(page_dir) as page:
+        page.update_wake(
+            lambda _cur: {
+                "ending": mark,
+                "state": "backoff",
+                "attempts": 1,
+                "retry_at": 2001.0,
+            }
+        )
+
+    publisher = server_rows.RowPublisher(page_dir, "srv-1")
+    nudge_results: list[bool] = [False, True]
+    calls = []
+
+    def fake_nudge(self, page, quoted, **kw):
+        calls.append(now[0])
+        return nudge_results.pop(0)
+
+    monkeypatch.setattr(antigravity_model.AntigravityHarness, "nudge", fake_nudge)
+
+    # Before retry_at: no retry, transition scheduled strictly in the future.
+    publisher.refresh()
+    assert calls == []
+    assert publisher.transition == 2001.0
+
+    # At retry_at=2001.0, synchronous nudge failure (`False`) escalates to attempt 2
+    # with future `retry_at = 2001.0 + retry_delay(2) = 2003.0` (never spins at 0.0).
+    now[0] = 2001.0
+    publisher.refresh()
+    assert calls == [2001.0]
+    after_sync_fail = service_model.page_claim(page_dir)
+    assert after_sync_fail is not None
+    assert after_sync_fail["wake"] == {
+        "ending": mark,
+        "state": "backoff",
+        "attempts": 2,
+        "retry_at": 2001.0 + detached_model.retry_delay(2),
+    }
+    assert publisher.transition == 2001.0 + detached_model.retry_delay(2)
+
+    # At next retry_at, nudge succeeds even with `live_turn == None`.
+    now[0] = after_sync_fail["wake"]["retry_at"]
+    publisher.refresh()
+    assert len(calls) == 2
+    after_ok = service_model.page_claim(page_dir)
+    assert after_ok is not None and after_ok["wake"]["state"] == "nudged"
+    assert publisher.transition is None or publisher.transition > now[0]
+
+    # When nothing is left to wake on the current ending, a due backoff clears itself.
+    from leaf.agents import thread as thread_model
+
+    with PageTransaction(page_dir) as page:
+        delivery_model.receive_passed(page, {comment["id"]})
+    thread_model.post_reply(
+        page_dir, {"parent": comment["id"], "responds": comment["id"]}, "Answered"
+    )
+    with PageTransaction(page_dir) as page:
+        page.update_wake(
+            lambda _cur: {
+                "ending": mark,
+                "state": "backoff",
+                "attempts": 1,
+                "retry_at": now[0],
+            }
+        )
+    publisher.refresh()
+    cleared = service_model.page_claim(page_dir)
+    assert cleared is not None and "wake" not in cleared
+    assert publisher.transition is None or publisher.transition > now[0]
+
+    # A stale backoff from an older turn ending never arms `wake_retry_at` or spins.
+    with PageTransaction(page_dir) as page:
+        page.update_wake(
+            lambda _cur: {
+                "ending": "old-turn@2026-12-01T00:00:00Z",
+                "state": "backoff",
+                "attempts": 1,
+                "retry_at": 100.0,
+            }
+        )
+    assert wake_model.wake_retry_at(service_model.page_claim(page_dir)) is None
+    publisher.refresh()
+    assert publisher.transition is None or publisher.transition > now[0]
+
+
+def test_page_revival_state_machine_and_multipass_watch(
+    tmp_path, initialized_page, monkeypatch
+):
+    """A page whose revival fails or dies again enters `lost` and does not
+    re-trigger revival on subsequent ticks (both in `step_revival` and in a
+    multi-page `Watch`), while an `unserved` page may take its first revival
+    once a service file appears and an external start recovers `lost` to `healthy`."""
+    state = session_model.PageRevival()
+
+    # Unserved page reads as lost, then takes its first revival once service appears.
+    state, revive = session_model.step_revival(
+        state,
+        watching=True,
+        live=True,
+        service_exists=False,
+        service_enabled=False,
+        now=5.0,
+        server_running=lambda: False,
+    )
+    assert state.phase == "unserved" and state.is_lost and not revive
+
+    state, revive = session_model.step_revival(
+        state,
+        watching=True,
+        live=True,
+        service_exists=True,
+        service_enabled=True,
+        now=10.0,
+        server_running=lambda: False,
+    )
+    assert revive is True
+    assert state.check_at == 10.0 + session_model.REVIVAL_CHECK_S
+
+    # Revival fails -> `lost`.
+    state = session_model.revival_outcome(state, started=False)
+    assert state.phase == "lost" and state.is_lost
+
+    # Later tick past `check_at` with server still down must NOT respawn.
+    state, revive = session_model.step_revival(
+        state,
+        watching=True,
+        live=True,
+        service_exists=True,
+        service_enabled=True,
+        now=20.0,
+        server_running=lambda: False,
+    )
+    assert revive is False and state.phase == "lost"
+
+    # External `leaf server start` brings server back -> `healthy`.
+    state, revive = session_model.step_revival(
+        state,
+        watching=True,
+        live=True,
+        service_exists=True,
+        service_enabled=True,
+        now=30.0,
+        server_running=lambda: True,
+    )
+    assert revive is False and state.phase == "healthy" and not state.is_lost
+
+    # Multi-page Watch integration: page A stays healthy while page B's revival
+    # is refused; subsequent passes past `REVIVAL_CHECK_S` must not call
+    # `start_server` on page B again.
+    page_a = initialized_page(tmp_path / "a", ())
+    page_b = initialized_page(tmp_path / "b", ())
+    for p in (page_a, page_b):
+        serving(p, 1)
+        session_model.cmd_waiting(p)
+    starts = []
+
+    def fake_running(p):
+        return p.resolve() == page_a.resolve()
+
+    def fake_start(p, **_kw):
+        starts.append(p.resolve())
+        raise StartRefused("port busy")
+
+    monkeypatch.setattr(session_model, "running_server", fake_running)
+    monkeypatch.setattr(hosting_model, "start_server", fake_start)
+    clock = [100.0]
+    monkeypatch.setattr(session_model.time, "monotonic", lambda: clock[0])
+
+    watch = session_model.Watch(None, pages=(page_a, page_b))
+    try:
+        assert watch.acquire()
+        list(watch.tick())
+        assert starts == [page_b.resolve()]
+        # Advance past REVIVAL_CHECK_S: page B is `lost`, must NOT retry `start_server`.
+        clock[0] += session_model.REVIVAL_CHECK_S + 1.0
+        ticks = list(watch.tick())
+        assert starts == [page_b.resolve()]
+        by_page = {t.page_dir.resolve(): t for t in ticks}
+        assert not by_page[page_a.resolve()].lost
+        assert by_page[page_b.resolve()].lost
+    finally:
+        watch.release()
+
+
+def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
+    """`WatchGate` holds pre-existing input during startup grace, wakes on fresh
+    arrival or turn close, suppresses wakes while a later turn runs, wakes at
+    once on an Escape-interrupted later turn, and gives a dropped queued prompt
+    or closed later turn `HOOK_TIMEOUT_S` for a successor watch to take over."""
+    gate = session_model.WatchGate(
+        interrupted=False,
+        at_prompt=False,
+        followed="t1",
+        began_epoch=100.0,
+        settled_monotonic=100.0 + HOOK_TIMEOUT_S,
+    )
+    open_t1 = {"turn": "t1", "turn_opened": "2026-12-01T10:00:00Z", "turn_closed": None}
+    closed_t1 = {**open_t1, "turn_closed": "2026-12-01T10:00:05Z"}
+    open_t2 = {"turn": "t2", "turn_opened": "2026-12-01T10:01:00Z", "turn_closed": None}
+    closed_t2 = {**open_t2, "turn_closed": "2026-12-01T10:01:05Z"}
+
+    assert (
+        gate.should_wake(
+            open_t1,
+            [95.0],
+            now_monotonic=101.0,
+            live_turn=lambda: None,
+            prompt_dropped=lambda _t: False,
+        )
+        is False
+    )
+    assert (
+        gate.should_wake(
+            open_t1,
+            [100.0],
+            now_monotonic=101.0,
+            live_turn=lambda: None,
+            prompt_dropped=lambda _t: False,
+        )
+        is True
+    )
+    assert (
+        gate.should_wake(
+            closed_t1,
+            [95.0],
+            now_monotonic=101.0,
+            live_turn=lambda: None,
+            prompt_dropped=lambda _t: False,
+        )
+        is True
+    )
+    assert (
+        gate.should_wake(
+            open_t2,
+            [105.0],
+            now_monotonic=105.0,
+            live_turn=lambda: {"state": "busy"},
+            prompt_dropped=lambda _t: False,
+        )
+        is False
+    )
+    assert (
+        gate.should_wake(
+            open_t2,
+            [105.0],
+            now_monotonic=105.0,
+            live_turn=lambda: {"state": "idle"},
+            prompt_dropped=lambda _t: False,
+        )
+        is True
+    )
+    assert (
+        gate.should_wake(
+            open_t2,
+            [105.0],
+            now_monotonic=200.0,
+            live_turn=lambda: {"state": "idle"},
+            prompt_dropped=lambda _t: True,
+        )
+        is False
+    )
+    assert (
+        gate.should_wake(
+            open_t2,
+            [105.0],
+            now_monotonic=200.0 + HOOK_TIMEOUT_S + 0.1,
+            live_turn=lambda: {"state": "idle"},
+            prompt_dropped=lambda _t: True,
+        )
+        is True
+    )
+    # Closed later turn (`t2`) waits `HOOK_TIMEOUT_S` for Stop's successor watch.
+    gate2 = session_model.WatchGate(
+        interrupted=False,
+        at_prompt=False,
+        followed="t1",
+        began_epoch=100.0,
+        settled_monotonic=100.0 + HOOK_TIMEOUT_S,
+    )
+    assert (
+        gate2.should_wake(
+            closed_t2,
+            [105.0],
+            now_monotonic=300.0,
+            live_turn=lambda: None,
+            prompt_dropped=lambda _t: False,
+        )
+        is False
+    )
+    assert (
+        gate2.should_wake(
+            closed_t2,
+            [105.0],
+            now_monotonic=300.0 + HOOK_TIMEOUT_S + 0.1,
+            live_turn=lambda: None,
+            prompt_dropped=lambda _t: False,
+        )
+        is True
+    )

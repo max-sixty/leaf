@@ -338,7 +338,7 @@ tip.setAttribute("role", "tooltip");
 let body: HTMLElement = tip;
 // The chrome's own box the preview stands in, wherever it stands, a modal dialog of the
 // page's included, so the chrome's sheet dresses it and the margin's observer hears none
-// of its writes (margin-layout.js, `SURFACES`). It takes no box of its own in the
+// of its writes (pin-seating.js, `SURFACES`). It takes no box of its own in the
 // dialog's layout. Its mark is a sibling the preview moves around (`open`).
 const stage = document.createElement("div");
 stage.className = "lf-chrome";

@@ -96,6 +96,7 @@ import {
 import { pointerAt } from "./runtime/base/pointer.js";
 import { createWritingResume } from "./runtime/records/drafts.js";
 import { threadList } from "./runtime/records/thread/state.js";
+import { placedThread } from "./runtime/records/thread/placement.js";
 import { anchorLabel } from "./runtime/records/thread/messages.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import {
@@ -270,7 +271,6 @@ async function boot() {
   /** @type {ReturnType<typeof createFloatingPanel>} */
   let floatingPanel;
   const navigation = createNavigation({
-    placedAt: (id) => anchorPlacement.placedAt(id),
     savedAt: (context) => anchorPlacement.savedAt(context),
     showDraft: (context) => writingResume.showDraft(context),
     threadDestinations: {
@@ -297,7 +297,7 @@ async function boot() {
   anchorPlacement.hearPlaced((change) => anchorPaint.replace(change));
   const drawingPaint = createDrawingInk({
     drawings: () => [
-      ...(annotationRenderer?.postedDrawings(threadList(), anchorPlacement) ?? []),
+      ...(annotationRenderer?.postedDrawings(threadList()) ?? []),
       ...drawing.drawings(),
     ],
   });
@@ -349,7 +349,6 @@ async function boot() {
       ? app.overlay.focusForNavigation(node, cause, options)
       : focusDestination(node, cause, options);
   const anchorTravel = createAnchorTravel({
-    anchors: anchorPlacement,
     refreshThread: () => app.refreshThread(),
     focusForNavigation,
     threadFocusTarget: (id, options) =>
@@ -521,7 +520,6 @@ async function boot() {
   const queueWalk = createQueueWalk({
     arriveAtRecord: items.arriveAtRecord,
     arriveAtThread: navigation.arriveAtThread,
-    threadPlace: (id) => app.threadDestinations.threadPlace(id),
     prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
   });
@@ -545,7 +543,6 @@ async function boot() {
     arrivesAt: (item) => queueWalk.arrivesAt(item),
     onMe: queueWalk.onMe,
     withdraw: app.withdraw,
-    placedAt: anchorPlacement.placedAt,
     openThreadSubject: (id, options) =>
       app.threadDestinations.openThreadSubject(id, options),
     showsOnPage: (key) => app.threadDestinations.showsOnPage(key),
@@ -709,7 +706,7 @@ async function boot() {
         { kind: "on-me", target: items.currentLocationIn() },
         {
           kind: "comment",
-          target: anchorPlacement.placedAt(currentLocationThreadId())?.place ?? null,
+          target: placedThread(currentLocationThreadId())?.place ?? null,
         },
       ]),
     paintTouchControls,

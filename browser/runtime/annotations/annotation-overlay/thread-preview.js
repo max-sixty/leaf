@@ -192,6 +192,7 @@ import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { boxMotion } from "../../dom/box-motion.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
+import { placedThread } from "../../records/thread/placement.js";
 import { threadIdNamed } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
@@ -271,14 +272,14 @@ const CUT_EDGES = [
 
 /** @param {{inventory: ReturnType<typeof import("../../features/annotation-inventory.js").createAnnotationInventory>,
  * renderMarginThread: (host: HTMLElement, thread: ThreadRecord, outlets: import("../../records/thread/thread-card.js").ViewOutlets) => {drawn: ReturnType<typeof import("../../records/thread/inline.js").renderMarginThread>, stop: () => void},
- * placedAt: ReturnType<typeof import("../anchor-placement.js").createAnchorPlacement>["placedAt"],
+ * placedAt?: ReturnType<typeof import("../anchor-placement.js").createAnchorPlacement>["placedAt"],
  * scrollToElement: ReturnType<typeof import("../../features/anchor-travel.js").createAnchorTravel>["scrollToElement"],
  * openPageThread: ReturnType<typeof import("../../records/thread/destination.js").createThreadDestinations>["openPageThread"],
  * openInPanel: (id: string) => unknown, onClose: (selection: Selection | null) => void}} dependencies */
 export function createThreadPreview({
   inventory,
   renderMarginThread,
-  placedAt,
+  placedAt = placedThread,
   scrollToElement,
   openPageThread,
   openInPanel,

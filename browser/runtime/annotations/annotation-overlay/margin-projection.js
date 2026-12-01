@@ -166,6 +166,7 @@ import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
 import { threadNamed } from "../../records/thread/state.js";
+import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsReading } from "../../records/drafts.js";
 import {
@@ -206,7 +207,7 @@ import { rowArrows } from "../../lib/keys.js";
  * @typedef {{entry: string, preview: SavedPreview | null, focus: SavedFocus | null}} MarginLocation
  */
 /** @import { PageMapCommands } from "../../features/annotation-inventory.js" */
-/** @param {Omit<PreviewDependencies, "onClose"> & {
+/** @param {Omit<PreviewDependencies, "onClose" | "placedAt"> & {
  * refreshInventory: ReturnType<typeof import("../../features/annotation-inventory.js").createAnnotationInventory>["collect"],
  * renderAnnotations: (() => void) & {refresh: () => void},
  * openPageThread: ReturnType<typeof import("../../records/thread/destination.js").createThreadDestinations>["openPageThread"],
@@ -227,7 +228,6 @@ export function createMarginProjection({
   openPageMap,
   pageMapDialogContains,
   renderMarginThread,
-  placedAt,
   marksFor,
   scrollToElement,
   openInPanel,
@@ -261,7 +261,6 @@ export function createMarginProjection({
   const card = createThreadPreview({
     inventory,
     renderMarginThread,
-    placedAt,
     scrollToElement,
     openPageThread,
     openInPanel,
@@ -1657,7 +1656,7 @@ export function createMarginProjection({
       closePreview();
       return;
     }
-    if (standsIn(threadNamed(id)?.anchor, placedAt(id))) {
+    if (standsIn(threadNamed(id)?.anchor, placedThread(id))) {
       void openPageThread(id);
       return;
     }

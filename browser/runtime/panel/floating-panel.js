@@ -261,6 +261,7 @@ import { focusByKey, focusKey } from "../records/carry.js";
 import { focusPlace } from "../readings/user-place.js";
 import { onUserCount, readQueues } from "../state/queue-api.js";
 import { obligationPlace, readObligations } from "../records/obligations/place.js";
+import { placedThread } from "../records/thread/placement.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import { declareSide, holdPagePlace } from "../records/current-target.js";
 import { versionPicker } from "../features/version-picker.js";
@@ -370,7 +371,6 @@ customElements.define("leaf-floating-panel", FloatingPanel);
  * observeFeedback: ReturnType<typeof import("../records/thread/read.js").createReadTracking>["observeFeedback"],
  * obligations: Pick<ReturnType<typeof import("../records/obligations/view.js").createObligationView>, "choicesOf">,
  * arrivesAt: QueueWalk["arrivesAt"], onMe: QueueWalk["onMe"],
- * placedAt: ReturnType<typeof import("../annotations/anchor-placement.js").createAnchorPlacement>["placedAt"],
  * openThreadSubject: ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>["openThreadSubject"],
  * showsOnPage: ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>["showsOnPage"],
  * annotationsHidden: () => boolean,
@@ -386,7 +386,6 @@ export function createFloatingPanel({
   arrivesAt,
   onMe,
   withdraw,
-  placedAt,
   openThreadSubject,
   showsOnPage,
   annotationsHidden,
@@ -440,7 +439,7 @@ export function createFloatingPanel({
         const top = trail.value.at(-1);
         const thread = threadOf(top);
         if (!thread) return;
-        if (placedAt(thread.id)?.message)
+        if (placedThread(thread.id)?.message)
           void openThreadSubject(thread.id, { intent: retainUserIntent() });
         else showOnPage(thread.key);
         return;
@@ -1690,7 +1689,6 @@ export function createFloatingPanel({
     showingThreads: () => showing({ view: "threads" }),
     unfolded,
     toggleFoldGroup,
-    placedAt,
     resumeDraft,
     refit,
     paint,
@@ -1993,7 +1991,7 @@ export function createFloatingPanel({
     (node) => {
       const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
       const thread = part && openIn(part);
-      if (thread) return placedAt(thread.id)?.place ?? null;
+      if (thread) return placedThread(thread.id)?.place ?? null;
       const id = under(node, stage)
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
@@ -2038,7 +2036,7 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top) : null;
     let onPage = null;
     if (thread) {
-      const inMessage = Boolean(placedAt(thread.id)?.message);
+      const inMessage = Boolean(placedThread(thread.id)?.message);
       opening.onPageSeat ||=
         Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key));
       if (opening.onPageSeat) onPage = { inMessage, disabled: !thread.anchor };
@@ -2898,7 +2896,7 @@ export function createFloatingPanel({
   /** @param {Element | Range} where */
   const ownPassage = (where) => {
     const thread = threadOf(trail.value.at(-1));
-    const place = thread ? placedAt(thread.id)?.place : null;
+    const place = thread ? placedThread(thread.id)?.place : null;
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
@@ -3063,7 +3061,7 @@ export function createFloatingPanel({
     // diff's file filter does, gives them up to this press rather than after the
     // route's awaits (dom/widget-elements.js, `reveal`).
     const intent = retainUserIntent();
-    const place = placedAt(thread.id)?.place;
+    const place = placedThread(thread.id)?.place;
     if (place) reveal(place, intent);
     // The route reads where the user is before anything moves, so Back returns to this
     // view, then draws the thread on the page and has this view put away, handing the

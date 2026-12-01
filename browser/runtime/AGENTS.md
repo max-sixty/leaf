@@ -310,7 +310,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |
 | The open conversations about an element or the part a heading heads, and whose turn                   | `records/thread/placement.js` `conversationsAbout`                                     |
-| Where a thread stands on the authored page, and the threads inside a region with their elements       | `records/thread/placement.js` `resolveThreadPlace`, `readThreads`                      |
+| Where a thread stands on the authored page, its placement record, and the threads inside a region     | `records/thread/placement.js` `placedThread`, `resolveThreadPlace`, `readThreads`      |
 | The thread id a drawn thread carries, and the page threads drawn with an id                           | `records/thread/selectors.js` `drawnThreadId`, `drawnThreadsWithId`                    |
 | The messages drawn for a logged message id, and a drawn thread's own reply row                        | `records/thread/selectors.js` `messageWithId`, `THREAD_SAY_ROW`, `ownSayRow`           |
 | Where opening a thread puts the user: its reply, or the thread                                        | `records/thread/focus.js` `openingPart`                                                |

@@ -1627,13 +1627,10 @@ export function createResponseSurface({
 
   // The destination's box is the identity chrome uses to place a contextual binding badge,
   // and the label is whichever Comment route dispatch would answer from here. Dispatch
-  // still decides whether either row can be reached from the current scope. A repaint
-  // asks for this hint and then rests the box (dom/repaint.js), so the walk answers both.
-  let commentKey = "";
+  // still decides whether either row can be reached from the current scope.
   const commentHint = () => {
     const { box } = commentDestination();
-    commentKey = commandKeysNow("comment.create").join(" ");
-    return { box, label: commentKey };
+    return { box, label: commandKeysNow("comment.create").join(" ") };
   };
   // The box c puts the caret in the words of, while those words cover the placeholder
   // that would name c, with that key and the face the box lends it in its own corner
@@ -1682,7 +1679,7 @@ export function createResponseSurface({
   // it out of sight (readings/user-place.js), and the state.
   function restFab() {
     const next = restingTarget();
-    const key = next && commentKey;
+    const key = next && commandKeysNow("comment.create").join(" ");
     const target = key ? next : null;
     if (!target) {
       letGoOfRest();
@@ -1710,7 +1707,7 @@ export function createResponseSurface({
     }
     keeps(restingFace.wrap, "data-lf-words", kept ? "" : null);
     keepsText(restingFace.words, kept || COMMENT_HINT);
-    keepsText(restingFace.key, commentKey);
+    keepsText(restingFace.key, key);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;

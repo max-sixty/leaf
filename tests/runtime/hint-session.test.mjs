@@ -523,8 +523,8 @@ test("a re-read that empties or refills a filtered map repaints the keys", async
   const map = hintMap(t, ["one", "two", "three"]);
   let frames = 0;
   const frame = () => new Promise((resolve) => nextRender(resolve));
-  mountRepaint({ reflectKeys: () => frames++ });
-  t.after(() => mountRepaint({}));
+  mountRepaint([() => frames++]);
+  t.after(() => mountRepaint([]));
   await map.session.arm();
   map.filter(({ name }) => name.startsWith("t"));
   await map.paint();

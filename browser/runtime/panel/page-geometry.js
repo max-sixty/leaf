@@ -1,8 +1,21 @@
-/* Cross-feature page geometry invalidation.
+/* Cross-feature page geometry invalidation and native layout observers.
  *
- * This object owns the shared scroll/resize doors and the one response-bar placement
- * frame. Feature state and paint enter as fixed constructor capabilities; no feature
- * imports the thread presenter to request a refresh.
+ * This object owns the shared scroll, resize, `lf-layout`, and `document.body` size doors
+ * plus the one response-bar placement frame. Feature state and paint enter as fixed
+ * constructor capabilities; no feature imports the thread presenter to request a refresh.
+ *
+ * CSS owns the reading column, sidebars, notes and wide content; JavaScript reads their
+ * boxes to position annotations and shared headers without rearranging the document.
+ *
+ * `layoutSizes` watches `document.body`'s content-box size without deriving a posture
+ * from it. A width change schedules document layout, floating chrome placement,
+ * `pageShifted` and `repaint()` in the following animation frame — outside
+ * `ResizeObserver` delivery so a placement changing another watched box cannot create an
+ * undelivered-notification loop. A height-only content reflow calls `pageShifted` during
+ * observer delivery so page paint follows targets that moved (an image or font landing
+ * above them) without re-running document layout or floating chrome placement. A window
+ * resize lays floating chrome out synchronously so floating boxes follow a live drag in
+ * the same frame.
  *
  * `pageScrolled` runs on every scroll event, so each capability it calls writes only
  * what changed (lib/keeps.js). Target paint and the design legend stand in the planes of
@@ -13,12 +26,14 @@
  */
 
 import { watchScrolls } from "../dom/arrivals.js";
-import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { repaint } from "../dom/repaint.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { coarsePointer } from "../base/pointer.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { keepsOnOne, keepsText } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { elementFromPointAcross, leafSurface } from "../readings/passages.js";
+import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 
@@ -33,7 +48,9 @@ import { closestAcross } from "../lib/shadow-tree.js";
  * shiftDrawings: () => unknown, queueLegend: DesignMode["queueLegend"],
  * legendScrolled: DesignMode["legendScrolled"],
  * activeActionAnchor: () => import("../../types/domain.js").Anchor | null,
- * refreshActionBar: () => unknown}} dependencies */
+ * refreshActionBar: () => unknown,
+ * scheduleThreadPreviewPosition?: (() => unknown) | undefined,
+ * syncReactLayout: () => boolean}} dependencies */
 export function createPageGeometry({
   refreshAnchorHover,
   aim,
@@ -46,8 +63,11 @@ export function createPageGeometry({
   legendScrolled,
   activeActionAnchor,
   refreshActionBar,
+  scheduleThreadPreviewPosition,
+  syncReactLayout,
 }) {
   let actionFrame = 0;
+  let widthFrame = 0;
   /** @type {ReturnType<typeof watchScrolls> | null} */
   let mounted = null;
 
@@ -109,47 +129,93 @@ export function createPageGeometry({
     targetPaint.labelAim(inspect);
   }
 
+  // Floating controls live in the viewport plane; when the usable reading boundary changes
+  // shape (resize, body width change, or revision swap), place them against their durable
+  // anchors so they cannot overhang the shell.
+  function refreshFloatingChrome() {
+    if (actionFrame) {
+      cancelRender(actionFrame);
+      actionFrame = 0;
+    }
+    scheduleThreadPreviewPosition?.();
+    if (syncReactLayout()) return;
+    refreshActionBar();
+  }
+
   function queueActionPlacement() {
     if (actionFrame) return;
     actionFrame = nextRender(() => {
       actionFrame = 0;
-      refreshActionBar();
+      if (!syncReactLayout()) refreshActionBar();
     });
   }
 
   // A scroll moves what stands under the pointer and which paint its cuts show; the
   // design legend stands in the planes that carry it, so it steps only its tags.
-  function pageScrolled() {
+  function pageScrolled(skipActionPlacement = false) {
     refreshAnchorHover?.();
     refreshAim();
     targetPaint.geometryChanged();
     shiftDrawings();
     legendScrolled();
-    if (activeActionAnchor()) queueActionPlacement();
+    if (!skipActionPlacement && activeActionAnchor()) queueActionPlacement();
   }
 
   // Layout moves what the legend names as well.
-  function pageShifted() {
-    pageScrolled();
+  function shiftPage(skipActionPlacement = false) {
+    pageScrolled(skipActionPlacement);
     queueLegend();
   }
+
+  const pageShifted = () => shiftPage(false);
 
   function invalidate() {
     targetPaint.geometryChanged();
   }
 
+  function refreshLayout() {
+    refreshFloatingChrome();
+    shiftPage(true);
+  }
+
+  let bodyContentWidth = 0;
+  let bodyContentHeight = 0;
+  const layoutSizes = sizeObserver((entries) => {
+    for (const { contentRect } of entries) {
+      const widthChanged = contentRect.width !== bodyContentWidth;
+      const moved = widthChanged || contentRect.height !== bodyContentHeight;
+      bodyContentWidth = contentRect.width;
+      bodyContentHeight = contentRect.height;
+      if (widthChanged) {
+        if (!widthFrame) {
+          widthFrame = nextRender(() => {
+            widthFrame = 0;
+            scheduleDocumentLayout();
+            refreshFloatingChrome();
+            shiftPage(true);
+          });
+        }
+        repaint();
+      } else if (moved) {
+        shiftPage();
+      }
+    }
+  });
+
   const onResize = () => {
-    invalidate();
-    pageShifted();
+    refreshFloatingChrome();
+    shiftPage(true);
+    repaint();
   };
 
   function mount() {
     if (mounted) return;
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
-    mounted = watchScrolls(pageScrolled);
+    mounted = watchScrolls(() => pageScrolled());
     document.addEventListener(LAYOUT, pageShifted);
     addEventListener("resize", onResize, { passive: true });
+    layoutSizes.observe(document.body);
   }
 
   function destroy() {
@@ -158,8 +224,11 @@ export function createPageGeometry({
     mounted = null;
     document.removeEventListener(LAYOUT, pageShifted);
     globalThis.removeEventListener("resize", onResize);
+    layoutSizes.disconnect();
     if (actionFrame) cancelRender(actionFrame);
     actionFrame = 0;
+    if (widthFrame) cancelRender(widthFrame);
+    widthFrame = 0;
     targetPaint.clearAim();
     paintInspect(null);
     paintItemHand(null);
@@ -173,5 +242,6 @@ export function createPageGeometry({
     refreshCrosshair,
     invalidate,
     pageShifted,
+    refreshLayout,
   };
 }

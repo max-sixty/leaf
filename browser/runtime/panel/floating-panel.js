@@ -215,6 +215,8 @@ import {
   heightOf,
 } from "./box-motion-controller.js";
 import { createMenuController } from "./menu-controller.js";
+import { createThreadsController } from "./threads-controller.js";
+import { createQueueController, tabLabel } from "./queue-controller.js";
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
 import { keeps, keepsHidden } from "../lib/keeps.js";
@@ -239,18 +241,9 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
+import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import {
-  RESOLVED,
-  threadAttention,
-  inHand,
-  todoWord,
-  workflowStep,
-  workflowWord,
-} from "../records/thread/workflow.js";
-import {
-  agentSays,
   leafSays,
-  runOf,
   saidBy,
   voiceOf,
   voicedNodes,
@@ -259,23 +252,10 @@ import {
   REOPEN_HINT,
   REPLY_HINT,
 } from "../base/voice.js";
-import { objectIds } from "../base/ids.js";
-import {
-  anchorLabel,
-  draftPreview,
-  draftWords,
-  messageReading,
-  messageText,
-  PREVIEWED_LINE,
-  threadHeadingWords,
-  threadName,
-  threadPassage,
-  threadPreview,
-} from "../records/thread/messages.js";
+import { threadHeadingWords, threadName } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { declareThreadParts } from "../records/thread/selectors.js";
 import { openingPart } from "../records/thread/focus.js";
-import { threadPlace } from "../records/thread/placement.js";
 import { dismissReply, releaseReplies } from "../records/thread/replies.js";
 import {
   BESIDE_PASSAGES,
@@ -286,8 +266,6 @@ import {
 import { landSent } from "../records/thread/landing.js";
 import {
   PAGE_DRAFT,
-  draftAnchor,
-  draftSends,
   draftsReading,
   loadDraft,
   mirrorDraft,
@@ -306,22 +284,8 @@ import {
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focusByKey, focusKey } from "../records/carry.js";
-import { focusPlace, standsAt } from "../readings/user-place.js";
-import { onUserCount, readPlan, readQueues } from "../state/queue-api.js";
-import { queueTitle } from "./queue-title.js";
-import { groupingLabel, namedIn, ON_ME_GROUPINGS, queueStop } from "./queue-walk.js";
-import {
-  carriesObligation,
-  emptyOnList,
-  itemEnding,
-  itemNoun,
-  itemOutcome,
-  onList,
-} from "../state/queues.js";
-import { ago, clockTime, shortAgo } from "../state/presence.js";
-import { userChoice } from "../state/storage.js";
-import { obligationEnding } from "../records/obligations/answer.js";
-import { answeredInWords } from "../records/obligations/model.js";
+import { focusPlace } from "../readings/user-place.js";
+import { onUserCount, readQueues } from "../state/queue-api.js";
 import { obligationPlace, readObligations } from "../records/obligations/place.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import { declareSide, holdPagePlace } from "../records/current-target.js";
@@ -364,37 +328,24 @@ import {
 } from "../dom/focus.js";
 import { rove } from "../lib/roving.js";
 import { rowWalk, walkWords } from "../records/walk-position.js";
-import { capitalized, counted, excerptWords } from "../lib/words.js";
+import { counted, excerptWords } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterScript, afterSettling, holdRendering } from "../base/rendering.js";
 import { sizeObserver } from "../lib/frame-pass.js";
 import { landedBox, scrollIntoView } from "../readings/landing-scroll.js";
-import { gesturedOn, newsCount } from "../records/thread/held-news.js";
 import { keepFoot, moveScrollerBy, scrollToEnd } from "../dom/scrolling.js";
 import {
   readingIn,
   showReading,
   showReturnTurn,
 } from "../records/thread/reply-landing.js";
-import {
-  covered,
-  hiddenByCovers,
-  placeBox,
-  placeHolder,
-  seenRect,
-} from "../dom/geometry.js";
+import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { overlaps } from "../dom/rect.js";
-import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { sectionsInView } from "../readings/reading-place.js";
-import { agentName, documentChanged } from "../state/semantic-state.js";
+import { agentName } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
-import {
-  byRenderedOrder,
-  renderedUnder,
-  under,
-  closestAcross,
-} from "../lib/shadow-tree.js";
+import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import {
   commandBindingsNow,
@@ -515,20 +466,6 @@ function passingFacts(says) {
     step: walk && answeringStep() ? walkWords(walk, says) : null,
   };
 }
-// Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
-// the panel's signal effect so clock ticks stay subscribed.
-/** @param {string} ts @param {{long?: boolean}} [options] @returns {import("./panel-helpers.js").AgeProps} */
-const ageProps = (ts, { long = false } = {}) => ({
-  datetime: ts,
-  text: long ? ago(ts) : shortAgo(ts),
-});
-// What a row whose face ends in a word and an age adds to its preview: the word and
-// the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
-// the face says only how long ago (browser/AGENTS.md, "A preview says what its target
-// doesn't"). The keyboard reads it at the row, where it can't point at the age.
-/** @param {import("../base/voice.js").Words} word @param {string} ts */
-const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
-
 /** @typedef {import("./panel-routes.js").Opening} Opening */
 /** @typedef {import("./panel-routes.js").PanelRoute} PanelRoute */
 /** @template {PanelRoute["view"]} K @typedef {import("./panel-routes.js").RouteFor<K>} RouteFor */
@@ -649,19 +586,9 @@ export function createFloatingPanel({
         refit();
         onTab(event.tab);
         return;
-      case "SelectedArrangement": {
-        const values = queueTab === "you" ? ON_ME_GROUPINGS : AGENT_LAYOUTS;
-        const option = values.find((value) => value === event.value);
-        if (option === undefined)
-          throw new Error("Panel arrangement selection has no declared option");
-        if (queueTab === "you")
-          onMe.choose(/** @type {(typeof ON_ME_GROUPINGS)[number]} */ (option));
-        else agentLayout.write(/** @type {(typeof AGENT_LAYOUTS)[number]} */ (option));
-        refit();
-        fromTop = true;
-        paint();
+      case "SelectedArrangement":
+        selectArrangement(event.value);
         return;
-      }
       case "ToggledFind":
         if (!searching) findThreads();
         else closeThreadSearch();
@@ -1717,7 +1644,7 @@ export function createFloatingPanel({
       over: ["threads", "queue", "menu"],
     },
     queue: {
-      title: () => tabLabel(queueTab),
+      title: () => tabLabel(getQueueTab()),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
       // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
@@ -2152,10 +2079,7 @@ export function createFloatingPanel({
         ),
       };
     },
-    onRefit: () => {
-      opening.drawnRows = null;
-      opening.drawnDrafts = null;
-    },
+    onRefit: () => clearDrawn(),
   });
   /** @param {PanelRoute | null | undefined} before @param {{focus?: boolean, handedOn?: boolean, part?: "reply" | "thread"}} [options] */
   function transition(before, { focus = true, handedOn = false, part = "reply" } = {}) {
@@ -2165,11 +2089,7 @@ export function createFloatingPanel({
     const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
     const reading = [before, after].some((route) => route?.thread);
     if (!after) threadExpanded = false;
-    if (after?.view !== "queue") seated = null;
-    // On Me, put away under a view opened over it, seats again what still waits on the
-    // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
-    if (before?.view === "queue" && trail.value.at(-2) === before && queueTab === "you")
-      seatOnMe(queueLists());
+    onQueueTransition(before, after, trail.value);
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
     if (changed) opening = freshOpening();
@@ -2312,302 +2232,6 @@ export function createFloatingPanel({
     },
   });
 
-  // The open threads, then the resolved ones folded under Resolved (`settledHeading`),
-  // as what left On Me stands under Done, each unread row marked. The user chose this,
-  // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
-  // which a second row of tabs would have to hold. Each group reads newest first
-  // (`threadsListing`). A search reads every thread's name, its messages and summaries
-  // as they read, and the words it is about, as its head quotes them (`threadPassage`),
-  // and lists matches as one list. The threads come in the log's order.
-  function shownThreads() {
-    const words = query.trim().toLowerCase();
-    return words
-      ? threads().filter((thread) =>
-          [
-            threadName(thread),
-            anchorLabel(threadPassage(thread), thread.root.about),
-            ...thread.msgs.map(messageText),
-            ...thread.summaries.map(messageText),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(words),
-        )
-      : threads();
-  }
-  // A row joining Threads while the list stands, a thread the agent starts, or a row
-  // changing section or place, one a reply reopens or moves up, or one resolved
-  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "News
-  // moves what the reader reads only in the thread they are in"). So the standing list
-  // draws each row in the section and the place it drew it in, and a thread new to it
-  // not at all, and says what joined or changed section in the notice a
-  // thread's held news uses (records/thread/held-news.js, `NewsNotice`) until the user
-  // presses it, which lets the list settle and lands on the first row it names. The
-  // notice stands over the list, in the view's head, which grows the panel upward by
-  // its line so no row moves, as a feed says "2 new posts" over its top. The user chose
-  // that over the notice in the controls after the tabs, which fill the
-  // start where a thread's held news stands and leave it "1 …+1" at a phone's width,
-  // and over the notice in the held row's own place, which a long list scrolls out of
-  // sight. The browser reads
-  // nothing ahead of the server: a held row draws the thread as the server now reads
-  // it, in its old place. A row the user's own gesture moves, as their reply, their
-  // resolve or its Undo, moves at once (`gesturedOn`), and a press that changes what
-  // the list shows, a tab or a search, or the next opening, draws it whole (`refit`,
-  // `transition`). A row news moves up within its section stays where it stood until
-  // then, and the notice doesn't count it: no row joined or left a section.
-  // Rejected: holding only rows that would
-  // land among the rows in sight, by their geometry, which a list whose rows change
-  // section rather than join would hold none of.
-  // The rows the list draws, each in its section with the change it is placed by
-  // (`at`), and the threads joining or changing section that it holds: `was` the
-  // section a moving row still stands in, null for one the list didn't draw. The rows
-  // read newest first, by each thread's last change (`lastChange`), so a resolved row's
-  // place agrees with the age it says, as Done's do in On Me. The user chose that over
-  // the page's order, the one the `t` walk steps through (records/thread/placement.js),
-  // down which Resolved's ages read out of order.
-  function threadsListing() {
-    const searched = Boolean(query.trim());
-    const drawn = opening.drawnRows;
-    const rows = [];
-    const joined = [];
-    for (const thread of shownThreads()) {
-      const now = searched ? "found" : thread.resolved ? "resolved" : "open";
-      const held = drawn?.get(thread.key);
-      const was = drawn ? (held?.section ?? null) : now;
-      const acted = gesturedOn(thread);
-      const at = held && !acted ? held.at : lastChange(thread);
-      if (was === now || acted) rows.push({ thread, section: now, at });
-      else {
-        joined.push({ thread, was, now });
-        if (held) rows.push({ thread, section: held.section, at });
-      }
-    }
-    return { rows: newestFirst(rows, (row) => row.at), joined, searched };
-  }
-  // After a paint: what the standing list drew, which the next paint holds to.
-  function noteDrawnRows() {
-    const stands = showing({ view: "threads" }) && inventoried();
-    opening.drawnRows = stands
-      ? new Map(
-          threadsListing().rows.map(({ thread, section, at }) => [
-            thread.key,
-            { section, at },
-          ]),
-        )
-      : null;
-    opening.drawnDrafts = stands
-      ? new Set(draftsListing().rows.map(({ key }) => key))
-      : null;
-  }
-  // What the notice says, a fact for each way a row joined.
-  /** @param {ReturnType<typeof threadsListing>["joined"]} joined */
-  function joinedFacts(joined) {
-    /** @param {string} kind @param {string} one @param {string} many */
-    const fact = (kind, one, many) => {
-      const count = joined.filter(
-        ({ was, now }) => (was === null && now !== "found" ? "new" : now) === kind,
-      ).length;
-      return count ? counted(count, one, many) : null;
-    };
-    return [
-      fact("new", "new thread", "new threads"),
-      fact("open", "thread reopened", "threads reopened"),
-      fact("resolved", "thread resolved", "threads resolved"),
-      fact("found", "new match", "new matches"),
-    ].filter((said) => said !== null);
-  }
-  // The notice's press: the list settles, and the first row it named, in the list's
-  // order, comes into sight with the walk standing on it, and focus too where the
-  // notice, the view or a row of its list held it, since the arrows walk from focus
-  // there (`inList`). A press from elsewhere, such as a pointer's while the caret is
-  // in the field, leaves focus where it is.
-  function showJoined() {
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined;
-    const keys = new Set([
-      ...drafts.map(({ key }) => key),
-      ...joined.map(({ thread }) => thread.key),
-    ]);
-    const carried = Boolean(focused()?.closest(".lf-fp-joined")) || inList();
-    // Where only resolved threads joined, the row it lands on stands under Resolved,
-    // which unfolds to show it (`settledHeading`).
-    if (
-      !drafts.length &&
-      joined.every(({ now }) => now === "resolved") &&
-      !unfolded.has("resolved")
-    ) {
-      unfolded.add("resolved");
-      refit();
-    }
-    opening.drawnRows = null;
-    opening.drawnDrafts = null;
-    // The paint stands the list's walk on the row it lands on: a rove after it would
-    // take back the stop the paint first gave another row, a write that changes nothing.
-    pendingLandingKeys = keys;
-    const targetOpening = opening;
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const row = threadRows().find((candidate) => {
-        const key = candidate.getAttribute("data-lf-key");
-        return key !== null && keys.has(key);
-      });
-      if (!row) return;
-      scrollIntoView(row, { block: "nearest" });
-      if (carried) focusDestination(row, "move");
-    });
-    return null;
-  }
-  const openJoined = showJoined;
-  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
-  /** @returns {import("./panel-view.js").JoinedNoticeProps | null} */
-  function joinedNoticeProps() {
-    if (!showing({ view: "threads" })) return null;
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined.length;
-    const facts = [
-      ...(drafts ? [counted(drafts, "new draft")] : []),
-      ...joinedFacts(joined),
-    ];
-    if (!facts.length) return null;
-    return {
-      text: newsCount(joined.length + drafts),
-      label: facts.join(" · "),
-      open: openJoined,
-    };
-  }
-  // Every message the user has started and not sent stands under Drafts, over the
-  // threads, but the page's own, which the field under the list holds. A draft stays
-  // with what it is about (records/drafts.js, `draftSubject`), so this is where the user finds
-  // one whose box is out of sight, and a press resumes it in that box: its passage's
-  // comment box, or its thread's reply or rewrite. A row reads the draft's words, then
-  // what it is about, dim, as a menu row's note: the passage or element a comment is
-  // on, or the thread a reply or rewrite is in. Its end says what Send makes of it, and
-  // its preview reads both whole. The rows read in the page's order, each where the
-  // thread it starts or joins stands, and a search reads their subjects and words.
-  // The list reads the drafts list (records/drafts.js, `draftsReading`), which repaints it when
-  // a draft starts or stops holding words, not per keystroke. While the list stands, a
-  // draft that joins it, as one another tab writes or a refusal hands back, waits
-  // behind the notice that holds new threads (`joinedTemplate`), and its press draws
-  // it. The user asked for Drafts, in place of unsent words
-  // following the next Comment to another target, and for its rows to hold still as
-  // Threads' do; Drafts as a filter was rejected with the other filters,
-  // which a second row of tabs would have to hold.
-  function draftsListing() {
-    const words = query.trim().toLowerCase();
-    const rows = draftsReading().map((draft) => {
-      const inThread = draft.part === "reply" || draft.part === "rewrite";
-      const thread = inThread ? threadByKey(draft.name) : null;
-      const about = draft.part === "comment" ? (draft.payload?.about ?? null) : null;
-      const anchor = draftAnchor(draft);
-      return {
-        context: draft.context,
-        // A row's key among Threads' rows, which hold focus and land a notice's press
-        // by it, apart from any thread's.
-        key: `draft:${draft.context}`,
-        // A reply or rewrite whose thread the log no longer holds, as an undo takes
-        // one back, says so in Leaf's voice; a press moves its words to the page.
-        gone: inThread && !thread,
-        about: thread
-          ? threadName(thread)
-          : inThread
-            ? "Thread gone"
-            : anchorLabel(anchor, about) || "The page",
-        kind: draftSends(draft),
-        said: draftWords(draft),
-        listed: draft,
-        place: thread ?? { id: "", anchor },
-      };
-    });
-    const listed = byRenderedOrder(
-      words
-        ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
-        : rows,
-      (row) => threadPlace(row.place, placedAt),
-    );
-    const drawn = opening.drawnDrafts;
-    return {
-      rows: drawn ? listed.filter(({ key }) => drawn.has(key)) : listed,
-      joined: drawn ? listed.filter(({ key }) => !drawn.has(key)) : [],
-    };
-  }
-  /** @type {import("./threads-list.js").ThreadsListCallbacks} */
-  const threadsCallbacks = {
-    previewDraft: (/** @type {string} */ context, /** @type {string} */ about) => {
-      const draft = draftsReading().find((entry) => entry.context === context);
-      return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
-    },
-    previewThread: (
-      /** @type {string} */ key,
-      /** @type {import("../base/preview-declaration.js").Route} */ route,
-    ) => {
-      const thread = threadByKey(key);
-      if (!thread) return null;
-      const attention = threadAttention(thread, agentName());
-      const resolved = thread.resolved?.ts;
-      const read = threadPreview(
-        [thread],
-        route === "focus" && attention ? wordsText(attention.word) : null,
-      );
-      return read && resolved
-        ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
-        : read;
-    },
-  };
-  /** @returns {import("./threads-list.js").ThreadsListProps} */
-  function threadsProps() {
-    const { rows, searched } = threadsListing();
-    const drafts = draftsListing().rows.map((draft) => ({
-      key: draft.key,
-      context: draft.context,
-      said: draft.said,
-      about: draft.about,
-      gone: draft.gone,
-      kind: draft.kind,
-    }));
-    /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
-    const threadRow = (thread) => {
-      const attention = threadAttention(thread, agentName());
-      const word = thread.resolved ? RESOLVED : (attention?.word ?? null);
-      const resolvedTs = thread.resolved?.ts ?? null;
-      return {
-        key: thread.key,
-        heading: threadHeadingWords(thread),
-        unread: isNews(thread),
-        resolved: Boolean(thread.resolved),
-        userTurn: attention?.turn === "user",
-        status: word,
-        resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
-          : null,
-      };
-    };
-    const open = rows
-      .filter(({ section }) => section !== "resolved")
-      .map(({ thread }) => threadRow(thread));
-    const resolvedOpen = unfolded.has("resolved");
-    const resolvedRows = rows.filter(({ section }) => section === "resolved");
-    const resolved = resolvedOpen
-      ? resolvedRows.map(({ thread }) => threadRow(thread))
-      : [];
-    return {
-      drafts,
-      open,
-      openCount: searched ? open.length : threadCounts(threads()).open,
-      resolved,
-      hasResolved: resolvedRows.length > 0,
-      resolvedCount: threads().filter((thread) => thread.resolved).length,
-      resolvedOpen,
-      searched,
-      phase:
-        readThreads().phase === "ready"
-          ? "ready"
-          : readThreads().phase === "offline"
-            ? "offline"
-            : "loading",
-      callbacks: threadsCallbacks,
-    };
-  }
   /** @param {string} key */
   function toggleFoldGroup(key) {
     if (unfolded.has(key)) unfolded.delete(key);
@@ -2615,21 +2239,28 @@ export function createFloatingPanel({
     refit();
     paint();
   }
-  /** @param {import("./threads-list.js").ThreadsListEvents} event */
-  function heardThreads(event) {
-    if (event._tag === "PressedDraft") {
-      putAwayThen(() => {
-        leavePageModes();
-        void resumeDraft(event.context);
-      });
-      return;
-    }
-    if (event._tag === "PressedThread") {
-      openRow(event.key);
-      return;
-    }
-    toggleFoldGroup(event.key);
-  }
+  const {
+    clearDrawn,
+    noteDrawnRows,
+    takeLandingKeys,
+    joinedNoticeProps,
+    threadsProps,
+    heardThreads,
+  } = createThreadsController({
+    getQuery: () => query,
+    getOpening: () => opening,
+    showingThreads: () => showing({ view: "threads" }),
+    unfolded,
+    toggleFoldGroup,
+    placedAt,
+    resumeDraft,
+    refit,
+    paint,
+    openRow,
+    putAwayThen,
+    inList: () => inList(),
+    threadRows: () => threadRows(),
+  });
 
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
   // registers as the page's primary thread presentation (host/application.js,
@@ -2872,591 +2503,44 @@ export function createFloatingPanel({
   declareView(replyOutlet);
 
   // ---------- On: obligations answered where they are read ----------
-  // The lists are the publisher's (`readQueues`): what waits on the user and on the
-  // agent, a tab each. The view has no name of its own: its title is the open tab's.
-  //
-  // On Me holds a card per item standing open, its answers on it, under the groups the
-  // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
-  // left the list under Done. A card says what the item is and where it stands, then
-  // its question and its answers, Discuss, Undo, and Show, which travels where `m`
-  // would. An item answered here keeps its seat, saying its answer, until the view
-  // closes. The user chose open cards, so answering what they already
-  // know about takes one press each, over one line per item that a press opens, which
-  // fits more items and hides every answer behind a press.
-  //
-  // On <agent> is the agent's work list: in hand, queued and done, a line each with its
-  // stage and age. The user chose this over saying how much in the status alone and
-  // over a trace of the turn, which needs facts the served state lacks. While the
-  // agent has a plan, its goals and steps head the list, and the list under them holds
-  // only what no step names, so each item stands once. The plan stands there without
-  // a press: behind one, as a disclosure at the view's foot, a returning user saw only
-  // its count. A chooser shows the work as this List or as a Summary in sentences: the
-  // user chose a menu of layouts for now, to live with several before settling one,
-  // against their rule that a layout is not picked from a menu.
-  //
-  // The opening keeps the item standing open, by its key (`openItem`), and the height
-  // each card first stood at, which it keeps while open, so an answer that shortens it
-  // moves nothing below (`seatHeights`). The items On Me seats, and what each card
-  // carries, stay out of it: a view opened over On Me seats again what still waits on
-  // the user (`seatOnMe`), so going back to On keeps those in their seats, one answered
-  // in that view included.
-  /** @type {"you" | "agent"} */
-  let queueTab = "you";
-  /** @type {PanelQueueItem[] | null} */
-  let seated = null; // On Me's item keys present in the open view
-  /** @type {Map<string, readonly string[]>} */
-  const carrying = new Map(); // what each card in the open On Me view carries (`also`)
-  const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" });
-  const AGENT_LAYOUTS = Object.freeze(["list", "summary"]);
-  const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
-  const layoutOf = () => agentLayout.read() ?? "list";
-  // Turning to another list seats its items afresh, in a view that fits it.
-  /** @param {"you" | "agent"} tab */
-  const chooseQueueTab = (tab) => {
-    if (tab === queueTab) return false;
-    queueTab = tab;
-    seated = null;
-    opening.openItem = null;
-    opening.seatHeights.clear();
-    refit();
-    fromTop = true;
-    return true;
-  };
-  // A press that changes what the list shows, a tab, a grouping or a layout, shows it
-  // from its top, where the plan and the first group stand, rather than where the view
-  // stood scrolled in what it showed before, which scroll anchoring would otherwise
-  // keep in view.
-  let fromTop = false;
-  function showFromTop() {
-    if (!fromTop) return;
-    fromTop = false;
-    const view = shownView();
-    if (view && trail.value.at(-1)?.view === "queue")
-      moveScrollerBy(view, -view.scrollTop);
-  }
-  // A list's door, as `g M` presses On Me's and `g A` On <agent>'s: the view on that
-  // list, turned to it where the view shows the other, else opened or closed. Turning
-  // lands the user on the list as opening it does (`focusView`), since the row they
-  // stood on went with the other list.
-  /** @param {"you" | "agent"} tab */
-  function openOnList(tab) {
-    const turned = chooseQueueTab(tab);
-    if (!turned || !showing({ view: "queue" })) {
-      open({ view: "queue" });
-      return;
-    }
-    const route = trail.value.at(-1);
-    const targetOpening = opening;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening === targetOpening && trail.value.at(-1) === route && intent())
-        focusView(route, null, null, "reply", byPress);
-    });
-  }
-  // An On list's empty text (state/queues.js, `emptyOnList`), a sentence but for the
-  // ellipsis of one still loading.
-  /** @param {string} name */
-  const emptyListText = (name) => {
-    const words = emptyOnList(readQueues().phase, name);
-    return words.endsWith("…") ? words : `${words}.`;
-  };
-  // Each list as served: On Me's grouped where it is drawn (`onMe.groups`), On
-  // <agent>'s strongest workflow first, and Done newest first.
-  const queueLists = () => {
-    // Page placement determines the list's order, including after a revision
-    // removes the element where an obligation stood.
-    documentChanged();
-    const reading = readQueues();
-    if (reading.phase !== "ready") return { you: [], agent: [], done: [] };
-    return {
-      you: reading.on_user,
-      agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === QUEUE_TABS[queueTab]),
-    };
-  };
-
-  // The undo list's entry for the gesture that answered an obligation, where it can still be
-  // taken back (records/undo.js).
-  /** @param {import("../state/semantic-application.js").ObligationRecord} item */
-  const answerGesture = (item) => {
-    const id = item.answer?.event?.id ?? item.answer?.event;
-    if (!id) return null;
-    const entry = runtime.undo.find(
-      ({ event }) => event.id === id || event.attempt === id,
-    );
-    return entry?.event ?? null;
-  };
-  /** @param {string} tab */
-  const tabLabel = (tab) => onList(tab === "agent" ? agentName() : "me");
-  // The stop the `m` walk stands on while the field says its position
-  // (page-keys/status-context.js): its row in On Me wears the ring a focused row
-  // wears, and the list brings it into view as the walk reaches it (`landWalked`), so
-  // the list follows the walk rather than standing where it was.
-  const walkedStop = () => {
-    const { walk } = statusContextReading();
-    return walk?.kind === "queue" ? walk.target : null;
-  };
-  /** @type {unknown} */
-  let walkedLanded = null;
-  function landWalked() {
-    const key = showing({ view: "queue" }) ? walkedStop() : null;
-    if (key === walkedLanded) return;
-    walkedLanded = key;
-    const view = shownView();
-    const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
-  }
-  // The stop the walk reached stands at its ringed card while the panel hides it: On Me
-  // stays open over the stop it lists (`clearFor`), and a stop at the page's foot can't
-  // be scrolled clear of it, so the card is where the user sees where they are, and a
-  // key pressed there acts at the stop rather than letting it go (readings/user-place.js,
-  // `focusPlace`). A stop in sight is its own place, which a reading keeps still
-  // (readings/user-place.js, `holdUserPlace`).
-  standsAt("*", (node) =>
-    node === focused() &&
-    showing({ view: "queue" }) &&
-    walkedStop() &&
-    !seenRect(node, new Map())
-      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
-      : null,
-  );
-
-  // ---------- the plan ----------
-  // What each state reads as to assistive tech, which hears no mark.
-  // A step's face: where it stands, and for a done one how it ended.
-  /** @param {import("../../types/contract.js").ServedPlanStep} step */
-  const planFace = (step) =>
-    step.state === "done" ? (step.outcome ?? "done") : step.state;
-  const PLAN_STATES = Object.freeze({
-    waiting: "Not started",
-    running: "Under way",
-    done: "Done",
-    failed: "Failed",
-    dropped: "Dropped",
+  const {
+    getQueueTab,
+    chooseQueueTab,
+    openOnList,
+    queueLists,
+    afterCommit: afterQueueCommit,
+    foldItem,
+    showTodo,
+    selectArrangement,
+    queueControlsAux,
+    onTransition: onQueueTransition,
+    queueProps,
+    heardQueue,
+  } = createQueueController({
+    controls,
+    stage,
+    obligationView,
+    queueActions,
+    withdraw,
+    arrivesAt,
+    onMe,
+    unfolded,
+    toggleFoldGroup,
+    getTop: () => trail.value.at(-1),
+    getOpening: () => opening,
+    showingQueue: () => showing({ view: "queue" }),
+    shownView,
+    hasPrimaryReader: () => presentation?.primary !== false,
+    presentQueue: () => present({ release: true }),
+    open,
+    close,
+    openRow,
+    focusQueueView: (route, byPress) => focusView(route, null, null, "reply", byPress),
+    refit,
+    extendViewMotion,
+    paint,
+    whenCommitted,
   });
-  // A blocked step says why, and a waiting one what it waits on, in the word its item
-  // says on every other surface.
-  /** @param {import("../../types/contract.js").ServedPlanStep} step */
-  const planWord = (step) =>
-    step.state === "blocked" || step.waiting_on
-      ? todoWord(step).text
-      : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
-  const PLAN_MARKS = Object.freeze({
-    waiting: null,
-    done: "check",
-    running: "activity",
-    blocked: null,
-    failed: "cross",
-    dropped: "subtract",
-  });
-  // How far the plan has come: its goals' steps done, of all of them, counted as each
-  // goal counts its own (`plans.py`).
-  const planProgress = () => {
-    const goals = readPlan()?.steps ?? [];
-    return goals.length
-      ? {
-          done: goals.reduce((sum, goal) => sum + goal.done, 0),
-          total: goals.reduce((sum, goal) => sum + goal.total, 0),
-        }
-      : null;
-  };
-  /** @param {import("../../types/contract.js").ServedPlanStep} step @param {string} path @returns {import("./queue-view.js").PlanStepProps} */
-  function planStepProps(step, path) {
-    const face = planFace(step);
-    return {
-      key: path,
-      face,
-      word: planWord(step),
-      mark: PLAN_MARKS[face],
-      title: step.title ?? "",
-      onUser: step.next_actor === "user",
-      runningAge:
-        step.next_actor !== "user" && step.state === "running" && step.since
-          ? ageProps(step.since)
-          : null,
-      runningText: step.running ? step.running.text : null,
-      detail: step.running
-        ? null
-        : step.detail
-          ? [agentSays(step.detail)]
-          : step.waiting_on
-            ? runOf(todoWord(step))
-            : null,
-      steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`)),
-    };
-  }
-  // Each goal of the plan: a heading over its steps, with how many are done, or a
-  // to-do or obligation at the top, drawn as a step is, its own steps under it.
-  /** @param {readonly import("../../types/contract.js").ServedPlanStep[]} goals @returns {import("./queue-view.js").PlanCardProps[]} */
-  const planCardsProps = (goals) =>
-    goals.map((goal, i) => ({
-      key: `goal:${i}`,
-      item: Boolean(goal.item),
-      title: goal.title ?? "",
-      done: goal.done,
-      total: goal.total,
-      steps: goal.item
-        ? [planStepProps(goal, `goal:${i}`)]
-        : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`)),
-    }));
-  // ---------- an item's line, and its card ----------
-  // What the agent's list calls an item: a to-do, or the reply or answer it owes.
-  /** @typedef {ReturnType<typeof readQueues>["on_user"][number] | ReturnType<typeof readQueues>["done"][number]} PanelQueueItem */
-  /** @typedef {keyof ReturnType<typeof queueLists>} PanelQueueList */
-  /** @param {PanelQueueItem} item */
-  const agentNoun = (item) =>
-    item.kind === "todo" ? "To-do" : capitalized(itemNoun(item));
-  // What the agent is doing about an item on its list: the word for the stage it
-  // stands at, the line its running step wrote while one runs, each said by whoever
-  // says it, and since when.
-  /** @param {PanelQueueItem} item */
-  const workOn = (item) =>
-    item.obligation.source.kind === "todo"
-      ? {
-          word: todoWord(item.obligation),
-          line: item.obligation.line ? agentSays(item.obligation.line.text) : null,
-          since: item.obligation.line?.ts ?? item.obligation.ts ?? null,
-        }
-      : {
-          word: workflowWord(item.workflow, agentName()),
-          line: workflowStep(item.workflow),
-          since: item.workflow?.ts ?? null,
-        };
-  // A press on a line opens its card, or folds it; the view keeps its height where the
-  // list allows (`fitOpened`).
-  let fitting = false;
-  /** @param {string} key */
-  function toggleItem(key) {
-    if (opening.openItem) opening.seatHeights.delete(opening.openItem);
-    opening.openItem = opening.openItem === key ? null : key;
-    fitting = true;
-    paint();
-  }
-  // The open item goes when it leaves what the view lists, so nothing stands open that
-  // is not drawn.
-  /** @param {readonly PanelQueueItem[]} items */
-  function forgetOpened(items) {
-    if (opening.openItem && !items.some((item) => item.id === opening.openItem))
-      opening.openItem = null;
-  }
-  // Escape folds the open card back to its line, where it leaves the user.
-  /** @param {string} key */
-  function foldItem(key) {
-    toggleItem(key);
-    const targetOpening = opening;
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const line = shownView()?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
-      );
-      if (line) focusDestination(line, "return");
-    });
-  }
-  // A card opening or folding changes the view's height only by what the list makes
-  // it: opened, by what the card lacks below the view's foot, and folded, by the room
-  // the list then leaves empty. So the pressed line holds still unless the view must
-  // grow to show its card, and then rises only by the room the card needs.
-  // A card opened as the list refits, as one a promise opens from its thread does
-  // (`showTodo`), is fitted once the list holds its room again.
-  function fitOpened() {
-    if (!fitting) return;
-    const view = shownView();
-    const listed = trail.value.at(-1)?.view === "queue";
-    if (view && listed && opening.room === null) return;
-    fitting = false;
-    if (!view || !listed || opening.room === null) return;
-    // Measured on screen and held in the view's own pixels, which a page's `zoom`
-    // scales (`heightOf`).
-    const scale = elementMatrix(view).d;
-    const foot =
-      view.getBoundingClientRect().bottom -
-      scale * Number.parseFloat(getComputedStyle(view).paddingBottom);
-    const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
-    const end = (card ?? view.lastElementChild)?.getBoundingClientRect().bottom;
-    const change =
-      (end === undefined
-        ? 0
-        : card
-          ? Math.max(0, end - foot)
-          : Math.min(0, end - foot)) / scale;
-    if (change) {
-      opening.room = Math.max(0, opening.room + change);
-      extendViewMotion();
-      const targetOpening = opening;
-      void paint().then(() => {
-        if (opening === targetOpening && card?.isConnected && shownView() === view)
-          scrollIntoView(card, { block: "nearest", within: view });
-      });
-      return;
-    }
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
-  }
-
-  // Stable string keys for On Me groups whose key from `onMe.groups` is a heading Element.
-  const groupKeyId = objectIds();
-  /** @param {string | Element} key */
-  const queueGroupKey = (key) =>
-    typeof key === "string" ? key : `el:${groupKeyId(key)}`;
-  /** @param {import("./queue-view.js").QueueViewEvents} event */
-  function heardQueue(event) {
-    switch (event._tag) {
-      case "PressedPlanOnMe": {
-        chooseQueueTab("you");
-        const targetOpening = opening;
-        const intent = retainUserIntent();
-        void paint().then(() => {
-          if (opening !== targetOpening || !intent()) return;
-          // The pressed step leaves with the plan, so focus moves to the list
-          // it turned to rather than falling to the page.
-          const tab = controls.querySelector('.lf-fp-filters [aria-pressed="true"]');
-          if (!tab) throw new Error("On Me has no active tab after selecting it");
-          focusDestination(tab, "move");
-        });
-        return;
-      }
-      case "ToggledGroup":
-        toggleFoldGroup(event.key);
-        return;
-      case "ToggledItem":
-        toggleItem(event.key);
-        return;
-      case "PressedDiscuss":
-        openRow(event.threadKey);
-        return;
-      case "PressedShow": {
-        const route = trail.value.at(-1);
-        void queueActions.open(event.key).then((arrived) => {
-          if (arrived && trail.value.at(-1) === route) close();
-        });
-        return;
-      }
-      case "PressedUndo": {
-        const record = readObligations().byId.get(event.key);
-        const gesture = record ? answerGesture(record) : null;
-        if (gesture) withdraw(gesture);
-        return;
-      }
-      case "PressedChoice": {
-        const record = readObligations().byId.get(event.key);
-        const choice = record
-          ? obligationView
-              .choicesOf(record)
-              ?.find((candidate) => candidate.key === event.choiceKey)
-          : null;
-        if (choice) {
-          choice.press();
-          paint();
-        }
-        return;
-      }
-    }
-  }
-  // One item's props for `queueView` (`panel/queue-view.ts`): On Me's card standing open
-  // (`card`), else a line opened into its card while it is the open item. `says` names
-  // what the group's heading already says of it, which the card leaves out where that is
-  // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
-  // which alone wears the walk's ring. `drawing` collects the ids of the messages this
-  // paint's cards have drawn so far, so a later card doesn't draw one again (`nominateAsked`).
-  /** @param {PanelQueueItem} item @param {PanelQueueList} list
-   * @param {{card?: boolean, says?: "place" | "kind" | null, leads?: boolean,
-   * also?: readonly string[] | undefined, drawing?: Set<string>}} [options]
-   * @returns {import("./queue-view.js").QueueItemProps} */
-  function queueItemProps(
-    item,
-    list,
-    {
-      card = false,
-      says = null,
-      leads = true,
-      also = item.also,
-      drawing = new Set(),
-    } = {},
-  ) {
-    const record = carriesObligation(item) ? item.obligation : null;
-    const thread = item.thread ? threadByKey(item.thread) : null;
-    const inWords = record !== null && answeredInWords(record);
-    const asking =
-      inWords && thread
-        ? thread.msgs.find((candidate) => candidate.id === record.message)
-        : null;
-    const holding =
-      record?.source.kind === "widget" && thread
-        ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
-        : null;
-    const key = item.id;
-    const opened = opening.openItem === key;
-    const reader = presentation?.primary !== false;
-    // A question asked in words reads as its whole thread message (`nominateAsked`),
-    // images and all, when Leaf's reader owns conversations; otherwise its plain text
-    // stands under the thread's name. A widget asked in a thread lives in the document
-    // only while a drawing of its message holds it (`records/thread/messages.js`,
-    // `HOLDS`), so its card draws the message too (once per message across the view via
-    // `drawing`), and also draws its choices (`choicesOf`) which yield via CSS
-    // (`floating-panel.css`, `data-lf-holds`) while the card's own drawing holds the
-    // widget.
-    const message =
-      asking && thread && reader
-        ? { thread, reading: asking }
-        : holding && thread && reader && (card || opened) && !drawing.has(holding.id)
-          ? { thread, reading: holding }
-          : null;
-    if (message && (card || opened)) drawing.add(message.reading.id);
-    const title =
-      message && (asking || card)
-        ? (message.thread.title ??
-          (message.thread.root.id === message.reading.id
-            ? ""
-            : threadName(message.thread)))
-        : asking && thread
-          ? threadName(thread)
-          : queueTitle(item.obligation);
-    const said = message
-      ? ""
-      : asking
-        ? messageReading(asking, { workflows: [] }).body.plainText
-        : record?.prompt.text;
-    const prompt = said && said.trim() !== title.trim() ? said : "";
-    const carried = also.flatMap((id) => {
-      const other = readObligations().byId.get(id);
-      if (!other) return [];
-      const where = other.thread ? threadByKey(other.thread) : null;
-      if (!where) return [];
-      const asked = where.msgs.find((candidate) => candidate.id === other.message);
-      return asked ? [{ record: other, thread: where, message: asked }] : [];
-    });
-    const conversation = thread ?? carried[0]?.thread ?? null;
-    const waiting = carried.find(({ record: other }) => other.next_actor === "user");
-    /** @param {NonNullable<typeof thread>} t @returns {import("./queue-view.js").ItemHeadingProps} */
-    const threadHeadingProp = (t) => {
-      const words = threadHeadingWords(t);
-      return { kind: "thread", pending: words.pending, name: words.name };
-    };
-    /** @type {import("./queue-view.js").ItemHeadingProps} */
-    const heading =
-      thread && title === threadName(thread)
-        ? threadHeadingProp(thread)
-        : { kind: "text", text: title };
-    const answered = Boolean(record && record.state === "done");
-    const choices =
-      record && !answered && record.source.kind === "widget"
-        ? obligationView.choicesOf(record)
-        : null;
-    const gesture = answered && record ? answerGesture(record) : null;
-    const canShow = Boolean(arrivesAt(item));
-    /** @type {import("./queue-view.js").QueueItemProps["answers"]} */
-    let answers = { kind: "none" };
-    let discussHere = true;
-    const ending =
-      !record && item.obligation.state === "done" ? itemEnding(item) : null;
-    if (ending) {
-      if (card)
-        answers = {
-          kind: "ending",
-          outcome: runOf(itemOutcome(item)),
-          ended: ending.ended ? ageProps(ending.ended) : null,
-        };
-    } else if (list !== "you" && !answered) {
-      answers = { kind: "none" };
-    } else if (answered && record) {
-      discussHere = false;
-      answers = {
-        kind: "answered",
-        ending: runOf(obligationEnding(record)),
-        canUndo: Boolean(gesture),
-        waitingThreadKey: waiting ? waiting.thread.key : null,
-      };
-    } else if (choices?.length) {
-      answers = {
-        kind: "choices",
-        choices: choices.map((choice) => ({
-          key: choice.key,
-          label: choice.label,
-          chosen: Boolean(choice.chosen),
-          commits: Boolean(choice.commits),
-          recommended: Boolean(choice.recommended),
-          description: choice.description ?? null,
-        })),
-      };
-    } else if (inWords && thread) {
-      discussHere = false;
-      answers = { kind: "reply", threadKey: thread.key };
-    }
-    const stop = queueStop(item);
-    const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : onMe.place(item);
-    const walked = leads && queueTab === "you" && walkedStop() === stop.key;
-    const seatHeight = opening.seatHeights.get(key) ?? null;
-    /** @type {import("./queue-view.js").QueueItemProps["end"]} */
-    let end = { kind: "none" };
-    /** @type {string | null} */
-    let previewAt = null;
-    const work = !card && list === "agent" ? workOn(item) : null;
-    if (work) {
-      end = {
-        kind: "words",
-        words: runOf(work.word ?? ""),
-        age: work.since ? ageProps(work.since) : null,
-      };
-      if (work.since) previewAt = clockTime(work.since);
-    } else if (!card && ending) {
-      end = {
-        kind: "words",
-        words: runOf(itemOutcome(item)),
-        age: ending.ended ? ageProps(ending.ended) : null,
-      };
-      if (ending.ended) previewAt = clockTime(ending.ended);
-    } else if (!card && answered && record && !opened) {
-      end = { kind: "words", words: runOf(obligationEnding(record)), age: null };
-    } else if (!card && where) {
-      end = { kind: "where", text: where };
-    }
-    /** @type {import("./queue-view.js").ItemHeadingProps} */
-    const name =
-      heading.kind === "thread" || heading.text
-        ? heading
-        : thread
-          ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitle(item.obligation) };
-    return {
-      key,
-      list,
-      card,
-      opened,
-      obligationId: record?.id ?? null,
-      walked,
-      seatHeight,
-      where,
-      kind,
-      heading,
-      name,
-      title,
-      prompt,
-      message: message
-        ? { threadKey: message.thread.key, messageKey: message.reading.key }
-        : null,
-      carried: carried.map(({ thread: whereThread, message: asked }) =>
-        presentation?.primary !== false
-          ? {
-              kind: "outlet",
-              threadKey: whereThread.key,
-              messageKey: asked.key,
-            }
-          : {
-              kind: "prompt",
-              text: messageReading(asked, { workflows: [] }).body.plainText,
-            },
-      ),
-      canShow,
-      answered,
-      answers,
-      discussThreadKey: discussHere && conversation ? conversation.key : null,
-      end,
-      runningLine: work?.line ?? null,
-      previewAt,
-    };
-  }
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
   // card at the obligation it shows (records/current-target.js, `declareSide`), as the side
@@ -3480,223 +2564,6 @@ export function createFloatingPanel({
     },
     { beside: true },
   );
-
-  /** @returns {import("./queue-view.js").QueueViewProps} */
-  function queueProps() {
-    const lists = queueLists();
-    return queueTab === "agent" ? workProps(lists) : onMeProps(lists);
-  }
-  // The items On Me seats: those it showed, still in the reading wherever they now
-  // stand, so an answered one stays, and any that joined the list since. They stand in
-  // the walk's groups and order, one joining included, so `m` reaches them down the
-  // list; one joining above the card being read moves nothing on screen, since the
-  // view's scroll anchoring holds that card where it was.
-  // A card carries the records it carried when the view opened or since (`also`)
-  // until the view closes, so where answering a decision leaves a thread's answer
-  // about it on a row of its own, the answer stays on the card the user pressed,
-  // which offers its reply, rather than moving to a card of its own.
-  // A record stays on the card that first carried it, though a later reading moves it
-  // to another, as a thread about two decisions moves to the second once the first is
-  // answered.
-  /** @param {ReturnType<typeof queueLists>} lists */
-  function seatOnMe(lists) {
-    const all = [...lists.you, ...lists.agent, ...lists.done];
-    const byKey = new Map(all.map((item) => [item.id, item]));
-    if (seated === null) carrying.clear();
-    for (const item of lists.you) {
-      const key = item.id;
-      const elsewhere = new Set(
-        [...carrying].flatMap(([other, ids]) => (other === key ? [] : ids)),
-      );
-      carrying.set(key, [
-        ...new Set([
-          ...(carrying.get(key) ?? []),
-          ...item.also.filter((id) => !elsewhere.has(id)),
-        ]),
-      ]);
-    }
-    const carried = new Set(
-      (seated ?? []).flatMap((item) => carrying.get(item.id) ?? []),
-    );
-    const retained = (seated ?? []).flatMap((previous) => {
-      const current = byKey.get(previous.id);
-      return current ? [current] : [];
-    });
-    const retainedKeys = new Set(retained.map((item) => item.id));
-    const items = [
-      ...retained,
-      ...lists.you.filter(
-        (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
-      ),
-    ];
-    seated = items;
-    return items;
-  }
-  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
-  function onMeProps(lists) {
-    const items = seatOnMe(lists);
-    const seatedKeys = new Set(items.map((item) => item.id));
-    /** @type {Set<string>} */
-    const drawing = new Set();
-    /** @param {PanelQueueItem} item @returns {PanelQueueList} */
-    const listOf = (item) =>
-      lists.you.some((current) => current === item)
-        ? "you"
-        : lists.agent.some((current) => current === item)
-          ? "agent"
-          : "done";
-    const grouping = onMe.grouping();
-    const says = grouping === "plan" ? null : grouping;
-    // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
-    const held = new Set(items.flatMap((item) => carrying.get(item.id) ?? []));
-    const finished = lists.done.filter(
-      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
-    );
-    /** @param {PanelQueueItem} item */
-    const waits = (item) => lists.you.some((current) => current === item);
-    const doneOpen = unfolded.has("done:you");
-    forgetOpened(doneOpen ? finished : []);
-    /** @type {import("./queue-view.js").QueueGroupProps[]} */
-    const groups = onMe.groups(items, grouping, held).map((group) => ({
-      key: queueGroupKey(group.key),
-      title: group.title,
-      count: group.items.filter(waits).length,
-      folds: false,
-      open: true,
-      items: group.items.map((item) =>
-        queueItemProps(item, listOf(item), {
-          card: true,
-          says,
-          leads: group.leads.has(item),
-          also: carrying.get(item.id),
-          drawing,
-        }),
-      ),
-    }));
-    if (finished.length)
-      groups.push({
-        key: "done:you",
-        title: "Done",
-        count: finished.length,
-        folds: true,
-        open: doneOpen,
-        items: doneOpen
-          ? finished.map((item) => queueItemProps(item, "done", { drawing }))
-          : [],
-      });
-    return {
-      kind: "list",
-      plans: [],
-      empty: items.length ? null : emptyListText("me"),
-      groups,
-    };
-  }
-  // On <agent>: the work as the user chose to see it, a list or a summary. The list's
-  // groups are states, not places: what the agent has in hand, what is up next, what
-  // waits on something the agent named (`waiting_on`), and what it finished, folded
-  // under Done. While the agent has a plan, its goals head the list, which then holds
-  // only the items no step names.
-  /** @param {ReturnType<typeof queueLists>["agent"][number]} item */
-  const waits = (item) =>
-    "waiting_on" in item.obligation && Boolean(item.obligation.waiting_on);
-  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
-  function workProps(lists) {
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const held = (items) => items.filter((item) => inHand(item.obligation));
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const queued = (items) =>
-      items.filter((item) => !inHand(item.obligation) && !waits(item));
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const waiting = (items) =>
-      items.filter((item) => !inHand(item.obligation) && waits(item));
-    if (layoutOf() === "summary") {
-      forgetOpened([]);
-      return {
-        kind: "summary",
-        summary: workSummaryProps(
-          held(lists.agent),
-          queued(lists.agent),
-          waiting(lists.agent),
-          lists.done,
-        ),
-      };
-    }
-    const goals = readPlan()?.steps ?? [];
-    const named = new Set(goals.flatMap(namedIn));
-    const agent = lists.agent.filter((item) => !named.has(item.id));
-    const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = unfolded.has("done:agent");
-    forgetOpened([...agent, ...(doneOpen ? done : [])]);
-    /** @type {import("./queue-view.js").QueueGroupProps[]} */
-    const groups = [
-      { key: "in-hand", title: "In hand", items: held(agent), folds: false },
-      { key: "queued", title: "Up next", items: queued(agent), folds: false },
-      { key: "waiting", title: "Waiting", items: waiting(agent), folds: false },
-      { key: "done:agent", title: "Done", items: done, folds: true },
-    ]
-      .filter((group) => group.items.length)
-      .map((group) => {
-        const open = !group.folds || doneOpen;
-        return {
-          key: group.key,
-          title: group.title,
-          count: group.items.length,
-          folds: group.folds,
-          open,
-          items: open
-            ? group.items.map((item) =>
-                queueItemProps(item, group.folds ? "done" : "agent"),
-              )
-            : [],
-        };
-      });
-    return {
-      kind: "list",
-      plans: planCardsProps(goals),
-      empty: goals.length || agent.length ? null : emptyListText(agentName()),
-      groups,
-    };
-  }
-  // The work said in a few sentences: how much the agent has in hand and for how long,
-  // what is queued or waiting, what its newest step says, how far the plan has come,
-  // and what it finished last. Leaf says them, around the agent's own line and an
-  // item's name.
-  /** @param {ReturnType<typeof queueLists>["agent"]} inHand @param {ReturnType<typeof queueLists>["agent"]} queued @param {ReturnType<typeof queueLists>["agent"]} waiting @param {ReturnType<typeof queueLists>["done"]} done @returns {import("./queue-view.js").WorkSummaryProps} */
-  function workSummaryProps(inHand, queued, waiting, done) {
-    const work = inHand.map(workOn);
-    const since = work
-      .map((each) => each.since)
-      .filter(Boolean)
-      .toSorted()[0];
-    const longest = since && shortAgo(since) !== "now" ? ageProps(since) : null;
-    const owed = [
-      queued.length ? `${queued.length} up next` : "",
-      waiting.length ? `${waiting.length} waiting` : "",
-    ]
-      .filter(Boolean)
-      .join(", ");
-    const now =
-      work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
-      null;
-    const progress = planProgress();
-    const [last] = done;
-    const lastEnded = last ? itemEnding(last).ended : null;
-    return {
-      inHandCount: inHand.length,
-      longest,
-      owed,
-      now,
-      progress,
-      lastDone: last
-        ? {
-            title: excerptWords(queueTitle(last.obligation), 60),
-            ended: lastEnded ? ageProps(lastEnded, { long: true }) : null,
-          }
-        : null,
-    };
-  }
 
   // ---------- All pages: the pages live on this machine ----------
   // Each page served on this machine now, this one first (`host/live-leaves.js`,
@@ -3799,38 +2666,18 @@ export function createFloatingPanel({
    * @returns {import("./panel-view.js").PanelControlsProps} */
   function controlsProps(top, search) {
     const current =
-      top.view === "queue" ? queueTab : top.view === "threads" ? "threads" : "menu";
+      top.view === "queue"
+        ? getQueueTab()
+        : top.view === "threads"
+          ? "threads"
+          : "menu";
     /** @type {import("./panel-view.js").PanelControlsProps["aux"]} */
-    let aux = null;
-    if (top.view === "threads") {
-      aux = { kind: "find", pressed: searching };
-    } else if (top.view === "queue") {
-      if (queueTab === "you") {
-        const grouping = onMe.grouping();
-        aux = {
-          kind: "chooser",
-          label: "Group On Me",
-          current: grouping,
-          currentName: groupingLabel(grouping),
-          options: ON_ME_GROUPINGS.map((value) => ({
-            value,
-            label: groupingLabel(value),
-          })),
-        };
-      } else {
-        const currentLayout = layoutOf();
-        aux = {
-          kind: "chooser",
-          label: `Show On ${agentName()} as`,
-          current: currentLayout,
-          currentName: capitalized(currentLayout),
-          options: AGENT_LAYOUTS.map((value) => ({
-            value,
-            label: capitalized(value),
-          })),
-        };
-      }
-    }
+    const aux =
+      top.view === "threads"
+        ? { kind: "find", pressed: searching }
+        : top.view === "queue"
+          ? queueControlsAux()
+          : null;
     return {
       tabs: onTabsProps(current),
       aux,
@@ -3870,10 +2717,6 @@ export function createFloatingPanel({
   /** @type {{view: HTMLElement, restore: ReturnType<typeof holdFocus>} | null} */
   let pendingHold = null;
   let pendingLeaveReply = false;
-  // The keys of the rows a notice's press lands on, while its paint draws them
-  // (`showJoined`).
-  /** @type {Set<string> | null} */
-  let pendingLandingKeys = null;
   /** @type {(() => void) | null} */
   let pendingHandoff = null;
   /** @type {(() => void) | null} */
@@ -3980,38 +2823,6 @@ export function createFloatingPanel({
       },
     );
   }
-  // A card's seat is the height it first stands at once its message is drawn; a card
-  // whose message Leaf's reader has not drawn yet asks it to (`nominate`), once, and
-  // releases what the reader holds back, since a thread it holds as news would leave the
-  // card standing without its question (records/thread/held-news.js).
-  const asked = new WeakSet();
-  function seatOnItems() {
-    if (!showing({ view: "queue" })) return;
-    let draw = false;
-    /** @type {NodeListOf<HTMLElement>} */
-    const cards = stage.querySelectorAll(
-      ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
-    );
-    for (const card of cards) {
-      const outlet = card.querySelector(".lf-fp-asked:empty");
-      if (outlet) {
-        draw ||= !asked.has(outlet);
-        asked.add(outlet);
-      } else {
-        const key = card.getAttribute("data-lf-key");
-        if (key === null) throw new Error("On Me card has no item key");
-        if (!opening.seatHeights.has(key))
-          opening.seatHeights.set(key, elementBorderFrame(card).height);
-      }
-    }
-    // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`).
-    if (draw)
-      void present({ release: true }).then(() => {
-        fitting = true;
-        paint();
-      });
-  }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   /** @param {ReturnType<typeof readThreads>["threads"][number]} thread @param {HTMLElement} view @param {HTMLElement} outlet
@@ -4113,8 +2924,7 @@ export function createFloatingPanel({
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
     // list or on the notice.
-    const landing = pendingLandingKeys;
-    pendingLandingKeys = null;
+    const landing = takeLandingKeys();
     const listed = roveTargets();
     rove(
       listed,
@@ -4143,10 +2953,7 @@ export function createFloatingPanel({
       paint();
       return;
     }
-    seatOnItems();
-    fitOpened();
-    showFromTop();
-    landWalked();
+    afterQueueCommit();
   }
 
   // ---------- the field's presses ----------
@@ -4400,7 +3207,7 @@ export function createFloatingPanel({
   const shownTab = () => {
     const top = trail.value.at(-1)?.view;
     return top === "queue"
-      ? queueTab
+      ? getQueueTab()
       : top === "menu" || top === "threads"
         ? top
         : null;
@@ -4775,8 +3582,8 @@ export function createFloatingPanel({
   const doorScope = (view, shows) =>
     Object.freeze({ rows: view.keys ?? [], at: shows });
   const threadsShown = () => showing({ view: "threads" });
-  const onMeShown = () => showing({ view: "queue" }) && queueTab === "you";
-  const agentShown = () => showing({ view: "queue" }) && queueTab === "agent";
+  const onMeShown = () => showing({ view: "queue" }) && getQueueTab() === "you";
+  const agentShown = () => showing({ view: "queue" }) && getQueueTab() === "agent";
   const leavesShown = () => showing({ view: "leaves" });
   const doors = Object.freeze({
     threads: {
@@ -4885,36 +3692,6 @@ export function createFloatingPanel({
         if (!landed || !intent()) return;
         if (threadOf(trail.value.at(-1))?.key === key) close();
       });
-  }
-
-  // A promise's word in a message's head hands its to-do here (records/thread/messages.js):
-  // On <agent> opens at the to-do's row with its card open, which says what the agent
-  // is doing about it and where it stands among the rest. The keys land on the row's
-  // line, as `g M` lands on a list's first row; a pointer leaves focus on the view
-  // (`focusView`), and the card stands in view either way (`fitOpened`). Only the List
-  // layout draws rows, so the press turns a Summary to it, as its chooser would, and
-  // the chooser turns it back.
-  /** @param {string} todo */
-  function showTodo(todo) {
-    chooseQueueTab("agent");
-    if (layoutOf() !== "list") {
-      agentLayout.write("list");
-      refit();
-    }
-    if (!showing({ view: "queue" })) open({ view: "queue" }, { focus: false });
-    opening.openItem = todo;
-    fitting = true;
-    const targetOpening = opening;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const view = shownView();
-      const line = view?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
-      );
-      if (view) focusDestination(byPress || !line ? view : line, "move");
-    });
   }
 
   // A live revision carries the thread open here, and where its view was read to,
@@ -5195,7 +3972,11 @@ export function createFloatingPanel({
       const top = trail.value.at(-1);
       const place = top && placeOf(top);
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
-      return { view: top.view, tab: top.view === "queue" ? queueTab : null, ...place };
+      return {
+        view: top.view,
+        tab: top.view === "queue" ? getQueueTab() : null,
+        ...place,
+      };
     },
     // The anchored comment box opening in its home (`responseSeat`) clears the row for
     // it, where the composer then takes the caret (annotations/composing/surface.js,

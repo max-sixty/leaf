@@ -5,7 +5,7 @@
 
    A stateless Effect UI view (`threadsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
-   and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), plus
+   and counts from `threads-controller.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages so clock ticks remain tracked by the panel's
    signal effect. Each draft and thread row renders through `h.lazy` with primitive
    fields and stable callback references so repainting one row leaves untouched rows

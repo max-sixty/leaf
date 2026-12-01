@@ -5,7 +5,7 @@
 
    A stateless Effect UI view (`queueView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `floating-panel.js`'s signal effect (including pre-computed relative ages so clock
+   in `queue-controller.ts` under the panel's signal effect (including pre-computed relative ages so clock
    ticks stay subscribed and folded Done groups skip row derivation). Asked-message
    `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
    (`nominateAsked`) can mount `MessageAlone` roots into them without Effect UI clearing

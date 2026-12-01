@@ -94,7 +94,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -132,7 +131,8 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -807,16 +807,14 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const Host = Schema.declare(
+const Itself = strictRef((_value: unknown): _value is unknown => true);
+const Host = strictRef(
   (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const Delivery = Schema.declare(
+);
+const Delivery = strictRef(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,
@@ -2104,22 +2102,6 @@ const LandOnRow = Command.make(
 
 // The view ----------------------------------------------------------------------------
 
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: {
-    label: Schema.String,
-    name: Schema.String,
-    size: Schema.Literal("s"),
-    orientation: Schema.Literal("horizontal"),
-    value: Schema.String,
-    disabled: Schema.Boolean,
-  },
-});
-const Radio = Html.customElement({
-  tag: "wa-radio",
-  properties: { value: Schema.String },
-});
-
 // The keys a press inside the timeline takes, which elsewhere in the recording the
 // page's scroll or the box under the user keeps.
 const inTimeline = () => !!document.activeElement?.closest(".lf-trace-timeline");
@@ -2689,7 +2671,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .onMount(ChooseScope({}))
         .children(
-          RadioGroup(h)
+          WaRadioGroup(h)
             .attrs(
               offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
             )
@@ -2702,7 +2684,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             .value(model.scope ?? "")
             .children(
               ...choices.map(([value, label]) =>
-                Radio(h)
+                WaRadio(h)
                   .key(value)
                   .attrs(
                     offerAttributes(

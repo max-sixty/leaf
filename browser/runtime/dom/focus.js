@@ -242,19 +242,9 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
-  // Whether the destination shows its focus follows the input that led here. Left to
-  // guess, the platform carries over the visibility of the focus being left, so a
-  // keyboard route after a press would land unseen in Firefox, as a composer return
-  // does, and a press after a key would land ringed, as on the first reaction of a
-  // list a click opens. A field that takes typing shows its focus however the user
-  // arrived, as the platform's own rule has it.
-  const options = {
-    preventScroll: true,
-    focusVisible: !pressLed() || typesText(element),
-  };
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
-    return placeOn(element, options, itself);
+    return placeOn(element, itself);
   });
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
@@ -265,15 +255,25 @@ export function focusDestination(
 // draws that takes them: where its content starts, past anything hidden or disabled.
 // With `itself`, the placement goes no further than `node`, for a caller that tries
 // another place where `node` takes no focus.
-function placeOn(node         , options              , itself = false)                 {
+//
+// Whether the node shows its focus follows the input that led here. Left to guess,
+// the platform carries over the visibility of the focus being left, so a keyboard
+// route after a press would land unseen in Firefox, as a composer return does, and a
+// press after a key would land ringed, as on the first reaction of a list a click
+// opens. A field that takes typing shows its focus however the user arrived, as the
+// platform's own rule has it.
+function placeOn(node         , itself = false)                 {
+  const options = {
+    preventScroll: true,
+    focusVisible: !pressLed() || typesText(node),
+  };
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
   if (landedOn(node)) return node;
   let landed                 = null;
   if (boxless(node) && !itself)
     eachRenderedElement(node, (child) => {
-      if (!landed && placeable(child) && hasNativeFocus(child))
-        landed = placeOn(child, options);
+      if (!landed && placeable(child) && hasNativeFocus(child)) landed = placeOn(child);
     });
   return landed;
 }

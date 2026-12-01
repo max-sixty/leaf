@@ -43,7 +43,7 @@ import {
   watchDraft,
   watchDrafts,
   rememberWriting,
-  registerWritingDestination,
+  registerDraftHost,
 } from "../../records/drafts.js";
 
 import { pageSelection } from "./capture.js";
@@ -736,30 +736,32 @@ export function createSelectionComposer({
     return true;
   }
 
-  registerWritingDestination(COMPOSER_KEY, (ctx) => {
-    const record = composerRecord(ctx);
-    if (!record) return null;
-    return {
-      hasContent: Boolean(record.text || record.drawing),
-      // A detached draft's destination is its native editor, not a guessed passage.
-      // Arrival clears covering surfaces before this same field is materialized.
-      where: anchorTravelAt(record.anchor) ?? composerInput,
-      input: () =>
-        composerOpen && composerCtx(pendingAnchor) === ctx ? composerInput : null,
-      frame: () =>
-        composerOpen && composerCtx(pendingAnchor) === ctx
-          ? syncComposer.composition().field
-          : null,
-      close: () => {
-        if (composerOpen && composerCtx(pendingAnchor) === ctx) leaveForThread();
-      },
-      open: () => {
-        openDraft(composerRecord(ctx), { focus: false });
-        const handoff = beginFabFocus();
-        return () => endFabFocus(handoff);
-      },
-      present: fabPositioned,
-    };
+  registerDraftHost(COMPOSER_KEY, {
+    destination: (ctx) => {
+      const record = composerRecord(ctx);
+      if (!record) return null;
+      return {
+        hasContent: Boolean(record.text || record.drawing),
+        // A detached draft's destination is its native editor, not a guessed passage.
+        // Arrival clears covering surfaces before this same field is materialized.
+        where: anchorTravelAt(record.anchor) ?? composerInput,
+        input: () =>
+          composerOpen && composerCtx(pendingAnchor) === ctx ? composerInput : null,
+        frame: () =>
+          composerOpen && composerCtx(pendingAnchor) === ctx
+            ? syncComposer.composition().field
+            : null,
+        close: () => {
+          if (composerOpen && composerCtx(pendingAnchor) === ctx) leaveForThread();
+        },
+        open: () => {
+          openDraft(composerRecord(ctx), { focus: false });
+          const handoff = beginFabFocus();
+          return () => endFabFocus(handoff);
+        },
+        present: fabPositioned,
+      };
+    },
   });
 
   function mount() {

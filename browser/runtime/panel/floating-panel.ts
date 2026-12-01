@@ -228,7 +228,6 @@ import {
   ON_DOORS,
   ON_TABS,
   ON_VIEW,
-  type Opening,
   type PanelRoute,
   type PanelTabId,
   type PanelView,
@@ -669,7 +668,10 @@ export function createFloatingPanel({
   // and listeners on one node run in the order they were added, so the judge of a run
   // of clicks listens before `FloatingPanelView` mounts: a press it refuses reaches no
   // view's handler.
-  const panelView = mountChrome(FloatingPanelView, host, { onEmit: heardPanel });
+  const panelView = mountChrome(FloatingPanelView, host, {
+    onEmit: heardPanel,
+    onCommit: () => onCommit(),
+  });
   void panelView.draw(panelProps(true));
   const shell = (name: string) => {
     const node = host.querySelector(`.lf-fp-${name}`);
@@ -1800,29 +1802,22 @@ export function createFloatingPanel({
   }
 
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
-  // once this has finished rather than inside it. Every live paint runs inside one
-  // Preact signal effect so the readings it draws repaint the panel when any signal
-  // moves, and commits asynchronously through `FloatingPanelView`.
+  // once this has finished rather than inside it. Every live paint runs synchronously
+  // inside one Preact signal effect so the readings it draws repaint on the next
+  // microtask when any signal moves (coalescing multi-step transitions like writing
+  // `trail` before `transition()`), while `mountChrome`'s `onCommit` / `committed()`
+  // own post-commit sequencing and promise chaining.
   let mounted = false;
-  let scheduled = false;
+  let scheduled: Promise<void> | null = null;
   let stopWatching: (() => void) | null = null;
   let releaseRender: (() => void) | null = null;
   let painting = false;
   let again = false;
-  let commitSeq = 0;
-  let commitPromise: Promise<void> = Promise.resolve();
   let pendingHold: {
     view: HTMLElement;
     restore: ReturnType<typeof holdFocus>;
   } | null = null;
   let pendingLeaveReply = false;
-  let pendingHandoff: (() => void) | null = null;
-  let releaseHandoffHold: (() => void) | null = null;
-  const releaseHandoff = () => {
-    const release = releaseHandoffHold;
-    releaseHandoffHold = null;
-    release?.();
-  };
   const holdPanelRendering = () => {
     if (mounted && !releaseRender) releaseRender = holdRendering();
   };
@@ -1833,25 +1828,40 @@ export function createFloatingPanel({
     release();
   };
   function whenCommitted() {
-    return commitPromise;
+    return scheduled ?? panelView.committed();
   }
   function schedulePaint() {
     if (scheduled || !mounted) return;
-    scheduled = true;
     holdPanelRendering();
-    queueMicrotask(() => {
-      if (!scheduled) return;
-      scheduled = false;
-      paint();
+    const pending: Promise<void> = Promise.resolve().then(() => {
+      if (scheduled !== pending) return whenCommitted();
+      scheduled = null;
+      return paint();
     });
+    scheduled = pending;
   }
-  function paint() {
-    if (!mounted) return commitPromise;
+  function paint(): Promise<void> {
+    if (!mounted) return whenCommitted();
     if (painting) {
       again = true;
-      return commitPromise;
+      return panelView.committed();
     }
-    scheduled = false;
+    scheduled = null;
+    // A thread's view draws a thread of the reading. One the reading no longer holds,
+    // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
+    // with its thread, as a card does (margin-projection.js), whoever opened it.
+    const top = trail.value.at(-1);
+    if (top?.thread && !threadOf(top)) {
+      stopWatching?.();
+      stopWatching = null;
+      try {
+        close();
+      } catch (error) {
+        releasePanelRendering();
+        throw error;
+      }
+      return panelView.committed();
+    }
     holdPanelRendering();
     let first = true;
     stopWatching?.();
@@ -1866,57 +1876,34 @@ export function createFloatingPanel({
       });
     } catch (error) {
       releasePanelRendering();
-      releaseHandoff();
       throw error;
     }
-    return commitPromise;
+    const myDraws = draws;
+    return panelView.committed().then(undefined, (error) => {
+      if (draws === myDraws && !scheduled) releasePanelRendering();
+      throw error;
+    });
   }
   function paintPanel() {
     draws += 1;
     painting = true;
-    let drawn: Promise<void>;
-    let paintedOpening: Opening;
     try {
-      // A thread's view draws a thread of the reading. One the reading no longer holds,
-      // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
-      // with its thread, as a card does (margin-projection.js), whoever opened it.
-      const top = trail.value.at(-1);
-      if (top?.thread && !threadOf(top)) close();
-      paintedOpening = opening;
-      drawn = paintNow();
+      paintNow();
     } finally {
       painting = false;
     }
     if (again) {
       again = false;
       paintPanel();
-      return;
     }
-    const mySeq = ++commitSeq;
-    commitPromise = drawn.then(
-      () => {
-        if (commitSeq !== mySeq) return commitPromise;
-        try {
-          afterCommit(paintedOpening);
-          if (commitSeq === mySeq && pendingHandoff) {
-            const finish = pendingHandoff;
-            pendingHandoff = null;
-            finish();
-          }
-        } catch (error) {
-          if (commitSeq === mySeq && !scheduled) releasePanelRendering();
-          releaseHandoff();
-          throw error;
-        }
-        if (commitSeq !== mySeq) return commitPromise;
-        if (!scheduled) releasePanelRendering();
-      },
-      (error) => {
-        if (commitSeq === mySeq && !scheduled) releasePanelRendering();
-        releaseHandoff();
-        throw error;
-      },
-    );
+  }
+  function onCommit() {
+    const before = draws;
+    try {
+      afterCommit();
+    } finally {
+      if (draws === before && !scheduled) releasePanelRendering();
+    }
   }
   function paintNow() {
     const top = trail.value.at(-1) ?? null;
@@ -1966,17 +1953,16 @@ export function createFloatingPanel({
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
-    const drawn = panelView.draw(panelProps());
+    void panelView.draw(panelProps());
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
-    return drawn;
   }
-  function afterCommit(drawing: Opening) {
+  function afterCommit() {
     // Geometry, native focus and reading regions consume the committed tree.
     const hold = pendingHold;
     pendingHold = null;
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
-    drawing.drawn = true;
+    opening.drawn = true;
     const top = trail.value.at(-1) ?? null;
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
@@ -2216,55 +2202,61 @@ export function createFloatingPanel({
     mountThreadPresentation();
     // Upgrade turns the status to its loading words without a publication.
     document.addEventListener(UPGRADE, () => paint(), { once: true });
-    releaseHandoffHold = holdRendering();
-    pendingHandoff = () => {
-      try {
-        // The panel takes over the row the document served, and the field the held keys'
-        // words, once the live editor stands in the row (`heldWords`; bootstrap.js).
-        document.dispatchEvent(
-          new CustomEvent("lf-held-keys-seat", {
-            detail: {
-              show(words: HeldWords | null) {
-                heldWords.value = words;
-                if (words) announce(heldText(words));
+    const first = paint();
+    const releaseHandoff = holdRendering();
+    void first.then(
+      () => {
+        try {
+          // The panel takes over the row the document served, and the field the held keys'
+          // words, once the live editor stands in the row (`heldWords`; bootstrap.js).
+          document.dispatchEvent(
+            new CustomEvent("lf-held-keys-seat", {
+              detail: {
+                show(words: HeldWords | null) {
+                  heldWords.value = words;
+                  if (words) announce(heldText(words));
+                },
+                // The served row's field, which the user may have written in before the
+                // panel stood (`initial`): its words go on in the page's field, a space
+                // after a draft the field holds, which the row didn't show, and the caret,
+                // if the user is in the textarea, with the selection where it stood. The
+                // caret moves while the textarea still stands, so a phone's keyboard has a
+                // field to stay up for.
+                write(box: HTMLTextAreaElement) {
+                  const inBox = focused() === box;
+                  if (!box.value && !inBox) return;
+                  const input = pageEditor().input;
+                  const draft =
+                    box.value && /\S$/.test(input.value)
+                      ? `${input.value} `
+                      : input.value;
+                  if (box.value) input.edit(draft + box.value);
+                  if (!inBox) return;
+                  input.setSelectionRange(
+                    draft.length + box.selectionStart,
+                    draft.length + box.selectionEnd,
+                    box.selectionDirection,
+                  );
+                  leavePageModes();
+                  if (prefs().rest === "mark") prefs().setRest("row");
+                  keeps(host, "data-lf-rest", "row");
+                  if (trail.value.length) clearRow();
+                  caretToField = false;
+                  focusDestination(input, "move");
+                  paint();
+                },
               },
-              // The served row's field, which the user may have written in before the
-              // panel stood (`initial`): its words go on in the page's field, a space
-              // after a draft the field holds, which the row didn't show, and the caret,
-              // if the user is in the textarea, with the selection where it stood. The
-              // caret moves while the textarea still stands, so a phone's keyboard has a
-              // field to stay up for.
-              write(box: HTMLTextAreaElement) {
-                const inBox = focused() === box;
-                if (!box.value && !inBox) return;
-                const input = pageEditor().input;
-                const draft =
-                  box.value && /\S$/.test(input.value)
-                    ? `${input.value} `
-                    : input.value;
-                if (box.value) input.edit(draft + box.value);
-                if (!inBox) return;
-                input.setSelectionRange(
-                  draft.length + box.selectionStart,
-                  draft.length + box.selectionEnd,
-                  box.selectionDirection,
-                );
-                leavePageModes();
-                if (prefs().rest === "mark") prefs().setRest("row");
-                keeps(host, "data-lf-rest", "row");
-                if (trail.value.length) clearRow();
-                caretToField = false;
-                focusDestination(input, "move");
-                paint();
-              },
-            },
-          }),
-        );
-      } finally {
+            }),
+          );
+        } finally {
+          releaseHandoff();
+        }
+      },
+      (error) => {
         releaseHandoff();
-      }
-    };
-    void paint();
+        throw error;
+      },
+    );
   }
 
   return {

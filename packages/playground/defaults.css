@@ -549,6 +549,8 @@ lf-playground-output output {
   margin-block-end: var(--lf-sp-2);
 }
 
-.lf-playground-detail:not([data-lf-pinned="true"]) > .lf-playground-detail-head > .lf-playground-detail-close {
+.lf-playground-detail:not([data-lf-pinned="true"])
+  > .lf-playground-detail-head
+  > .lf-playground-detail-close {
   display: none;
 }

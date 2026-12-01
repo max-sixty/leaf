@@ -1980,7 +1980,9 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     playground = page.locator("#detail-playground")
     triggers = playground.locator(".lf-playground-detail-trigger")
     expect(triggers).to_have_count(5)
-    expect(playground.locator('#persist-thread ~ .lf-playground-detail-trigger')).to_have_count(0)
+    expect(
+        playground.locator("#persist-thread ~ .lf-playground-detail-trigger")
+    ).to_have_count(0)
     expect(triggers.first.locator('svg[data-lf-icon="info"]')).to_have_count(1)
     # A <select> label uses only its label text, not its <option> labels.
     expect(playground.get_by_role("button", name="Details: Theme")).to_have_count(1)
@@ -2010,13 +2012,16 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
 
     # Clicking the inline info button pins the card and reveals Close; hovering another
     # option does not steal a pinned card.
-    sticky_trigger = playground.get_by_role("button", name="Details: Sticky for session")
+    sticky_trigger = playground.get_by_role(
+        "button", name="Details: Sticky for session"
+    )
     sticky_trigger.click()
     expect(open_card).to_have_attribute("data-lf-pinned", "true")
     expect(sticky_trigger).to_have_attribute("aria-expanded", "true")
     expect(open_card.locator(".lf-playground-detail-close")).to_be_visible()
+    page.clock.install()
     page.locator("#persist-close").hover()
-    page.wait_for_timeout(400)
+    page.clock.run_for(400)
     expect(open_card.locator(".lf-dialog-title")).to_have_text("Sticky for session")
 
     # Close button dismisses and returns focus to the trigger; re-pinning then clicking
@@ -2039,7 +2044,9 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
 
     # Pinning a <legend> detail popover places its dialog immediately after the trigger
     # in DOM order so Tab reaches Close.
-    legend_trigger = playground.get_by_role("button", name="Details: When leaving a thread")
+    legend_trigger = playground.get_by_role(
+        "button", name="Details: When leaving a thread"
+    )
     legend_trigger.focus()
     page.keyboard.press("Enter")
     expect(open_card).to_have_count(1)
@@ -2055,5 +2062,6 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
         '<lf-sample id="quoted-detail" label="Option details">',
     ).replace("</lf-group>", "</lf-sample>")
     page = open_page(browser, serve(quoted))
-    expect(page.locator("#detail-playground .lf-playground-detail-trigger")).to_have_count(0)
-
+    expect(
+        page.locator("#detail-playground .lf-playground-detail-trigger")
+    ).to_have_count(0)

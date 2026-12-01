@@ -71,7 +71,7 @@
      leaf on a curve of its own before that one object finishes travelling; its layout
      is already final, so the two visual phases never delay input. The corner mark
      and the peek fade in and out in a disclosure's time. The leaf's gestures
-     (panel/floating-panel.js, `MOTIONS`) take a third of a second or a little more, long
+     (panel/box-motion-controller.ts, `MOTIONS`) take a third of a second or a little more, long
      enough to read as a gesture, and nothing waits on them; the pose a tone holds
      settles in as long. They stand here, in
      the runtime's sheet, rather than in the theme a page vendors, since a page served
@@ -262,7 +262,7 @@
   }
   /* While the agent is away the leaf droops, a pose it holds as long as the tone does.
      It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/floating-panel.js, `MOTIONS`), and under reduced motion it stands without settling
+     (panel/box-motion-controller.ts, `MOTIONS`), and under reduced motion it stands without settling
      in (state.css). The user picked it. */
   .lf-fp-leaf[data-lf-tone="away"] > svg[data-lf-icon="leaf"] {
     rotate: 18deg;
@@ -1092,7 +1092,7 @@
     min-width: 0;
   }
   /* The thread's own places on its head line, its notice's and its Resolve's, which
-     the thread draws in (panel/floating-panel.js, `headOutlets`), lay out as what they hold. */
+     the thread draws in (panel/panel-thread-controller.ts, `headOutlets`), lay out as what they hold. */
   :is(.lf-fp-news-outlet, .lf-fp-unread-outlet, .lf-fp-thread-controls) {
     display: contents;
   }

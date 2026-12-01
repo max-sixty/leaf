@@ -69,7 +69,7 @@ import { raiseError } from "../transport/errors.js";
 
 
 import {
-  setThreadPlacedAt,
+  setThreadPlacements,
 
 } from "../records/thread/placement.js";
 
@@ -126,7 +126,6 @@ import {
 
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
-
 
 
 
@@ -420,7 +419,7 @@ function createApplication                               (
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
-  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
+  setThreadPlacements(dependencies.anchorPlacement);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
@@ -438,7 +437,6 @@ function createApplication                               (
 
   const annotations = createAnnotationInventory({
     readObligations,
-    savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,

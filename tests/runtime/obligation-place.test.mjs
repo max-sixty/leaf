@@ -7,7 +7,13 @@ import {
   readObligations,
   subjectPlace,
 } from "/runtime/records/obligations/place.js";
-import { readThreads, setThreadPlacedAt } from "/runtime/records/thread/placement.js";
+import {
+  pendingPlacement,
+  placedThread,
+  readThreads,
+  savedDraftPlace,
+  setThreadPlacements,
+} from "/runtime/records/thread/placement.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -753,12 +759,29 @@ test("readThreads(region) and readObligations(region).places share canonical res
     // instead of re-resolving quotes, and signal effects subscribed beforehand wake up.
     const outerP = document.getElementById("outer-p");
     const seenBroad = [];
+    const seenDraft = [];
+    const seenPending = [];
     const stop = effect(() => {
       seenBroad.push(readThreads(doc).places.get("t-broad") ?? null);
     });
-    setThreadPlacedAt((id) => (id === "t-broad" ? { place: outerP } : undefined));
+    const stopDraft = effect(() => {
+      seenDraft.push(savedDraftPlace("draft-1")?.place ?? null);
+    });
+    const stopPending = effect(() => {
+      seenPending.push(pendingPlacement()?.place ?? null);
+    });
+    setThreadPlacements({
+      placedAt: (id) => (id === "t-broad" ? { place: outerP } : undefined),
+      savedAt: (ctx) => (ctx === "draft-1" ? { place: outerP } : undefined),
+      pendingAt: () => ({ place: innerP }),
+    });
     stop();
+    stopDraft();
+    stopPending();
     assert.deepEqual(seenBroad, [innerP, outerP]);
+    assert.deepEqual(seenDraft, [null, outerP]);
+    assert.deepEqual(seenPending, [null, innerP]);
+    assert.equal(placedThread("t-broad")?.place, outerP);
     const trackedDoc = readThreads(doc);
     assert.deepEqual(
       trackedDoc.threads.map((t) => t.id),
@@ -788,7 +811,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
 
     // A tracked thread whose anchor is detached falls back to its connected section,
     // and leaves regional readings once that section is gone.
-    setThreadPlacedAt(() => undefined);
+    setThreadPlacements({ placedAt: () => undefined });
     assert.equal(
       readThreads(doc).places.get("t-broad"),
       document.getElementById("outer"),
@@ -797,7 +820,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(readThreads(doc).places.get("t-broad"), undefined);
     assert.equal(readObligations(doc).places.get("message:e-broad"), undefined);
   } finally {
-    setThreadPlacedAt(null);
+    setThreadPlacements(null);
     document.body.replaceChildren();
   }
 });

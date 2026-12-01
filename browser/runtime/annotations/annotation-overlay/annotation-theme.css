@@ -42,7 +42,7 @@
 .lf-margin-cut {
   z-index: 2;
 }
-/* A carrier stands rows in the window, where its anchor puts it (margin-layout.js),
+/* A carrier stands rows in the window, where its anchor puts it (margin-carriers.js),
    painted while the element it is anchored to has scrolled out of view. */
 .lf-margin-carrier {
   position: fixed;

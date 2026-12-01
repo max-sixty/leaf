@@ -35,7 +35,7 @@
  * destination's own at its foot: what a landing can show of it at once. `fitsWhole`
  * compares it with that room. Where a landing would leave a destination (`landedBox`)
  * is read by the same arithmetic, so a surface that would stand over it there can give
- * way first (panel/floating-panel.js, `clearFor`).
+ * way first (panel/panel-keyboard-controller.ts, `clearFor`).
  *
  * Every nearest landing first asks whether the destination is already shown
  * (`alreadyShown`), so one that follows the user, a Tab's arrival, entering a reply or
@@ -368,7 +368,7 @@ const ringed = (where: Destination) =>
   where instanceof Element && where.matches(":focus-within, [data-lf-focus-within]");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
-// where focus will land made before it arrives (margin-projection.js, `seenRows`).
+// where focus will land made before it arrives (margin-roving.js, `seenRows`).
 export function alreadyShown(
   where: Destination,
   {

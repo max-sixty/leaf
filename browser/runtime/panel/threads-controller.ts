@@ -28,8 +28,12 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import { resolveThreadPlace } from "../records/thread/placement.js";
-import { readThreads, threadNamed } from "../records/thread/state.js";
+import {
+  resolveThreadPlace,
+  savedDraftPlace,
+  threadPlace,
+} from "../records/thread/placement.js";
+import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
 import { agentName } from "../state/semantic-state.js";
@@ -39,7 +43,7 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import type { Opening } from "./panel-routes.js";
+import { type Opening, threadByKey } from "./panel-routes.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
 import type {
   ThreadsListCallbacks,
@@ -94,8 +98,6 @@ export function createThreadsController({
   }
   const threads = () => readThreads().threads;
   const inventoried = () => readThreads().phase === "ready";
-  const threadByKey = (key: string | null | undefined) =>
-    key ? threadNamed(key) : null;
 
   function clearDrawn() {
     const opening = getOpening();
@@ -216,14 +218,18 @@ export function createThreadsController({
         kind: draftSends(draft),
         said: draftWords(draft),
         listed: draft,
-        place: thread ?? { id: "", anchor },
+        thread,
+        anchor,
       };
     });
     const listed = byRenderedOrder(
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
-      (row) => resolveThreadPlace(row.place),
+      (row) =>
+        row.thread
+          ? resolveThreadPlace(row.thread)
+          : threadPlace({ id: row.context, anchor: row.anchor }, savedDraftPlace),
     );
     const drawn = getOpening().drawnDrafts;
     return {

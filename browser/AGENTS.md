@@ -146,7 +146,7 @@ rule draws at once is drawn.
   panel stands over the page too, with no room kept for it: the page lays out in the
   whole window, and the user folds the panel to its leaf where it covers what they
   read; it folds itself where focus lands on a place it alone would hide
-  (`panel/floating-panel.js`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
+  (`panel/panel-keyboard-controller.ts`, `giveWay`). Leaf's landings and readings of what the user sees count the panel's box
   (`dom/geometry.js`, `declareCover`). Checks:
   `test_a_comment_leaves_its_block_as_the_page_wrote_it` and the shift watch. Owner:
   `annotations/annotation-overlay/margin-placement.js`.
@@ -447,7 +447,7 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
   agent work in progress. It stops when the work ends and is static under reduced
   motion.
 - **The panel's leaf has a personality, and the user is still evolving it.** Leaf's
-  mark answers moments with a brief gesture (`runtime/panel/floating-panel.js`, `MOTIONS`),
+  mark answers moments with a brief gesture (`runtime/panel/box-motion-controller.ts`, `MOTIONS`),
   such as a nod at the user's own key or a twirl as On Me empties, and droops while the
   agent is away. A change that adds a moment the user notices, such as a new kind of news,
   asks whether the leaf should answer it (`runtime/transport/notifications.js`, `gesture`). Each

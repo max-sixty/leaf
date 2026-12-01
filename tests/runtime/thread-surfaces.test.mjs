@@ -137,15 +137,10 @@ test("a surface releases the composer from its own outlet under the node named",
   assert.equal(restores, 0, "a widget with no surface has nothing to release");
   const surface = placePageThreads(owner, (batch) => batch.map(() => outlet), commands);
   try {
-    const seating = renderSurfaces(
-      { phase: "ready", threads: [thread] },
-      {
-        placedAt: (id) =>
-          id === thread.id ? { status: "exact", place: target } : null,
-        pendingAt: () => null,
-      },
-      commands,
-    );
+    const seating = renderSurfaces({ phase: "ready", threads: [thread] }, commands, {
+      placedAt: (id) => (id === thread.id ? { status: "exact", place: target } : null),
+      pendingAt: () => null,
+    });
     await seating.completion;
     seating.commit();
     seated = outlet;
@@ -206,8 +201,8 @@ test("a paint follows a surface's opener lifetime and the threads its seat claim
     assert.deepEqual(readings, [false]);
     const seating = renderSurfaces(
       { phase: "ready", threads: [thread] },
-      placements,
       commands,
+      placements,
     );
     await seating.completion;
     assert.deepEqual(readings, [false], "preparation claims nothing");
@@ -226,8 +221,8 @@ test("a paint follows a surface's opener lifetime and the threads its seat claim
     );
     const same = renderSurfaces(
       { phase: "ready", threads: [thread] },
-      placements,
       commands,
+      placements,
     );
     await same.completion;
     same.commit();
@@ -238,8 +233,8 @@ test("a paint follows a surface's opener lifetime and the threads its seat claim
     );
     const releasing = renderSurfaces(
       { phase: "ready", threads: [] },
-      placements,
       commands,
+      placements,
     );
     await releasing.completion;
     releasing.commit();
@@ -257,7 +252,7 @@ test("a paint follows a surface's opener lifetime and the threads its seat claim
       "registration can return on the same owner",
     );
     owner.remove();
-    await renderSurfaces({ phase: "ready", threads: [] }, placements, commands)
+    await renderSurfaces({ phase: "ready", threads: [] }, commands, placements)
       .completion;
     assert.equal(
       openers.at(-1),

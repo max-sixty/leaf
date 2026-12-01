@@ -1,0 +1,411 @@
+/** Sample host lifecycle: per-allocation phase records, arrival accounting,
+ * owner-cancellation vs child AbortError retirement, reset/destroy release tracking,
+ * and `DocumentState` readiness (`host/sample.ts`). */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+// Set the served page root and bootstrap entry before loading `context.js`.
+const canonical = document.createElement("link");
+canonical.rel = "canonical";
+canonical.setAttribute("data-lf-runtime", "");
+canonical.href = "https://leaf.test/";
+const entry = document.createElement("script");
+entry.setAttribute("data-lf-entry", "");
+document.head.append(canonical, entry);
+
+const { mountSample } = await import("/runtime/host/sample.js");
+const { arrivalsOutstanding, startNearWork } =
+  await import("/runtime/readings/presentation.js");
+
+let fetchHandler = () => new Response(JSON.stringify({}), { status: 200 });
+globalThis.fetch = async (input, init) => {
+  const url = String(input);
+  if (url.includes("api/interaction")) return new Response(null, { status: 204 });
+  return fetchHandler(url, init);
+};
+
+function setupFrame(t) {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const posted = [];
+  const fakeWindow = {
+    postMessage(data, _origin, transfer) {
+      posted.push({ data, port: transfer?.[0] ?? null });
+    },
+  };
+  Object.defineProperty(frame, "contentWindow", {
+    configurable: true,
+    value: fakeWindow,
+  });
+
+  const srcDescriptor = Object.getOwnPropertyDescriptor(
+    window.HTMLIFrameElement.prototype,
+    "src",
+  );
+  const srcWaiters = [];
+  Object.defineProperty(frame, "src", {
+    configurable: true,
+    get() {
+      return srcDescriptor.get.call(this);
+    },
+    set(value) {
+      srcDescriptor.set.call(this, value);
+      for (let i = srcWaiters.length - 1; i >= 0; i--) {
+        if (String(value).includes(srcWaiters[i].fragment)) {
+          const [waiter] = srcWaiters.splice(i, 1);
+          waiter.resolve(String(value));
+        }
+      }
+    },
+  });
+
+  const waitForSrc = (fragment) => {
+    if (frame.getAttribute("src")?.includes(fragment))
+      return Promise.resolve(frame.src);
+    const { promise, resolve } = Promise.withResolvers();
+    srcWaiters.push({ fragment, resolve });
+    return promise;
+  };
+
+  t.after(() => {
+    for (const item of posted) item.port?.close();
+    frame.remove();
+  });
+  return { frame, fakeWindow, posted, waitForSrc };
+}
+
+function connectChild(fakeWindow, posted, samplePath, nonce) {
+  window.dispatchEvent(
+    new window.MessageEvent("message", {
+      source: fakeWindow,
+      data: { type: "leaf-sample-connect", sample: samplePath, nonce },
+    }),
+  );
+  const handshake = posted.at(-1);
+  assert.ok(handshake?.port, "expected host to transfer a MessagePort");
+  const hostPort = entry.lfDocumentPort;
+  assert.ok(hostPort, "expected host to publish lfDocumentPort on the bootstrap entry");
+  const originalOnMessage = hostPort.onmessage;
+  const delivered = [];
+  hostPort.onmessage = (event) => {
+    originalOnMessage?.call(hostPort, event);
+    delivered.shift()?.();
+  };
+  const send = (message) => {
+    const { promise, resolve } = Promise.withResolvers();
+    delivered.push(resolve);
+    handshake.port.postMessage(message);
+    return promise;
+  };
+  return { port: handshake.port, send };
+}
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+test("failed release during reset clears loading arrival instead of wedging readiness", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  let failRelease = false;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release"))
+      return failRelease ? new Response("boom", { status: 500 }) : jsonResponse({});
+    return new Response(null, { status: 404 });
+  };
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  await firstSrc;
+  const child = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child.send({ type: "connected", nonce: "n1" });
+  await child.send({ type: "ready", detail: { block: true, height: 120 } });
+  await host.ready;
+  await child.send({ type: "arrived" });
+  assert.equal(arrivalsOutstanding(), 0);
+
+  failRelease = true;
+  await assert.rejects(() => host.reset());
+  assert.equal(arrivalsOutstanding(), 0);
+
+  failRelease = false;
+  await host.destroy();
+});
+
+test("departed allocation settling after reset does not clear the newer allocation's loading arrival", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  const secondSamplesEntered = Promise.withResolvers();
+  let releaseSecondSamples;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      if (allocCount === 2) {
+        secondSamplesEntered.resolve();
+        await new Promise((resolve) => {
+          releaseSecondSamples = resolve;
+        });
+      }
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) return jsonResponse({});
+    return new Response(null, { status: 404 });
+  };
+  t.after(() => releaseSecondSamples?.());
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  host.ready.catch(() => {});
+  await firstSrc;
+  const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child1.send({ type: "connected", nonce: "n1" });
+
+  // Child departs BEFORE sending "ready"; `operation` clears so reset starts allocation #2.
+  await child1.send({ type: "departed" });
+
+  const secondReady = host.reset();
+  secondReady.catch(() => {});
+  await secondSamplesEntered.promise;
+
+  // Allocation #2 is waiting on `api/samples`; allocation #1's rejection must NOT
+  // have cleared allocation #2's loading arrival.
+  assert.equal(arrivalsOutstanding(), 1);
+
+  const secondSrc = waitForSrc("/s/2/");
+  releaseSecondSamples();
+  await secondSrc;
+  const child2 = connectChild(fakeWindow, posted, "/s/2/", "n2");
+  await child2.send({ type: "connected", nonce: "n2" });
+  await child2.send({ type: "ready", detail: { block: true, height: 80 } });
+  await secondReady;
+  await child2.send({ type: "arrived" });
+  assert.equal(arrivalsOutstanding(), 0);
+  await host.destroy();
+});
+
+test("child AbortError during drawing still retires the allocation and clears arrivals", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  let releaseCount = 0;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) {
+      releaseCount++;
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  host.ready.catch(() => {});
+  await firstSrc;
+  frame.dispatchEvent(new Event("load"));
+  const child = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child.send({ type: "connected", nonce: "n1" });
+  assert.equal(arrivalsOutstanding(), 1);
+
+  // Child crashes with an AbortError (not owner-initiated cancellation).
+  await child.send({
+    type: "error",
+    detail: { name: "AbortError", message: "child fetch aborted" },
+  });
+  await assert.rejects(() => host.ready, /child fetch aborted/);
+  assert.equal(releaseCount, 1);
+  assert.equal(arrivalsOutstanding(), 0);
+  await host.destroy();
+});
+
+test("reset during a post-ready child failure release allocates a fresh sample instead of coalescing", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  const releaseStarted = Promise.withResolvers();
+  let finishFirstRelease;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) {
+      if (url.includes("/s/1/")) {
+        releaseStarted.resolve();
+        await new Promise((resolve) => {
+          finishFirstRelease = resolve;
+        });
+      }
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+  t.after(() => finishFirstRelease?.());
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  await firstSrc;
+  const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child1.send({ type: "connected", nonce: "n1" });
+  await child1.send({ type: "ready", detail: { block: true, height: 100 } });
+  await host.ready;
+  await child1.send({ type: "arrived" });
+
+  // Post-ready child crashes; `retire("failure")` holds its `api/release` in flight.
+  await child1.send({
+    type: "error",
+    detail: { name: "Error", message: "late crash" },
+  });
+  await releaseStarted.promise;
+
+  // Calling `reset()` while the failure release is in flight must start allocation #2.
+  const secondSrc = waitForSrc("/s/2/");
+  const secondReady = host.reset();
+  await secondSrc;
+  assert.equal(allocCount, 2);
+  const child2 = connectChild(fakeWindow, posted, "/s/2/", "n2");
+  await child2.send({ type: "connected", nonce: "n2" });
+  await child2.send({ type: "ready", detail: { block: true, height: 90 } });
+  assert.equal((await secondReady).height, 90);
+  await child2.send({ type: "arrived" });
+
+  finishFirstRelease();
+  await host.destroy();
+});
+
+test("destroy waits for an in-flight reload failure release before resolving", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  const releaseStarted = Promise.withResolvers();
+  let finishRelease;
+  let releaseFinished = false;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) {
+      releaseStarted.resolve();
+      await new Promise((resolve) => {
+        finishRelease = resolve;
+      });
+      releaseFinished = true;
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+  t.after(() => finishRelease?.());
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  await firstSrc;
+  const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child1.send({ type: "connected", nonce: "n1" });
+  await child1.send({ type: "ready", detail: { block: true, height: 100 } });
+  await host.ready;
+  await child1.send({ type: "arrived" });
+
+  // Child reloads (`n2`) and fails before ready; `awaitNext()` runs `retire("failure")`.
+  const child2 = connectChild(fakeWindow, posted, "/s/1/", "n2");
+  await child2.send({ type: "connected", nonce: "n2" });
+  await child2.send({
+    type: "error",
+    detail: { name: "Error", message: "reload crash" },
+  });
+  await releaseStarted.promise;
+
+  let destroyResolved = false;
+  const destroyed = host.destroy().then(() => {
+    destroyResolved = true;
+  });
+  // Yield a full event-loop turn: destroy must still wait for the in-flight `api/release`.
+  await new Promise((resolve) => globalThis.setImmediate(resolve));
+  assert.equal(destroyResolved, false);
+
+  finishRelease();
+  await destroyed;
+  assert.equal(releaseFinished, true);
+  assert.equal(destroyResolved, true);
+});
+
+// Must stay last in this file: `startNearWork()` flips module-global `allNear = true`
+// in `readings/presentation.js`.
+test("DocumentState ignores duplicate ready, withholds near-work until ready, and resets askedNear on reload", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc } = setupFrame(t);
+  let allocCount = 0;
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) {
+      allocCount++;
+      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+    }
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) return jsonResponse({});
+    return new Response(null, { status: 404 });
+  };
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo" });
+  await firstSrc;
+
+  const wireChild = (child) => {
+    const nearCalls = [];
+    child.port.onmessage = ({ data }) => {
+      if (data.method === "near-work") {
+        nearCalls.push(data.id);
+        child.port.postMessage({ id: data.id, result: undefined });
+      } else if (data.method === "restore-current-location") {
+        child.port.postMessage({ id: data.id, result: true });
+      }
+    };
+    return nearCalls;
+  };
+
+  const child1 = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  const nearCalls1 = wireChild(child1);
+  await child1.send({ type: "connected", nonce: "n1" });
+
+  // Ask for near work while connected (before ready): no call or deferred arrival until upgrade.
+  startNearWork();
+  assert.equal(arrivalsOutstanding(), 1);
+  assert.equal(nearCalls1.length, 0);
+
+  await child1.send({ type: "ready", detail: { block: true, height: 100 } });
+  await host.ready;
+  // Duplicate ready message must be ignored (no height overwrite or second near-work).
+  await child1.send({ type: "ready", detail: { block: true, height: 999 } });
+  assert.equal(frame.style.height, "100px");
+  startNearWork();
+  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(nearCalls1.length, 1);
+
+  // Reloading creates a fresh document state whose `askedNear` resets to false.
+  const child2 = connectChild(fakeWindow, posted, "/s/1/", "n2");
+  const nearCalls2 = wireChild(child2);
+  await child2.send({ type: "connected", nonce: "n2" });
+  await child2.send({ type: "ready", detail: { block: true, height: 140 } });
+  await host.ready;
+  assert.equal(await host.restoreCurrentLocation(), true);
+  assert.equal(nearCalls2.length, 1);
+  assert.equal(frame.style.height, "140px");
+
+  await child2.send({ type: "arrived" });
+  await host.destroy();
+});

@@ -2218,7 +2218,7 @@ const frameCollected = () => (framePiece().collected ??= collect(pageDocument(),
 // reads them: a line break waiting at a stretch's edge goes to the next word, wherever it
 // stands, and each part's mark counts the words before it. Each segment is this
 // reading's own, since a reading writes where its segments stand (`indexed`) and the
-// next is told apart from it by comparing the two (`changedSpan`); a frame holding no
+// next is told apart from it by comparing the two (quote-search.js, `changedSpan`); a frame holding no
 // stretch is its own walk's.
 function flatCollected(): Flat {
   if (flat) return flat;

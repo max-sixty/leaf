@@ -190,7 +190,7 @@ export const passageBoxes = (resolved                                   ) =>
     : [];
 
 // A passage's geometry as `rangeGeometry` gives a selection's, read from its segments'
-// own lines, which hold where one range across a shadow root collapses (passages.js,
+// own lines, which hold where one range across a shadow root collapses (passage-geometry.js,
 // `rangeOf`).
 export function passageGeometry(resolved                                   ) {
   const range = targetRange(resolved);

@@ -34,12 +34,12 @@ export type SearchableReading<S extends RawSegment = RawSegment> = {
   fences: number[];
   segments: IndexedRawSegment<S>[];
 };
-export type Point<S extends RawSegment = RawSegment> = {
+type Point<S extends RawSegment = RawSegment> = {
   node: Text;
   offset: number;
   segment: S;
 };
-export type TextPoint = { node: Text; offset: number };
+type TextPoint = { node: Text; offset: number };
 export type TextUnit = { text: string; start: TextPoint; end: TextPoint };
 export type Visit = (node: Text, offset: number, length: number) => void;
 

@@ -1780,7 +1780,7 @@ export function createFloatingPanel({
   // - `key`: what tells two routes of the view apart, where its name alone does not.
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `head` in its heading where that says more, as a thread's view does
-  //   (`viewHeading`), and `quiet` where something in view already says it, so the
+  //   (`viewHeadingNodes`), and `quiet` where something in view already says it, so the
   //   heading names it to assistive tech alone, as On's tabs do.
   // - `draw`: what it holds. `presses`: what stands on its head line after its name
   //   (`headTemplate`). `controls`: what stands at its foot (`controlsTemplate`):

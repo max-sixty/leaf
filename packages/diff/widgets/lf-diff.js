@@ -236,7 +236,6 @@ const hunkCounts = (hunks                           ) =>
     { additions: 0, deletions: 0 },
   );
 
-/** @param {string} patch @param {string} path @param {string} [before] */
 function recordFile(patch        , path        , before         ) {
   const [file, extra] = parsedFiles(patch);
   if (!file || extra || file.name !== path)

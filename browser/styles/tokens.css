@@ -354,10 +354,6 @@
   /* The document Layouts' prose measure and outer gutter. */
   --lf-col: 720px;
   --lf-col-pad: 24px;
-  /* The window width that holds the column with a rail on either side, the width at
-     which a column page's rail stands; narrower, a thread opens in the floating panel
-     rather than a margin card (readings/content-layout.js, `windowHoldsRail`). */
-  --lf-rail-room: calc(var(--lf-col) + 2 * var(--lf-rail));
   /* The room a page Layout leaves above its first block and below its last, the latter
      past the window's safe area at its foot, where a phone draws its home indicator. A
      phone's and a block sample's are smaller (base.css). */

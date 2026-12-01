@@ -107,6 +107,49 @@ test("theme-motion refuses raw timings and cubic-bezier outside token-declaring 
   assert.equal(reports("theme-motion", bad).length, 3);
 });
 
+test("reduced-motion-owner keeps reduced motion in state.css and forbids animation: none", () => {
+  assert.deepEqual(
+    reports(
+      "reduced-motion-owner",
+      "@media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms; transition: none; } }",
+      { filename: file("browser/state.css") },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    reports(
+      "reduced-motion-owner",
+      "@media (prefers-reduced-motion: no-preference) { leaf-text::part(placeholder) { animation: lf-sheen 2s infinite; } }",
+      { filename: kernelSheet },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    reports(
+      "reduced-motion-owner",
+      "@media screen and (prefers-reduced-motion: no-preference) { @supports (block-size: calc-size(auto, size)) { .x::details-content { block-size: auto; } } }",
+      { filename: pkgSheet },
+    ),
+    [],
+  );
+  assert.equal(
+    reports(
+      "reduced-motion-owner",
+      "@media (prefers-reduced-motion: reduce) { .x { animation: none; } }",
+      { filename: file("browser/state.css") },
+    ).length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "reduced-motion-owner",
+      "@media (prefers-reduced-motion: no-preference) { .x { transition: opacity var(--lf-motion-disclosure); } }",
+      { filename: kernelSheet },
+    ).length,
+    1,
+  );
+});
+
 test("page-layer-z-index refuses bare integers outside -1..5 except chrome root", () => {
   assert.deepEqual(
     reports(

@@ -8,9 +8,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { Window } from "happy-dom";
 
 import {
   partitionPages,
@@ -18,6 +20,11 @@ import {
   resolveStateHome,
   writeAppEndpoint,
 } from "../../sidecars/leaf/state.mjs";
+
+const SIDECAR_DIR = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../sidecars/leaf",
+);
 
 function makeTempDir() {
   return mkdtempSync(join(tmpdir(), "leaf-sidecar-test-"));
@@ -174,6 +181,159 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
       process.chdir(originalCwd);
       rmSync(root, { recursive: true, force: true });
       rmSync(vanished, { recursive: true, force: true });
+    }
+  });
+
+  it("hides the top bar for a single session page or empty list, and shows tabs or a back bar only when switching", async () => {
+    const html = readFileSync(join(SIDECAR_DIR, "index.html"), "utf-8").replace(
+      /<script src="app\.js"><\/script>/,
+      "",
+    );
+    const appSource = readFileSync(join(SIDECAR_DIR, "app.js"), "utf-8");
+    const pageEntry = (id, title, { on_user = 0, unread = 0 } = {}) => ({
+      page: `/tmp/${id}`,
+      title,
+      url: `http://127.0.0.1:4100${id}/?t=abc`,
+      embed_url: `http://127.0.0.1:4100${id}/?t=abc`,
+      on_user,
+      threads: { open: unread, unread },
+      harness: "antigravity",
+      claim_session: "conv-1",
+      session_name: "Review",
+      session_alive: true,
+    });
+
+    const mount = async (snapOrFn) => {
+      const win = new Window({ url: "http://sidecar.test/?conversationId=conv-1" });
+      let resolvePoll;
+      let nextPoll = null;
+      const resetPolled = () =>
+        new Promise((r) => {
+          resolvePoll = r;
+        });
+      let polled = resetPolled();
+      win.setTimeout = (fn) => {
+        nextPoll = fn;
+        resolvePoll();
+        return 1;
+      };
+      win.clearTimeout = () => {};
+      win.sidecar = {
+        conversationId: "conv-1",
+        fetch: async (url) => {
+          const snap =
+            typeof snapOrFn === "function" ? snapOrFn(url, win.sidecar) : snapOrFn;
+          return { ok: true, status: 200, json: async () => snap };
+        },
+      };
+      win.document.write(html);
+      win.document.close();
+      win.eval(appSource);
+      await polled;
+      const triggerPoll = async () => {
+        polled = resetPolled();
+        nextPoll();
+        await polled;
+      };
+      return { win, triggerPoll };
+    };
+
+    // 1 live page in this conversation -> full-bleed iframe with clipboard-write, bar hidden.
+    {
+      const { win } = await mount({
+        conversationId: "conv-1",
+        pages: [pageEntry(1, "Design Review", { on_user: 2, unread: 1 })],
+        otherPages: [],
+        etag: "e1",
+      });
+      try {
+        const frame = win.document.getElementById("frame");
+        assert.equal(win.document.getElementById("bar").hidden, true);
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.getAttribute("allow"), "clipboard-write");
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+      } finally {
+        win.close();
+      }
+    }
+
+    // 2 live pages in this conversation -> tab strip shown, ArrowRight switches active tab,
+    // and switching conversations clears the pinned selection.
+    {
+      const conv1Pages = [pageEntry(1, "First Page"), pageEntry(2, "Second Page")];
+      const conv2Page = pageEntry(4, "Next Conversation Page");
+      const { win, triggerPoll } = await mount((_url, sidecar) =>
+        sidecar.conversationId === "conv-1"
+          ? {
+              conversationId: "conv-1",
+              pages: conv1Pages,
+              otherPages: [conv2Page],
+              etag: "e2-1",
+            }
+          : {
+              conversationId: "conv-2",
+              pages: [conv2Page],
+              otherPages: conv1Pages,
+              etag: "e2-2",
+            },
+      );
+      try {
+        assert.equal(win.document.getElementById("bar").hidden, false);
+        assert.equal(win.document.getElementById("tabs").hidden, false);
+        assert.equal(win.document.getElementById("back-bar").hidden, true);
+        const tabs = [...win.document.querySelectorAll("#tabs [role='tab']")];
+        assert.equal(tabs.length, 2);
+        assert.equal(tabs[0].getAttribute("aria-selected"), "true");
+        tabs[0].focus();
+        tabs[0].dispatchEvent(
+          new win.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+        );
+        assert.equal(tabs[1].getAttribute("aria-selected"), "true");
+        assert.equal(
+          win.document.getElementById("frame").src,
+          "http://127.0.0.1:41002/?t=abc",
+        );
+
+        // Switching conversations resets selection and hides the bar for a 1-page conv.
+        win.sidecar.conversationId = "conv-2";
+        await triggerPoll();
+        assert.equal(win.document.getElementById("bar").hidden, true);
+        assert.equal(
+          win.document.getElementById("frame").src,
+          "http://127.0.0.1:41004/?t=abc",
+        );
+      } finally {
+        win.close();
+      }
+    }
+
+    // 0 pages in this conversation -> list view with bar hidden; View shows back bar; Back unloads iframe.
+    {
+      const { win } = await mount({
+        conversationId: "conv-1",
+        pages: [],
+        otherPages: [pageEntry(3, "Other Session Page", { on_user: 1, unread: 2 })],
+        etag: "e3",
+      });
+      try {
+        assert.equal(win.document.getElementById("bar").hidden, true);
+        assert.equal(win.document.getElementById("list-view").hidden, false);
+        const viewBtn = win.document.querySelector("#other-list button");
+        viewBtn.click();
+        assert.equal(win.document.getElementById("bar").hidden, false);
+        assert.equal(win.document.getElementById("back-bar").hidden, false);
+        assert.equal(win.document.getElementById("back-btn").textContent, "← Pages");
+        assert.equal(
+          win.document.getElementById("title").textContent,
+          "Other Session Page",
+        );
+        win.document.getElementById("back-btn").click();
+        assert.equal(win.document.getElementById("bar").hidden, true);
+        assert.equal(win.document.getElementById("list-view").hidden, false);
+        assert.equal(win.document.getElementById("frame").src, "about:blank");
+      } finally {
+        win.close();
+      }
     }
   });
 });

@@ -1721,11 +1721,71 @@ const layoutStyleIsolationRule = {
   },
 };
 
+// 20. leaf-css/reduced-motion-owner
+const reducedMotionOwnerRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    const isState = relPosix(context.filename) === "browser/state.css";
+    return {
+      Declaration(node) {
+        const info = ancestorInfo(node, sourceCode);
+        if (info.inKeyframes) return;
+        const reduced = info.media.some(
+          (m) => m.includes("prefers-reduced-motion") && m.includes("reduce"),
+        );
+        if (!reduced) return;
+        const prop = node.property.toLowerCase();
+        if (prop !== "animation" && prop !== "animation-name") return;
+        const val = declValueText(node, sourceCode);
+        if (/(?:^|\s)none(?:\s|$)/.test(val)) {
+          context.report({
+            node,
+            message: `\`${prop}: ${val}\` under reduced motion suppresses \`animationend\`; let \`browser/state.css\` collapse duration to \`0.01ms\`.`,
+          });
+        }
+      },
+      Rule(node) {
+        if (isState) return;
+        const info = ancestorInfo(node, sourceCode);
+        if (info.inKeyframes) return;
+        if (!info.media.some((m) => m.includes("prefers-reduced-motion"))) return;
+        // Platform boundaries `state.css`'s `*, *::before, *::after` cannot reach:
+        // closed shadow `::part()` and native `<details>` `interpolate-size` folding.
+        if (
+          info.selectors.length > 0 &&
+          info.selectors.every((s) => s.includes("::part("))
+        ) {
+          return;
+        }
+        const inCalcSizeSupports = sourceCode
+          .getAncestors(node)
+          .some(
+            (a) =>
+              a.type === "Atrule" &&
+              a.name.toLowerCase() === "supports" &&
+              a.prelude &&
+              normalizeWs(sourceCode.getText(a.prelude)).includes(
+                "block-size: calc-size(auto, size)",
+              ),
+          );
+        if (inCalcSizeSupports) return;
+        context.report({
+          node: node.prelude ?? node,
+          message:
+            "Duplicate `@media (prefers-reduced-motion)` rule outside `browser/state.css`; `state.css` already answers reduced motion for light DOM.",
+        });
+      },
+    };
+  },
+};
+
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
   "theme-radii": themeRadiiRule,
   "theme-motion": themeMotionRule,
+  "reduced-motion-owner": reducedMotionOwnerRule,
   "page-layer-z-index": pageLayerZIndexRule,
   "theme-lifts": themeLiftsRule,
   "interface-font": interfaceFontRule,

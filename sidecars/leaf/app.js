@@ -1,3 +1,13 @@
+/**
+ * Antigravity aux-pane view for live Leaf pages.
+ *
+ * When this conversation has one live page, the iframe fills the pane with no
+ * top bar: Antigravity's tab already names Leaf, and the embedded page's own
+ * heading and floating panel hold its title, status, On Me/unread counts, Copy
+ * link, and All pages. A top strip appears only when switching is needed: a
+ * tab strip for 2+ pages in this conversation, or a back bar when viewing
+ * another conversation's page from the empty-state list.
+ */
 (() => {
   const POLL_MS = 2000;
   const HIDDEN_POLL_MS = 15000;
@@ -8,29 +18,26 @@
   const setText = (el, text) => {
     if (el.textContent !== text) el.textContent = text;
   };
-  const setData = (el, key, value) => {
-    if (el.dataset[key] !== value) el.dataset[key] = value;
-  };
 
   const params = new URLSearchParams(location.search);
   const currentConv = () =>
     window.sidecar?.conversationId || params.get("conversationId") || "";
 
   const state = {
+    lastConv: currentConv(),
     etag: "",
     pages: [],
     otherPages: [],
     selectedPath: "",
-    showList: false,
     loadedEmbedUrl: "",
-    pickerSig: "",
+    tabsSig: "",
     hasLoaded: false,
     lastError: "",
+    pollSeq: 0,
     timer: null,
   };
 
-  async function fetchSnap(force = false) {
-    const conv = currentConv();
+  async function fetchSnap(conv, force = false) {
     const q = new URLSearchParams();
     if (conv) q.set("conversationId", conv);
     if (!force && state.etag) q.set("etag", state.etag);
@@ -56,7 +63,6 @@
   }
 
   function selectedPage() {
-    if (state.showList) return null;
     if (state.selectedPath) {
       const found = allPages().find((p) => p.page === state.selectedPath);
       if (found) return found;
@@ -65,38 +71,90 @@
     return state.pages[0] || null;
   }
 
-  function syncPicker(picker, pages, active) {
+  function selectTab(pagePath) {
+    if (state.selectedPath === pagePath) return;
+    state.selectedPath = pagePath;
+    render();
+  }
+
+  function syncTabs(tabsEl, pages, active) {
     const sig = pages.map((p) => `${p.page}\0${p.title}`).join("\n");
-    if (sig !== state.pickerSig) {
-      picker.innerHTML = "";
+    if (sig !== state.tabsSig) {
+      const focusedPage = tabsEl.contains(document.activeElement)
+        ? document.activeElement?.dataset?.page || ""
+        : "";
+      tabsEl.innerHTML = "";
       for (const page of pages) {
-        const opt = document.createElement("option");
-        opt.value = page.page;
-        opt.textContent = page.title;
-        picker.appendChild(opt);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tab";
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-controls", "frame");
+        btn.dataset.page = page.page;
+        btn.textContent = page.title;
+        btn.title = page.title;
+        btn.onclick = () => selectTab(page.page);
+        tabsEl.appendChild(btn);
       }
-      state.pickerSig = sig;
+      state.tabsSig = sig;
+      if (focusedPage) {
+        const match = [...tabsEl.children].find((b) => b.dataset.page === focusedPage);
+        match?.focus();
+      }
     }
-    if (active && picker.value !== active.page) {
-      picker.value = active.page;
+    for (const btn of tabsEl.children) {
+      const isSelected = Boolean(active && btn.dataset.page === active.page);
+      btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+      btn.tabIndex = isSelected ? 0 : -1;
     }
   }
 
-  function buildCard(page, showOwner) {
+  function buildCard(page) {
     const li = document.createElement("li");
     li.className = "page-card";
+
+    const info = document.createElement("div");
+    info.className = "page-info";
 
     const top = document.createElement("div");
     top.className = "page-row";
 
     const dot = document.createElement("span");
     dot.className = "dot";
+    dot.setAttribute("aria-hidden", "true");
     dot.dataset.live = page.session_alive ? "true" : "false";
 
     const title = document.createElement("span");
     title.className = "page-title";
     title.textContent = page.title;
     title.title = page.title;
+
+    top.append(dot, title);
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+
+    if (page.on_user > 0) {
+      const span = document.createElement("span");
+      span.className = "meta-on-me";
+      span.textContent = `On Me: ${page.on_user}`;
+      meta.appendChild(span);
+    }
+    if (page.threads.unread > 0) {
+      const span = document.createElement("span");
+      span.className = "meta-unread";
+      span.textContent = `${page.threads.unread} unread`;
+      meta.appendChild(span);
+    } else if (page.threads.open > 0) {
+      const span = document.createElement("span");
+      span.textContent = `${page.threads.open} open`;
+      meta.appendChild(span);
+    }
+    const owner = document.createElement("span");
+    owner.textContent = page.session_name || page.harness || "unclaimed";
+    meta.appendChild(owner);
+
+    info.append(top, meta);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -107,7 +165,6 @@
     viewBtn.textContent = "View";
     viewBtn.onclick = () => {
       state.selectedPath = page.page;
-      state.showList = false;
       render();
     };
 
@@ -116,93 +173,48 @@
     openLink.href = page.url;
     openLink.target = "_blank";
     openLink.rel = "noopener noreferrer";
+    openLink.title = "Open in browser";
     openLink.textContent = "Open";
 
     actions.append(viewBtn, openLink);
-    top.append(dot, title, actions);
-
-    const meta = document.createElement("div");
-    meta.className = "meta";
-
-    if (page.on_user > 0) {
-      const pill = document.createElement("span");
-      pill.className = "pill warn";
-      pill.textContent = `On Me: ${page.on_user}`;
-      meta.appendChild(pill);
-    }
-    if (page.threads.unread > 0) {
-      const pill = document.createElement("span");
-      pill.className = "pill accent";
-      pill.textContent = `${page.threads.unread} unread`;
-      meta.appendChild(pill);
-    } else if (page.threads.open > 0) {
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = `${page.threads.open} open`;
-      meta.appendChild(pill);
-    }
-    if (showOwner) {
-      const label = document.createElement("span");
-      label.textContent = page.session_name || page.harness || "unclaimed";
-      meta.appendChild(label);
-    }
-
-    li.appendChild(top);
-    if (meta.childNodes.length > 0) li.appendChild(meta);
+    li.append(info, actions);
     return li;
   }
 
   function render() {
     const active = selectedPage();
-    const dot = $("dot");
-    const picker = $("picker");
+    const bar = $("bar");
+    const tabs = $("tabs");
+    const backBar = $("back-bar");
+    const backBtn = $("back-btn");
     const title = $("title");
-    const onMePill = $("on-me-pill");
-    const unreadPill = $("unread-pill");
-    const listBtn = $("list-btn");
-    const reloadBtn = $("reload-btn");
-    const copyBtn = $("copy-btn");
     const openLink = $("open-link");
     const frame = $("frame");
     const listView = $("list-view");
-    const sessionList = $("session-list");
     const emptySession = $("empty-session");
     const otherSection = $("other-section");
     const otherList = $("other-list");
 
-    const totalPages = allPages().length;
     if (active) {
-      setData(dot, "live", active.session_alive ? "true" : "false");
-      if (state.pages.length > 1 && state.pages.some((p) => p.page === active.page)) {
-        setHidden(picker, false);
-        setHidden(title, true);
-        syncPicker(picker, state.pages, active);
-      } else {
-        setHidden(picker, true);
-        setHidden(title, false);
+      const inSession = state.pages.some((p) => p.page === active.page);
+      if (inSession && state.pages.length > 1) {
+        setHidden(bar, false);
+        setHidden(tabs, false);
+        setHidden(backBar, true);
+        syncTabs(tabs, state.pages, active);
+      } else if (!inSession) {
+        setHidden(bar, false);
+        setHidden(tabs, true);
+        setHidden(backBar, false);
+        setText(backBtn, state.pages.length > 0 ? "← Back" : "← Pages");
         setText(title, active.title);
-      }
-
-      if (active.on_user > 0) {
-        setHidden(onMePill, false);
-        setText(onMePill, `On Me: ${active.on_user}`);
+        if (title.title !== active.title) title.title = active.title;
+        if (openLink.getAttribute("href") !== active.url) openLink.href = active.url;
       } else {
-        setHidden(onMePill, true);
+        setHidden(bar, true);
+        setHidden(tabs, true);
+        setHidden(backBar, true);
       }
-
-      if (active.threads.unread > 0) {
-        setHidden(unreadPill, false);
-        setText(unreadPill, `${active.threads.unread} unread`);
-      } else {
-        setHidden(unreadPill, true);
-      }
-
-      setHidden(listBtn, totalPages === 0);
-      setText(listBtn, "Pages");
-      setHidden(reloadBtn, false);
-      setHidden(copyBtn, false);
-      setHidden(openLink, false);
-      if (openLink.getAttribute("href") !== active.url) openLink.href = active.url;
 
       setHidden(listView, true);
       setHidden(frame, false);
@@ -214,73 +226,51 @@
       return;
     }
 
-    setData(dot, "live", "false");
-    setHidden(picker, true);
-    setHidden(title, true);
-    setHidden(onMePill, true);
-    setHidden(unreadPill, true);
-    setHidden(listBtn, !state.showList || totalPages === 0);
-    setText(listBtn, "Back");
-    setHidden(reloadBtn, true);
-    setHidden(copyBtn, true);
-    setHidden(openLink, true);
+    setHidden(bar, true);
+    setHidden(tabs, true);
+    setHidden(backBar, true);
     setHidden(frame, true);
+    if (state.loadedEmbedUrl) {
+      frame.src = "about:blank";
+      state.loadedEmbedUrl = "";
+    }
     setHidden(listView, false);
 
-    if (sessionList.childNodes.length > 0 || state.pages.length > 0) {
-      sessionList.replaceChildren(...state.pages.map((page) => buildCard(page, false)));
-    }
-    setHidden(sessionList, state.pages.length === 0);
-    setHidden(emptySession, state.pages.length > 0);
-    if (state.pages.length === 0) {
-      setText(
-        emptySession,
-        state.lastError
-          ? `Could not load Leaf pages: ${state.lastError}`
-          : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.",
-      );
-    }
+    setText(
+      emptySession,
+      state.lastError
+        ? `Could not load Leaf pages: ${state.lastError}`
+        : "No live Leaf page in this conversation. Ask the agent to present work on a Leaf page.",
+    );
 
     if (otherList.childNodes.length > 0 || state.otherPages.length > 0) {
-      otherList.replaceChildren(
-        ...state.otherPages.map((page) => buildCard(page, true)),
-      );
+      otherList.replaceChildren(...state.otherPages.map((page) => buildCard(page)));
     }
     setHidden(otherSection, state.otherPages.length === 0);
   }
 
-  $("picker").addEventListener("change", (event) => {
-    state.selectedPath = event.target.value;
-    state.showList = false;
+  $("tabs").addEventListener("keydown", (event) => {
+    const buttons = [...$("tabs").children];
+    if (buttons.length < 2) return;
+    const current = buttons.indexOf(document.activeElement);
+    if (current < 0) return;
+    let next = -1;
+    if (event.key === "ArrowRight") next = (current + 1) % buttons.length;
+    else if (event.key === "ArrowLeft")
+      next = (current - 1 + buttons.length) % buttons.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = buttons.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const target = buttons[next];
+    selectTab(target.dataset.page);
+    target.focus();
+    target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  });
+
+  $("back-btn").addEventListener("click", () => {
+    state.selectedPath = "";
     render();
-  });
-
-  $("list-btn").addEventListener("click", () => {
-    state.showList = !state.showList;
-    render();
-  });
-
-  $("reload-btn").addEventListener("click", () => {
-    const active = selectedPage();
-    if (!active) return;
-    const targetUrl = active.embed_url || active.url;
-    $("frame").src = targetUrl;
-    state.loadedEmbedUrl = targetUrl;
-  });
-
-  $("copy-btn").addEventListener("click", async () => {
-    const active = selectedPage();
-    if (!active) return;
-    const btn = $("copy-btn");
-    try {
-      await navigator.clipboard.writeText(active.url);
-      btn.textContent = "Copied";
-      setTimeout(() => {
-        btn.textContent = "Copy";
-      }, 1200);
-    } catch {
-      // Clipboard unavailable in this context.
-    }
   });
 
   const isHidden = () =>
@@ -299,18 +289,28 @@
       clearTimeout(state.timer);
       state.timer = null;
     }
+    const conv = currentConv();
+    const convChanged = conv !== state.lastConv;
+    if (convChanged) {
+      state.lastConv = conv;
+      state.selectedPath = "";
+      state.etag = "";
+    }
+    const seq = ++state.pollSeq;
     try {
-      const snap = await fetchSnap(force);
+      const snap = await fetchSnap(conv, force || convChanged);
+      if (seq !== state.pollSeq) return;
       const clearedError = Boolean(state.lastError);
       state.hasLoaded = true;
       state.lastError = "";
-      if (!snap.unchanged || clearedError) {
+      if (!snap.unchanged || clearedError || convChanged) {
         state.etag = snap.etag || "";
         state.pages = snap.pages || [];
         state.otherPages = snap.otherPages || [];
         render();
       }
     } catch (error) {
+      if (seq !== state.pollSeq) return;
       // Preserve last good UI state on transient restarts, but surface failures
       // if no snapshot has loaded yet so the pane doesn't masquerade as empty.
       if (!state.hasLoaded) {
@@ -321,7 +321,7 @@
         }
       }
     } finally {
-      schedule();
+      if (seq === state.pollSeq) schedule();
     }
   }
 

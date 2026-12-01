@@ -755,9 +755,56 @@ export const layoutStyleIsolationJsRule = {
   },
 };
 
+// --- 5. architecture/motion-plays ---
+
+export const motionPlaysRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const file = relPosix(context.filename);
+    if (
+      file === "browser/runtime/dom/motion.ts" ||
+      file === "browser/runtime/dom/motion.js"
+    ) {
+      return {};
+    }
+    const allowRawPreference = file === "browser/runtime/panel/user-view.js";
+    const checkMedia = (node, value) => {
+      if (value.includes("prefers-reduced-motion")) {
+        context.report({
+          node,
+          message:
+            "Query `prefers-reduced-motion` only in `browser/runtime/dom/motion.ts`; gate runtime motion on `motionPlays()`.",
+        });
+      }
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") checkMedia(node, node.value);
+      },
+      TemplateElement(node) {
+        checkMedia(node, node.value.cooked ?? node.value.raw);
+      },
+      CallExpression(node) {
+        if (
+          !allowRawPreference &&
+          node.callee.type === "Identifier" &&
+          node.callee.name === "reducedMotion"
+        ) {
+          context.report({
+            node,
+            message:
+              "Call `motionPlays()` rather than `reducedMotion()` so pre-presentation first paint stays still.",
+          });
+        }
+      },
+    };
+  },
+};
+
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "controls-by-role": controlsByRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
   "layout-style-isolation": layoutStyleIsolationJsRule,
+  "motion-plays": motionPlaysRule,
 };

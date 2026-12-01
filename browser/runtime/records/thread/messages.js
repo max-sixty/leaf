@@ -13,11 +13,7 @@
    whoever wrote it, joining a thread view that was already presented. Opening a view
    cues nothing it already holds, and admission and later descriptor paints never replay
    the cue. The fragment is captured inertly before its first upgrade; presentation
-   waits for preparation before capturing typed authored state.
-
-   A thread's heading stays a Lit template (`threadHeading`, `viewHeading`) while the
-   floating panel, which draws it, does. */
-import { html } from "/vendor/lit.js";
+   waits for preparation before capturing typed authored state. */
 
 import { setChildren, setRenderedChildren } from "../../dom/dom-children.js";
 import {
@@ -211,7 +207,7 @@ export const messageWords = (
 
 // A thread's name in words, as search, accessible names and prose read it: its title,
 // else its opening message's words (`messageWords`). A surface clips it to its own
-// room, and one that draws the name draws `threadHeading`.
+// room, and one that draws the name draws `threadHeadingNodes`.
 export const threadName = (thread
 
 
@@ -240,17 +236,11 @@ const titlePending = (
   pageClaimed();
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
-// head line over the thread's view (`viewHeading`) do: while a title is on its way, a
-// placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
+// head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
+// a placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
 // opening words that would read as its title.
 // The opening words stay in its accessible name, after the placeholder, so a screen
 // reader still tells two pending threads apart.
-export const threadHeading = (thread                                    ) =>
-  titlePending(thread)
-    ? html`<span class="lf-thread-name-pending">Generating thread name…</span
-        ><span class="lf-quiet"> ${threadName(thread)}</span>`
-    : threadName(thread);
-
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it as it reads the rest of what the view draws, and the view draws
  *  it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */

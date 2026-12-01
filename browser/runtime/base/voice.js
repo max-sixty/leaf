@@ -5,7 +5,7 @@
    and Leaf's are set in that face's italic, as a script sets a stage direction apart
    from the lines; a seat sets only their size and leading. A word said is a part
    `{text, voice}` made here, a run of words a list of parts, and every seat draws them
-   with `voiced`, whose `data-lf-voice` the theme gives each speaker's face
+   with `voicedNodes`, whose `data-lf-voice` the theme gives each speaker's face
    (controls.css); a seat with one face for all its words, such as the field's native
    placeholder, wears the run's one voice (`voiceOf`, floating-panel.css). A
    string is said by no one: a name, such as a thread's title or a mode's, or where the
@@ -17,7 +17,6 @@
    every search box marks as Leaf's (dom/control-labels.js, `searchField`).
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
-import { html } from "/vendor/lit.js";
 
 
 // What an empty comment box says, in every box, at rest and with the caret in, in
@@ -39,7 +38,7 @@ export const saidBy = (voice       , text        )       =>
 export const agentSays = (text        ) => saidBy("agent", text);
 export const leafSays = (text        ) => saidBy("leaf", text);
 
-const runOf = (words       )                             =>
+export const runOf = (words       )                             =>
   typeof words === "string" || "voice" in words ? [words] : words;
 
 /** The words as one line reads them, for a title, the live region or a native
@@ -72,15 +71,7 @@ export function linesOf(words       )                      {
   return lines;
 }
 
-/** The words in their speakers' faces. */
-export const voiced = (words       ) =>
-  runOf(words).map((part) =>
-    typeof part === "string"
-      ? part
-      : html`<span data-lf-voice=${part.voice}>${part.text}</span>`,
-  );
-
-/** The same, drawn by an Effect UI view with its builder `h`. */
+/** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`. */
 export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>
     typeof part === "string"

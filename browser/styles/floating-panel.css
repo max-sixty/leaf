@@ -1673,7 +1673,8 @@
      list's columns too, so every line's title starts on one edge in every group. */
   .lf-fp-view:is([data-lf-route="queue"], [data-lf-route="threads"]) {
     padding-top: 0;
-    > :first-child:not(.lf-rows),
+    > :first-child:not(.lf-rows, .lf-fp-queue),
+    > .lf-fp-queue > :first-child:not(.lf-rows),
     > .lf-rows > .lf-rows-empty:first-child {
       margin-block-start: 8px;
     }

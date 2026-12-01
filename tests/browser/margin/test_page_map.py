@@ -123,7 +123,7 @@ def test_page_map_qualifies_only_duplicate_subjects_with_their_reading_region(
         "button", name="Open thread: Check this subject.", exact=True
     ).click()
     expect(dialog).to_be_hidden()
-    # A phone has no room for the rail, so the thread opens in the floating panel, the
+    # At phone width, the thread opens in the floating panel, the
     # user in its reply as in any thread the panel opens for a route naming no part.
     view = page.locator(".lf-fp-view")
     expect(

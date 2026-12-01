@@ -687,7 +687,6 @@ async function boot() {
   const goToSequence = createGoToSequence({
     doors: floatingPanel.doors,
     heldByStance: floatingPanel.heldByStance,
-    confirmAnchor: floatingPanel.stanceAnchor,
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     directDestinations: () => [
       writingResume.command,

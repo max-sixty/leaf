@@ -972,7 +972,9 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         "Control, Menu",
         "Control, On Me 0",
         "Control, Threads 0",
+        "Field, Comment on the page",
     } <= set(routes), routes
+    assert routes["Field, Comment on the page"] == "C", routes
     assert any(route.startswith("Control, Page menu") for route in routes), routes
     assert not [route for route in routes if "Go to" in route or "esc" in route], routes
     for name, heard in (
@@ -989,6 +991,7 @@ def test_go_to_names_leaf_s_own_controls_but_not_its_own_way_out(browser, serve)
         assert middle[0] > tab["x"] + 2 and middle[1] > tab["y"] + 2, (name, chip, tab)
 
     assert routes["Control, On Me 0"] == "M", routes
+    assert routes["Control, Find a thread or message"] == "/", routes
 
     page.keyboard.press("Escape")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
@@ -1339,6 +1342,62 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     expect(reply).to_have_js_property("value", "Looks good")
 
 
+def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
+    """On `g`, the floating panel's comment field wears `C`, and an open panel thread's
+    reply field enters the Go-to map so taking either unlocks the field and accepts
+    typing immediately."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
+    page = open_page(browser, url)
+
+    # In an open panel thread, the panel row holds the thread's reply field rather than
+    # the page comment field: it receives a generated Go-to hint (not `C`), and taking
+    # that hint unlocks the field and accepts typing at once.
+    open_panel_thread(page, root)
+    panel_reply = page.locator(".lf-fp-reply-outlet leaf-text")
+    expect(panel_reply).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(panel_reply).not_to_be_focused()
+
+    page.keyboard.press("g")
+    expect(page.locator(f'{CHIPS}[data-lf-hint-code="C"]')).to_have_count(0)
+    routes = heard_routes(page)
+    reply_code = next(
+        (code for label, code in routes.items() if label.startswith("Field, Reply")),
+        None,
+    )
+    assert reply_code, routes
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.type(reply_code)
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(panel_reply).to_be_focused()
+    page.keyboard.type("Fits the cache")
+    expect(panel_reply).to_have_js_property("value", "Fits the cache")
+
+    # Entering Draw mode still leaves `C` on the page comment field, and taking it
+    # through Tab + Enter exits Draw mode and focuses it.
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("g")
+    comment_chip = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]'
+    )
+    expect(comment_chip).to_be_visible()
+    for _ in range(page.locator(CHIPS).count()):
+        page.keyboard.press("Tab")
+        rendered(page)
+        if comment_chip.evaluate("(el) => el.classList.contains('lf-current')"):
+            break
+    else:
+        raise AssertionError("Comment on the page was not reached by Tab in Go to")
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+
+
 def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser, serve):
     """The map paints, Tab speaks it, and Enter activates the hint heard. The session's
     letters, walk and rereading are `tests/runtime/hint-session.test.mjs`'s."""
@@ -1357,12 +1416,12 @@ def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser,
         ),
     )
     page.keyboard.press("g")
-    # The two links and the floating panel's leaf.
-    expect(page.locator(CHIPS)).to_have_count(3)
+    # The two links, the floating panel's comment field (`C`), and its leaf (`o`).
+    expect(page.locator(CHIPS)).to_have_count(4)
     for chip in page.locator(CHIPS).all():
         expect(chip).to_be_visible()
     expect(page.locator(".lf-go-to-hints")).to_have_attribute("aria-hidden", "true")
-    expect(page.locator(".lf-live")).to_contain_text("3 visible targets")
+    expect(page.locator(".lf-live")).to_contain_text("4 visible targets")
 
     page.keyboard.press("Tab")
     first_code = address_code(page, "Link", "first")
@@ -1529,25 +1588,52 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
     assert len(edge_confirms) == 1 and edge_confirms[0]["code"] == "G"
     expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
 
-    # A chip-less Go-to mnemonic (`g p`) confirms its pressed chord clear above the
-    # floating panel's top edge, and a miss (`g` then an unused letter) surfaces in the
-    # panel field until recovery.
-    panel_top = page.locator(".lf-floating-panel").evaluate(
-        "(el) => el.getBoundingClientRect().top"
+    # The floating panel's comment field wears `C` on `g`, and `g C` confirms that chip
+    # right at its seat in the box while focusing the field.
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    comment_chip = page.locator(
+        f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]'
     )
+    expect(comment_chip).to_be_visible()
+    comment_seat = comment_chip.evaluate(
+        """(chip) => {
+          const rect = chip.getBoundingClientRect();
+          return { cx: (rect.left + rect.right) / 2, cy: (rect.top + rect.bottom) / 2 };
+        }"""
+    )
+    page.keyboard.press("Shift+C")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+    comment_confirms = page.evaluate("() => window.__lfConfirms")
+    assert len(comment_confirms) == 1 and comment_confirms[0]["code"] == "C"
+    assert abs(comment_confirms[0]["cx"] - comment_seat["cx"]) <= 1
+    assert abs(comment_confirms[0]["cy"] - comment_seat["cy"]) <= 1
+    assert [(c["text"], c["state"], c["bg"]) for c in comment_confirms[0]["caps"]] == [
+        ("C", "pressed", ok_bg)
+    ]
+    expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    # Commands with no visible chip on screen (`g p`, or `g C` while the panel is folded)
+    # leave no confirmation highlight; a miss still surfaces in the panel field until
+    # recovery.
     watch_confirm(".lf-go-to-hints")
     page.keyboard.press("g")
     expect(page.locator(".lf-fp-mode")).to_have_text("Go to")
     page.keyboard.press("p")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    chord_confirms = page.evaluate("() => window.__lfConfirms")
-    assert len(chord_confirms) == 1 and chord_confirms[0]["code"] == "g p"
-    assert chord_confirms[0]["bottom"] <= panel_top - 4
-    assert [(c["text"], c["state"], c["bg"]) for c in chord_confirms[0]["caps"]] == [
-        ("g", "pressed", ok_bg),
-        ("p", "pressed", ok_bg),
-    ]
-    expect(page.locator(".lf-go-to-hints .lf-hint-confirm")).to_have_count(0)
+    assert page.evaluate("() => window.__lfConfirms") == []
+
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
+    watch_confirm(".lf-go-to-hints")
+    page.keyboard.press("g")
+    expect(page.locator(f'{CHIPS}[data-lf-hint-code="C"]')).to_have_count(0)
+    page.keyboard.press("Shift+C")
+    expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+    assert page.evaluate("() => window.__lfConfirms") == []
+    page.keyboard.press("Escape")
 
     page.keyboard.press("g")
     page.keyboard.press("h")

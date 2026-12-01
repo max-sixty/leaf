@@ -506,32 +506,6 @@ body {
   inherits: false;
   initial-value: 0px;
 }
-/* A floating box's translation and clips paint together rather than advancing
-   independently on the compositor (runtime/dom/box-motion.js). */
-@property --lf-box-carry {
-  syntax: "<length>+ | none";
-  inherits: false;
-  initial-value: none;
-}
-@property --lf-box-cut {
-  syntax: "<length>+";
-  inherits: false;
-  initial-value: 0px 0px 0px 0px;
-}
-/* How far across and down from their places a text field draws its words, and how much
-   of its box it cuts them to from each side, while an owner's tween carries them with
-   the field's edges (annotations/composing/text-field.js, runtime/dom/box-motion.js).
-   At rest both are `none`, which leaves the words untransformed and uncut. */
-@property --lf-field-carry {
-  syntax: "<length>+ | none";
-  inherits: true;
-  initial-value: none;
-}
-@property --lf-field-cut {
-  syntax: "<length>+ | none";
-  inherits: true;
-  initial-value: none;
-}
 /* `main` has no layout until the page gives it one: a Layout class (layouts.css) or the
  * page's own CSS. Leaf sets none of its geometry, nor the body's, so a page with no
  * Layout lays out as the browser lays out any page. What stays here is what Leaf's chrome
@@ -583,9 +557,9 @@ main {
   inherits: true;
   initial-value: 0px;
 }
-/* Lengths a script reads (dom/box-motion.js reads a floating box's lift to cut its
- * surface; margin-layout.js reads the rail's hang), registered so it gets resolved
- * pixels whatever units the theme writes them in. */
+/* Lengths a script reads (thread-preview.js reads a card's shadow reach to leave room
+ * around reading-region clips; margin-layout.js reads the rail's hang), registered so it
+ * gets resolved pixels whatever units the theme writes them in. */
 @property --lf-raise-1-drop {
   syntax: "<length>";
   inherits: true;

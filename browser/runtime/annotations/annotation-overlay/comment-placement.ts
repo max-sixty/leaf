@@ -1007,12 +1007,9 @@ export function commentPlacement() {
       keeps === "top" ? height : keeps === "foot" ? 0 : own;
     // Where a solve stands a landed surface's top, in its positioning pixels from the
     // rule's line: where the line it keeps stays as far from the rule's as it landed,
-    // with what stands under that line now under it. A solve for the size the surface
-    // stood at is floating.js's, for where it would stand had it kept its size
-    // (`position`): where it landed.
+    // with what stands under that line now under it.
     const heldTop = (state: MiddlewareState, spot: HeldBox) => {
       const { scale } = measure(state);
-      if (state.middlewareData.stood) return spot.top / scale.y;
       const height = state.rects.floating.height * scale.y;
       const kept = spot.top + spot.height - underKept(spot.height, spot.under);
       return (kept + underKept(height, under?.() ?? 0) - height) / scale.y;

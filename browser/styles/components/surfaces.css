@@ -232,8 +232,7 @@ a[data-lf-external]::after,
    - a ring overlay (`.lf-ring-overlay`) for its own focus, such as a box whose
      positioned contents would paint over its outline. It wears no outline of its own
      while focused, the browser's ring included, which `:focus-visible` gives it before
-     the focus paint marks it (dom/focus.js), when a moving card reads its rings
-     (dom/box-motion.js).
+     the focus paint marks it (dom/focus.js).
    Either is a positioned box, so its ::after covers it. That ::after is at no weight
    and no height of its own: the box's own rule says how high it stacks over what the
    box holds, and where it stands when that isn't the box's edge, such as an anchor or

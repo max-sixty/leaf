@@ -2166,17 +2166,15 @@ def panel_settled(page, open=True, view=None):
     page.wait_for_function(
         """([open, view]) => {
           const host = document.querySelector('.lf-floating-panel');
-          const ground = document.querySelector('.lf-fp-ground');
           // A working indicator may keep animating while the panel has settled, and
           // a scroll-driven animation follows the scroll rather than the clock.
           const finite = (n) => n.getAnimations({subtree: true}).filter((move) =>
             move.timeline === document.timeline
             && Number.isFinite(move.effect?.getComputedTiming().endTime));
-          const moving = [host, ground].flatMap(finite);
-          for (const move of moving) move.finish();
+          for (const move of finite(host)) move.finish();
           const shown = host.dataset.lfOpen ?? null;
           return (open ? shown !== null && (!view || shown === view) : shown === null)
-            && [host, ground].every((n) => !finite(n).length)
+            && !finite(host).length
             && document.querySelector('script[data-lf-entry]')
               .lfRenderingState().updatesSettled;
         }""",

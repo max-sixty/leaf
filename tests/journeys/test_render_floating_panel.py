@@ -9,11 +9,10 @@ from browser.test_render_floating_panel import (
     ROW_CENTRES,
     SEATS,
     field,
-    finish_held,
+    finish_panel_transitions,
     floating,
-    has_held_motion,
-    held_motion,
-    hold_motion,
+    has_css_height_transition,
+    pause_panel_transitions,
     risen,
     settled,
 )
@@ -776,14 +775,13 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     expect(child.locator(panel_view("threads"))).to_have_count(0)
 
 
-def test_more_room_over_a_scrolled_draft_carries_its_words_and_backspace_lands_at_once(
+def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_once(
     browser, serve
 ):
-    """A draft past the field's cap scrolls inside it. Clicking More room lets the draft
-    stop scrolling, keeping the lines still shown where they stood on the tween's first
-    frame before gliding them into place, and a second layout change mid-tween carries on
-    what remains of that scroll. Removing lines below the cap by Backspace lands in one
-    frame with no tween, so active editing never drifts."""
+    """A draft past the field's cap scrolls inside it. Clicking More room animates the
+    panel card's height so the draft stops scrolling, and pasting an image mid-motion
+    completes cleanly. Removing lines below the cap by Backspace lands in one frame with
+    no tween, so active editing never drifts."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -797,28 +795,11 @@ def test_more_room_over_a_scrolled_draft_carries_its_words_and_backspace_lands_a
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(f"Line {extra}")
     settled(page)
-    shown = f"Line {lines}"
-    where = """(host, words) => [...window.editorRoots.get(host).querySelectorAll('.cm-line')]
-      .find((line) => line.textContent === words).getBoundingClientRect().top"""
-    stood = field(page).evaluate(where, shown)
-    hold_motion(page)
     page.locator(".lf-fp-expand").click()
-    held_motion(page)
+    pause_panel_transitions(page)
     assert field(page).evaluate("box => box.scrollHeight <= box.clientHeight")
-    assert field(page).evaluate(where, shown) == pytest.approx(stood, abs=1)
-    # Advance halfway through the More room tween and paste an image above the field: the
-    # remaining scroll carry continues from where the words were drawn mid-tween.
-    page.evaluate(
-        "() => __lfHeld.filter(motion => motion.playState !== 'idle')"
-        ".forEach(motion => { motion.currentTime = motion.effect.getTiming().duration / 2; })"
-    )
-    mid = field(page).evaluate(where, shown)
-    assert mid == pytest.approx(stood, abs=1)
-    page.evaluate("() => { __lfHeld.length = 0; }")
     paste_image(field(page), solid_png(40, 30, (255, 128, 64)))
-    held_motion(page)
-    assert field(page).evaluate(where, shown) == pytest.approx(mid, abs=1)
-    finish_held(page)
+    finish_panel_transitions(page)
     # Collapse back to the capped height and verify Backspace below cap starts no tween.
     page.locator(".lf-fp-expand").click()
     settled(page)
@@ -826,7 +807,6 @@ def test_more_room_over_a_scrolled_draft_carries_its_words_and_backspace_lands_a
     page.keyboard.press("ControlOrMeta+End")
     settled(page)
     assert field(page).evaluate("box => box.scrollTop > 40")
-    hold_motion(page)
     for _ in range(7):
         page.keyboard.press("Shift+ArrowUp")
     page.keyboard.press("Backspace")
@@ -835,8 +815,7 @@ def test_more_room_over_a_scrolled_draft_carries_its_words_and_backspace_lands_a
         " <= document.querySelector('.lf-fp-field leaf-text').clientHeight"
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    assert not has_held_motion(page)
-    finish_held(page)
+    assert not has_css_height_transition(page)
 
 
 def test_a_thread_s_keys_answer_in_its_view(browser, serve):

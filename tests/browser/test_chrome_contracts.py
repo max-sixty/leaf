@@ -51,7 +51,6 @@ from render_harness import (
     write,
 )
 
-from browser.test_render_floating_panel import finish_held, held_motion, hold_motion
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
@@ -827,19 +826,12 @@ def test_a_caret_is_drawn_at_a_lines_end_and_after_a_list_bullet(
             wrapped,
         )
         # Adding and removing a blank line keeps the box's top and start edges fixed
-        # while the foot closes up over the tween, with the caret at the column's end.
+        # and lands in one frame, with the caret at the column's end.
         page.keyboard.press("Shift+Enter")
         rendered(page)
-        hold_motion(page)
         page.keyboard.press("Backspace")
         rendered(page)
-        held_motion(page, ".lf-fab-ground")
-        # Read the final moving frame, before cleanup restores the field's resting clip.
-        page.evaluate("""() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => {
-          a.currentTime = Number(a.effect.getTiming().duration) - 0.01;
-        })""")
         assert field.evaluate(CARET_ROOM) >= 1
-        finish_held(page)
         # Check the last ink at a narrow allocation too. A trailing pre-wrap space can
         # hang outside the line: its Range box is not the native caret's painted box,
         # which Chromium pulls back inside the line. Read before that space instead.

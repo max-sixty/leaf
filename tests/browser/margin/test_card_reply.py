@@ -643,14 +643,9 @@ def test_a_margin_reply_send_shows_the_sent_turn(browser, serve, place):
     assert reading["shown"], reading
 
 
-# Where the card's outline, its head row and each turn are drawn now: the outline as its
-# surface's ring is cut (dom/box-motion.js), the rest by their boxes.
+# Where the card's outline, its head row and each turn are drawn now.
 CARD_DRAWN = """card => {
-  const ring = card.querySelector('.lf-margin-preview-ground > .lf-box-ring');
-  const ground = card.querySelector('.lf-margin-preview-ground');
-  const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
-  return [cut ? ground.getBoundingClientRect().top + Number(cut[1])
-              : card.getBoundingClientRect().top,
+  return [card.querySelector('.lf-margin-preview-card').getBoundingClientRect().top,
           card.querySelector('.lf-margin-thread-controls').getBoundingClientRect().top,
           ...[...card.querySelectorAll('.lf-thread-transcript > .lf-msg')]
             .map(turn => turn.getBoundingClientRect().top)];
@@ -683,14 +678,13 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     ring_state = preview.evaluate(
         """card => {
             const field = card.querySelector('.lf-compose-field');
-            const ring = card.querySelector('.lf-box-moving-ring');
-            const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
+            const face = card.querySelector('.lf-margin-preview-card');
             return {
                 fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
                 fieldOutlineHeld: field?.getAnimations().some(
                     a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
                 ),
-                ringTop: cut ? Math.round(ring.getBoundingClientRect().top + Number(cut[1])) : null,
+                cardTop: Math.round(face.getBoundingClientRect().top),
             };
         }"""
     )
@@ -699,7 +693,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     rest = preview.evaluate(CARD_DRAWN)
     assert ring_state["fieldMarked"] is False, ring_state
     assert ring_state["fieldOutlineHeld"] is False, ring_state
-    assert ring_state["ringTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
+    assert ring_state["cardTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
     assert drawn[:3] == pytest.approx(stood, abs=1), (stood, drawn)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)
@@ -707,13 +701,10 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
 
 # Where a card's outline, its head row, each turn and each turn's name are drawn now.
 FULL_CARD_DRAWN = """card => {
-  const ring = card.querySelector('.lf-margin-preview-ground > .lf-box-ring');
-  const ground = card.querySelector('.lf-margin-preview-ground');
-  const cut = getComputedStyle(ring).clipPath.match(/inset\\(([-\\d.]+)px/);
   const tops = (selector) => [...card.querySelectorAll(selector)]
     .map(node => node.getBoundingClientRect().top);
   return {
-    outline: ground.getBoundingClientRect().top + Number(cut?.[1] ?? 0),
+    outline: card.querySelector('.lf-margin-preview-card').getBoundingClientRect().top,
     controls: tops('.lf-margin-thread-controls')[0],
     turns: tops('.lf-thread-transcript > .lf-msg'),
     names: tops('.lf-thread-transcript .lf-msg-head'),
@@ -751,27 +742,17 @@ def sending_from_a_full_card(browser, serve):
 
 
 def test_a_send_from_a_full_card_rides_its_turns_and_names_up(browser, serve):
-    """A send from a card at its cap scrolls its transcript to the new turn, which the
-    card presents as the turns riding up together. At the first frame every turn and
-    every name stands where it stood, and the outline and head row stay put; at rest
-    the turns have all moved up one shared
-    distance and the transcript stands at its end."""
+    """A send from a card at its cap keeps the card's outline and head row steady while
+    scrolling its transcript cleanly to the new turn, moving prior turns up together."""
     page, preview, transcript, stood = sending_from_a_full_card(browser, serve)
-    drawn = preview.evaluate(FULL_CARD_DRAWN)
     page.evaluate("() => window.__lfHeld.splice(0).forEach(motion => motion.finish())")
     page.wait_for_function(CARD_AT_REST)
     rest = preview.evaluate(FULL_CARD_DRAWN)
     for part in ("outline", "controls"):
-        assert drawn[part] == pytest.approx(stood[part], abs=1), (part, stood, drawn)
-    for part in ("turns", "names"):
-        assert drawn[part][:3] == pytest.approx(stood[part], abs=1), (
-            part,
-            stood,
-            drawn,
-        )
-    rode = [d - r for d, r in zip(drawn["turns"], rest["turns"], strict=True)]
-    assert min(rode) > 10, f"the turns did not ride: {rode}"
-    assert max(rode) - min(rode) < 1, f"the turns came apart: {rode}"
+        assert rest[part] == pytest.approx(stood[part], abs=1), (part, stood, rest)
+    moved = [s - r for s, r in zip(stood["turns"], rest["turns"][:3], strict=True)]
+    assert min(moved) > 10, f"the turns did not move up: {moved}"
+    assert max(moved) - min(moved) < 1, f"the turns came apart: {moved}"
     assert transcript.evaluate(
         "list => list.scrollHeight - list.clientHeight - list.scrollTop < 2"
     )
@@ -901,11 +882,12 @@ def test_a_press_on_a_moving_card_reaches_what_it_aims_at(browser, serve):
     expect(preview).to_be_visible()
     editor = text_field(preview, name="Reply", exact=True)
     editor.click()
-    write(editor, "A first line.\n")
+    write(editor, "A first line.\nAnd a second line.")
     rendered(page)
     page.evaluate("() => {" + HOLD_MOTION + "}")
-    # The line given up shrinks the card over the tween.
-    page.keyboard.press("Backspace")
+    # Sending grows the card over its height animation.
+    with sending(page, "the reply"):
+        editor.press("Enter")
     page.wait_for_function("() => window.__lfHeld.some(m => m.playState !== 'idle')")
     close = preview.locator(".lf-margin-preview-close").bounding_box()
     page.mouse.click(close["x"] + close["width"] / 2, close["y"] + close["height"] / 2)
@@ -2968,10 +2950,10 @@ def _hold_card_motion(page):
 
 
 def _has_held_card_motion(page):
-    """Whether any held motion currently targets the margin card's ground."""
+    """Whether any held motion currently targets the margin card's face."""
     return page.evaluate(
         "() => __lfHeld.some("
-        "motion => motion.effect?.target?.matches?.('.lf-margin-preview-ground'))"
+        "motion => motion.effect?.target?.matches?.('.lf-margin-preview-card'))"
     )
 
 

@@ -1019,7 +1019,7 @@ export function createCompositionInputs({
     // Attaching is the user coming back to the box, as an edit is. The upload and the
     // thumbnail it ends in belong to the rendering of the gesture that attached them
     // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
-    // user's own change rather than for news (dom/box-motion.js, "Whose change it is").
+    // user's own change rather than for news.
     sync.addMedia = async (images                 ) => {
       if (images.length) passErrorsAt(ta);
       if (!images.length || sending || uploading || held()) return false;

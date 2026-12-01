@@ -10,7 +10,6 @@ import pytest
 from interact_support import PLUGIN_ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HOLD_MOTION,
     PANEL_PAGE,
     THREAD_DIFF_PAGE,
     live_url,
@@ -387,10 +386,9 @@ def test_a_head_s_words_take_its_controls_room_while_they_hide(
 
 
 def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, serve):
-    """The last translated frame and rest keep Copy on the message's head line, ending
-    where the card's own controls end (annotation-chrome.css, `--lf-margin-symbol-end`),
-    less the transcript's scrollbar: where scrollbars take room, the reply makes the
-    transcript scroll and its bar stands between the message and the card's edge."""
+    """During and after a margin reply send, Copy stays on the message's head line,
+    ending where the card's own controls end (annotation-chrome.css,
+    `--lf-margin-symbol-end`), less the transcript's scrollbar."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Opening turn.", {"section": "how-store"})
     append_agent_reply(serve.page_dir, root, "A reply with words to copy. " * 8)
@@ -401,22 +399,11 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
     page.keyboard.press("c")
     page.keyboard.type("One more turn.")
     rendered(page)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     pending = []
     page.route("**/api/event", lambda route: pending.append(route))
     try:
         page.keyboard.press("ControlOrMeta+Enter")
         holding(page, pending, 1, "the margin reply")
-        page.wait_for_function(
-            """() => __lfHeld.some(a => a.playState !== 'idle' &&
-              a.effect.target.matches('.lf-msg[data-lf-author=agent]') &&
-              a.effect.getKeyframes().some(k => '--lf-box-carry' in k))"""
-        )
-        page.evaluate(
-            """() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => {
-              a.currentTime = a.effect.getComputedTiming().endTime - 0.01;
-            })"""
-        )
         message = page.locator(".lf-margin-preview .lf-msg[data-lf-author=agent]")
         edges = """m => {
           const box = m.getBoundingClientRect();
@@ -435,9 +422,8 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
         moving = message.evaluate(edges)
         assert moving["top"] == pytest.approx(0, abs=1), moving
         assert moving["right"] == pytest.approx(moving["cardEnd"], abs=1), moving
-        page.evaluate(
-            "() => __lfHeld.slice().filter(a => a.playState !== 'idle')"
-            ".forEach(a => a.finish())"
+        page.wait_for_function(
+            "() => !document.querySelector('.lf-margin-preview-card').getAnimations().length"
         )
         rendered(page)
         assert message.evaluate(edges) == pytest.approx(moving, abs=1)

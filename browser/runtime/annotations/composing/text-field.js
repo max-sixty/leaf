@@ -252,25 +252,10 @@ sheet.replaceSync(`
      against. Both layers share one grid cell, inside the host's padding. */
   .lf-field { display: grid; }
   .lf-field > * { grid-area: 1 / 1; min-width: 0; }
-  /* An owner moving the field's edges can carry the words from where they were with
-     them, by the host's --lf-field-carry, and cut them to the box it draws growing, by
-     --lf-field-cut (base.css): a transform and a cut that move neither the field nor
-     its layout. The field's content box cuts off what the field doesn't hold yet,
-     such as a new line and its caret, and keeps the travel from widening the host's
-     scrolling. A cut naming none is invalid, which leaves the words uncut. The clip
-     reaches 2px past that box, the caret's width at a line's end: Firefox paints the
-     caret from its offset onward and pulls it inside only a scroll container, so a
-     caret after a line that fills the box, as a trailing space can, would be
-     cut away whole. Words an owner carries past the box's edge, as a field stopping its
-     scroll carries them, need more: it sets --lf-field-reach as far as they travel, and
-     stops the host scrolling meanwhile. Chrome refuses calc() here, so the reach
-     replaces the caret's margin rather than adding to it, so the owner keeps at
-     least 2px there and at the moving content's inline clip edges. */
-  .lf-field { overflow: clip; overflow-clip-margin: var(--lf-field-reach, 2px); }
-  .lf-field > * {
-    translate: var(--lf-field-carry);
-    clip-path: inset(var(--lf-field-cut));
-  }
+  /* The field's content box clips overflow with a 2px margin for the caret at a line's
+     end: Firefox paints the caret from its offset onward and pulls it inside only a
+     scroll container, so a caret after a full line would otherwise be clipped away. */
+  .lf-field { overflow: clip; overflow-clip-margin: 2px; }
   /* The placeholder is one line that never widens the box — a response bar sizes to the
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
@@ -620,12 +605,6 @@ class LeafText extends HTMLElement {
   // is taller than a row, so a row above that ran to the edge hid it beside a short
   // last row, and a new empty line brought it back.
   //
-  // The reading answers for the words where layout puts them. A box resize that carries
-  // the words (`--lf-field-carry`), such as More room opening over a draft, runs during
-  // the field's measure pass, so the square is read where the carry draws it, beside the
-  // words it carries. Rejected: reading the words as drawn, which nothing reads again
-  // when the tween ends.
-  //
   // The key a box stands before its action is read on the same row, across the wider
   // `--lf-field-key-corner`, which holds the square.
   #cornerTaken(module             , view            , style                     ) {
@@ -636,15 +615,7 @@ class LeafText extends HTMLElement {
       Number.parseFloat(style.getPropertyValue("--lf-field-key-corner")) || 0,
     );
     const { scaleX, scaleY } = view;
-    const carry = style.getPropertyValue("--lf-field-carry").trim();
-    const [dx = 0, dy = 0] =
-      carry === "none" ? [] : carry.split(/\s+/).map(Number.parseFloat);
-    const at = this.getBoundingClientRect();
-    const box = {
-      left: at.left + dx * scaleX,
-      right: at.right + dx * scaleX,
-      bottom: at.bottom + dy * scaleY,
-    };
+    const box = this.getBoundingClientRect();
     const rtl = style.direction === "rtl";
     // The span `width` wide in from the field's trailing edge.
     const span = (width        ) =>

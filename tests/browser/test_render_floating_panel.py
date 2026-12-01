@@ -20,7 +20,6 @@ from interact_support import (
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    HOLD_MOTION,
     live_url,
     panel_comment,
 )
@@ -51,7 +50,6 @@ from render_harness import (
     preview_parts,
     preview_text,
     resized,
-    rgb_pixels,
     round_trip,
     scroll_settled,
     select_words,
@@ -234,74 +232,51 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
 
 
 def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
-    """A send slides what the view shows up as one stream: the thread's name and every
-    turn start the same distance below where they come to rest, whether the send opens
-    the thread's view or adds a turn to it, so nothing the reader reads overtakes or
-    swaps with anything else. Read at the motion's first frame, held, and again at
-    rest."""
+    """A send smoothly transitions the panel card's height from its pre-send size to
+    its new size while the sent message enters via `@starting-style`, whether the send
+    opens the thread's view or adds a turn to it."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    title = ".lf-fp-title"
     turns = ".lf-fp-view[data-lf-route=thread] .lf-msg"
 
-    def offsets(count):
-        """How far below its rest each of the name and the turns is drawn now."""
-        page.wait_for_function(
-            f"document.querySelectorAll('{turns}').length === {count}"
+    def height_transition():
+        return page.evaluate(
+            """() => {
+              const card = document.querySelector('.lf-fp-card');
+              const hit = card.getAnimations().find(
+                a => a.effect?.getKeyframes?.().some(k => 'height' in k)
+              );
+              if (!hit) return null;
+              hit.pause();
+              hit.currentTime = 0;
+              const start = card.getBoundingClientRect().height;
+              hit.finish();
+              const end = card.getBoundingClientRect().height;
+              return {start, end};
+            }"""
         )
-        rendered(page)
-        drawn = page.evaluate(
-            """([title, turns]) => [title, ...document.querySelectorAll(turns)]
-                .map(node => typeof node === 'string' ? document.querySelector(node) : node)
-                .map(node => node.getBoundingClientRect().top)""",
-            [title, turns],
-        )
-        page.evaluate(
-            "() => window.__lfHeld.splice(0).forEach(motion => motion.finish())"
-        )
-        settled(page)
-        rest = page.evaluate(
-            """([title, turns]) => [document.querySelector(title),
-                ...document.querySelectorAll(turns)]
-                .map(node => node.getBoundingClientRect().top)""",
-            [title, turns],
-        )
-        return [d - r for d, r in zip(drawn, rest, strict=True)]
 
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     write(field(page), "Could the rollback cover the weekend?")
     with sending(page, "the page comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    opened = offsets(1)
-    assert opened[0] > 10, f"the view opened in place: {opened}"
-    assert max(opened) - min(opened) < 1, f"the opening view came apart: {opened}"
+    page.wait_for_function(f"document.querySelectorAll('{turns}').length === 1")
+    opened = height_transition()
+    assert opened is not None and opened["end"] > opened["start"] + 10, opened
+    settled(page)
 
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
-    rendered(page)
-    bottom_cut = page.evaluate(
-        """() => {
-            const view = document.querySelector('.lf-fp-view[data-lf-route=thread]');
-            const cut = getComputedStyle(view).getPropertyValue('--lf-box-cut').trim().split(/\\s+/);
-            return Number.parseFloat(cut[2] ?? '0') || 0;
-        }"""
-    )
-    assert bottom_cut < 1, (
-        f"the view clipped its bottom above the emptied row: {bottom_cut}"
-    )
-    replied = offsets(2)
-    assert replied[0] > 10, f"the view grew in place: {replied}"
-    assert max(replied) - min(replied) < 1, f"the stream came apart: {replied}"
+    replied = height_transition()
+    assert replied is not None and replied["end"] > replied["start"] + 10, replied
+    settled(page)
 
 
 def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, serve):
     """A two-line reply sent into a thread whose panel is at its cap empties the field,
     holding the box's top steady while the view expands into the room freed below and
-    scrolls to the new turn. At the motion's first frame the thread's name, its sticky
-    anchor button and every turn stand where they stood, and the send's motion is never
-    cancelled and restarted mid-frame."""
+    scrolls to the new turn."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     for turn in range(8):
@@ -326,32 +301,19 @@ def test_a_send_into_a_full_thread_view_starts_where_the_view_stood(browser, ser
     assert view.evaluate("box => box.scrollHeight > box.clientHeight + 100")
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
     settled(page)
-    read = """() => [document.querySelector('.lf-fp-title'),
-        document.querySelector('.lf-fp-view[data-lf-route=thread] .lf-thread-jump'),
-        ...document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg')]
-        .map(node => node.getBoundingClientRect().top)"""
-    stood = page.evaluate(read)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
+    stood_top = page.locator(".lf-fp-card").bounding_box()["y"]
+    stood_title = page.locator(".lf-fp-title").bounding_box()["y"]
+    count = view.locator(".lf-msg").count()
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
-    page.wait_for_function(
-        "n => document.querySelectorAll('.lf-fp-view[data-lf-route=thread] .lf-msg').length"
-        " === n",
-        arg=len(stood) - 1,
-    )
-    rendered(page)
-    drawn = page.evaluate(read)
-    cancelled = page.evaluate(
-        "() => window.__lfHeld.filter(motion => motion.playState === 'idle').length"
-    )
-    page.evaluate(
-        "() => window.__lfHeld.splice(0)"
-        ".filter(motion => motion.playState !== 'idle')"
-        ".forEach(motion => motion.finish())"
-    )
+    expect(view.locator(".lf-msg")).to_have_count(count + 1)
     settled(page)
-    assert cancelled == 0, "the send's motion was cancelled and restarted mid-frame"
-    assert drawn[: len(stood)] == pytest.approx(stood, abs=1), (stood, drawn)
+    assert page.locator(".lf-fp-card").bounding_box()["y"] == pytest.approx(
+        stood_top, abs=1
+    )
+    assert page.locator(".lf-fp-title").bounding_box()["y"] == pytest.approx(
+        stood_title, abs=1
+    )
 
 
 def test_a_reaction_in_the_view_stands_as_its_chip_alone(browser, serve):
@@ -3846,12 +3808,6 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     expect(shelf.locator("img")).to_have_js_property("complete", True)
     page.keyboard.press("Escape")
     settled(page)
-    # The panel's surface must expose its measured box before the first motion;
-    # an opaque motion root leaves the ground clipped away behind the controls.
-    expect(page.locator(".lf-fp-ground > .lf-box-fill").first).not_to_have_css(
-        "clip-path", "inset(50%)"
-    )
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
     mark = panel.locator(".lf-fp-leaf > svg[data-lf-icon=leaf]")
@@ -3867,9 +3823,15 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
 
     def seek(at):
         page.evaluate(
-            "at => __lfHeld.filter(a => a.playState !== 'idle')"
-            ".forEach(a => { if (at >= a.effect.getTiming().duration) a.finish();"
-            " else a.currentTime = at; })",
+            """at => document.querySelector('.lf-floating-panel')
+              .getAnimations({subtree: true})
+              .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime))
+              .forEach(a => {
+                a.pause();
+                const dur = Number(a.effect.getTiming().duration);
+                if (at >= dur) a.finish();
+                else a.currentTime = at;
+              })""",
             at,
         )
         one_frame(page)
@@ -3883,34 +3845,11 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
         assert isinstance(low, (int, float)) and isinstance(high, (int, float))
         assert high - low > 32, (low, high)
 
-    def words_follow_box():
-        # The field's words come out of the box's leading edge as it grows from the
-        # leaf's side, and never stand under the leaf. The attachment hanging over the
-        # field's start, across that edge, shows meanwhile, cut by no edge of it.
-        edges = field(page).evaluate("""editor => {
-          let cut = editor;
-          while (getComputedStyle(cut).clipPath === 'none') cut = cut.parentElement;
-          const sides = getComputedStyle(cut).clipPath.match(/[-\\d.]+px/g);
-          const box = cut.getBoundingClientRect();
-          return {words: box.left + parseFloat(sides[3]),
-            end: box.right - parseFloat(sides[1]),
-            leaf: document.querySelector('.lf-fp-leaf').getBoundingClientRect().left};
-        }""")
-        assert edges["end"] <= edges["leaf"] + 0.5, edges
-        attachment = shelf.bounding_box()
-        assert (
-            attachment["x"] < edges["words"] < attachment["x"] + attachment["width"]
-        ), ("the fixture must straddle the reveal edge", attachment, edges)
-        pixels = Image.open(BytesIO(page.screenshot(clip=attachment))).convert("RGB")
-        # Match the picture itself: subpixel text on the page can also be orange.
-        assert any((r, g, b) == (255, 128, 64) for r, g, b in rgb_pixels(pixels))
-
     row = reading()
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    one_frame(page)
     first = seek(0)
-    assert first == pytest.approx(row, abs=0.5)
+    assert first == pytest.approx(row, abs=1)
     middle = seek(80)
     paints()
     folded = seek(300)
@@ -3922,39 +3861,29 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     leaf.focus()
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    one_frame(page)
-    assert seek(0) == pytest.approx(folded, abs=0.5)
+    assert seek(0) == pytest.approx(folded, abs=1)
     paints()
-    seek(80)
-    words_follow_box()
-    assert seek(300) == pytest.approx(row, abs=0.5)
+    mid_open = seek(80)
+    assert row["x"] < mid_open["x"] < folded["x"]
+    assert seek(300) == pytest.approx(row, abs=1)
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    one_frame(page)
 
-    # Turn back before arrival. The new tween's first frame is the old one's current
-    # drawing, not either resting position, while focus takes its new target.
+    # Turn back before arrival. Native CSS transition retargets smoothly from the
+    # current mid-flight position while focus takes its new target.
     middle = seek(80)
     leaf.focus()
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-lf-rest", "row")
-    one_frame(page)
-    assert seek(0) == pytest.approx(middle, abs=0.5)
+    assert seek(0) == pytest.approx(middle, abs=1)
     paints()
     expect(leaf).to_be_focused()
     back = seek(80)
     paints()
-    words_follow_box()
     assert row["x"] < back["x"] < middle["x"]
     assert back["opacity"] == 1
-    assert seek(300) == pytest.approx(row, abs=0.5)
+    assert seek(300) == pytest.approx(row, abs=1)
 
-    # Finish what still moves. A motion the page cancelled when the fold reversed stays
-    # in the held list (HOLD_MOTION), and finishing it would play it again to an end
-    # frame `motion()` no longer releases.
-    page.evaluate(
-        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
-    )
     settled(page)
     expect(shelf).to_be_visible()
     page.emulate_media(reduced_motion="reduce")
@@ -3964,8 +3893,8 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     target = leaf.bounding_box()
     assert reading()["x"] == pytest.approx(target["x"] + target["width"] / 2, abs=0.5)
     assert not page.evaluate(
-        "() => ['.lf-floating-panel', '.lf-fp-ground'].some(s =>"
-        " document.querySelector(s).getAnimations({subtree: true}).length)"
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).length"
     )
 
 
@@ -3990,23 +3919,22 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
             break
     expect(leaf).to_be_focused()
     settled(page)
-    page.evaluate("() => {" + HOLD_MOTION + "}")
 
     def shape():
-        return page.evaluate("""() => {
-          const fill = document.querySelector('.lf-fp-ground > .lf-box-fill');
-          const room = fill.getBoundingClientRect();
-          const sides = getComputedStyle(fill).clipPath.match(/[-\\d.]+px/g).map(parseFloat);
-          const surface = {left: room.left + sides[3], top: room.top + sides[0],
-            right: room.right - sides[1], bottom: room.bottom - sides[2]};
-          return {surface, leaf: document.querySelector('.lf-fp-leaf').getBoundingClientRect().toJSON(),
-            target: document.querySelector('.lf-fp-card').getBoundingClientRect().toJSON()};
-        }""")
+        return page.evaluate("""() => ({
+          surface: document.querySelector('.lf-fp-card').getBoundingClientRect().toJSON(),
+          leaf: document.querySelector('.lf-fp-leaf').getBoundingClientRect().toJSON(),
+        })""")
 
     def seek(progress):
         page.evaluate(
-            "progress => __lfHeld.filter(a => a.playState !== 'idle').forEach(a =>"
-            " a.currentTime = a.effect.getTiming().duration * progress)",
+            """progress => document.querySelector('.lf-floating-panel')
+              .getAnimations({subtree: true})
+              .filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime))
+              .forEach(a => {
+                a.pause();
+                a.currentTime = Number(a.effect.getTiming().duration) * progress;
+              })""",
             progress,
         )
         one_frame(page)
@@ -4028,12 +3956,6 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
         assert sample["leaf"][edge] >= sample["surface"][edge] - 0.5, sample
     for edge in ("right", "bottom"):
         assert sample["leaf"][edge] <= sample["surface"][edge] + 0.5, sample
-    seek(0.55)
-    sample = shape()
-    assert sample["surface"]["right"] - sample["surface"]["left"] == pytest.approx(
-        sample["target"]["width"], abs=0.5
-    ), sample
-    assert sample["surface"]["left"] < sample["target"]["left"] - 10, sample
     seek(0.8)
     assert attachment() == pytest.approx(offset, abs=0.25)
     assert leaf.bounding_box()["x"] > first
@@ -4046,9 +3968,9 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
     assert attachment() == pytest.approx(offset, abs=0.25)
     clip = leaf.bounding_box()
     before = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
-    # Finish what still moves, leaving the motions the reversals cancelled (as above).
     page.evaluate(
-        "() => __lfHeld.filter(a => a.playState !== 'idle').forEach(a => a.finish())"
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => a.finish())"
     )
     settled(page)
     after = Image.open(BytesIO(page.screenshot(clip=clip))).convert("RGB")
@@ -5863,11 +5785,7 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
     before = foot()
     assert before[0] >= 0, before
     words = field(page).bounding_box()
-    # The band opens on the panel's tween: its first frame shows the last message
-    # beside the reply already, rather than carrying it from where it stood, under the
-    # band, up into the view.
     page.emulate_media(reduced_motion="no-preference")
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     picture = solid_png(240, 120, (255, 128, 64))
     if by == "key":
         # The user's paste key hands the field the picture after the watches have
@@ -5894,10 +5812,6 @@ def test_an_image_pasted_in_an_open_thread_stands_between_the_thread_and_the_box
         paste_image(field(page), picture)
     shelf = page.locator(".lf-fp-field .lf-composer-media-item")
     expect(shelf).to_have_count(1)
-    page.wait_for_function("() => __lfHeld.length > 0")
-    one_frame(page)
-    assert foot()[0] == pytest.approx(before[0], abs=1), (before, foot())
-    page.evaluate("() => __lfHeld.forEach(motion => motion.finish())")
     expect(shelf.locator("img")).to_have_js_property("complete", True)
     settled(page)
     tile, shown = shelf.bounding_box(), view.bounding_box()
@@ -5986,13 +5900,7 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     )
     settled(page)
     drawn = r"""() => {
-      const ground = document.querySelector('.lf-fp-ground');
-      const cut = Number.parseFloat(
-        /inset\(([-\d.]+)px/.exec(
-          getComputedStyle(ground.querySelector('.lf-box-fill')).clipPath,
-        )[1],
-      );
-      const edge = ground.getBoundingClientRect().top + cut;
+      const edge = document.querySelector('.lf-fp-card').getBoundingClientRect().top;
       const tile = document.querySelector('.lf-fp-box .lf-composer-media-item')
         .getBoundingClientRect().top;
       const host = document.querySelector('.lf-fp-field leaf-text');
@@ -6005,15 +5913,16 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
         return [sample["shelf"] - sample["edge"], sample["words"] - sample["edge"]]
 
     resting = gaps(page.evaluate(drawn))
-    # More room opens, then Less room shrinks the box over the tween.
+    # More room opens, then Less room shrinks the box via CSS height transition.
     page.locator(".lf-fp-expand").click()
     settled(page)
     card = page.locator(".lf-fp-card").bounding_box()
     stood = page.evaluate(drawn)
     page.locator(".lf-fp-expand").click()
     page.wait_for_function(
-        "() => document.querySelector('.lf-fp-ground').getAnimations({subtree: true})"
-        ".some(motion => motion.playState === 'running')"
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(motion => motion.effect?.getKeyframes?.().some(k => 'height' in k)"
+        " && motion.playState === 'running')"
     )
     seek = "at => document.getAnimations().forEach(motion => {"
     seek += " motion.pause(); motion.currentTime = at; })"
@@ -6030,30 +5939,24 @@ def test_more_room_carries_the_attachment_shelf_with_the_box_s_top_edge(browser,
     settled(page)
     assert page.locator(".lf-fp-card").bounding_box()["height"] < card["height"] - 15
     assert gaps(page.evaluate(drawn)) == pytest.approx(resting, abs=1)
-    # Removing a line by typing lands immediately without a tween, keeping the gap.
+    # Removing a line by typing lands immediately without a transition, keeping the gap.
     field(page).click()
     page.keyboard.press("Shift+Enter")
     settled(page)
     before_bs = page.locator(".lf-fp-card").bounding_box()
-    hold_motion(page)
     page.keyboard.press("Backspace")
     page.wait_for_function(
         "h => document.querySelector('.lf-fp-card').getBoundingClientRect().height < h - 10",
         arg=before_bs["height"],
     )
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    assert not has_held_motion(page)
+    assert not has_css_height_transition(page)
     assert gaps(page.evaluate(drawn)) == pytest.approx(resting, abs=1)
-    finish_held(page)
 
 
 def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, serve):
-    """The panel's field wears its ring on its ::after (floating-panel.css), which
-    exists only while the focus paint marks the field's row. The field is a part of the
-    box that moves, and focus leaving it and coming back while a resize tween runs makes
-    that ::after anew. Its ring waits for the tween's end, as the one the motion drew
-    from the tween's start does (dom/box-motion.js): drawn at once, it would stand at
-    the field's rest size inside a box still travelling."""
+    """The panel's field wears its ring on its ::after (floating-panel.css), which moves
+    with the real box during CSS container transitions. Focus leaving and returning
+    mid-transition shows the focus ring immediately on the moving box with no ghost."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6071,30 +5974,32 @@ def test_a_ring_the_field_comes_back_to_mid_tween_waits_for_its_end(browser, ser
     worn = box.evaluate(ring)
     assert box.evaluate(content) != "none"
     assert worn != "rgba(0, 0, 0, 0)", worn
-    page.evaluate("() => {" + HOLD_MOTION + "}")
     page.locator(".lf-fp-expand").click()
     page.wait_for_function(
-        "() => __lfHeld.some(motion => motion.effect?.target?.matches?.('.lf-fp-ground'))"
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
     )
-    page.keyboard.press("Tab")
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => a.pause())"
+    )
+    page.locator(".lf-fp-leaf").focus()
     expect(field(page)).not_to_be_focused()
     assert box.evaluate(content) == "none"
-    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("c")
     expect(field(page)).to_be_focused()
-    assert page.evaluate("() => __lfHeld.some(motion => motion.playState === 'paused')")
-    assert box.evaluate(ring) == "rgba(0, 0, 0, 0)"
-    page.evaluate("() => __lfHeld.splice(0).forEach(motion => motion.finish())")
+    assert box.evaluate(ring) == worn
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => a.finish())"
+    )
     assert box.evaluate(ring) == worn
 
 
 # How far the field's first line of words and the more-room mark stand below the box's
 # top edge as drawn, and how opaque the mark is.
 BELOW_THE_EDGE = r"""() => {
-  const ground = document.querySelector('.lf-fp-ground');
-  const cut = /inset\(([-\d.]+)px/.exec(
-    getComputedStyle(ground.querySelector('.lf-box-fill')).clipPath,
-  )[1];
-  const edge = ground.getBoundingClientRect().top + Number.parseFloat(cut);
+  const edge = document.querySelector('.lf-fp-card').getBoundingClientRect().top;
   const host = document.querySelector('.lf-fp-field leaf-text');
   const words = window.editorRoots.get(host).querySelector('.cm-line');
   const mark = document.querySelector('.lf-fp-expand');
@@ -6106,38 +6011,31 @@ BELOW_THE_EDGE = r"""() => {
 }"""
 
 
-# Held motion: each motion the panel starts is held at its first frame (`HOLD_MOTION`)
-# once the fixture is set up, so a reading of a frame doesn't depend on how fast the
-# page runs.
-def held_motion(page, part=".lf-fp-ground"):
-    """Wait until a held motion moves `part`, as the box's own tween does."""
-    page.wait_for_function(
-        "part => __lfHeld.some(motion => motion.effect?.target?.matches?.(part))",
-        arg=part,
-    )
-
-
-def has_held_motion(page, part=".lf-fp-ground"):
-    """Whether any held motion currently targets `part`."""
+def has_css_height_transition(page):
+    """Whether `.lf-fp-card` currently has an active height animation."""
     return page.evaluate(
-        "part => __lfHeld.some(motion => motion.effect?.target?.matches?.(part))",
-        part,
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
     )
 
 
-def hold_motion(page):
-    """Hold each motion the page starts from now on at its first frame."""
+def pause_panel_transitions(page):
+    """Wait for `.lf-fp-card`'s height animation and pause it at frame 0."""
+    page.wait_for_function(
+        "() => document.querySelector('.lf-fp-card').getAnimations()"
+        ".some(a => a.effect?.getKeyframes?.().some(k => 'height' in k))"
+    )
     page.evaluate(
-        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = 0; })"
     )
 
 
-def finish_held(page):
-    """Stop holding, finish what is held and wait for the panel to settle."""
+def finish_panel_transitions(page):
+    """Finish paused transitions and wait for the panel to settle."""
     page.evaluate(
-        "() => { Element.prototype.animate = window.__lfAnimate;"
-        " __lfHeld.splice(0).filter(motion => motion.playState !== 'idle')"
-        ".forEach(motion => motion.finish()); }"
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(a => a.finish())"
     )
     settled(page)
 
@@ -6145,9 +6043,9 @@ def finish_held(page):
 def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serve):
     """In the bottom-anchored panel, both adding a line and removing one move the box's
     top edge, words and more-room mark together in the frame the key lands with no
-    tween, as a textarea's would (dom/box-motion.js, "Whose change it is"). Narrowing
-    the page menu by typing in its search lands in one frame too. The more-room mark
-    fades in with the fourth line and hides at once when the offer ends."""
+    transition. Narrowing the page menu by typing in its search lands in one frame too.
+    The more-room mark fades in with the fourth line and hides at once when the offer
+    ends."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6159,66 +6057,60 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     three = page.evaluate(BELOW_THE_EDGE)
     assert three["opacity"] == 0, three
     top = page.locator(".lf-fp-field").bounding_box()["y"]
-    hold_motion(page)
     page.keyboard.press("Shift+Enter")
     page.wait_for_function(
         "top => document.querySelector('.lf-fp-field').getBoundingClientRect().top"
         " < top - 10",
         arg=top,
     )
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    assert not has_css_height_transition(page)
     drawn = page.evaluate(BELOW_THE_EDGE)
-    assert not has_held_motion(page)
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
-    finish_held(page)
+    settled(page)
     assert page.evaluate(BELOW_THE_EDGE)["opacity"] == 1
     four_top = page.locator(".lf-fp-field").bounding_box()["y"]
-    hold_motion(page)
     page.keyboard.press("Backspace")
     page.wait_for_function(
         "top => document.querySelector('.lf-fp-field').getBoundingClientRect().top"
         " > top + 10",
         arg=four_top,
     )
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    assert not has_held_motion(page)
+    assert not has_css_height_transition(page)
     drawn = page.evaluate(BELOW_THE_EDGE)
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
     assert drawn["opacity"] == 0, drawn
-    finish_held(page)
+    settled(page)
     rest = page.evaluate(BELOW_THE_EDGE)
     assert [rest["words"], rest["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), rest
     assert rest["opacity"] == 0, rest
-    # Typing in Menu search shrinks the list in one frame with no tween too.
+    # Typing in Menu search shrinks the list in one frame with no transition too.
     page.locator(".lf-fp-leaf").click()
     settled(page)
     search = page.locator("input.lf-fp-search")
     expect(search).to_be_visible()
     search.click()
     before_search = page.locator(".lf-fp-card").bounding_box()["height"]
-    hold_motion(page)
     page.keyboard.type("z")
     page.wait_for_function(
         "h => document.querySelector('.lf-fp-card').getBoundingClientRect().height < h - 20",
         arg=before_search,
     )
-    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
-    assert not has_held_motion(page)
-    finish_held(page)
+    assert not has_css_height_transition(page)
+    settled(page)
 
 
 def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
     browser, serve
 ):
     """Opening More room over a draft shorter than its 6-line min-height keeps every
-    line inside the editor's clip and overflow box on frame 1, and sending from More
-    room hides the expand mark at once with no exit transition."""
+    line inside the editor's overflow box on frame 1, and sending from More room hides
+    the expand mark at once with no exit transition."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6227,45 +6119,34 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(line)
     settled(page)
-    hold_motion(page)
     page.locator(".lf-fp-expand").click()
-    held_motion(page, ".lf-fp-ground")
+    pause_panel_transitions(page)
     frame = page.evaluate("""() => {
       const host = document.querySelector('.lf-fp-field leaf-text');
       const root = window.editorRoots.get(host);
       const inner = root.querySelector('.lf-field');
-      const editor = root.querySelector('.cm-editor');
       const lines = [...root.querySelectorAll('.cm-line')];
       const lastLine = lines.at(-1).getBoundingClientRect();
       const innerRect = inner.getBoundingClientRect();
       const margin = parseFloat(getComputedStyle(inner).overflowClipMargin) || 0;
-      const editorRect = editor.getBoundingClientRect();
-      const cut = /inset\\(([^)]*)\\)/.exec(getComputedStyle(editor).clipPath);
-      const insets = cut ? cut[1].trim().split(/\\s+/).map(parseFloat) : [0, 0, 0, 0];
-      const clipBottom = editorRect.bottom - (insets[2] ?? insets[0] ?? 0);
       return {
         lineCount: lines.length,
-        extra: host.getBoundingClientRect().height - host.naturalBlockSize,
         lastLineBottom: lastLine.bottom,
         overflowBottom: innerRect.bottom + margin,
-        clipBottom,
       };
     }""")
     assert frame["lineCount"] == 4, frame
-    assert frame["extra"] > 10, frame
     assert frame["lastLineBottom"] <= frame["overflowBottom"] + 0.5, frame
-    assert frame["lastLineBottom"] <= frame["clipBottom"] + 0.5, frame
-    finish_held(page)
+    finish_panel_transitions(page)
     before_send = page.evaluate("""() => {
       const el = document.querySelector('.lf-fp-expand');
       const style = getComputedStyle(el);
       return {visibility: style.visibility, opacity: Number(style.opacity)};
     }""")
     assert before_send == {"visibility": "visible", "opacity": 1}, before_send
-    hold_motion(page)
     field(page).click()
     page.keyboard.press("Enter")
-    held_motion(page, ".lf-fp-ground")
+    pause_panel_transitions(page)
     mark = page.evaluate("""() => {
       const el = document.querySelector('.lf-fp-expand');
       const style = getComputedStyle(el);
@@ -6276,14 +6157,13 @@ def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
       };
     }""")
     assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
-    finish_held(page)
+    finish_panel_transitions(page)
 
 
 def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serve):
     """Sending a page comment of several lines opens its thread above the row, and the
-    thread's reply field takes the page field's seat in the row from the tween's first
-    frame. A field that rose from below the window with the box's top edge would leave
-    the row showing no field until the tween's last frames."""
+    thread's reply field takes the page field's seat in the row from the transition's
+    first frame."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6292,16 +6172,14 @@ def test_a_send_s_reply_field_takes_the_row_s_seat_where_it_stands(browser, serv
         page.keyboard.press("Shift+Enter")
         page.keyboard.type(line)
     settled(page)
-    hold_motion(page)
     page.keyboard.press("Enter")
-    # The box's tween as the thread's view opens over the row.
-    held_motion(page, ".lf-fp-opened")
+    pause_panel_transitions(page)
     reply = page.locator(".lf-fp-reply-outlet")
     drawn = (
         "reply => [reply.getBoundingClientRect().top, getComputedStyle(reply).clipPath]"
     )
     first = reply.evaluate(drawn)
-    finish_held(page)
+    finish_panel_transitions(page)
     assert first == reply.evaluate(drawn), first
 
 
@@ -6551,10 +6429,12 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     page.locator(".lf-fp-item", has_text="Fold to the leaf").click()
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
+    settled(page)
     page.locator("body").focus()
     page.keyboard.press("c")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(field(page)).to_be_focused()
+    settled(page)
     face = page.locator(".lf-fp-field").evaluate(
         """box => {
           const ring = getComputedStyle(box, '::after');

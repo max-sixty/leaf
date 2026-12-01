@@ -815,21 +815,17 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
     assert resting["hint"] == resting["placeholder"], resting
     assert resting["key"] == resting["keycap"], resting
 
-    # The editor's frame is drawn by the moving surface. Compare that paint with
-    # the button's own border and fill, rather than the transparent editor's CSS.
+    # Compare the floating field's frame directly with the adjacent button's border and fill.
     family = r"""el => {
         const s = getComputedStyle(el);
-        const ground = el.closest('.lf-fab-bar').querySelector('.lf-fab-ground');
-        const field = el.matches('.lf-fab-input');
-        const ring = field && getComputedStyle(ground.querySelector('.lf-box-ring'));
-        const fill = field && getComputedStyle(ground.querySelector('.lf-box-fill'));
-        const inset = style => Number.parseFloat(/^inset\(([^ ]+)/.exec(style.clipPath)[1]);
+        const frame = el.matches('.lf-fab-input') ? el.closest('.lf-compose-field') : el;
+        const fs = getComputedStyle(frame);
         return {
             font: s.fontFamily,
             size: s.fontSize,
-            border: field ? inset(fill) - inset(ring) : Number.parseFloat(s.borderTopWidth),
-            ink: field ? ring.backgroundColor : s.borderTopColor,
-            face: field ? fill.backgroundColor : s.backgroundColor,
+            border: Number.parseFloat(fs.borderTopWidth),
+            ink: fs.borderTopColor,
+            face: fs.backgroundColor,
         };
     }"""
     rendered(page)
@@ -850,7 +846,9 @@ def test_the_floating_response_bar_has_one_compact_face(browser, serve):
         f"the response bar is set in the document's font: {raised['font']}"
     )
     assert (
-        page.locator(".lf-fab-ground").evaluate("el => getComputedStyle(el).filter")
+        page.locator(".lf-fab-bar .lf-compose-field").evaluate(
+            "el => getComputedStyle(el).boxShadow"
+        )
         != "none"
     ), "the field that floats over the page says nothing about its elevation"
     # The panel's press leaves once the field is entered, so the entered hint is read

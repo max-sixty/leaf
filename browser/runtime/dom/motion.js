@@ -17,6 +17,7 @@
 
 import { pagePresented } from "../base/page-paint.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { elementBorderFrame } from "./element-axes.js";
 
 // The theme's reduced-motion guard covers CSS animation and transitions; motion
 // driven from JS — smooth scrolls here, Web-Animations moves in widgets — checks
@@ -192,4 +193,113 @@ export function foldBlock(
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
   return played;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Container `height` transition for a floating box whose natural height is `auto`
+// (panel fold/expand, More room, view switches, sends, and thread card resizes).
+// Leaves `height` unset at rest (zero inline `style` writes) so typing grows and shrinks
+// in one frame with no lag. Rapid interruptions read the live mid-animation height and
+// retarget smoothly; reduced motion and pre-presentation skip animation via `motionPlays()`.
+export function createHeightTransition(
+  el             ,
+  { onTarget }                                                 = {},
+)                   {
+  let captured                = null;
+  let target                = null;
+  let current                   = null;
+
+  const clear = () => {
+    const anim = current;
+    current = null;
+    if (anim) anim.cancel();
+    if (target !== null) {
+      target = null;
+      onTarget?.(null);
+    }
+  };
+
+  onMotionPreferenceChange((reduced) => {
+    if (reduced && current) current.finish();
+  });
+
+  return {
+    capture(fromHeight) {
+      if (fromHeight !== undefined) {
+        captured = fromHeight;
+        return;
+      }
+      if (captured !== null) return;
+      const measured = elementBorderFrame(el).height;
+      if (measured > 0) captured = measured;
+    },
+    play({
+      durationToken = "--lf-motion-box-resize",
+      easingToken = "--lf-motion-ease",
+    } = {}) {
+      const from = captured;
+      captured = null;
+      if (from === null) return false;
+      if (!motionPlays()) {
+        clear();
+        return false;
+      }
+      // Cancel any running height animation before measuring natural `height: auto`.
+      // WAAPI writes no inline `style`, so measuring touches zero DOM attributes.
+      if (current) {
+        const prev = current;
+        current = null;
+        prev.cancel();
+      }
+      const to = elementBorderFrame(el).height;
+      if (to <= 0 || Math.abs(to - from) < 1) {
+        if (target !== null) {
+          target = null;
+          onTarget?.(null);
+        }
+        return false;
+      }
+      const duration = motionTime(durationToken, el);
+      if (duration <= 0) {
+        if (target !== null) {
+          target = null;
+          onTarget?.(null);
+        }
+        return false;
+      }
+      target = to;
+      onTarget?.(to);
+      const anim = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+        duration,
+        easing: motionEasing(easingToken, el),
+      });
+      current = anim;
+      const done = () => {
+        if (current !== anim) return;
+        current = null;
+        target = null;
+        onTarget?.(null);
+      };
+      anim.finished.then(done, done);
+      return true;
+    },
+    cancel() {
+      captured = null;
+      clear();
+    },
+    active: () => current !== null,
+    targetHeight: () => target,
+  };
 }

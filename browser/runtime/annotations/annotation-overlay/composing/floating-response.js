@@ -42,7 +42,6 @@
    stay where the user aims"), so there it waits for `c`. */
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
-import { boxMotion } from "../../../dom/box-motion.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
 import { declareOffFlowSurface } from "../../../readings/off-flow.js";
 import { shownBox } from "../../../dom/geometry.js";
@@ -177,50 +176,6 @@ export function createFloatingResponsePlacement({
   // The field's frame, which `wireInput` builds around the editor as the composer
   // mounts: the box the user sees, none where the frame failed to draw.
   const fabField = () => response.composition().field;
-  // The box follows every change of its layout as the panel and the card do
-  // (dom/box-motion.js): a line the field gains or loses, the measure it widens into, which
-  // a key changes at once unless only the box's foot rises while the words stay put
-  // (dom/box-motion.js, "Whose change it is"). The field's frame is the box, drawn by a
-  // surface behind it, and the composer holding the field and the pictures hanging off it
-  // is what moves, so the grip beside it, whose clip opens its middle to the field's
-  // presses, is never cut.
-  // It reads in the plane its placement stands it in, so a scroll or a carry that moves
-  // it whole moves nothing in it, and a change of the open box's size asks for its
-  // placement first (dom/box-motion.js, `placed`). A box no placement stands has nothing
-  // to move from, and one seated in a widget's outlet stands in that widget's flow.
-  // The motion follows the field it was built around for the page's life: the floating
-  // composer lasts (input.js, `lasting`), so its frame keeps its field wherever the
-  // composer stands, in the page or out of it.
-  let following                                      = null;
-  // The open box a placement stands, whose motion asks that placement again when the
-  // box's size changes.
-  const followedOpen = () =>
-    following !== null && response.open && fabBar.hasAttribute("data-lf-placement");
-  function fabMotion() {
-    const box = fabField();
-    if (!box) return null;
-    // The composer holding the composition is the root, since the composition's frame is
-    // a wrapper with no box of its own (`display: contents`), whose empty rectangle
-    // carries nothing with the plane.
-    const composer = response.composition().frame.parentElement               ;
-    const motion = boxMotion({
-      root: composer,
-      box,
-      surface: "lf-fab-ground",
-      lift: 1,
-      outset: 0,
-      placement: {
-        held: fabPosition.held,
-        place: () => {
-          if (!followedOpen()) return false;
-          nativeAttachment = false;
-          return placeFab();
-        },
-      },
-    });
-    fabBar.prepend(motion.ground);
-    return motion;
-  }
   // The browser's selected Range is a mechanical place even when its durable quote
   // is ambiguous. Keep it for its anchor, only while its original endpoints survive,
   // across the box's tenures: the box coming back to that draft, as a refused send's
@@ -265,8 +220,8 @@ export function createFloatingResponsePlacement({
       // The frame's width in its own CSS pixels, which the card Send opens starts at
       // (thread-preview.js, `size-width`), whatever scales the page after Send.
       width,
-      // The field the card grows out of (dom/box-motion.js, `drawnAt`).
-      field: following ? shown(following.outline()) : field,
+      // The field the card grows out of on Send (`thread-preview.js`).
+      field,
       // How far the words stand above their end: where the user was reading them,
       // which the card Send opens keeps (thread-preview.js, `showArrival`).
       fromEnd: fabInput.scrollHeight - fabInput.clientHeight - fabInput.scrollTop,
@@ -372,17 +327,24 @@ export function createFloatingResponsePlacement({
   function editingObserver(autoUpdate                   )                  {
     return (reference, floating, update, options) => {
       // The placement stands the box by the window's size, its region's and its
-      // reference's, and by the box's own. The open box a placement stands asks for
-      // it through its motion as its size changes (`fabMotion`), so a change of that
-      // box alone is the motion's; this watch hears every other.
+      // reference's, and by the box's own. When the open box changes size (for example
+      // a typing line pushing it into the window's foot), place it immediately in the
+      // ResizeObserver delivery so it lands clamped before paint with no 1-frame jerk.
       const stopSize = autoUpdate(reference, floating, update, {
         ...options,
         elementResize: false,
         layoutShift: false,
       });
       const sizes = sizeObserver((entries) => {
-        if (followedOpen() && entries.every(({ target }) => target === floating))
+        if (
+          response.open &&
+          fabBar.hasAttribute("data-lf-placement") &&
+          entries.every(({ target }) => target === floating)
+        ) {
+          nativeAttachment = false;
+          placeFab();
           return;
+        }
         update();
       });
       sizes.observe(reference.contextElement);
@@ -663,21 +625,13 @@ export function createFloatingResponsePlacement({
         fabPlacement.landed(position);
         editingAttachment = response.open ? attachment : null;
         // A scroll carries the box beside its words by CSS anchors, and its solve moves
-        // it only where an edge takes it in or lets it go; what a placement moves
-        // travels when it follows a change of the box's size (dom/box-motion.js, `placed`).
-        // The open box's first spot is the first reading its motion follows from. A
-        // drag the grip carried ends where the placement stands the box.
+        // it only where an edge takes it in or lets it go. A drag the grip carried ends
+        // where the placement stands the box.
         const hang = mediaSide(position.placement, boundary);
-        const stand = () => {
-          keeps(fabBar, "data-lf-placement", position.placement);
-          const moved = fabPosition.stand(position);
-          keeps(fabBar, "data-lf-media-side", hang(fabPosition.clientBox(position)));
-          carry.placed();
-          return moved;
-        };
-        if (response.open) following ??= fabMotion();
-        if (following && response.open) following.placed(stand);
-        else stand();
+        keeps(fabBar, "data-lf-placement", position.placement);
+        fabPosition.stand(position);
+        keeps(fabBar, "data-lf-media-side", hang(fabPosition.clientBox(position)));
+        carry.placed();
         nativeAttachment = response.open && fabPosition.follows();
         positioned(true);
         stoodAgain();

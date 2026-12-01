@@ -17,6 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import {
+  HoldPresentation,
   Keys,
   Margin,
   Outputs,
@@ -2339,5 +2340,58 @@ test("mountChrome.send before the first draw resolves without arming a focus hol
     view.close();
     host.remove();
     elsewhere.remove();
+  }
+});
+
+test("HoldPresentation dispatches pending-task when active and resolves when its key disappears or the root closes", async () => {
+  const HoldWidget = Html.component({
+    name: "HoldWidget",
+    props: Schema.Struct({
+      ...widgetProps,
+      keys: Schema.Array(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) => props.keys.map((key) => HoldPresentation(key)),
+    view: (h) => h.output.children(h.props.keys.join(",")),
+  });
+  const active = signal(["a", "b"]);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, HoldWidget, { inputs: () => ({ keys: active.value }) });
+  const el = document.createElement(tag);
+  /** @type {Array<{ settled: boolean, promise: Promise<void> }>} */
+  const holds = [];
+  el.addEventListener("pending-task", (event) => {
+    const entry = {
+      settled: false,
+      promise: Promise.resolve(/** @type {any} */ (event).complete).then(() => {
+        entry.settled = true;
+      }),
+    };
+    holds.push(entry);
+  });
+  document.body.append(el);
+  try {
+    // Both keyed holds dispatch synchronously on connect and stay pending while active.
+    assert.equal(holds.length, 2);
+    await settled();
+    assert.deepEqual(
+      holds.map((h) => h.settled),
+      [false, false],
+    );
+    // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
+    active.value = ["b"];
+    await settled();
+    assert.equal(holds[0].settled, true);
+    assert.equal(holds[1].settled, false);
+    // Removing the element closes its root and settles the remaining hold.
+    el.remove();
+    await settled();
+    assert.equal(holds[1].settled, true);
+  } finally {
+    el.remove();
   }
 });

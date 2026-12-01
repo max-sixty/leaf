@@ -403,12 +403,11 @@ element.dispatchEvent(hold);
   on `document`, through `HtmlSubscription`'s sources, such as `onMediaQuery`, or a
   stream of the component's own, keyed by the props it follows (`Subscription.make(name,
   deps, build)`), which restarts only when those props change. Its message says what the
-  source reported, and the Model keeps that where the view draws from it. A guard that
-  lasts while the Model is in some state, such as a `beforeunload` warning while a draft
-  is unsaved, is a Subscription that `subscriptions` returns only while that state
-  holds. A Subscription built from a stream of its own starts after the first draw, so a
-  `pending-task` that must hold that draw comes from a Mount the draw issues, such as
-  `HoldPresentation` (module-state.md, "Asynchronous reads"), whatever node it stands on.
+  source reported, and the Model keeps that where the view draws from it. A guard or
+  hold that lasts while the Model or a query is in some state — such as a `beforeunload`
+  warning while a draft is unsaved, or `HoldPresentation` while a query loads
+  (`module-state.md`, "Asynchronous reads") — is a Subscription that `subscriptions`
+  returns only while that state holds.
 - A change no signal carries in what `options.inputs(element, reread, signal)` reads off
   the page, such as an authored node's attribute or children, reaches the component
   through a listener or observer that `inputs` registers and that only calls

@@ -285,16 +285,19 @@
      node focusable across both states (lf-activity.js, a row's target). */
 import {
   Cause,
+  Command as UiCommand,
   Component,
   Effect,
   Equal,
   Exit,
 
   Mount,
+  Option,
   Queue,
   Schema,
   Scope,
   Stream,
+  Subscription,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
@@ -829,24 +832,33 @@ export const Outlet = Mount.make(
     }),
 );
 
-/** Holds Leaf's presentation of the page for as long as the element it is mounted on
- *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
- *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
- *  before that draw commits, since a Mount that starts at commit waits for the
- *  Layers the component provides, and settles it once a draw removes the element or
- *  the root closes. A view issues it while its drawing waits on work it doesn't do
- *  itself, such as a query still loading. */
-export const HoldPresentation = Mount.make(
-  "HoldPresentation",
-  { args: { host: SameNode }, beforeCommit: true },
-  (_node         , { host }) => {
+// Internal service `defineWidget` provides so `HoldPresentation` dispatches
+// `pending-task` on the widget's element without taking `host` as a prop or adding a
+// service requirement to components (Story and Scene tests provide none).
+class PresentationHost extends UiCommand.Service                  ()(
+  "leaf/PresentationHost",
+  { args: { complete: Schema.Any } },
+) {}
+
+/** Holds Leaf's presentation of the page for as long as the component's
+ *  `subscriptions` returns it:
+ *  `subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()]`.
+ *  Pass `key` (one or more `Subscription.Dep` values) when a component holds several
+ *  independent preparations at once, such as each file a diff is rendering. It
+ *  dispatches a `pending-task` on the widget's element synchronously as the
+ *  subscription starts and settles it once the key leaves `subscriptions` or the root
+ *  closes. Off `defineWidget`, such as in a Story or Scene test, it asks for no
+ *  service and dispatches nothing. */
+export const HoldPresentation = (
+  key                    ,
+)                                   =>
+  Subscription.direct("HoldPresentation", key, undefined, (context) => {
+    const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
+    if (Option.isNone(hold)) return () => {};
     const { promise, resolve } = Promise.withResolvers      ();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
-  },
-);
+    Effect.runSync(hold.value({ complete: promise })                       );
+    return () => resolve();
+  });
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
@@ -1311,7 +1323,15 @@ export function defineWidget                                  (
               });
               return this.shadowRoot ? h.slot : h.span;
             },
-          }).pipe(Scope.provide(scope), leafServices(this)),
+          }).pipe(
+            Scope.provide(scope),
+            leafServices(this),
+            Effect.provideService(PresentationHost, ({ complete }) =>
+              Effect.sync(() => {
+                this.dispatchEvent(new PendingTaskEvent(complete                 ));
+              }),
+            ),
+          ),
         );
       } catch (error) {
         if (this.#teardown(live)) {

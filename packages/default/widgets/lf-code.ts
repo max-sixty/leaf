@@ -8,8 +8,8 @@
  * The view places an outlet between the lines a note reads between, where the
  * adapter's `Outlet` places the authored lf-note, keeping code and prose in one native
  * selection range.
- * The authored pre stays visible while the coloring query first loads, and a hidden
- * marker holds Leaf's presentation while any coloring loads.
+ * The authored pre stays visible while the coloring query first loads, and
+ * `HoldPresentation` holds Leaf's presentation while any coloring loads.
  *
  * The reader's wrap (w) and notes (n, or the toolbar mark) choices last for the tab,
  * across revisions. Wrapping preserves the sideways reading position for when the
@@ -422,6 +422,7 @@ export const Code = Html.component({
       );
     },
   },
+  subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()],
   view: (h, { wrap, notesShown }) => {
     const {
       host,
@@ -435,8 +436,7 @@ export const Code = Html.component({
       initialWrapTitle,
     } = h.props;
     const colored = h.queries.colored;
-    const hold = h.span.attr("hidden", "").onMount(HoldPresentation({ host }));
-    if (language && AsyncResult.isInitial(colored)) return hold;
+    if (language && AsyncResult.isInitial(colored)) return h.text("");
 
     // A source colored before draws plain, in the same nodes, while its new
     // coloring loads.
@@ -501,7 +501,6 @@ export const Code = Html.component({
                   : null,
               )
           : null,
-        colored.waiting ? hold : null,
       )
       .onMount(
         Keys<Msg>({

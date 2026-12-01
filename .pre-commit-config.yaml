@@ -104,7 +104,7 @@ repos:
         entry: >-
           depcruise --config .config/dependency-cruiser.mjs --output-type err browser/runtime
         pass_filenames: false
-        files: ^(browser/(leaf\.js|runtime/.*\.(js|ts))|\.config/dependency-cruiser\.mjs)$
+        files: ^(browser/(leaf\.(js|ts)|runtime/.*\.(js|ts))|\.config/dependency-cruiser\.mjs)$
       # JavaScript's vulture: the modules, exports and types nothing reads, and
       # import cycles (`.config/knip.js`). Whole-tree; files only wakes it.
       - id: knip

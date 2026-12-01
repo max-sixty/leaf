@@ -85,7 +85,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -862,9 +864,13 @@ const TocMessage = UiSchema.TaggedEnum({
 // as by a script, is that choice, and the outline stands open still; as it returns,
 // that choice comes back, or the outline stays open where focus is on a link in it.
 // Each fold made while the summary shows is the reader's, which the Mount says.
+const RowsRef = Html.ref("Toc.rows", "div");
+
 const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary             ) =>
-  Stream.callback         ((queue) =>
+  Stream.callback                               ((queue) =>
     Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
       let exposed                     ;
       let chosen = false;
       const details = summary.parentElement                      ;
@@ -890,7 +896,6 @@ const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary            
         } else if (was) {
           // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
           if (!details.open) chosen = false;
-          const rows = details.querySelector(".lf-toc-rows");
           const focused = (summary.getRootNode()                         )
             .activeElement;
           open = chosen || Boolean(focused && rows?.contains(focused));
@@ -1065,6 +1070,7 @@ const Toc = Html.component({
                 ),
               ),
             h.div
+              .ref(RowsRef)
               .class("lf-toc-rows")
               .onMount(
                 FitMap({
@@ -1136,8 +1142,8 @@ defineWidget("lf-toc", Toc, {
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {
-            threads: readThreads().threads,
-            onMe: readObligations(main).user,
+            threads: readThreads(main),
+            onMe: readObligations(main),
             changes: comparisonChanges(main),
           })
         : new Map();

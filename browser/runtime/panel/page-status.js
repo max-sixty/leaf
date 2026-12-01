@@ -1,4 +1,4 @@
-/* The page status, presented by the floating panel (floating-panel.js).
+/* Compiled from page-status.ts by build/typescript.mjs; edit that file. */ /* The page status, presented by the floating panel (floating-panel.js).
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
  * reading it adopted says, in the words state/activity-words.js gives it (`statusReading`). It
@@ -70,19 +70,16 @@ document.head.append(tabLink);
 const toneProbe = el("span", "lf-dot");
 toneProbe.hidden = true;
 toneProbe.setAttribute("aria-hidden", "true");
-/** @type {Element | null} */
-let iconMark = null;
-/** @type {Map<string, string>} */
-const iconUrls = new Map();
+let iconMark                 = null;
+const iconUrls = new Map                ();
 // The mark with one colour written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
 // specificity of its own. So this knows nothing about the icon beyond the class it
 // promises, and a project's own mark is painted on the same terms.
-/** @param {Element} mark @param {string} color */
-function iconUrl(mark, color) {
+function iconUrl(mark         , color        ) {
   let url = iconUrls.get(color);
   if (url === undefined) {
-    const svg = mark.cloneNode(true);
+    const svg = mark.cloneNode(true)           ;
     const style = svg.ownerDocument.createElementNS(
       "http://www.w3.org/2000/svg",
       "style",
@@ -127,20 +124,16 @@ function paintTab() {
 
 // Announcements report the explanation when the page kind changes or current work
 // begins waiting for user input or approval, not on every observed work step or poll.
-/** @type {string | undefined} */
-let saidKind;
-/** @type {string | null | undefined} */
-let saidActionableWork;
-/** @type {string | undefined} */
-let saidTone;
+let saidKind                    ;
+let saidActionableWork                           ;
+let saidTone                    ;
 // A refused key, or a reading the page could not apply, is an error the user should see
 // wherever they are (transport/errors.js), held while the status says it, since it asks the user to
 // act. An unreachable server is not: the page reconnects on its own, so the status
 // reports it in its own face, and a change the user sends meanwhile holds its own error
 // (host/delivery.js). The status announces a change of kind in its own words already.
 const holdBlocked = holdingError({ announce: false });
-/** @param {ReturnType<typeof currentStatus>} current */
-function paintStatus(current) {
+function paintStatus(current                                  ) {
   holdBlocked(
     current && ["refused", "broken"].includes(current.status.kind)
       ? current.status.summary

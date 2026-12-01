@@ -1,4 +1,4 @@
-/* What a user who meets a problem copies to say which page and which Leaf they are on:
+/* Compiled from page-about.ts by build/typescript.mjs; edit that file. */ /* What a user who meets a problem copies to say which page and which Leaf they are on:
  * the page's access link, the agent session its comments reach, a developer preview's
  * diagnostics, the Leaf version the page runs, and the website's session reference.
  * Each is one row of the page's controls
@@ -9,6 +9,7 @@ import { SHARE_ROOT, runtime, shareUrl } from "../state/context.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { raiseError } from "../transport/errors.js";
+
 
 registerPageControl({
   key: "inspection",
@@ -31,14 +32,12 @@ registerPageControl({
 // predates the fixes since. A payload read from Git carries its commit's date; a harness's
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
-/** @param {import("../../types/contract.js").ServedProvenance} provenance */
-const payloadDateLines = (provenance) =>
+const payloadDateLines = (provenance                  ) =>
   Object.entries({ committed: provenance.committed, installed: provenance.installed })
     .filter(([, value]) => value)
     .map(([kind, value]) => `${kind}: ${value}`);
 // A payload's commit as a row names it, `+` marking uncommitted changes.
-/** @param {import("../../types/contract.js").ServedProvenance} provenance */
-const shortCommit = (provenance) =>
+const shortCommit = (provenance                  ) =>
   provenance.commit
     ? `${provenance.commit.slice(0, 8)}${provenance.dirty ? "+" : ""}`
     : "unknown";
@@ -60,8 +59,7 @@ if (SHARE_ROOT) {
 // sessions open can tell which one to turn to (`presence.page_list` lists the same for
 // every page). A session that ended still holds the page until another claims it, so
 // the row says so rather than going.
-/** @param {import("../../types/contract.js").ServedReading} state */
-export function claimantDiagnostics(state) {
+export function claimantDiagnostics(state               ) {
   return [
     "Agent session",
     `agent: ${state.agent}`,
@@ -91,8 +89,7 @@ registerPageControl({
 // claims the page, so every press on it, the agent's own screenshots included, comes
 // back to the session as user input; that is the mode worth marking.
 const preview = () => runtime.state?.preview ?? null;
-/** @param {NonNullable<import("../../types/contract.js").ServedReading["preview"]>} preview */
-function previewDiagnostics(preview) {
+function previewDiagnostics(preview                                       ) {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
   const { example, checkout, interaction, started } = preview;
@@ -139,8 +136,7 @@ function runtimeLines() {
 // (`layer.served_layer`). It can be older than the plugin now installed in
 // the harness, since a server keeps the code it started with. Pages built outside Git retain a stable identity through
 // the composed layer fingerprint.
-/** @param {ReturnType<typeof pageIdentity>} identity */
-function layerIdentity(identity) {
+function layerIdentity(identity                                 ) {
   const producer = identity.layer?.producer ?? {};
   const fingerprint = identity.layer?.fingerprint;
   if (producer.commit) return shortCommit(producer);

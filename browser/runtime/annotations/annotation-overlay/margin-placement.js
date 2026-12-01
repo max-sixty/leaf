@@ -1,4 +1,4 @@
-/* Where a margin row stands, folded from rectangles the layout pass has already read.
+/* Compiled from margin-placement.ts by build/typescript.mjs; edit that file. */ /* Where a margin row stands, folded from rectangles the layout pass has already read.
 
    A row stands in one of two postures. In the rail it hangs off the column, in the strip
    the page reserves beside it. As a pin it stands over the page by its target, on the
@@ -14,21 +14,52 @@
 
 import { clamp, overlaps, overlapsAcross, shifted, union } from "../../dom/rect.js";
 
-/** @typedef {import("../../base/box.js").Box} Box */
-/** @typedef {(rect: Box) => Box | undefined} Blocked What a rect overlaps first, if anything. */
-/** @typedef {{before: readonly (Box | null)[], home: Box, after: readonly (Box | null)[]}} SeatSet */
-/** @typedef {{rect: Box, came?: number | undefined, held?: boolean | Box | null, pushed?: number | undefined}} Row */
-/** @typedef {{came?: number | undefined, held: Box | null, seats: SeatSet, floor: number,
- * cover: readonly Box[], controls: readonly Box[], bounds: Box,
- * folds: {seats: SeatSet, open: number} | null, folded: boolean, level?: boolean}} Pin */
+
+
+/** What a rect overlaps first, if anything. */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // A row stands in the rail when the page has one, the rail stands beside the box that
 // scrolls its target (the document, or a bounded block in its flow; never a pane), and
 // its block does not reach into the rail. A block grown past the rail's inner edge by
 // more than half a marker would stand under a rail marker, so its row stands on it as a
 // pin instead: the figure keeps its shape and the comment lands on what it is about.
-/** @param {{railStands: boolean, besideRail: boolean, blockRight: number, railInner: number, half: number}} reading */
-export function rowPlacement({ railStands, besideRail, blockRight, railInner, half }) {
+export function rowPlacement({
+  railStands,
+  besideRail,
+  blockRight,
+  railInner,
+  half,
+}
+
+
+
+
+
+ ) {
   if (!railStands || !besideRail) return "pin";
   return blockRight - half > railInner ? "pin" : "rail";
 }
@@ -41,30 +72,25 @@ export function rowPlacement({ railStands, besideRail, blockRight, railInner, ha
 // "Responsiveness"). Footprints with the same top keep the order they were seated in.
 export class Footprints {
   // Each footprint with its turn in the seating order, in order of their tops.
-  /** @type {{box: Box, seq: number}[]} */
-  #placed = [];
+  #placed                              = [];
   #tallest = 0;
-  /** @param {Iterable<Box>} [boxes] */
-  constructor(boxes = []) {
+  constructor(boxes                = []) {
     for (const box of boxes) this.add(box);
   }
-  /** @param {Box} box */
-  add(box) {
+  add(box     ) {
     const placed = this.#placed;
     placed.splice(this.#after(box.top), 0, { box, seq: placed.length });
     this.#tallest = Math.max(this.#tallest, box.bottom - box.top);
   }
   // The footprints in order of their tops, from the first whose bottom can reach below
   // `top`: none before it stands lower than `top`.
-  /** @param {number} top */
-  *from(top) {
+  *from(top        ) {
     for (const { box } of this.#reaching(top)) yield box;
   }
   // Of the footprints `rect` overlaps, the one seated first, or undefined: the one a
   // scan in the order they were seated meets first.
-  /** @param {Box} rect */
-  hit(rect) {
-    let first;
+  hit(rect     ) {
+    let first                                       ;
     for (const footprint of this.#reaching(rect.top)) {
       if (footprint.box.top >= rect.bottom) break;
       if (overlaps(footprint.box, rect) && (!first || footprint.seq < first.seq))
@@ -72,21 +98,19 @@ export class Footprints {
     }
     return first?.box;
   }
-  /** @param {number} top */
-  *#reaching(top) {
+  *#reaching(top        ) {
     const placed = this.#placed;
     for (let at = this.#after(top - this.#tallest - 1); at < placed.length; at += 1)
-      yield /** @type {{box: Box, seq: number}} */ (placed[at]);
+      yield placed[at] ;
   }
   // The index after every footprint whose top is no lower than `top`.
-  /** @param {number} top */
-  #after(top) {
+  #after(top        ) {
     const placed = this.#placed;
     let low = 0;
     let high = placed.length;
     while (low < high) {
       const middle = (low + high) >> 1;
-      if (/** @type {{box: Box}} */ (placed[middle]).box.top <= top) low = middle + 1;
+      if (placed[middle] .box.top <= top) low = middle + 1;
       else high = middle;
     }
     return low;
@@ -106,8 +130,11 @@ export class Footprints {
 // back up as the room above it frees. The answer is this row's push. A push only ever
 // moves the row down, so the footprints from where it starts are read in order of their
 // tops until one stands wholly below it.
-/** @param {Pick<Row, "rect" | "held" | "pushed">} row @param {number} gap @param {Footprints} occupied */
-export function packRow({ rect, held, pushed = 0 }, gap, occupied) {
+export function packRow(
+  { rect, held, pushed = 0 }                                       ,
+  gap        ,
+  occupied            ,
+) {
   const height = rect.bottom - rect.top;
   let top = rect.top + (held ? pushed : 0);
   for (const box of occupied.from(top - gap)) {
@@ -126,10 +153,12 @@ export function packRow({ rect, held, pushed = 0 }, gap, occupied) {
 // same key, and neither is news. A row hidden and shown again keeps the pass it came at,
 // and what has no row at this pass is forgotten, so a row it gains later is news. The
 // answer maps each row, and what each stands by, to the pass it came at.
-/** @template K @param {ReadonlyMap<K, number>} previous
- * @param {readonly {row: K, at: K | null}[]} rows @param {number} pass */
-export function arrivals(previous, rows, pass) {
-  const next = new Map();
+export function arrivals   (
+  previous                        ,
+  rows                                     ,
+  pass        ,
+) {
+  const next = new Map           ();
   for (const { row, at } of rows) {
     const first =
       previous.get(row) ?? (at === null ? undefined : previous.get(at)) ?? pass;
@@ -146,8 +175,7 @@ export function arrivals(previous, rows, pass) {
 // takes the room those already there leave rather than moving them: news moves nothing
 // already seated. Then from the top, which is how rows that came together, as a page's
 // do at load, take their places.
-/** @template {Row} R @param {readonly R[]} rows */
-export const inSeatingOrder = (rows) =>
+export const inSeatingOrder =                (rows              ) =>
   [...rows].sort(
     (a, b) =>
       Number(Boolean(b.held)) - Number(Boolean(a.held)) ||
@@ -168,15 +196,19 @@ export const inSeatingOrder = (rows) =>
 // the next column's card. Only the seat's span level with that part is asked, since a
 // pin is taller than a line and its foot overhangs the block below, where it reads as
 // the line's still. A seat not offered is null; `home` names the inside one.
-/** @param {readonly Box[]} parts @param {Box} home @param {boolean} inline @param {boolean} passage
- * @param {{cover: readonly Box[], beside: (rect: Box) => boolean}} room @param {number} size @param {number} gap
- * @returns {SeatSet} */
-export function seatsBy(parts, home, inline, passage, { cover, beside }, size, gap) {
+export function seatsBy(
+  parts                ,
+  home     ,
+  inline         ,
+  passage         ,
+  { cover, beside }                                                           ,
+  size        ,
+  gap        ,
+)          {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
-  /** @param {Box} part */
-  const outside = (part) => {
+  const outside = (part     ) => {
     const seat = {
       left: part.right + gap,
       right: part.right + gap + size,
@@ -264,12 +296,15 @@ export function seatsBy(parts, home, inline, passage, { cover, beside }, size, g
 // whether it stands folded now, which a held pin keeps. `occupied` holds the final
 // footprints already placed, which every pin keeps off as it does a pin seated before it.
 // The answer is its seat, `{ rect, folded }`.
-/** @param {Pin} pin @param {{gap: number, occupied: Footprints}} options */
-export function seatRow(pin, { gap, occupied }) {
+export function seatRow(
+  pin     ,
+  { gap, occupied }                                       ,
+) {
   // What a rect overlaps first: one of `own`, the pin's own room, else a footprint.
-  /** @param {readonly Box[]} own @returns {Blocked} */
-  const blocking = (own) => (rect) =>
-    own.find((box) => overlaps(box, rect)) ?? occupied.hit(rect);
+  const blocking =
+    (own                )          =>
+    (rect) =>
+      own.find((box) => overlaps(box, rect)) ?? occupied.hit(rect);
   if (pin.level) {
     const home = boundedHome(pin.seats.home, pin.bounds);
     const pressed = blocking(pin.controls);
@@ -303,20 +338,16 @@ export function seatRow(pin, { gap, occupied }) {
   let rect = held && inside(held, posture.bounds) ? held : null;
   const avoiding = blocking(pin.cover);
   const pressed = blocking(pin.controls);
-  /** @param {SeatSet} seats */
-  const lowered = (seats) => [
+  const lowered = (seats         ) => [
     ...seats.before,
     slid(seats.home, avoiding, gap, "down", pin.floor),
     ...seats.after,
   ];
-  /** @param {SeatSet} seats @param {Box} bounds @param {Blocked} [past] */
-  const asideOf = (seats, bounds, past = pressed) =>
+  const asideOf = (seats         , bounds     , past          = pressed) =>
     slid(boundedHome(seats.home, bounds), past, gap, "left", bounds.left);
-  /** @param {SeatSet} seats @param {Box} bounds */
-  const clearAside = (seats, bounds) =>
+  const clearAside = (seats         , bounds     ) =>
     pinSpot([asideOf(seats, bounds, avoiding)], () => undefined, bounds);
-  /** @param {typeof open} next @param {Box | null} seat */
-  const take = (next, seat) => {
+  const take = (next             , seat            ) => {
     if (!seat) return false;
     posture = next;
     rect = seat;
@@ -353,14 +384,15 @@ export function seatRow(pin, { gap, occupied }) {
 // read by its target has moved `move` across the page. Its bounds, the window's edges and
 // the page's top, move with the scroll alone, and every other positional field of `Pin`
 // with both, so a field added to it moves here.
-/** @param {Pin} pin @param {{x: number, y: number}} scroll @param {{x: number, y: number}} [move] @returns {Pin} */
-export function shiftedPin(pin, scroll, move = { x: 0, y: 0 }) {
+export function shiftedPin(
+  pin     ,
+  scroll                          ,
+  move                           = { x: 0, y: 0 },
+)      {
   const dx = scroll.x + move.x;
   const dy = scroll.y + move.y;
-  /** @param {Box} box */
-  const at = (box) => shifted(box, dx, dy);
-  /** @param {SeatSet} seats */
-  const seatsAt = ({ before, home, after }) => ({
+  const at = (box     ) => shifted(box, dx, dy);
+  const seatsAt = ({ before, home, after }         ) => ({
     before: before.map((seat) => seat && at(seat)),
     home: at(home),
     after: after.map((seat) => seat && at(seat)),
@@ -377,15 +409,13 @@ export function shiftedPin(pin, scroll, move = { x: 0, y: 0 }) {
   };
 }
 
-/** @param {Box} rect @param {Box} bounds */
-const inside = (rect, bounds) =>
+const inside = (rect     , bounds     ) =>
   rect.left >= bounds.left &&
   rect.right <= bounds.right &&
   rect.top >= bounds.top &&
   rect.bottom <= bounds.bottom;
 
-/** @param {Box} home @param {Box} bounds */
-function boundedHome(home, bounds) {
+function boundedHome(home     , bounds     ) {
   const width = home.right - home.left;
   const height = home.bottom - home.top;
   const left = clamp(home.left, bounds.left, bounds.right - width);
@@ -395,14 +425,16 @@ function boundedHome(home, bounds) {
 
 // Of the offered `seats` inside `bounds` that `pressed` finds clear, the first of those
 // that cover the least area of `cover`, or null.
-/** @param {readonly (Box | null)[]} seats @param {readonly Box[]} cover @param {Blocked} pressed @param {Box} bounds */
-function leastCovering(seats, cover, pressed, bounds) {
-  /** @param {Box} a @param {Box} b */
-  const shared = (a, b) =>
+function leastCovering(
+  seats                         ,
+  cover                ,
+  pressed         ,
+  bounds     ,
+) {
+  const shared = (a     , b     ) =>
     Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
     Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-  /** @type {Box | null} */
-  let best = null;
+  let best             = null;
   let least = Infinity;
   for (const seat of seats) {
     if (!seat || !inside(seat, bounds) || pressed(seat)) continue;
@@ -414,10 +446,15 @@ function leastCovering(seats, cover, pressed, bounds) {
 
 // `seat` moved past each box `blocked` finds it overlapping, `left` or `down`, or null
 // once it passes `limit`: the left edge it may not cross, or the bottom it may not.
-/** @param {Box} seat @param {Blocked} blocked @param {number} gap @param {"left" | "down"} way @param {number} limit */
-function slid(seat, blocked, gap, way, limit) {
+function slid(
+  seat     ,
+  blocked         ,
+  gap        ,
+  way                 ,
+  limit        ,
+) {
   let rect = seat;
-  for (let hit; (hit = blocked(rect));) {
+  for (let hit                 ; (hit = blocked(rect));) {
     const width = rect.right - rect.left;
     const height = rect.bottom - rect.top;
     rect =
@@ -430,6 +467,5 @@ function slid(seat, blocked, gap, way, limit) {
 }
 
 // The first of a pin's `seats` inside `bounds` that `blocked` finds clear, or null.
-/** @param {readonly (Box | null)[]} seats @param {Blocked} blocked @param {Box} bounds */
-const pinSpot = (seats, blocked, bounds) =>
+const pinSpot = (seats                         , blocked         , bounds     ) =>
   seats.find((seat) => seat && inside(seat, bounds) && !blocked(seat)) ?? null;

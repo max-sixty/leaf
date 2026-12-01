@@ -1275,7 +1275,7 @@ html[data-lf-draw-mode] {
      or, above, its bottom, and its left or its right, or, centred, at the left the
      window gives it, so the preview goes with the element through every scroll and
      resize, and out of view with it. No preview scrolls: one
-     longer than its room shows the lines that fit (`fit`, annotations/preview.js), the last ending in
+     longer than its room shows the lines that fit (`fit`, annotations/preview-placement.js), the last ending in
      an ellipsis, or a list's count at the foot. A pointer's preview takes the pointer,
      so the pointer can cross onto it and read it there (WCAG 1.4.13, "Hoverable"),
      unless it covers another target or stands for a point inside its element, which
@@ -1402,7 +1402,7 @@ html[data-lf-draw-mode] {
   }
   /* A place's preview (annotations/place-preview.js), what a link into the page opens, in the
      excerpt room: under the place's name, its first parts as the page reads them, each a
-     line of detail the face fits to its room (`fit`, annotations/preview.js), a list's items, a
+     line of detail the face fits to its room (`fit`, annotations/preview-placement.js), a list's items, a
      table's cells and a code block's lines each cut to one, then the conversations about
      it under a rule. Its marks mix the face's own ink, so they hold on whatever ground
      the face wears. */

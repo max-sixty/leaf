@@ -41,6 +41,14 @@ not its defect. When a change adds core complexity whose code cost the maintaine
 not approved, leave the decision with the maintainer instead of approving. Their
 earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
+On another author's pull request, Tend is the independent review for modest
+package-interface additions. When one clears the bar, name what was added and why
+it passed in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
+otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
+self`), self-review is not independent: hold any modest or substantial
+package-interface addition for the maintainer with a `COMMENT`, assign the
+maintainer, and neither push a removal fix nor merge.
+
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
 deferral condition in **Fix the underlying issue**. A fix for a red test that moves
@@ -49,9 +57,9 @@ intent without the issue **Reading a red suite** requires, is a regression.
 
 ## Issues a change finishes
 
-A `backlog` issue left open once a change has settled it tells the next session
-there is work still to do. So the review checks each change against the open
-backlog: list the open `backlog` issues, and read each one whose subject the change
+A `backlog` or `etc` issue left open once a change has settled it tells the next
+session there is work still to do. So the review checks each change against open
+`backlog` and `etc` issues: list them, and read each one whose subject the change
 touches, with the pull requests that already name it, to learn what of it remains.
 
 - Where the change leaves nothing of an issue to do, by finishing what remains,
@@ -276,21 +284,25 @@ drains its rows, whatever its body says, since each row names a stranded
 trigger. This applies by title; a CI failure report names no stranded trigger,
 and its lane's next passing run closes it.
 
-## Leave backlog issues to the maintainer
+## Leave backlog and etc issues to the maintainer
 
-An issue labelled `backlog` is an item on the maintainer's prioritised backlog
-(`notes/TODO.md` says how it is kept), not a report awaiting triage. When one reaches
-you, whether through triage or an unread notification, take no action, post
-nothing, and acknowledge the notification.
+Open issues carry at most one queue label (`notes/TODO.md`, "Backlog"): none
+means active work for Tend; `backlog` and `etc` belong to the maintainer and
+local sessions. Theme and kind labels are informational.
+
+Skip `backlog` and `etc` issues in every autonomous workflow (`triage`,
+`notifications`, `weekly`, `nightly`, and `review-runs`): take no action, post
+nothing, and acknowledge unread notifications. Respond only to an explicit
+`@leaf-agent` mention, and still check them in PR review (**Issues a change
+finishes**).
 
 ## Issues waiting on a person
 
-A person learns what waits on them from their list of assigned issues, as
-`notes/TODO.md`, "Backlog", says of the maintainer. So whenever a run stops work on
-an issue because its next step is one only a person can take, such as a decision, a
-review or a go-ahead, it assigns them in the same run, whichever workflow brought it
-to the issue; a later run unassigns them once they act. A comment that asks a person
-something without assigning them is missing from their list.
+Whenever a run stops work on an active issue because its next step needs a
+person — a decision, a review, a go-ahead, or a local environment CI cannot
+reach — assign them in the same run (`notes/TODO.md`, "Backlog"); a later run
+unassigns them once they act. Otherwise the ask misses their assigned list and
+loops in `tend-weekly`.
 
 ## Nightly: issues waiting on a person
 
@@ -299,8 +311,8 @@ So each nightly run reads every open issue Tend assigned to a person against mai
 Close each issue that a merged change has settled, with a comment naming the change:
 a change the person wrote or merged answered its question, or any change removed its
 cause. This authorizes the closing that `/tend-ci-runner:nightly`'s **Resolved
-issues** leaves to the repository's instructions, cause issues included. Leave
-`backlog` issues alone (**Leave backlog issues to the maintainer**).
+issues** leaves to the repository's instructions, cause issues included. Skip
+`backlog` and `etc` issues.
 
 ## Nightly: model and harness releases
 
@@ -433,9 +445,8 @@ stretches; an exponent compares sizes within one run, so a slow runner moves it 
 than the readings themselves. Where a cost grows, open an issue that names the reading, its
 values at each size, the runs compared, and the commits between the last run that read
 it at its earlier level and the first that read it higher. Where an open issue already
-tracks that cost, add only what it lacks, and leave one labelled `backlog` alone
-(**Leave backlog issues to the maintainer**). Say in the run summary which runs you
-compared, whether or not anything grew.
+tracks that cost, add only what it lacks, and skip `backlog` and `etc` issues.
+Say in the run summary which runs you compared, whether or not anything grew.
 
 ## Weekly: test tier budgets
 

@@ -68,7 +68,10 @@ import type { OpenPrimary } from "../records/thread/destination.js";
 import type { PageMapCommands } from "../features/annotation-inventory.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ViewOutlets } from "../records/thread/thread-card.js";
-import type { ThreadPlacements } from "../records/thread/placement.js";
+import {
+  setThreadPlacedAt,
+  type ThreadPlacements,
+} from "../records/thread/placement.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { Anchor, ContentVersion } from "../../types/domain.js";
 import type { createVersionController } from "../features/version.js";
@@ -117,7 +120,6 @@ type MarginProjectionOptions = Pick<
     thread: ThreadRecord,
     outlets: ViewOutlets,
   ) => { drawn: ReturnType<typeof renderMarginThread>; stop: () => void };
-  placedAt: ThreadPlacements["placedAt"];
   marksFor: (id: string | null) => (Element | Range)[];
   scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   openInPanel: (id: string) => unknown;
@@ -418,12 +420,11 @@ function createApplication<Overlay extends MarginOverlay>(
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
+  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,
     reaction: reactionView,
-    // Where the words a thread is about stand, which a thread quoting them reads.
-    placedAt: dependencies.anchorPlacement.placedAt,
     read,
     openThread: openPageThread,
     landInThread: dependencies.landInThread,
@@ -437,7 +438,6 @@ function createApplication<Overlay extends MarginOverlay>(
 
   const annotations = createAnnotationInventory({
     readObligations,
-    placedAt: dependencies.anchorPlacement.placedAt,
     savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
@@ -548,14 +548,12 @@ function createApplication<Overlay extends MarginOverlay>(
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
-    placedAt: dependencies.anchorPlacement.placedAt,
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
     scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotations.threadIdsAt,
-    placedAt: dependencies.anchorPlacement.placedAt,
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,

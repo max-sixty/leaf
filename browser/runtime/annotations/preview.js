@@ -273,7 +273,7 @@ import { plainPress } from "../lib/keys.js";
 import { isElement, isNativeLayer, renderedUnder, under } from "../lib/shadow-tree.js";
 import { PREVIEW, PREVIEW_ENDED } from "../lib/widget-events.js";
 import { keeps } from "../lib/keeps.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { paintCloseRequests } from "../dom/keyboard/close-requests.js";
 import { atClock, clockNow } from "../state/presence.js";
 import { watchOwner } from "../dom/arrivals.js";
@@ -286,6 +286,49 @@ import { holds } from "../dom/rect.js";
 
 
 export { labelText } from "./preview-reading.js";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -390,11 +433,13 @@ function mountFace(props                  ) {
   failed = null;
   face = mountChrome(PreviewFace, tip, {
     onFailure: () => {
-      failed = { reading: drawn };
+      const failedReading = drawn;
+      failed = { reading: failedReading };
       const record = shown;
-      queueMicrotask(() => {
-        if (shown === record) hide();
-      });
+      if (record?.reading === failedReading)
+        queueMicrotask(() => {
+          if (shown === record && record.reading === failedReading) hide();
+        });
     },
   });
   faceDrawn = face.draw(props);
@@ -430,25 +475,34 @@ function stepMoved() {
 // for the passage's words around it is on the passage again with nothing told anew.
 let over                 = null;
 let ranged                = null;
-// The target under a hovering pointer, the read its range's owner gave, and the dwell
-// before its preview.
-let pointing                = null;
-let pointingRead              = null;
-let pointingAt                                      ;
-let dwell                                           ;
-// The target the dwell counts for, until it ends or stops (`stopDwell`), and whether it
-// waits for the pointer's rest (`dwellOn`).
-let dwelling                = null;
-let settling = false;
-function stopDwell() {
-  clearTimeout(dwell);
-  dwelling = null;
+// The hovering pointer's phase: idle, dwelling on a target, pointing at a target
+// (rested once its dwell ends or an immediate sibling swap shows), lingering after
+// leaving a pointer preview, or riding a pointer preview. Each transition releases
+// the previous phase's timer in one place.
+let pointer               = { kind: "idle" };
+function setPointer(next              ) {
+  if (pointer.kind === "dwelling" || pointer.kind === "lingering")
+    clearTimeout(pointer.timer);
+  pointer = next;
 }
-// The target under the pointer whose wait is over, so a new aim inside it shows at once
-// (`changed`).
-let rested                = null;
-// The wait before a pointer's preview goes once the pointer has left its target.
-let leaving                                           ;
+function pointerTarget()                {
+  if (pointer.kind === "dwelling" || pointer.kind === "pointing") return pointer.target;
+  if (pointer.kind === "riding") return pointer.record.from;
+  return null;
+}
+function pointerRested()                {
+  if (pointer.kind === "pointing" && pointer.rested) return pointer.target;
+  if (pointer.kind === "riding") return pointer.record.from;
+  return null;
+}
+function stopDwell() {
+  if (pointer.kind !== "dwelling") return;
+  setPointer({
+    kind: "pointing",
+    target: pointer.target,
+    rested: false,
+  });
+}
 // The target whose preview a press, a key or Escape put away, quiet until the user aims
 // again: the pointer reaches a target, focus arrives or a keyboard walk lands, or a
 // finger holds. What a widget declares again, as it redraws with the same reading,
@@ -481,9 +535,9 @@ function awaitView(el                ) {
 // close.
 function openSurface(record       , surface             , source             ) {
   if (!surface.isConnected || !nativeModalAdmits(surface)) return false;
-  if (record.surfaceToggle && isNativeLayer(surface)) return true;
-  if (!record.surfaceToggle) {
-    record.surfacePopover = surface.getAttribute("popover");
+  if (record.surface?.element === surface && isNativeLayer(surface)) return true;
+  if (!record.surface) {
+    const popover = surface.getAttribute("popover");
     keeps(surface, "popover", "hint");
     const onToggle = (event       ) => {
       if (
@@ -494,21 +548,22 @@ function openSurface(record       , surface             , source             ) {
         hide();
     };
     surface.addEventListener("toggle", onToggle);
-    record.surfaceToggle = () => surface.removeEventListener("toggle", onToggle);
+    record.surface = {
+      element: surface,
+      popover,
+      unwatch: () => surface.removeEventListener("toggle", onToggle),
+    };
   }
   if (!isNativeLayer(surface)) showNativeLayer(surface, { source });
   return isNativeLayer(surface);
 }
 function closeSurface(record       ) {
-  const surface = record.reading.surface;
-  if (!surface) return;
-  record.surfaceToggle?.();
-  record.surfaceToggle = undefined;
-  if (isNativeLayer(surface)) closeNativeLayer(surface);
-  if (record.surfacePopover !== undefined) {
-    keeps(surface, "popover", record.surfacePopover);
-    record.surfacePopover = undefined;
-  }
+  const attached = record.surface;
+  if (!attached) return;
+  record.surface = null;
+  attached.unwatch();
+  if (isNativeLayer(attached.element)) closeNativeLayer(attached.element);
+  keeps(attached.element, "popover", attached.popover);
 }
 function restoreDescribed(described                                 ) {
   // What it was described by before, an attribute's ids, elements set or nothing.
@@ -538,13 +593,18 @@ let spent = false;
 // that arrived under a still pointer.
 let rest = { x: NaN, y: NaN };
 // The pointer standing where `event` says, and whether it moved there. A mouse's or a
-// pen's move starts again a wait for its rest (`settling`), once whichever of
+// pen's move starts again a wait for its rest (`settles`), once whichever of
 // `pointerover` and `pointermove` hears the move first.
 function moveTo(event              ) {
   const moved = event.clientX !== rest.x || event.clientY !== rest.y;
   rest = { x: event.clientX, y: event.clientY };
-  if (moved && settling && dwelling && event.pointerType !== "touch")
-    dwellOn(dwelling, true);
+  if (
+    moved &&
+    pointer.kind === "dwelling" &&
+    pointer.settles &&
+    event.pointerType !== "touch"
+  )
+    dwellOn(pointer.target, pointer.read, pointer.at, true);
   return moved;
 }
 // Whether the pointer the user last moved or pressed is a finger, which reads a range
@@ -553,8 +613,6 @@ let finger = false;
 // The innermost node under a mouse pointer, which says whether a changed preview is the
 // pointer's to read.
 let beneath              = null;
-// Whether the pointer rides a preview that lets it through (`ride`).
-let riding = false;
 
 // Show what `from` previews on `route`, and say whether one shows, as far as can be told
 // before the face draws it. It reads first, and only a new reading replaces the standing
@@ -598,14 +656,16 @@ function show(
   const { target, holder, reading } = found;
   const sameSurface =
     Boolean(reading.surface) && standing?.reading.surface === reading.surface;
+  const keptPlaced =
+    standing && !standing.reading.surface && !reading.surface ? standing.placed : null;
   if (standing) {
     shown = null;
+    cancelDecide(standing);
     standing.stop();
     if (!sameSurface) {
-      if (standing.reading.surface) closeSurface(standing);
+      if (standing.surface) closeSurface(standing);
       else if (reading.surface) {
         closeNativeLayer(tip);
-        placed = null;
         anchored = null;
       }
     }
@@ -618,14 +678,20 @@ function show(
     route,
     read,
     at,
+    away: false,
     reading,
     clock: clockNow(),
     stop: () => {},
+    placed: keptPlaced,
+    decide: null,
+    refreshing: false,
+    surface: sameSurface && standing ? standing.surface : null,
     described: null,
   };
-  if (sameSurface && standing) {
-    record.surfacePopover = standing.surfacePopover;
-    record.surfaceToggle = standing.surfaceToggle;
+  if (standing && pointer.kind === "riding" && pointer.record === standing) {
+    if (standing.reading.surface === reading.surface)
+      pointer = { kind: "riding", record };
+    else setPointer({ kind: "idle" });
   }
   if (!reading.surface) {
     keeps(tip, "data-lf-fade", fades ? "" : null);
@@ -692,7 +758,7 @@ function show(
   if (!seenAnchor(record, reading)) return away(record);
   if (reading.surface) {
     if (!stand(record, reading, Boolean(standing), aim)) return false;
-    if (route === "hold" && hold) hold.read = true;
+    if (route === "hold" && hold?.phase === "armed") hold.read = true;
   } else standDrawn(record, Boolean(standing), aim);
   return true;
 }
@@ -704,7 +770,11 @@ function standDrawn(record       , standing         , aim          = false) {
   void faceDrawn.then(() => {
     if (shown !== record || record.reading !== reading || failed?.reading === reading)
       return;
-    if (stand(record, reading, standing, aim) && record.route === "hold" && hold)
+    if (
+      stand(record, reading, standing, aim) &&
+      record.route === "hold" &&
+      hold?.phase === "armed"
+    )
       hold.read = true;
   });
 }
@@ -727,7 +797,10 @@ const standsBy = ({
 // moves either way (`follow`).
 function seenAnchor(record       , reading         ) {
   const anchor = anchorOf(record, reading);
-  if (!anchor) return null;
+  if (!anchor) {
+    follow(null);
+    return null;
+  }
   follow(anchor.source);
   return anchorVisible(record, reading, anchor) ? anchor : null;
 }
@@ -784,7 +857,7 @@ let followedRoots               = [];
 const following = sizeObserver(
   (entries) => {
     const entry = entries.at(-1);
-    if (!entry) return;
+    if (!entry || entry.target !== followed) return;
     const { width, height } = entry.target.getBoundingClientRect();
     const was = followedSize;
     followedSize = { width, height };
@@ -823,26 +896,35 @@ function scrolled(event       ) {
 // changed in this one: its words and place (`refresh`) where what it says may have
 // changed with them, as a presentation's or a resize's, of the window or of what it
 // stands by, and else its place alone, as a scroll's or the visible viewport's.
-let deciding = 0;
-let rereading = false;
+function cancelDecide(record       ) {
+  if (!record.decide) return;
+  cancelRender(record.decide.id);
+  record.decide = null;
+}
 function decide(reread         ) {
-  if (!shown) return;
-  rereading ||= reread;
-  if (deciding) return;
+  const record = shown;
+  if (!record) return;
+  if (record.decide) {
+    record.decide.reread ||= reread;
+    return;
+  }
   // The request stands until the decision has run, so what the decision itself sets
   // going, as a presentation or a resize it causes, asks for none of its own.
-  deciding = nextRender(() => {
-    const read = rereading;
-    if (shown) {
-      if (read) refresh();
-      else stand(shown, shown.reading, true);
-    }
-    deciding = 0;
-    rereading = false;
-  });
+  const pending                = {
+    reread,
+    id: nextRender(() => {
+      if (shown !== record || record.decide !== pending) return;
+      const read = pending.reread;
+      try {
+        if (read) refresh();
+        else stand(record, record.reading, true);
+      } finally {
+        if (record.decide === pending) record.decide = null;
+      }
+    }),
+  };
+  record.decide = pending;
 }
-
-let placed                = null;
 
 // Stand the preview by its anchor, and say whether it stands: the one decision of where
 // it stands (`placePreview`), made again for the target it already stands for
@@ -886,11 +968,11 @@ function stand(
     rtl,
     standing,
     aim,
-    placed,
+    placed: record.placed,
   });
   followedSize = result.sourceSize;
   if (!result.stood) return away(record);
-  placed = result.placed;
+  record.placed = result.placed;
   drawFace(reading, result.fit);
   record.away = false;
   awaitView(null);
@@ -902,16 +984,21 @@ function hide() {
   if (!shown) return;
   const record = shown;
   shown = null;
+  cancelDecide(record);
+  if (
+    (pointer.kind === "riding" && pointer.record === record) ||
+    pointer.kind === "lingering"
+  )
+    setPointer({ kind: "idle" });
   record.stop();
   if (record.described) restoreDescribed(record.described);
   if (record.route === "hold" && !(record.target instanceof Range))
     record.holder.removeAttribute("data-lf-touch-held");
   follow(null);
   awaitView(null);
-  placed = null;
   // Its words stay in the closed popover, so the next preview that says the same
   // writes nothing.
-  if (record.reading.surface) closeSurface(record);
+  if (record.surface) closeSurface(record);
   else closeNativeLayer(tip);
   stepMoved();
   ended(record);
@@ -941,61 +1028,89 @@ function point(
   at                           ,
   again          = false,
 ) {
-  riding = false;
-  if (sameTarget(target, pointing)) return;
-  clearTimeout(leaving);
+  if (pointer.kind === "riding" && sameTarget(target, pointer.record.from)) {
+    setPointer({
+      kind: "pointing",
+      target: pointer.record.from,
+      rested: true,
+    });
+    return;
+  }
+  if (sameTarget(target, pointerTarget())) return;
   // The pointer reaching another target, or leaving one, is an aim of its own.
   quiet = null;
-  pointing = target;
-  pointingRead = read;
-  pointingAt = at;
-  rested = null;
-  stopDwell();
   // The preview the pointer leaves, which a focus preview never is.
   const left =
     shown && shown.route !== "focus" && !sameTarget(shown.from, target) ? shown : null;
   if (left?.route === "pointer" && !target) {
     // By its target, not its record, since a redraw meanwhile (`changed`, `refresh`)
     // draws a new record for the same target.
-    leaving = setTimeout(() => {
-      if (!pointing && shown?.route === "pointer" && sameTarget(shown.from, left.from))
-        hide();
-    }, LINGER);
+    const next                   = {
+      kind: "lingering",
+      from: left.from,
+      timer: setTimeout(() => {
+        if (pointer !== next) return;
+        setPointer({ kind: "idle" });
+        if (shown?.route === "pointer" && sameTarget(shown.from, next.from)) hide();
+      }, LINGER),
+    };
+    setPointer(next);
     return;
   }
   if (!target) {
+    setPointer({ kind: "idle" });
     if (left) hide();
     return;
   }
   // Back on the target whose preview stands, as from a link onto the words around it.
-  if (shown?.route === "pointer" && sameTarget(shown.from, target)) return;
+  if (shown?.route === "pointer" && sameTarget(shown.from, target)) {
+    setPointer({ kind: "pointing", target: shown.from, rested: true });
+    if (read && read !== shown.read) {
+      shown.read = read;
+      refresh();
+    }
+    return;
+  }
   // The next reading replaces the standing one at once, which reads it before the last
   // ends; one that says nothing leaves none.
   const by = left?.route === "pointer" && left.reading.at;
   if (again || (isElement(by) && isElement(target) && renderedUnder(target, by))) {
-    rested = target;
+    setPointer({ kind: "pointing", target, rested: true });
     if (!show(target, "pointer", read, at) && shown === left) hide();
   } else {
     if (left) hide();
-    dwellOn(target, previewDrawer(target) !== null);
+    dwellOn(target, read, at, previewDrawer(target) !== null);
   }
 }
 // Wait for the pointer on `target`, then show what it previews: `DWELL` from the
 // pointer's arrival, or, inside a widget that draws its previews itself, `SETTLE` from
 // the pointer's last move (`settles`, a wait each move starts again, `moveTo`).
-function dwellOn(target        , settles         ) {
-  clearTimeout(dwell);
-  dwelling = target;
-  settling = settles;
-  dwell = setTimeout(
-    () => {
-      dwelling = null;
-      if (pointing !== target) return;
-      rested = target;
-      show(target, "pointer", pointingRead, pointingAt);
-    },
-    settles ? SETTLE : DWELL,
-  );
+function dwellOn(
+  target        ,
+  read             ,
+  at                                      ,
+  settles         ,
+) {
+  const next                  = {
+    kind: "dwelling",
+    target,
+    read,
+    at,
+    settles,
+    timer: setTimeout(
+      () => {
+        if (pointer !== next) return;
+        setPointer({
+          kind: "pointing",
+          target: next.target,
+          rested: true,
+        });
+        show(next.target, "pointer", next.read, next.at);
+      },
+      settles ? SETTLE : DWELL,
+    ),
+  };
+  setPointer(next);
 }
 
 // Whether the pointer is on the pointer's preview, the one answer for an element's
@@ -1035,9 +1150,8 @@ function onSubject(record       ) {
   return boxes.some((box) => box && holds(box, rest.x, rest.y));
 }
 function ride() {
-  clearTimeout(leaving);
-  pointing = (shown         ).from;
-  riding = true;
+  if (!shown) return;
+  setPointer({ kind: "riding", record: shown });
 }
 
 // Put the standing preview away for its target, until the user comes to another.
@@ -1106,10 +1220,11 @@ export function pointRange(
     // The same range again may say other words: its declaration is the latest, and a
     // preview standing for it reads it now.
     ranged.read = read ?? null;
-    if (!sameTarget(pointing, ranged.range)) aim();
+    const currentTarget = pointerTarget();
+    if (!sameTarget(currentTarget, ranged.range)) aim();
     else {
-      pointingRead = ranged.read;
-      if (shown?.from === pointing && read) {
+      if (pointer.kind === "dwelling") pointer.read = ranged.read;
+      if (shown && sameTarget(shown.from, currentTarget) && read) {
         shown.read = read;
         refresh();
       }
@@ -1136,7 +1251,7 @@ function holdRange(
   held.range = range;
   held.says = (range && read) || null;
   if (at) held.at = at;
-  if (held.armed) showHeld(held);
+  if (held.phase === "armed") showHeld(held);
 }
 // The hold's reading, shown where it says something, put away where it says nothing.
 function showHeld(held      ) {
@@ -1167,7 +1282,7 @@ function changed(node         , aim         ) {
     return;
   }
   const on = focused();
-  if (hold?.armed) {
+  if (hold?.phase === "armed") {
     const target = heldTarget(hold);
     if (isElement(target) && within(target)) show(target, "hold");
     else if (!target && hold.parent === node.parentElement) {
@@ -1179,9 +1294,10 @@ function changed(node         , aim         ) {
     over = node;
     // A dwell counting for it reads it as it ends, so news meanwhile, however often,
     // keeps the deadline the pointer's rest set.
-    if (!aim && dwelling === node) return;
-    pointing = null;
-    point(node, null, undefined, aim && within(rested));
+    if (!aim && pointer.kind === "dwelling" && pointer.target === node) return;
+    const hadRested = aim && within(pointerRested());
+    setPointer({ kind: "idle" });
+    point(node, null, undefined, hadRested);
   }
 }
 
@@ -1242,7 +1358,6 @@ function refresh() {
   drawFace(found.reading, heldFit(found.reading, held));
   standDrawn(record, true);
 }
-let refreshing = false;
 
 export function mountPreviews(chrome             ) {
   home = chrome;
@@ -1253,13 +1368,14 @@ export function mountPreviews(chrome             ) {
   // Once for each new presentation, a revision's included, after it has painted, and
   // never for a pointer's move.
   const presented = () => {
-    if (!shown || refreshing) return;
-    refreshing = true;
+    const record = shown;
+    if (!record || record.refreshing) return;
+    record.refreshing = true;
     void whenDocumentPresented()
       .catch(() => {})
       .then(() => {
-        refreshing = false;
-        decide(true);
+        record.refreshing = false;
+        if (shown === record) decide(true);
       });
   };
   watchPresentation(presented);
@@ -1307,13 +1423,22 @@ export function mountPreviews(chrome             ) {
     // user pointed at, so the dwell their move began goes on.
     if (still || event.buttons) {
       const target = aimed();
-      const stays = sameTarget(target, pointing);
+      const stays = sameTarget(target, pointerTarget());
       if (!stays) {
-        pointing = target;
-        pointingRead = target instanceof Range ? (ranged?.read ?? null) : null;
+        setPointer(
+          target ? { kind: "pointing", target, rested: false } : { kind: "idle" },
+        );
+      } else if (pointer.kind === "riding") {
+        setPointer({
+          kind: "pointing",
+          target: pointer.record.from,
+          rested: true,
+        });
+      } else if (event.buttons) {
+        stopDwell();
       }
-      if (!stays || event.buttons) stopDwell();
-      if (shown?.route === "pointer" && !sameTarget(shown.from, pointing)) hide();
+      if (shown?.route === "pointer" && !sameTarget(shown.from, pointerTarget()))
+        hide();
     } else aim();
   };
   document.addEventListener("pointerover", arrived, { capture: true, passive: true });
@@ -1327,10 +1452,10 @@ export function mountPreviews(chrome             ) {
       // is judged at every move: a pointer sliding into the preview over the element it
       // was already on crosses no element's boundary. A pointer that has left its
       // target for nothing is the only one whose entry needs judging.
-      if (riding) {
-        const surface = shown?.reading.surface;
+      if (pointer.kind === "riding") {
+        const surface = pointer.record.reading.surface;
         if (surface ? !under(beneath, surface) : !inTip()) point(null);
-      } else if (!pointing && !finger && onPreview()) ride();
+      } else if (!pointerTarget() && !finger && onPreview()) ride();
     },
     { capture: true, passive: true },
   );
@@ -1443,7 +1568,8 @@ export function mountPreviews(chrome             ) {
         origin.releasePointerCapture(event.pointerId);
       // Where no element previews, the hold waits for a range's owner to say what the
       // finger rests on (`holdRange`), which it says as the press arrives.
-      const held       = {
+      const held              = {
+        phase: "pending",
         pointerId: event.pointerId,
         node: origin instanceof Node ? origin : null,
         parent: found?.parentElement ?? null,
@@ -1451,8 +1577,6 @@ export function mountPreviews(chrome             ) {
         range: null,
         says: null,
         at: { x: event.clientX, y: event.clientY },
-        armed: false,
-        read: false,
         timer: holdsUntold() ? setTimeout(() => arm(held), HOLD) : undefined,
       };
       hold = held;
@@ -1470,7 +1594,7 @@ export function mountPreviews(chrome             ) {
       if (neighbour === hold.element) return;
       hold.element = neighbour;
       hold.node = path[0] instanceof Node ? path[0] : null;
-      if (hold.armed) showHeld(hold);
+      if (hold.phase === "armed") showHeld(hold);
     },
     { capture: true, passive: true },
   );
@@ -1478,7 +1602,7 @@ export function mountPreviews(chrome             ) {
     "pointerup",
     (event) => {
       if (hold?.pointerId !== event.pointerId) return;
-      spent = hold.read;
+      spent = hold.phase === "armed" && hold.read;
       endHold();
     },
     { capture: true },
@@ -1506,8 +1630,8 @@ export function mountPreviews(chrome             ) {
   // A tab the user leaves ends what they were reading in it.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
-      point(null);
       quieten();
+      setPointer({ kind: "idle" });
       endHold();
     }
   });
@@ -1522,10 +1646,10 @@ export function mountPreviews(chrome             ) {
   document.addEventListener(
     "contextmenu",
     (event) => {
-      if (hold) arm(hold);
+      if (hold?.phase === "pending") arm(hold);
       // Only while a held preview shows: a hold over a target that showed none, as an
       // external link, keeps the platform's own long-press menu.
-      if (hold?.armed && shown?.route === "hold") event.preventDefault();
+      if (hold?.phase === "armed" && shown?.route === "hold") event.preventDefault();
     },
     { capture: true },
   );
@@ -1534,16 +1658,27 @@ export function mountPreviews(chrome             ) {
 // Once the browser calls the press long, or held for `HOLD` where it says nothing, the
 // finger reads, wherever it is now: one that slid onto the gap beside a neighbour reads
 // the next it reaches.
-function arm(held      ) {
-  if (hold !== held || held.armed) return;
+function arm(held             ) {
+  if (hold !== held) return;
   clearTimeout(held.timer);
-  held.armed = true;
-  showHeld(held);
+  const armed            = {
+    phase: "armed",
+    pointerId: held.pointerId,
+    node: held.node,
+    parent: held.parent,
+    element: held.element,
+    range: held.range,
+    says: held.says,
+    at: held.at,
+    read: false,
+  };
+  hold = armed;
+  showHeld(armed);
 }
 
 // The hold ends with its release, and what it read stands until the next press.
 function endHold() {
   if (!hold) return;
-  clearTimeout(hold.timer);
+  if (hold.phase === "pending") clearTimeout(hold.timer);
   hold = null;
 }

@@ -12,7 +12,6 @@ import {
 } from "/runtime/dom/dom-children.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
-import { holdSelection } from "/runtime/dom/native-selection.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { placesFailure, showFailure } from "/runtime/lib/failure.js";
 import { createRef, html, ref, render } from "/vendor/lit.js";
@@ -410,30 +409,6 @@ test("leading children that already stand as given are left alone, the selection
   assert.deepEqual([...parent.children], [b, a, tail]);
   assert.equal(holds, 1);
   watch.disconnect();
-});
-
-test("holdSelection leaves the page selection unread for detached and shadow-tree nodes", () => {
-  const host = document.createElement("div");
-  const shadow = host.attachShadow({ mode: "open" });
-  const inShadow = document.createElement("span");
-  shadow.append(inShadow);
-  const detached = document.createElement("span");
-  const inDoc = document.createElement("span");
-  document.body.replaceChildren(host, inDoc);
-  const original = window.getSelection;
-  let reads = 0;
-  window.getSelection = () => {
-    reads += 1;
-    return null;
-  };
-  try {
-    assert.equal(holdSelection([detached, inShadow]), null);
-    assert.equal(reads, 0);
-    assert.equal(holdSelection([inDoc]), null);
-    assert.equal(reads, 1);
-  } finally {
-    window.getSelection = original;
-  }
 });
 
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {

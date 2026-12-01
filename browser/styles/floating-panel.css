@@ -185,7 +185,7 @@
      the page's. On Me's cards stand
      their ring inside their edge, since the panel's rows meet edge to edge (base.css,
      "Where it stands"), and the card the `m` walk stands on wears it too, though
-     focus is at its ask on the page (panel/floating-panel.js, `walkedStop`). */
+     focus is at its ask on the page (panel/queue-controller.ts, `walkedStop`). */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -1082,7 +1082,7 @@
   /* What Threads holds while the user reads it stands on a line over its rows,
      starting where their marks do, as a list's heading does (controls.css,
      `.lf-rows-head`) and a view's title does. The line grows the box upward from the
-     row it stands on, so no row moves (panel/floating-panel.js, `threadsListing`). */
+     row it stands on, so no row moves (panel/threads-controller.ts, `threadsListing`). */
   .lf-fp-head:has(> .lf-fp-joined) {
     min-height: 32px;
     padding: 6px var(--lf-thread-pad) 0 var(--lf-fp-text-edge);

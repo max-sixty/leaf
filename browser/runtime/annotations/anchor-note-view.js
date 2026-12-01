@@ -20,15 +20,13 @@ import { shelve, unshelve } from "../features/details-shelf.js";
 import { spokenSubject } from "../base/contribution-model.js";
 import { offerAction } from "../lib/controls.js";
 import { keeps, keepsText } from "../lib/keeps.js";
-
+import { anchorLabel } from "../records/thread/messages.js";
 
 
 
 export function createAnchorNoteProjection({
   openThread,
-  labelAnchor,
 }
-
 
  ) {
   // holder -> { note, firstThreadId }
@@ -76,7 +74,7 @@ export function createAnchorNoteProjection({
       keeps(
         record.note,
         "aria-label",
-        anchor ? `${count} on ${spokenSubject(labelAnchor(anchor))}` : count,
+        anchor ? `${count} on ${spokenSubject(anchorLabel(anchor))}` : count,
       );
     }
     for (const [holder, record] of [...left.values()].flat()) release(holder, record);

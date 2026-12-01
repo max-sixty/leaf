@@ -113,7 +113,7 @@ import {
   pendingAbout,
 } from "./selection.js";
 
-import { paintBarReactions, reactionAvailable } from "../reactions.js";
+import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys,              } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
@@ -157,6 +157,8 @@ import {
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
+import { landInThread } from "../../records/thread/landing.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -165,7 +167,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -234,12 +235,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
 export function createResponseSurface({
   rememberSelection,
-  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -254,7 +251,6 @@ export function createResponseSurface({
   openOnDesign,
   isReactArmed,
   reactionContextContains,
-  reactionEmoji,
   setReact,
   openPageThread,
   drawModeActive,
@@ -265,7 +261,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  landSent,
   wireInput,
   drawingEdits,
   createPlacement = null,
@@ -1165,8 +1160,6 @@ export function createResponseSurface({
   // gesture, so one owner builds both and boot wires neither to the other.
   const composer = createSelectionComposer({
     setReact,
-    reactionEmoji,
-    reactionAvailable,
     designModeActive,
     openPageThread,
     anchorTravelAt,
@@ -1182,7 +1175,6 @@ export function createResponseSurface({
     letGoOfFab,
     takeDownFab,
     createComment,
-    landSent,
     refreshThread,
     wireInput,
     drawingEdits,

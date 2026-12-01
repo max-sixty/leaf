@@ -32,6 +32,7 @@ import {
   currentLocationIn,
 } from "../../dom/focus.js";
 import { HeldNews } from "./held-news.js";
+import { landSent } from "./landing.js";
 import { releaseReplies, replyIsEditing } from "./replies.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
@@ -295,10 +296,7 @@ class ThreadSeat {
     // The landing on the thread the send started measures that thread, so it waits for
     // the draw of its messages to commit (thread-card.js, `committed`).
     const land = () => {
-      restoreFocus?.(
-        started && (() => this.#commands.reply.landSent(started.node)),
-        ...gathered,
-      );
+      restoreFocus?.(started && (() => landSent(started.node)), ...gathered);
       // A thread the user was in that settling folded into the closed disclosure leaves
       // them on its summary, whether the move kept them on the hidden thread or dropped
       // them to the body, and the gesture's landing follows them there (`passOn`). One

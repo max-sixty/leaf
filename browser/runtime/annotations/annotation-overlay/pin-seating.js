@@ -5,7 +5,12 @@
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
    pin must keep off, the folded-posture state (`standsFolded`), and the per-entry seating
    step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
-   footprints already placed in the pass's shared seating order. */
+   footprints already placed in the pass's shared seating order.
+
+   The maintainer approved the user-visible off-rail pin placement behavior that avoids
+   covering text, controls, and media (`coverIn`, `seatEntry`). That approval covers the
+   user-visible outcome, not the implementation; a simpler design that preserves the same
+   behavior can replace this code. */
 
 import { LENT_REACH_STOP, TAB_STOP } from "../../dom/control-selectors.js";
 import { blockControlBoxes } from "../../records/block-controls.js";

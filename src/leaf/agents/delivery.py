@@ -1038,10 +1038,14 @@ def record_pickup(
         event["id"] for event in events if reminder or requires_agent_attention(event)
     ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
+    # Match `reminded()`: a reminder is a ref-less `opened` pickup, so an earlier
+    # ref-bearing delivery in the same turn does not suppress it, while normal
+    # (non-reminder) retries deduplicate across any pickup for the same turn.
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])
         for event in pickups
         for event_id in event["events"]
+        if not reminder or event_id not in event.get("refs", {})
     }
     # The newest ref recorded for each input under each claim, the one `workflows`
     # binds.

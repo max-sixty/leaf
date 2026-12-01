@@ -78,8 +78,10 @@ import { textField } from "./text-field.js";
 import { raiseError } from "../../transport/errors.js";
 import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { landSent } from "../../records/thread/landing.js";
+import { reactionAvailable } from "../../records/thread/actions.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { PRESS, rowArrows } from "../../lib/keys.js";
-
 
 
 
@@ -226,9 +228,6 @@ fabBar.prepend(composer);
 
 
 
-
-
-
 export let pendingAnchor                = null;
 export let pendingAbout                  = null;
 export let pendingDrawing                      = null;
@@ -245,8 +244,6 @@ export let composerOpen = false;
 
 export function createSelectionComposer({
   setReact,
-  reactionEmoji,
-  reactionAvailable,
   designModeActive,
   openPageThread,
   anchorTravelAt,
@@ -262,7 +259,6 @@ export function createSelectionComposer({
   letGoOfFab,
   takeDownFab,
   createComment,
-  landSent,
   refreshThread,
   wireInput,
   drawingEdits,

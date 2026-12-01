@@ -87,45 +87,62 @@ THREAD_READER_DECLARATION = {
 }
 
 THREAD_FILTER = r"""
-import { effect, signal } from '/vendor/signals-core.js';
-import { Effect } from '/vendor/effect-ui.js';
-import { nameOf, readThreads, setChildren, whileConnected } from '/runtime/widget-api.js';
-import { OpenThread, leafServices } from '/runtime/widget-services.js';
-import { once } from '/runtime/lib/once.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-thread-filter', class extends HTMLElement {
-  #query = signal('');
-  #list = null;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
-    this.#query.value = this.getAttribute('filter') ?? '';
-    const input = document.createElement('input');
-    input.setAttribute('aria-label', `Filter ${this.id}`);
-    input.value = this.#query.value;
-    input.addEventListener('input', event => { this.#query.value = event.target.value; });
-    this.#list = document.createElement('ul');
-    this.append(input, this.#list);
-    whileConnected(this, () => effect(() => {
-      const collection = readThreads();
-      const query = this.#query.value;
-      this.collection = collection;
-      this.sameReading = collection === readThreads();
-      this.updates = (this.updates ?? 0) + 1;
-      const shown = collection.threads.filter(thread =>
-        nameOf(thread).toLowerCase().includes(query.toLowerCase()));
-      setChildren(this.#list, shown.map(thread => {
-        const li = document.createElement('li');
-        const button = document.createElement('button');
-        button.textContent = nameOf(thread);
-        button.addEventListener('click', () => Effect.runFork(
-          OpenThread.make({thread: thread.key, part: 'thread'}).effect.pipe(
-            leafServices(this))));
-        li.append(button);
-        return li;
-      }));
-    }));
-  }
+import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget } from '/runtime/effect-widget.js';
+import { nameOf, readThreads } from '/runtime/widget-api.js';
+import { OpenThread } from '/runtime/widget-services.js';
+const Message = UiSchema.TaggedEnum({
+  Filtered: { query: Schema.String },
+  Opened: { thread: Schema.String },
+});
+const ThreadItem = Schema.Struct({ key: Schema.String, name: Schema.String });
+const ThreadFilter = Html.component({
+  name: 'ThreadFilter',
+  props: Schema.Struct({
+    id: Schema.String,
+    initialFilter: Schema.String,
+    threads: Schema.Array(ThreadItem),
+  }),
+  model: Schema.Struct({ query: Schema.String }),
+  message: Message,
+}).make({
+  init: ($) => ({ query: $.props.initialFilter }),
+  update: {
+    Filtered: ($, { query }) => $.evolve({ query }),
+    Opened: ($, { thread }) => $.run(
+      OpenThread.make({ thread, part: 'thread' }).pipe(Command.map(() => Component.noop)),
+    ),
+  },
+  view: (h, model) => {
+    const shown = h.props.threads.filter(thread =>
+      thread.name.toLowerCase().includes(model.query.toLowerCase()));
+    return h.div.children(
+      h.input
+        .attr('aria-label', `Filter ${h.props.id}`)
+        .value(model.query)
+        .on('input', ({ value }) => Message.Filtered({ query: value })),
+      h.ul.children(
+        ...shown.map(thread =>
+          h.li.key(thread.key).children(
+            h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
+          ),
+        ),
+      ),
+    );
+  },
+});
+defineWidget('lf-thread-filter', ThreadFilter, {
+  inputs: (host) => {
+    const collection = readThreads();
+    host.collection = collection;
+    host.sameReading = collection === readThreads();
+    host.updates = (host.updates ?? 0) + 1;
+    return {
+      id: host.id,
+      initialFilter: host.getAttribute('filter') ?? '',
+      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(thread) })),
+    };
+  },
 });
 """
 
@@ -1228,40 +1245,85 @@ def arrived(page, thread_id):
 
 
 THREAD_ACTIONS = r"""
-import { effect } from '/vendor/signals-core.js';
-import { Effect } from '/vendor/effect-ui.js';
-import { readThreads, whileConnected } from '/runtime/widget-api.js';
-import {
-  ReactToMessage, ReplyInThread, ResolveThread, leafServices,
-} from '/runtime/widget-services.js';
+import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget } from '/runtime/effect-widget.js';
+import { readThreads } from '/runtime/widget-api.js';
+import { ReactToMessage, ReplyInThread, ResolveThread } from '/runtime/widget-services.js';
 import { keeps } from '/runtime/lib/keeps.js';
-import { once } from '/runtime/lib/once.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-thread-actions', class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
-    this.innerHTML = '<input aria-label="Package reply"><button>Reply</button>' +
-      '<button>Resolve</button><button>Reopen</button><button>React</button>';
-    this.querySelectorAll('button').forEach(button => button.onclick = () => {
-      const thread = this.thread.key;
-      const agent = this.thread.msgs.find(message => message.author === 'agent');
-      const command = button.textContent === 'Reply'
-        ? ReplyInThread.make({thread, text: this.querySelector('input').value})
-        : button.textContent === 'React'
-          ? ReactToMessage.make({thread, message: agent.key, emoji: '👍',
-              on: !agent.reactions.choices.find(choice => choice.emoji === '👍').inForce})
-          : ResolveThread.make({thread, resolved: button.textContent === 'Resolve'});
-      keeps(this, 'data-delivery', null);
-      void Effect.runPromise(command.effect.pipe(leafServices(this))).then(
-        delivery => keeps(this, 'data-delivery', delivery));
-    });
-    whileConnected(this, () => effect(() => {
-      this.thread = readThreads().threads[0];
-      keeps(this, 'data-lf-resolved', Boolean(this.thread?.resolved));
-      keeps(this, 'data-reacted', Boolean(this.thread?.msgs.find(msg => msg.author === 'agent')?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce));
-    }));
-  }
+import { strictRef } from '/runtime/lib/effect-helpers.js';
+const HostNode = strictRef((value) => value instanceof HTMLElement);
+const Message = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Clicked: { action: Schema.Literals(['Reply', 'Resolve', 'Reopen', 'React']) },
+  Delivered: { delivery: Schema.String },
+});
+const RecordDelivery = Command.make(
+  'RecordDelivery',
+  { args: { host: HostNode, delivery: Schema.String } },
+  ({ host, delivery }) => Effect.sync(() => { keeps(host, 'data-delivery', delivery); }),
+);
+const ClearDelivery = Command.make(
+  'ClearDelivery',
+  { args: { host: HostNode } },
+  ({ host }) => Effect.sync(() => { keeps(host, 'data-delivery', null); }),
+);
+const ThreadActions = Html.component({
+  name: 'ThreadActions',
+  props: Schema.Struct({
+    host: HostNode,
+    threadKey: Schema.String,
+    agentKey: Schema.String,
+    reacted: Schema.Boolean,
+  }),
+  model: Schema.Struct({ text: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ text: '' }),
+  update: {
+    Typed: ($, { text }) => $.evolve({ text }),
+    Clicked: ($, { action }) => {
+      const command = action === 'Reply'
+        ? ReplyInThread.make({ thread: $.props.threadKey, text: $.model.text })
+        : action === 'React'
+          ? ReactToMessage.make({
+              thread: $.props.threadKey, message: $.props.agentKey, emoji: '👍', on: !$.props.reacted,
+            })
+          : ResolveThread.make({ thread: $.props.threadKey, resolved: action === 'Resolve' });
+      return $.run(
+        ClearDelivery.make({ host: $.props.host }).pipe(Command.map(() => Component.noop)),
+        command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
+      );
+    },
+    Delivered: ($, { delivery }) => $.run(
+      RecordDelivery.make({ host: $.props.host, delivery }).pipe(Command.map(() => Component.noop)),
+    ),
+  },
+  view: (h, model) => h.div.children(
+    h.input
+      .attr('aria-label', 'Package reply')
+      .value(model.text)
+      .on('input', ({ value }) => Message.Typed({ text: value })),
+    h.button.on('click', Message.Clicked({ action: 'Reply' })).children('Reply'),
+    h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
+    h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
+    h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
+  ),
+});
+defineWidget('lf-thread-actions', ThreadActions, {
+  inputs: (host) => {
+    const thread = readThreads().threads[0];
+    const agent = thread?.msgs.find(msg => msg.author === 'agent');
+    const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
+    host.thread = thread;
+    keeps(host, 'data-lf-resolved', Boolean(thread?.resolved));
+    keeps(host, 'data-reacted', reacted);
+    return {
+      host,
+      threadKey: thread?.key ?? '',
+      agentKey: agent?.key ?? '',
+      reacted,
+    };
+  },
 });
 """
 

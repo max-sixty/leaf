@@ -198,6 +198,18 @@ class PageTransaction:
         assert claim is not None
         publish_claim(self.page_dir, {**claim, "messaged_ending": ending})
 
+    def clear_messaged(self, ending: str) -> None:
+        """Clear `messaged_ending` if it still matches `ending`, so a failed
+        asynchronous wake (such as an `agentapi send-message` auth error) does not
+        suppress retries for the rest of that turn ending."""
+        claim = CLAIM.read(claim_path(self.page_dir))
+        if claim is None or claim.get("messaged_ending") != ending:
+            return
+        publish_claim(
+            self.page_dir,
+            {key: value for key, value in claim.items() if key != "messaged_ending"},
+        )
+
     @property
     def status(self) -> dict:
         """The agent's declaration, as the log under this lease holds it

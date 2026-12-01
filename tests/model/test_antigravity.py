@@ -274,7 +274,7 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
 
     def fake_popen(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        return SimpleNamespace(pid=12345)
+        return SimpleNamespace(pid=12345, returncode=0, communicate=lambda: (b"", b""))
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     assert harness.nudge(tmp_path, lambda: "“Please review”") is True
@@ -702,3 +702,161 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
         assert cc_copy.replaced() is False
     finally:
         cc_copy.close()
+
+
+def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
+    agy_claimed, monkeypatch, tmp_path
+):
+    """When detached `agentapi send-message` exits non-zero (e.g. HTTP 401 invalid
+    CSRF token), `wake_page()` logs `wake_failed` to `observations.jsonl` and clears
+    `messaged_ending` so the next attempt can retry instead of staying wedged.
+    Also verifies `wake_pending_page` wakes Antigravity on turn close for a stalled
+    to-do even when there is no new user input."""
+    import threading
+    import time
+
+    from interact_support import STATED_TIMEOUT
+
+    from leaf.base import service as service_model
+    from leaf.commands import tasks as tasks_model
+    from leaf.log import interaction_log as interaction_log_model
+
+    page_dir, sid = agy_claimed
+    fake_exe = tmp_path / "language_server"
+    fake_exe.write_text("#!/bin/sh\nexit 0\n")
+    fake_exe.chmod(0o755)
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {
+            "address": "127.0.0.1:58802",
+            "token": "revoked-tok",
+            "pid": os.getpid(),
+            "exe": str(fake_exe),
+        },
+    )
+    hooks_model.cmd_hook(
+        "antigravity",
+        {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
+    )
+    todo = tasks_model.cmd_create(page_dir, "page", "Run follow-up")
+    tasks_model.cmd_start(page_dir, todo["id"], "Working on follow-up")
+    sessions_model.close_session_turn(sid)
+
+    done = threading.Event()
+
+    class FailingProc:
+        returncode = 1
+
+        def communicate(self):
+            done.set()
+            return b"", b"unauthenticated: invalid CSRF token\n"
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: FailingProc())
+    # No new user input, only a stalled started to-do: wake_pending_page still wakes.
+    assert wake_model.wake_pending_page(page_dir) is True
+    assert done.wait(STATED_TIMEOUT)
+
+    # Wait briefly for the daemon reaper to log and clear `messaged_ending`.
+    deadline = time.monotonic() + STATED_TIMEOUT
+    while time.monotonic() < deadline:
+        claim = service_model.page_claim(page_dir)
+        if claim is not None and "messaged_ending" not in claim:
+            break
+        time.sleep(0.02)
+
+    claim = service_model.page_claim(page_dir)
+    assert claim is not None
+    assert "messaged_ending" not in claim
+    failed = [
+        rec
+        for rec in interaction_log_model.read_interactions(page_dir)
+        if rec.get("type") == "wake_failed"
+    ]
+    assert len(failed) == 1
+    assert failed[0]["harness"] == "antigravity"
+    assert failed[0]["returncode"] == 1
+    assert "invalid CSRF token" in failed[0]["detail"]
+
+    # After `messaged_ending` cleared, a retry succeeds and keeps `messaged_ending`.
+    retried = []
+
+    class OkProc:
+        returncode = 0
+
+        def communicate(self):
+            return b"", b""
+
+    def ok_popen(cmd, **kw):
+        retried.append(cmd)
+        return OkProc()
+
+    monkeypatch.setattr(subprocess, "Popen", ok_popen)
+    assert wake_model.wake_pending_page(page_dir) is True
+    assert len(retried) == 1
+    assert retried[0][3:5] == ["--title", "Leaf: stalled to-do"]
+    assert "stalled to-do" in retried[0][6]
+    assert "has new input" not in retried[0][6]
+    claim = service_model.page_claim(page_dir)
+    assert claim is not None
+    assert "messaged_ending" in claim
+
+
+def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(
+    agy_claimed, monkeypatch, tmp_path
+):
+    """On Antigravity Desktop App, `GetConversation` still reports `RUN_STATE_RUNNING`
+    while `Stop` runs (or while a subagent continues after `Stop`), so `wake_session`
+    at `Stop` sees `start_holds() == True` and does nothing. Once `GetConversation`
+    flips to `RUN_STATE_IDLE`, server presence polling (`wake_interrupted`) must wake
+    the closed unwatched turn for the stalled to-do."""
+    from datetime import datetime
+
+    from leaf.commands import tasks as tasks_model
+
+    page_dir, sid = agy_claimed
+    fake_exe = tmp_path / "language_server"
+    fake_exe.write_text("#!/bin/sh\nexit 0\n")
+    fake_exe.chmod(0o755)
+    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+        state_model.session_file(sid, "antigravity"),
+        {
+            "address": "127.0.0.1:58802",
+            "token": "live-tok",
+            "pid": os.getpid(),
+            "exe": str(fake_exe),
+        },
+    )
+    hooks_model.cmd_hook(
+        "antigravity",
+        {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
+    )
+    todo = tasks_model.cmd_create(page_dir, "page", "Background check")
+    tasks_model.cmd_start(page_dir, todo["id"], "Subagent checking PR")
+
+    record = sessions_model.session_record(sid)
+    assert record is not None
+    live_state = {"state": "busy", "since": record["turn_opened"], "command": False}
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "live_turn",
+        lambda self: dict(live_state),
+    )
+
+    nudges = []
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "nudge",
+        lambda self, p, q, **kw: nudges.append((p, kw.get("kind"))) or True,
+    )
+
+    # Turn closes while Desktop App still reports busy -> no wake yet.
+    sessions_model.close_session_turn(sid)
+    wake_model.wake_session(sid)
+    assert nudges == []
+
+    # Subagent finishes -> GetConversation turns idle -> server polling calls wake_interrupted.
+    live_state.update(state="idle", since=datetime.now().astimezone().isoformat())
+    wake_model.wake_interrupted(
+        page_dir, {"live_turn": dict(live_state), "listening": False}
+    )
+    assert nudges == [(page_dir, "stalled")]

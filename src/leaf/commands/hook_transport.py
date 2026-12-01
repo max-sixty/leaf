@@ -150,6 +150,7 @@ from leaf.agents.delivery import (
     reads_reference,
     receive_held,
     record_pickup,
+    reminded,
 )
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
@@ -251,6 +252,7 @@ class PagePlan:
     pending: list[dict]
     batch: dict | None
     owed: list[dict]
+    stalled_todos: list[dict]
     acknowledged: list[dict]
     watched: bool
     preview: bool
@@ -280,7 +282,11 @@ def new_input(session_id: str) -> bool:
 def read_plans(session_id: str) -> list[PagePlan]:
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
-    from leaf.records.activity import acknowledged_obligations, turn_obligations
+    from leaf.records.activity import (
+        acknowledged_obligations,
+        stalled_todos,
+        turn_obligations,
+    )
     from leaf.records.event_contracts import write_refusal
 
     plans = []
@@ -341,6 +347,12 @@ def read_plans(session_id: str) -> list[PagePlan]:
                         if pending
                         else None,
                         owed,
+                        stalled_todos(
+                            state,
+                            lambda item_id, since_seq: reminded(
+                                page.events, item_id, since_seq=since_seq
+                            ),
+                        ),
                         acknowledged_obligations(state),
                         watched,
                         is_preview(page_dir),
@@ -369,7 +381,7 @@ def stop_continues(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        (plan.owed and not reminds)
+        ((plan.owed or plan.stalled_todos) and not reminds)
         or plan.unready
         or (
             not plan.watched
@@ -407,6 +419,22 @@ def remedies(
                     ANSWER_INSTRUCTION,
                 )
             )
+        if plan.stalled_todos:
+            named = "; ".join(
+                f"{todo['id']} ({todo['prompt']['text']})"
+                for todo in plan.stalled_todos
+            )
+            count = len(plan.stalled_todos)
+            reasons.append(
+                (
+                    f"{plan.page}: {count} stalled to-do{'s' if count != 1 else ''} "
+                    f"({named}) whose work stopped without finishing. Resume with "
+                    f'`leaf task start {plan.page} <id> --text "<what you are doing>"`, '
+                    f'park with `leaf task wait {plan.page} <id> --on "<what>"`, or end '
+                    f'with `leaf task end {plan.page} <id> done|dropped --text "<detail>"`.',
+                    None,
+                )
+            )
         if not plan.watched:
             pending = sum(
                 (str(plan.page), event["id"]) not in handed for event in plan.pending
@@ -435,7 +463,8 @@ def remedies(
 
 
 def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
-    """Record a prompt's entry of already-receipted debt as a separate transition.
+    """Record a prompt's entry of already-receipted debt and stalled to-dos as a
+    separate transition.
 
     A later receipt revalidates captured identities independently. This pickup
     likewise checks generation and turn after reacquiring the page transaction.
@@ -446,10 +475,10 @@ def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
     never got (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import acknowledged_obligations, in_hand
+    from leaf.records.activity import acknowledged_obligations, in_hand, stalled_todos
 
     for plan in plans:
-        if not plan.acknowledged or plan.unwritable:
+        if (not plan.acknowledged and not plan.stalled_todos) or plan.unwritable:
             continue
         try:
             with (
@@ -472,18 +501,26 @@ def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
                     for item in acknowledged_obligations(current)
                     if not in_hand(item, current)
                 }
+                still_stalled = {todo["id"] for todo in stalled_todos(current)}
                 by_id = {event["id"]: event for event in page.events}
-                record_pickup(
-                    page,
-                    [
-                        by_id[item["input"]]
-                        for item in plan.acknowledged
-                        if item["input"] in by_id and item["input"] in still_owed
-                    ],
-                    phase="opened",
-                    session=session_id,
-                    turn=claim["turn"],
-                )
+                reminded_events = [
+                    by_id[item["input"]]
+                    for item in plan.acknowledged
+                    if item["input"] in by_id and item["input"] in still_owed
+                ] + [
+                    by_id[todo["id"]]
+                    for todo in plan.stalled_todos
+                    if todo["id"] in by_id and todo["id"] in still_stalled
+                ]
+                if reminded_events:
+                    record_pickup(
+                        page,
+                        reminded_events,
+                        phase="opened",
+                        session=session_id,
+                        turn=claim["turn"],
+                        reminder=True,
+                    )
         except FileNotFoundError:
             continue
 
@@ -619,6 +656,11 @@ def carry_turn(
         repeated = bool(payload.get("stop_hook_active"))
         if not stop_continues(plans, batches, repeated=repeated, reminds=watches):
             return True, expected
+        if not watches:
+            # Record that Stop already reminded this turn of owed updates and
+            # stalled to-dos so an unwatched harness (Antigravity) does not
+            # immediately wake a second turn if the continued turn ignores them.
+            pick_up_acknowledged(sid, plans)
         if harness.delivery_receipt == "record" and turn_id:
             from leaf.agents.codex import offer_hook_delivery
 

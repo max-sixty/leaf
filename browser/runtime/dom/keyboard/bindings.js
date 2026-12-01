@@ -424,9 +424,9 @@ export const declaredCommandAvailable = (
   commandReady(row, route) &&
   (!row.when || row.when()) &&
   (!route?.when || route.when());
-// Unlike `when`, readiness says a command's input has not arrived yet. A queued
-// startup key keeps its place until that input can be read rather than disappearing
-// as an ordinary unavailable command would.
+// Unlike `when`, readiness says a command's input has not arrived yet, so the
+// dispatcher declines the key until that input can be read without letting an outer
+// scope's binding take its place.
 const scopeReadiness                                 = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.

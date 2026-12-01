@@ -725,8 +725,7 @@ export type Restoration = {
 // entry among them, and the document hands on the handoff such a reload brought as it
 // came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run, and keys held for it wait
-// until then (`settled`, features/version-continuity.js `installArrival`).
+// a navigation finds it to abort until the last has run.
 let restoring: Restoration | null = null;
 function beginRestoration(
   record: EntryRecord | null,

@@ -1050,6 +1050,8 @@ watchCurrentLocationAround(deepFocus());
 {
   const at = deepFocus();
   if (at && at !== document.body) {
+    published = new WeakRef(at);
+    lastLocation = new WeakRef(at);
     if (isHTML(at, "iframe")) pressedPath = [new WeakRef(at)];
     paintDestination = new WeakRef(at);
     queueFocusPaint();
@@ -1882,11 +1884,22 @@ export const typesText = inputs.typesText;
 // Whether the user is actively typing: focus stands in a text-entry control or an IME
 // composition is under way. Forced hard document reloads defer while this holds and run
 // once focus leaves text entry and composition ends (`whenNotTyping`).
-let composing = false;
+let composingNode: WeakRef<Node> | null = null;
+const isComposing = () => {
+  const node = composingNode?.deref() ?? null;
+  if (!node) return false;
+  if (!node.isConnected) {
+    composingNode = null;
+    return false;
+  }
+  return true;
+};
 const typingEndReaders = new Set<() => unknown>();
 const notifyTypingEnded = () => {
   if (!typingEndReaders.size || isTyping()) return;
   for (const read of [...typingEndReaders]) {
+    if (isTyping()) return;
+    if (!typingEndReaders.has(read)) continue;
     typingEndReaders.delete(read);
     try {
       read();
@@ -1897,15 +1910,19 @@ const notifyTypingEnded = () => {
 };
 document.addEventListener(
   "compositionstart",
-  () => {
-    composing = true;
+  (event) => {
+    const source = event.composedPath()[0] ?? event.target;
+    composingNode =
+      source instanceof Node && source.isConnected
+        ? new WeakRef(source)
+        : new WeakRef(document.documentElement);
   },
   true,
 );
 document.addEventListener(
   "compositionend",
   () => {
-    composing = false;
+    composingNode = null;
     setTimeout(notifyTypingEnded);
   },
   true,
@@ -1913,7 +1930,7 @@ document.addEventListener(
 onCurrentLocation(() => {
   if (typingEndReaders.size && !isTyping()) setTimeout(notifyTypingEnded);
 });
-export const isTyping = () => composing || typesText(focused());
+export const isTyping = () => isComposing() || typesText(focused());
 /** Run `callback` immediately when the user is not typing, or once focus leaves text
  * entry and any IME composition ends. Returns a cancel function. */
 export const whenNotTyping = (callback: () => unknown) => {

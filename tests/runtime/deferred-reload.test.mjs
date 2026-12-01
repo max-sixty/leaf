@@ -25,12 +25,43 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
     this.unref();
   }
 };
-globalThis.fetch = async () => new Response("gone", { status: 404 });
+let fetchCalls = 0;
+globalThis.fetch = async () => {
+  fetchCalls += 1;
+  return new Response("gone", { status: 404 });
+};
+
+// Focus an input before `dom/focus.js` evaluates to exercise pre-existing focus
+// (such as `autofocus` or a click before modules load) blurring to `document.body`.
+const prefocused = document.createElement("input");
+prefocused.type = "text";
+document.body.append(prefocused);
+prefocused.focus();
 
 const { isTyping, whenNotTyping } = await import("/runtime/dom/focus.js");
-const { admitResponse } = await import("/runtime/transport/layer-client.js");
+const { admitResponse, deliveryReloading, postEvent, revealLayer } =
+  await import("/runtime/transport/layer-client.js");
+revealLayer();
 
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("whenNotTyping fires when pre-existing focus blurs to document.body", async () => {
+  try {
+    let fired = 0;
+    assert.equal(isTyping(), true);
+    whenNotTyping(() => {
+      fired += 1;
+    });
+    assert.equal(fired, 0);
+
+    prefocused.blur();
+    await nextTurn();
+    assert.equal(isTyping(), false);
+    assert.equal(fired, 1);
+  } finally {
+    prefocused.remove();
+  }
+});
 
 test("whenNotTyping defers across focused text inputs and IME composition", async () => {
   const first = document.createElement("input");
@@ -73,7 +104,73 @@ test("whenNotTyping defers across focused text inputs and IME composition", asyn
   }
 });
 
-test("a release-change reload defers while focused in a text field and reloads on blur", async (t) => {
+test("detaching a composing node releases typing state and fires whenNotTyping", async () => {
+  const field = document.createElement("textarea");
+  const button = document.createElement("button");
+  document.body.append(field, button);
+
+  try {
+    let fired = 0;
+    field.focus();
+    field.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
+    whenNotTyping(() => {
+      fired += 1;
+    });
+    assert.equal(isTyping(), true);
+
+    field.remove();
+    button.focus();
+    await nextTurn();
+    assert.equal(isTyping(), false);
+    assert.equal(fired, 1);
+  } finally {
+    button.blur();
+    field.remove();
+    button.remove();
+  }
+});
+
+test("notifyTypingEnded skips cancelled callbacks and pauses if an earlier callback re-focuses a text input", async () => {
+  const first = document.createElement("input");
+  first.type = "text";
+  const second = document.createElement("input");
+  second.type = "text";
+  const button = document.createElement("button");
+  document.body.append(first, second, button);
+
+  try {
+    const ran = [];
+    first.focus();
+    let cancelSkipped = () => {};
+    whenNotTyping(() => {
+      ran.push("first");
+      cancelSkipped();
+      second.focus();
+    });
+    cancelSkipped = whenNotTyping(() => {
+      ran.push("skipped");
+    });
+    whenNotTyping(() => {
+      ran.push("third");
+    });
+
+    button.focus();
+    await nextTurn();
+    assert.deepEqual(ran, ["first"]);
+    assert.equal(isTyping(), true);
+
+    button.focus();
+    await nextTurn();
+    assert.deepEqual(ran, ["first", "third"]);
+  } finally {
+    button.blur();
+    first.remove();
+    second.remove();
+    button.remove();
+  }
+});
+
+test("a release-change reload defers while focused, short-circuits postEvent, and reloads on blur", async (t) => {
   const reload = t.mock.method(location, "reload", () => {});
   const field = document.createElement("textarea");
   const button = document.createElement("button");
@@ -84,9 +181,16 @@ test("a release-change reload defers while focused in a text field and reloads o
     const answer = new Response("{}", {
       headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
     });
+    assert.equal(deliveryReloading(), false);
     assert.equal(admitResponse(answer), false);
+    assert.equal(deliveryReloading(), true);
     await nextTurn();
     assert.equal(reload.mock.callCount(), 0);
+
+    const callsBefore = fetchCalls;
+    const posted = await postEvent({ kind: "comment", text: "deferred" });
+    assert.equal(posted, null);
+    assert.equal(fetchCalls, callsBefore);
 
     button.focus();
     await nextTurn();

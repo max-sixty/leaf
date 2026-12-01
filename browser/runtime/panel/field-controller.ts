@@ -91,8 +91,7 @@ type Application = NonNullable<ReturnType<typeof mountApplication>>;
 type FieldPress = Omit<NoticePress, "stands">;
 type SelectedWords = { quote: string; comment: () => unknown };
 
-// The page's field's name where no selection is offered, which the field the document
-// serves wears too (`panelProps(true)`, drawn by `FloatingPanelView`).
+// The page's field's name where no selection is offered.
 const PAGE_FIELD_NAME = "Comment on the page";
 
 // The field's end at rest while On Me lists anything (`pageOffer`): the walk's route

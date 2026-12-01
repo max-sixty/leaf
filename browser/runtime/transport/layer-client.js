@@ -117,15 +117,32 @@ export function reloadDocument() {
 
 // A forced delivery reload (release, layer, or runtime change) defers while the user is
 // focused in a text input or composer, or composing with an IME, and triggers once focus
-// leaves (`dom/focus.js`, `whenNotTyping`). Foreign answers stay refused meanwhile.
+// leaves (`dom/focus.js`, `whenNotTyping`) or the user tries to submit a composer
+// (`flushDeliveryReload`). Foreign answers stay refused meanwhile, and `postEvent`
+// short-circuits so no write can land once a delivery reload is armed.
 let layerReloading = false;
+let flushReload                      = null;
+export const deliveryReloading = () => layerReloading;
+export function flushDeliveryReload() {
+  const run = flushReload;
+  flushReload = null;
+  run?.();
+}
 function reloadNow(message        ) {
   if (layerReloading) return;
   layerReloading = true;
-  whenNotTyping(() => {
+  let cancel = () => {};
+  let fired = false;
+  const run = () => {
+    if (fired) return;
+    fired = true;
+    flushReload = null;
+    cancel();
     notice(message);
     reloadDocument();
-  });
+  };
+  flushReload = run;
+  cancel = whenNotTyping(run);
 }
 
 // Each foreign answer gets its own reading of the source, because the source may move
@@ -513,7 +530,9 @@ export const postEvent = async (
         ) => {
   if (offlineInteractive)
     throw new Error("no agent or server is available in an interactive export");
+  if (layerReloading) return null;
   if (!layerKnown) await layerReady;
+  if (layerReloading) return null;
   countTraffic("sends");
   recordInteraction("event_post", { kind: event.kind, attempt: event.attempt ?? null });
   const body = JSON.stringify(event);

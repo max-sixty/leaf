@@ -1831,6 +1831,51 @@ def test_a_runtime_reload_defers_while_typing_in_an_authored_field_and_reloads_o
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=40)
 
 
+def test_sending_a_comment_while_a_runtime_reload_is_deferred_keeps_the_words(
+    browser, serve
+):
+    """Submitting a composer with Cmd+Enter while a forced runtime reload is deferred
+    triggers the reload without losing the submitted words: `postEvent` short-circuits
+    once a delivery reload is armed, and the reloaded document restores the unsent draft
+    in the composer rather than dropping it."""
+    url = serve(
+        leaf_page(
+            "Deferred submit",
+            '<h1>Deferred submit</h1><p id="body">The rollout paused at step two.</p>',
+        )
+    )
+    page = open_page(browser, live_url(url))
+    field = page_comment(page)
+    write(field, "Keep these words")
+    expect(field).to_be_focused()
+    original_document = page.evaluate("performance.timeOrigin")
+
+    answer_as_another_runtime(page)
+    with page.expect_response(lambda response: response.url.endswith("/registry.json")):
+        append_carried_log_record(
+            serve.page_dir,
+            {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+        )
+    page.keyboard.type(" across reload")
+    assert page.evaluate("performance.timeOrigin") == original_document
+    expect(field).to_have_js_property("value", "Keep these words across reload")
+
+    with page.expect_event("load"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+
+    assert page.evaluate("performance.timeOrigin") != original_document
+    expect(page_comment(page)).to_have_js_property(
+        "value", "Keep these words across reload"
+    )
+    assert all(
+        event.get("text") != "Keep these words across reload"
+        for event in events_model.read_events(serve.page_dir)
+    )
+
+
 @pytest.mark.parametrize("view", ["threads", "queue"])
 def test_a_reload_into_another_runtime_keeps_the_panel_s_list_open(
     browser, serve, view

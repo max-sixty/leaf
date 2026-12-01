@@ -724,8 +724,11 @@ export function createVersionController({
       !target ||
       runtime.currentRevision === null ||
       target.revision <= runtime.currentRevision
-    )
+    ) {
+      cancelReloadWait?.();
+      cancelReloadWait = null;
       return null;
+    }
     const activates = (retains: Parameters<typeof midComposition>[0] = undefined) =>
       runtime.currentRevision !== null &&
       target.revision > runtime.currentRevision &&
@@ -795,6 +798,8 @@ export function createVersionController({
             ),
         ),
       install: () => {
+        cancelReloadWait?.();
+        cancelReloadWait = null;
         forceActivation = false;
         return activateRevision(doc, target);
       },

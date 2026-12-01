@@ -113,6 +113,8 @@
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
 import {
   admitResponse,
+  deliveryReloading,
+  flushDeliveryReload,
   layerHeaders,
   takeLeafUnload,
 } from "../transport/layer-client.js";
@@ -557,8 +559,10 @@ addEventListener("pagehide", () => {
       continue;
     }
     const { record, stored, store, version, durable } = copy;
+    // Once a delivery reload is armed, `postEvent` short-circuits so no in-flight send
+    // can land on the server; carry the draft across the reload even if a submit masked it.
     const left =
-      sentAttempts.get(ctx) === record.attempt
+      sentAttempts.get(ctx) === record.attempt && !deliveryReloading()
         ? null
         : { record, stored, store, version, durable };
     if (durable) {
@@ -1044,6 +1048,10 @@ export async function sendDraft   (
 )                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
+  if (deliveryReloading()) {
+    flushDeliveryReload();
+    return null;
+  }
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current);
   const sent = await flight;
@@ -1079,6 +1087,10 @@ export function sendMessage(
 ) {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
+  if (deliveryReloading()) {
+    flushDeliveryReload();
+    return null;
+  }
   const untouched = retainUserIntent({ source: document.documentElement });
   const flight = send(current.attempt, current.payload);
   const answer = standGesture(ctx, current);
@@ -1120,7 +1132,7 @@ export function sendMessage(
       writingPlace.context === sentPlace.context
     )
       keepWritingPlace(previousPlace);
-    if (!sent) untouched.handoff(back);
+    if (!sent && !deliveryReloading()) untouched.handoff(back);
   });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
 }

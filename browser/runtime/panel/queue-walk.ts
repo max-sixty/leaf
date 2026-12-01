@@ -109,7 +109,8 @@ import { readPlan, readQueues, type CurrentQueueItem } from "../state/queue-api.
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
-import { partOver } from "../records/thread/placement.js";
+import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
+import { threadNamed } from "../records/thread/state.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
 import { kept, keptEach } from "../state/kept.js";
@@ -217,13 +218,11 @@ const givesUser = (step: PlanStep): boolean =>
 export function createQueueWalk({
   arriveAtRecord,
   arriveAtThread,
-  threadPlace,
   prepareNavigationStep,
   arrive,
 }: {
   arriveAtRecord: ReturnType<typeof createObligationView>["arriveAtRecord"];
   arriveAtThread: ReturnType<typeof createNavigation>["arriveAtThread"];
-  threadPlace: (id: string) => Element | null;
   prepareNavigationStep: Travel["prepareNavigationStep"];
   arrive: Travel["arrive"];
 }) {
@@ -231,10 +230,10 @@ export function createQueueWalk({
   const stopElement = (stop: Stop) =>
     stop.kind === "obligation"
       ? stop.thread !== null
-        ? threadPlace(stop.thread)
+        ? resolveThreadPlace(threadNamed(stop.thread))
         : obligationPlace(stop.obligation).node
       : stop.thread !== null
-        ? threadPlace(stop.thread)
+        ? resolveThreadPlace(threadNamed(stop.thread))
         : subjectPlace(stop.subject);
 
   // Where a stop stands on the page, if anywhere.

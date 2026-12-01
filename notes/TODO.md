@@ -30,29 +30,45 @@
 
 ## Backlog
 
-Every other item is a GitHub issue labelled `backlog`, and its priority label runs
-from `now` to `next` to `etc`. An `etc` item waits for the trigger it states and is
-not an active queue. Theme labels, such as `ux` and `layout`, group related work
-(`gh label list`). An issue's title is an outcome, not an implementation plan;
-linked notes hold the evidence and detailed briefs. Completed work lives in closed
-issues and git history, and rejected ideas in a closed issue or the relevant
-research note. An item marked **Unconfirmed** rests on a reading nobody has run or a
-design nobody has tried; settle that before building it.
+Open work outside "Biggest current challenges" lives in GitHub issues. An open
+issue carries at most one queue label, which tells Tend (`leaf-agent`) whether
+to work it:
 
-An issue assigned to Max (`max-sixty`) needs his decision, review or go-ahead
-before more work, and its body says which. The agent that takes up his answer
-unassigns him. Every unassigned item is open to an agent working unattended. An
-agent that finds an unassigned item needing Max's decision assigns him.
+- **No queue label** — active work. Tend triages it on open, attempts a fix, and
+  retries stalled work on its weekly sweep.
+- **`backlog`** — queued for the maintainer, local sessions, or
+  `/fan-out-backlog`. Tend leaves it alone unless explicitly mentioned
+  (`@leaf-agent`).
+- **`etc`** — someday or waiting on a stated trigger. Both Tend and
+  `/fan-out-backlog` leave it alone.
 
-To list the items open to an agent that no pull request has claimed, start with
-`now`, then `next`:
+Closed issues waiting on a trigger carry **`postponed`** (reopen only when the
+trigger in the closing comment fires). Theme labels, such as `ux` and
+`agent-experience`, and kind labels (`bug`, `enhancement`) are informational
+(`gh label list`) and ignored by Tend.
+
+An issue assigned to Max (`max-sixty`) waits on his decision, review, or
+go-ahead, and its body or latest comment says which. Whoever takes up his answer
+unassigns him. Every unassigned `backlog` item is open to an agent working
+unattended; an agent that finds an unassigned item needing Max's decision
+assigns him.
+
+To hand a `backlog` or `etc` issue to Tend later, comment `@leaf-agent` (or
+remove the label, then close and reopen it): editing labels alone does not start
+triage or notify the bot.
+
+An issue's title is an outcome, not an implementation plan; linked notes hold
+the evidence and detailed briefs. Completed work lives in closed issues and git
+history, and rejected ideas in a closed issue or the relevant research note. An
+item marked **Unconfirmed** rests on a reading nobody has run or a design nobody
+has tried; settle that before building it.
+
+To list the backlog items open to an agent that no pull request has claimed:
 
 ```bash
-gh issue list --search "label:backlog label:now no:assignee -linked:pr"
+gh issue list --search "label:backlog no:assignee -linked:pr"
 ```
 
 An agent that takes an item opens its pull request early, as a draft if need be,
-with `Closes #N` in the body, so the query above stops listing it for the next agent.
-
-A new item is an issue labelled `backlog` and its priority, with a theme where one
-fits.
+with `Closes #N` in the body, so the query above stops listing it for the next
+agent.

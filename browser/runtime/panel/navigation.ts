@@ -73,7 +73,11 @@ import {
   threadList,
   threadNamed,
 } from "../records/thread/state.js";
-import { threadPlace, type PlacedAt } from "../records/thread/placement.js";
+import {
+  resolveThreadPlace,
+  threadPlace,
+  type PlacedAt,
+} from "../records/thread/placement.js";
 import {
   byRenderedOrder,
   renderedOrder,
@@ -107,7 +111,7 @@ type Stops = {
 // after every placed stop, as a general thread does. Read from the models rather than
 // from any surface that draws them, so every route into the walk steps through the
 // same list.
-function walkStops(placedAt: PlacedAt, savedAt: PlacedAt): Stops {
+function walkStops(savedAt: PlacedAt): Stops {
   const places = new Map<string, Element | null>();
   const drafts: Stops["drafts"] = new Map();
   const drafted = new Set<string>();
@@ -119,7 +123,7 @@ function walkStops(placedAt: PlacedAt, savedAt: PlacedAt): Stops {
   }
   for (const thread of threadList())
     if (!thread.resolved || drafted.has(thread.id))
-      places.set(thread.id, threadPlace(thread, placedAt));
+      places.set(thread.id, resolveThreadPlace(thread));
   for (const [context, anchor] of drafts)
     places.set(context, threadPlace({ id: context, anchor }, savedAt));
   const placeOf = (key: string) => places.get(key) ?? null;
@@ -187,17 +191,15 @@ function stepThread(
   dir: Step,
   {
     destinations,
-    placedAt,
     savedAt,
     showDraft,
   }: {
     destinations: ThreadDestinations;
-    placedAt: PlacedAt;
     savedAt: PlacedAt;
     showDraft: ShowDraft;
   },
 ) {
-  const stops = walkStops(placedAt, savedAt);
+  const stops = walkStops(savedAt);
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
@@ -205,7 +207,7 @@ function stepThread(
   }
   const { noun, qualifier } = listNames(stops);
   const position = (): WalkPosition | null => {
-    const now = walkStops(placedAt, savedAt);
+    const now = walkStops(savedAt);
     return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
@@ -445,12 +447,10 @@ function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
 
 export function createNavigation({
   threadDestinations,
-  placedAt,
   savedAt,
   showDraft,
 }: {
   threadDestinations: ThreadDestinations;
-  placedAt: PlacedAt;
   savedAt: PlacedAt;
   showDraft: ShowDraft;
 }) {
@@ -537,7 +537,6 @@ export function createNavigation({
     runKey: (binding) =>
       stepThread(binding === "t" ? 1 : -1, {
         destinations: threadDestinations,
-        placedAt,
         savedAt,
         showDraft,
       }),

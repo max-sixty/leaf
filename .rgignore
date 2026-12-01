@@ -5,16 +5,13 @@
 /browser/runtime/panel-row.html
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
+/browser/leaf.js
+/browser/widgets/*.js
 /packages/*/widgets/*.js
 /browser/runtime/**/*.js
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-!/browser/runtime/annotations/annotation-overlay/**/*.js
+!/browser/runtime/annotations/annotation-overlay/margin-cluster-view.js
+!/browser/runtime/annotations/annotation-overlay/margin-layout.js
+!/browser/runtime/annotations/annotation-overlay/margin-placement.js
 !/browser/runtime/panel/page-keys/go-to-sequence.js
-!/browser/runtime/portable-api.js
-!/browser/runtime/lib/controls.js
-!/browser/runtime/lib/failure.js
-!/browser/runtime/lib/frame-pass.js
-!/browser/runtime/lib/pending-task.js
-!/browser/runtime/lib/time-axis.js
-!/browser/runtime/lib/widget-events.js

@@ -442,17 +442,14 @@
      beside the 73 at rest. The window's whole width is wider still.
      The user found that the field standing half the window tall however little it
      held left a thread's message above it too little room.
-     The row mark stands in its corner whether or not it shows, and fades in and out in a
-     disclosure's time, as the fold's corner mark fades (`.lf-fp-minimize`), so the box's
-     motion carries it with the corner it rides (dom/box-motion.js). Rejected: drawing it
+     The row mark stands in its corner whether or not it shows, fades in when a long
+     draft offers it, and hides at once when the offer ends so a collapsing send never
+     trails a fading mark across the row (`dom/box-motion.js`). Rejected: drawing it
      only once the draft ran long, when it was new to the box, which uncovered it where
      it stood as the top edge rose past it. */
   .lf-fp-expand {
     opacity: 0;
     visibility: hidden;
-    transition:
-      opacity var(--lf-motion-disclosure),
-      visibility 0s var(--lf-motion-disclosure);
   }
   .lf-floating-panel[data-lf-long] .lf-fp-expand {
     opacity: 1;

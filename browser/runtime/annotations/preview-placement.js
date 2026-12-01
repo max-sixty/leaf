@@ -55,7 +55,25 @@
    It stands `GAP` clear of a range's line, and of the marks round a box, which a focus
    ring, the aim or a comment's mark draws there, on each side as far as they reach, as a
    thread's card does (readings/mark-room.js, `markRoom`); further clear of a box a
-   finger holds, which covers what is under it. */
+   finger holds, which covers what is under it.
+
+   Decisions: a preview says its words whole, wrapping where they run long. It finds its
+   neighbours by a few hit tests in the room it would take.
+   Rejected: a label that cuts a margin entry's question to one line; measuring every
+   entry on the page to stand clear of them, a page-wide read on every hover; naming the
+   target as an anchor, which writes its style, so the margin laid out again the first
+   time each paragraph previewed; insets measured from the box that scrolls the target,
+   which lost the target as it moved inside that box and stood by the layout viewport; a
+   box in the chrome copied onto a range's line or a declared box, which kept still as
+   the box scrolling the target moved; `position-try-fallbacks` behind the side test,
+   which drew another box than the one tested; a preview that scrolls, whose detail no
+   key reached and a pointer passed through where it covered a target; keeping the
+   preview inside the box around its target, which only a script measuring that box
+   could do, where the window's edge serves; placing it afresh at each new aim inside
+   its element, which flipped a chart's preview between above and below its points four
+   times in one sweep along a chart at the window's top; and keeping its top corner for
+   a new aim, which held a three-line reading above a point to the one line between that
+   corner and the point. */
 import { countOf } from "./preview-face.js";
 
 import { climb, CONTROL, mayPreview } from "./preview-reading.js";

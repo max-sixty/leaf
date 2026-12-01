@@ -14,88 +14,222 @@
    Anything may preview, and the innermost under the pointer, the focus or the finger
    does:
    - Controls, links into the page (`place-preview.js`), `lfPreview(route)` declarations
-     (module-previews.md), and `title` attributes are read by `preview-reading.js`. A
-     `title` is its writer's: over an element the browser's tooltip speaks for, a pointer
-     reads no preview so two tooltips never stand together, while focus and a finger read
-     it. When a target's preview changes under an aim (`lf-preview`, lib/widget-events.js),
-     a standing preview redraws in place; when its preview goes (except while a focus
-     reading is only suspended out of sight), the element hears `lf-preview-ended`
-     (`PREVIEW_ENDED`) with `detail.declared` holding the last declaration returned for
-     that reading.
+     (module-previews.md), and `title` attributes are read by `preview-reading.js`. An
+     element's `lfPreview(route)` is called once as its preview shows on that route
+     (`"pointer"`, `"focus"` or `"hold"`), and again for each new presentation of the
+     document while the preview stands, so the words follow the page, a thread's turn or
+     a link's place, redrawn in place with no fade and left as they are where they come
+     back the same. When what it says changes under an aim that stays inside the element,
+     as a chart's point, it says so (`lf-preview`, lib/widget-events.js), and a standing
+     preview redraws in place, or a pointer resting on the element or a finger holding it
+     reads it; a preview the user put away stays away, whatever the element declares,
+     until they aim again. When its preview goes, whatever puts it away, the pointer or
+     focus leaving, the press after a finger's hold, Escape or another target's taking
+     its place, though not while a focus reading is only suspended out of sight, the
+     element hears `lf-preview-ended` (`PREVIEW_ENDED`), a `CustomEvent` dispatched at it
+     alone, whose `detail.declared` is what its `lfPreview` returned for the reading that
+     ended, the last it returned while that preview stood, a new object for each reading,
+     so a mark it drew for that reading, as a chart's ring on its point, comes off then,
+     and one it drew for a reading it has declared since stays.
    - A range with no element of its own, as a passage mark is, is its owner's to hit
      test, so the owner says where the pointer rests (`pointRange`), as often as it
      likes, and this module does the rest, placing the preview by the line the pointer
      is on.
 
+   A preview is read once, as it shows, so its words keep still while the user reads
+   them, as a status that ages beneath them would not.
+
    Every preview wears one face (`.lf-preview`, chrome.css): its name on the first line
-   with its key chips, then its lines of detail, in one type and colour. A preview that
-   quotes a block of the page takes the face's excerpt room (`data-lf-face="excerpt"`). A
-   widget that draws its previews itself (`draws-preview`) wears the face unseen
-   (`data-lf-face="unseen"`): the face stands and ends as any other, Escape's first step
-   and a screen reader's words on focus, and nobody sees it.
+   with its key chips, then its lines of detail, in one type and colour. Only the words
+   Leaf itself says keep their italic (base/voice.js), as they do on every seat. A
+   preview that quotes a block of the page, as a link's place does, takes the face's
+   excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider. A
+   widget that draws its previews itself, as the dial hangs each depth's page under its
+   button, says so in its tag's declaration (`draws-preview`), and every preview read
+   inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and ends
+   as any other, Escape's first step and a screen reader's words on focus, and nobody
+   sees it.
 
-   `PreviewFace` is mounted into the hint for the page's life (readings/effect-root.ts,
-   `mountChrome`), or until it fails to draw (`mountFace`). This module reads each reading
-   and gives it to the face as a prop, then places and fits what the face drew once its
-   draw has committed (`standDrawn`), a microtask later in the same task, before the next
-   frame. So a finger's hold on a target no side has room for keeps the platform's
-   long-press menu shut.
+   One Effect UI component draws the face (annotations/preview-face.js, `PreviewFace`),
+   mounted into the hint for the page's life (readings/effect-root.ts, `mountChrome`), or
+   until it fails to draw (`mountFace`). This module is its owner: it reads each reading
+   and gives it to the face as a prop, then places and fits what the face drew
+   (annotations/preview-placement.js, `placePreview`, `fit`), which it gives the face as
+   a prop too. Whether the user can see what a reading stands by reads no face, so it is
+   decided as the reading shows; the side it stands on is decided once the face's draw
+   has committed (`standDrawn`), a microtask later in the same task, before the next
+   frame. So a finger's hold on a target no side has room for, which a long press shows
+   nothing for, keeps the platform's long-press menu shut, where it opened before the
+   port.
 
-   One preview stands at a time, in one hint popover (`popover="hint"`), in the top
-   layer, so it stands over an open popover around its target and closes none. While a
-   modal dialog stands, it stands inside the topmost one, since a modal makes everything
-   outside it inert. It holds no control, so it is no layer the keyboard tiers its scopes
-   over (layer-stack.js). A pointer's preview takes the pointer, a point's or covering
-   preview excepted (`data-lf-covers`), so the pointer can cross onto it and read it
-   there (WCAG 1.4.13, "Hoverable"). A pointer over a covering preview's box, off what it
-   is about and over nothing there the user aims at, still keeps the preview (`onPreview`).
+   One preview stands at a time, in one element: a hint popover (`popover="hint"`), in
+   the top layer, so it stands over an open popover around its target, and a hint closes
+   no popover the user opened. While a modal dialog stands, it stands inside the topmost
+   one, since a modal makes everything outside it inert, a top-layer popover too, and the
+   pointer couldn't reach a preview there. It holds no control, so it is no layer the
+   keyboard tiers its scopes over (layer-stack.js). A pointer's preview takes the
+   pointer, a point's or covering preview excepted (`data-lf-covers`), so the pointer can
+   cross from the target onto it and read it there, and leaving it puts it away after
+   `LINGER` (WCAG 1.4.13, "Hoverable"). A preview that stands for a box inside its
+   declaring element, as a chart's point, takes no pointer either, wherever it stands, so
+   the pointer goes on reading the element beneath it: what it covers there, as the
+   chart's next point, is that element's own, which no side's room is tested against,
+   since only other controls and what the preview is about are. A pointer over the box of
+   a preview that lets it through, off what the preview is about and over nothing there
+   the user aims at, previewing or not, still keeps the preview, as one on a preview that
+   takes it does (`onPreview`), so a pointer crossing from a point to its words keeps
+   them past the chart's edge, and one reaching a field, in the passage's own paragraph
+   or elsewhere, takes the field.
 
    It is shown with an element as its source (`showPopover({source})`), whose box is its
-   implicit anchor (`position-anchor: auto`), so the browser carries it through every
-   scroll, and this module decides again (`decide`) as its words, anchor size, scroll
-   containers, or viewport change. It stands only while some of the box it stands by
-   shows past every box clipping it; otherwise a pointer's or finger's reading ends, and
-   focus's is suspended (`away`) until that box shows again or focus moves on.
+   implicit anchor (`position-anchor: auto`), so the browser carries it with the element
+   through every scroll, a shadow tree's included, and this module decides again
+   (`decide`) as its words or the box they stand by change, as a box holding the element
+   scrolls, and as the window resizes or a pinch or an on-screen keyboard changes what it
+   shows; a hover writes nothing on the target, which observers of the page's boxes would
+   hear. It stands only while some of the box it stands by shows past every box clipping
+   it; otherwise a pointer's or a finger's reading ends, and focus's is suspended, the
+   preview closed, until that box shows again or focus moves on, so a chart's point
+   scrolled out of a box takes its preview along, and a focused one brings it back.
 
    Its routes:
 
    - A pointer resting on a target for `DWELL` shows its preview, fading in, and each
-     target it reaches next waits its own `DWELL`. Inside a widget that draws its previews
-     itself (`draws-preview`), a preview shows once the pointer has rested `SETTLE` since
-     its last move. A target inside the element the standing preview declares it stands by
-     (`at`) reads at once and redraws where it stands. Leaving a target for nothing puts
-     the preview away after `LINGER`. A press hides it, and so does any key but Escape or
-     a modifier alone (dom/control-selectors.js, `MODIFIER_KEYS`). A target that arrives
-     under an unmoved pointer or while carrying a press shows nothing.
+     target it reaches next waits its own `DWELL`, a neighbour in a row of controls
+     included. Inside a widget that draws its previews itself (`draws-preview`), a
+     preview shows once the pointer has rested `SETTLE` since its last move, so a
+     pointer still crossing the widget shows nothing. A target inside the element the
+     standing preview declares it stands by (`at`), as each of the dial's depths stands
+     its preview by the dial, reads at once and redraws the preview where it stands, so
+     the reading changes under a face that holds still. What an element draws for the
+     pointer at once, as a chart's ring on its point, it draws from the pointer's own
+     events, and this preview joins it after the dwell. A pointer that leaves its target
+     for nothing, as on its way onto the preview, puts the preview away after `LINGER`. A
+     press hides it, and so does any key but Escape, as the platform's tooltip goes,
+     while the key does its own work; the target then stays quiet until the pointer comes
+     back to it. A modifier alone is half a press rather than a key
+     (dom/control-selectors.js, `MODIFIER_KEYS`), so ⌥ held to aim a comment leaves
+     standing the preview of the point it aims at. A target that arrives under a pointer
+     the user hasn't moved shows nothing, so news landing under a resting pointer never
+     covers what the user reads, and nor does one a pointer reaches while it carries a
+     press, as in a drag. A target the pointer came to shows after its dwell even where
+     it redraws under the pointer meanwhile. A tab the user leaves takes its preview
+     away.
    - Keyboard focus the browser shows (`:focus-visible`) shows its target's preview at
-     once, with no fade, where the user aimed it by Tab, Shift+Tab or a placement
-     standing in for one (`step`, dom/focus.js `focusDestination`). Focus any command
-     places shows nothing; `K` (`preview.show`) reads on demand where focus or the caret
-     (`here`, dom/native-selection.js `userCaret`) stands, inside a modal dialog too.
-     A screen reader hears every preview of what focus is on as `ariaDescribedByElements`
-     while it stands, except a control's own restatement or a proxy's.
-   - A finger held on a target shows its preview at the platform's own long press
-     (`contextmenu`), or after `HOLD` on WebKit (WebKit bug 213953). Sliding onto a
-     neighbour of the same parent shows its preview in place. Once a hold has read, its
-     `touchend` is cancelled so release presses nothing, and the preview stands until the
-     next press or scroll; the target wears `data-lf-touch-held` while it stands
-     (margin-layout.js, `HELD`). A finger holding where no element previews holds whatever
-     range its owner says it rests on (`pointRange`).
-   - While a preview stands it is Escape's first step and does nothing else
-     (dom/keyboard/AGENTS.md, "Escape"; WCAG 1.4.13). Off a served page, the key listener
-     takes the same step.
+     once, with no fade, where the user aimed it there by a Tab or Shift+Tab, or by a
+     placement standing in for one (`step`), the cause its mover gives (dom/focus.js,
+     `focusDestination`): Tab is the keyboard's pointing, a step to the next control the
+     user may press. Leaving the target hides it. Focus any command places shows nothing:
+     a walk or an arrow key landing (`move`), as `m` lands on an On Me item's margin
+     entry, a surface placing focus as it opens, as the Page Map's first row, and focus
+     handed back as a surface closes or as Escape backs the user out (`return`). What the
+     user asked a command for is the place it lands on, already in front of them, so a
+     preview there would only cover what they came to read and take their next Escape.
+     `K` (`preview.show`) reads the preview where focus stands on demand, whatever put it
+     there and in whatever layer, as an editor's hover key does, so a landing's preview
+     stays one key away.
+   - `K` reads at the caret instead where the caret stands in what focus is on, or
+     anywhere while focus rests on the body, and the user can see it (`here`); for a
+     selection, the caret is the end that Shift and an arrow move
+     (dom/native-selection.js, `userCaret`). Caret browsing (F7), which Chromium and
+     Firefox offer and Safari doesn't, walks the caret through words that take no focus,
+     such as an age's (age.js), so an element that previews to a resting pointer previews
+     to the keyboard there with no Tab stop of its own. A Tab stop for each age was the
+     alternative, and a list of forty ages would have taken forty stops. Where the caret
+     stands on something inside what focus is on, as on an age in a focused row, the next
+     key puts that reading away, as it puts a pointer's away, since the keys after `K`
+     walk the caret on. A declaration that stops being true, as a grip's once its card is
+     grabbed, says so (`lf-preview`), which redraws a preview standing on focus and opens
+     none.
+   - A screen reader hears every preview of what focus is on, whatever supplied it, as
+     the focused element's description (`ariaDescribedByElements`) while it stands,
+     except a control's own, which says what its accessible name and `aria-keyshortcuts`
+     already do, and a proxy's, which describes what it stands for with its own markup,
+     as a gloss's does.
+   - A finger held on a target shows its preview at the platform's own long press, as the
+     browser says it (`contextmenu`), so a press the platform takes for a tap, as a
+     user's longer touch-and-hold setting makes a slow one, presses; a WebKit touch
+     engine says nothing (WebKit bug 213953), so there it shows after `HOLD`
+     (notes/browser-support.md, "A touch long press in WebKit"). The finger reads its
+     neighbours by sliding onto them: one of the same parent shows its own instead, in
+     place where it stands by the same element, with no fade. A hold is the touch form of
+     pointing, so it reads and presses nothing, as a platform's long press follows no
+     link and its tooltip clicks nothing: once the hold has shown a preview, the touch's
+     end is cancelled (`touchend`), wherever the finger ends, so the browser makes no
+     click of it, which would press the target and, as a click outside a hint popover,
+     close the preview. The preview stands until the next press: a tap on its target,
+     which presses, or a touch elsewhere or a finger's scroll, which put it away, as
+     iOS's link preview does. A press let go before the hold reads is a tap, which shows
+     nothing and which the browser's click presses. A press with a modifier is not this
+     gesture (`plainPress`). Touch capture is released at the press so the slide is heard
+     over each neighbour, and a finger that starts scrolling ends the hold with
+     `pointercancel`, which puts its preview away; a target that should not scroll from a
+     press says so with `touch-action`. While a preview is held, the platform's
+     long-press menu stays shut. A finger holding where no element previews holds
+     whatever range its owner says it rests on (`pointRange`), and slides only as the
+     owner says; its preview stands above the line and, as any hold's, its release
+     presses nothing. A finger that only moves, as a pointer would, reads no range, and
+     the author's element holding the range wears no `data-lf-touch-held`.
+   - While a preview stands, by pointer or by focus, it is Escape's first step and the
+     press does nothing else (dom/keyboard/AGENTS.md, "Escape"): it covers what lies
+     under it, so the user can put it away without moving the pointer or focus, and
+     without losing the surface they are in (WCAG 1.4.13, "Content on Hover or Focus").
+     A second Escape takes the step the first would have. Off a served page, where the
+     register holds no page scopes, the key listener takes the same step.
 
-   Decisions: a pointer's dwell, 500 ms, matches platform tooltip delays (the user asked
-   for a longer wait than 200 ms, and for each target along a row to wait its own dwell).
-   A widget's own drawing waits `SETTLE`, 80 ms of rest from the pointer's last move, so
-   a crossing pointer shows nothing while a resting pointer opens its sheets promptly.
-   `LINGER` is 200 ms, long enough to cross onto the preview. A finger uses the
-   platform's long press (500 ms fallback on WebKit) and cancels release so touch can read
-   without acting. Rejected: a finger reading after 200 ms whose release clicks; a
-   preview that takes no pointer everywhere; Escape dismissing both the preview and its
-   enclosing surface; removing `title` on hover; writing anchor names onto the target
-   element; `position-try-fallbacks` behind the side test; a scrolling preview; reading
-   `lfPreview` eagerly on pointer arrival; and keeping a top corner across a new aim. */
+   Each pointer boundary costs the path it walks, the nodes under the pointer, and a
+   preview showing costs what it reads, for a control the page's commands, and a few hit
+   tests for its side, never the page's elements (root AGENTS.md, "Responsiveness"). The
+   target a finger held wears `data-lf-touch-held` while its preview stands, so its
+   surface can keep it where the finger held it (margin-layout.js, `HELD`).
+
+   Decisions: a pointer's dwell, 500 ms, is the platforms' own tooltip delay (Windows'
+   initial delay, a little under Radix's 700 ms and the 650 ms Wikipedia's link previews
+   wait), so a pointer passing over a control or resting on the words the user reads
+   shows nothing. The user asked for a longer wait than 200 ms, which showed a preview
+   wherever the pointer paused on its way, each a control's name the user could already
+   see beside a key they hadn't reached for. Each target waits its own dwell, the next
+   along a row included, as the user asked: showing the next at once after one had
+   shown, as the platforms' tooltips do, named every control in a thread card's header
+   the pointer crossed on its way to the one it wanted. A widget's own drawing waits
+   `SETTLE`, 80 ms of rest counted from the pointer's last move, as a hover-intent menu
+   counts it, since the user asked that what is part of an element, as the dial's sheets
+   are, answer the pointer at once. Counted from the pointer's arrival, as `DWELL` is, it
+   hung the dial's sheets under a pointer still crossing one of its depths. What stands
+   around the widget is read after the same rest, as the search outward from any target
+   reads it, unless the widget's `lfPreview` says `false` there, as the dial's does
+   between its depths: a second wait for it, to the end of `DWELL`, kept a deadline of
+   its own and read the widget again where its reading had nowhere to stand, and ending
+   every route's search at the widget took an enclosing element's words from focus inside
+   it. The widget declares it on its tag, which this module reads without running the
+   widget.
+   Leaving for nothing keeps the preview `LINGER`, 200 ms, long enough to cross onto it.
+   A finger's is the platform's long press, since a press let go sooner is a tap, which
+   presses: Android's, as the user set it, and 500 ms where WebKit says nothing, UIKit's
+   default for a long press. A preview that lets the pointer through, as one standing
+   over what it covers, stays while the pointer is over it (`onPreview`), so a chart's
+   point's words past the chart's edge and a covering control's words can both be read.
+   Rejected: a finger reading after the pointer's 200 ms, its release pressing the target
+   it ended on and putting the preview away, since a finger then can't read without
+   acting short of sliding off before letting go, which on touch often scrolls instead:
+   one that holds a link to read where it goes follows it as it lets go, and one that
+   holds a thread's words opens the thread; a preview that takes no pointer, so a covered
+   neighbour takes the pointer through it but the pointer can't stay on the preview to
+   read it; Escape putting a preview away and taking its own step too, which closes the
+   thread card the user is reading, since the preview covers its first line; a preview
+   that lets the pointer through going as the pointer leaves its target for it, though
+   the pointer is on its words and on no other target there; a walk's or an arrow key's
+   landing previewing too, unless it lands in a surface that opened since the user's last
+   input, which a record of each layer's opening input tells apart, so the `m` walk
+   previews the margin entry it lands on, a thread the user is about to read, over the
+   words beside it; `interestfor`, which gives a control the same three routes natively
+   but ships only in Chromium; reading each target's declaration as the pointer arrives,
+   to show at once one its widget draws, which ran every widget's `lfPreview` for a
+   pointer only passing over and replaced the reading a chart's focus held, so the
+   pointer crossing a focused chart took its ring away; and the dial drawing its sheets
+   from the pointer's own events, beside this module's preview, which left a second way
+   to open and close them that Escape and a key typed into a field during the dwell
+   didn't reach, and showed them to a pointer only crossing. */
 import { Equal } from "/vendor/effect-ui.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
 import { PreviewFace, whole } from "./preview-face.js";

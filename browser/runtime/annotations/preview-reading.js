@@ -20,7 +20,28 @@
      previews nothing. A field the user types in previews nothing: its words are what
      they read. A control is any native or ARIA press, a range and a select among them
      (dom/control-selectors.js, `PRESSES`), or a custom control whose `data-lf-offer`
-     names its press (dom/widget-elements.js, `PRESSABLE`).
+     names its press (dom/widget-elements.js, `PRESSABLE`). The rest of Leaf's chrome,
+     such as a thread card a walk lands on or a pointer rests in, previews no name of its
+     own, since its words are what the user reads.
+   - An element declares what pointing at it adds as its `lfPreview(route)`
+     (module-previews.md). On a control its lines stand under the control's own name and
+     keys, and its name replaces the accessible name where that says more than the face
+     should; `keys` are presses the control's own chips leave out, as a grip's activation
+     keys or the keys of a Go-to door, each the bindings of its steps, which the face
+     spells as it spells those chips (`lines`). A widget declares it with no import, as
+     it declares `lfCommands` and `lfCopy()`, so off Leaf it reads nothing. What a
+     declaration throws is reported and shows nothing.
+   - A `title` is its writer's, and the browser shows it to a pointer: over an element
+     the browser's tooltip speaks for, its own title or one around it, a pointer reads no
+     preview, so no second tooltip stands beside the browser's. Focus and a finger, which
+     the browser's tooltip never reaches, read its words as a line under the element's
+     name, or as its name where it has none. Nothing here writes or removes a title, so it
+     says what its writer last wrote and names what it names. Leaf's own controls declare
+     their words as `lfPreview` and write no title on Leaf (the library's control
+     constructors, lib/controls.js, write one off Leaf, where the browser's tooltip is
+     the only reading).
+   - A link an author wrote into the page previews the place it names, and what that
+     place holds (place-preview.js), since that is what pressing it opens.
    - Whatever supplies it, a reading says only what its target's face doesn't show
      whole: a line the face shows uncut goes, as does a press whose key chip it draws or
      the command hints label it with (command-hints.js, `drawnKeys`), as a playground's
@@ -28,9 +49,23 @@
      nothing (`beyondFace`), so a status declaring its words for where its row, or a box
      around it, cuts them previews only while they're cut. Reading a face stops at a few
      lines (`FACE`), so a preview over a long section costs what one over a button does.
-   - Nothing standing open (`aria-expanded="true"`) previews, since what pressing it
-     opens is already in front of the user, and the search goes on outward from it, as
-     it does from a proxy, whose thing previews for it. */
+
+   Nothing standing open (`aria-expanded="true"`) previews, since what pressing it opens
+   is already in front of the user, and the search goes on outward from it, as it does
+   from a proxy, whose thing previews for it.
+
+   Rejected: taking a title off its element as the pointer comes, to read it on every
+   route with no second tooltip beside it, which keeps words a writer has since removed
+   and leaves a control its title named unnamed; holding a `title` off only while the
+   pointer rests within its element and putting it back as the pointer leaves, which
+   writes it twice a hover, each a change of the element's description a screen reader
+   hears; the platform's `title` alone for Leaf's controls, which no finger or keyboard
+   reads and which can't draw a key chip; counting every element wearing `data-lf-offer`
+   as a control, so a thread card previews its accessible name, its own first words, to a
+   pointer resting in it and to a `t` walk landing on it, where the preview takes the
+   Escape that lets go of the thread; and reading a control off `data-lf-offer` alone, a
+   press marker, which left out Leaf's own ranges and selects, since they wear an empty
+   one. */
 import { controlKeys } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";

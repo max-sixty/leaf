@@ -6,9 +6,9 @@
 import type { View } from "@effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
+import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
-import { actionSvg } from "./panel-helpers.js";
 
 export const menuRow = <Msg>(
   h: Html.H<Msg>,

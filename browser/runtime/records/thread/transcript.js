@@ -104,7 +104,7 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
+import { iconSvg } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
@@ -508,10 +508,7 @@ export const LandOnFoldToggle = Command.make(
 // The view
 // ---------------------------------------------------------------------------
 
-const icon = (h   , name        ) =>
-  h.svg
-    .attrs(iconAttributes(name, "lf-action-icon"))
-    .prop("innerHTML", iconMarkup(name));
+const icon = (h   , name        ) => iconSvg(h, name, "lf-action-icon");
 
 // When a message or a step's face was said (messages.js, `saidWhen`), which previews its
 // clock time (`agePreview`).

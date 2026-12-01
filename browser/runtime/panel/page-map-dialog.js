@@ -78,7 +78,7 @@ import {
   openLayer,
   openerOf,
 } from "../dom/focus.js";
-import { iconAttributes, iconMarkup } from "../lib/icon-paths.js";
+import { iconSvg } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -347,9 +347,7 @@ const rowFace = (h   , action        , heading                     ) => [
     .class("lf-row-lead")
     .children(
       action.icon
-        ? h.svg
-            .attrs(iconAttributes(action.icon, "lf-margin-kind"))
-            .prop("innerHTML", iconMarkup(action.icon))
+        ? iconSvg(h, action.icon, "lf-margin-kind")
         : h.span.class("lf-margin-kind").children(action.glyph),
     ),
   h.span

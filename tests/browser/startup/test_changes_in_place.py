@@ -30,7 +30,7 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.records import revisioning as revisioning_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import scroll_settled
 
 PAGE = leaf_page(
@@ -264,6 +264,7 @@ def test_versions_controls_comparison_mode_navigation_and_latest_target(browser,
     with page.expect_navigation():
         page.keyboard.press("1")
     assert "v1.html?pin=" in page.url
+    wait_until_ready(page)
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     with page.expect_navigation():

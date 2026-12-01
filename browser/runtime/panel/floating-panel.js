@@ -284,7 +284,6 @@ import {
   draftAnchor,
   draftSends,
   draftsReading,
-  isComposerDraft,
   loadDraft,
   mirrorDraft,
   saveDraft,
@@ -3313,10 +3312,7 @@ export function createFloatingPanel({
     const rows = draftsReading().map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
       const thread = inThread ? threadByKey(draft.name) : null;
-      const composed =
-        draft.part === "comment" && isComposerDraft(draft.payload)
-          ? draft.payload
-          : null;
+      const about = draft.part === "comment" ? (draft.payload?.about ?? null) : null;
       const anchor = draftAnchor(draft);
       return {
         context: draft.context,
@@ -3330,7 +3326,7 @@ export function createFloatingPanel({
           ? threadName(thread)
           : inThread
             ? "Thread gone"
-            : anchorLabel(anchor, composed?.about) || "The page",
+            : anchorLabel(anchor, about) || "The page",
         kind: draftSends(draft),
         said: draftWords(draft),
         listed: draft,

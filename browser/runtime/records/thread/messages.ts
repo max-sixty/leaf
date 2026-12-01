@@ -386,15 +386,13 @@ export function threadPreview(
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone.
-export const draftWords = (draft: ListedDraft) => {
-  const payload = draft.payload as { suggest?: unknown; drawing?: unknown } | undefined;
-  return messageWords({
+export const draftWords = (draft: ListedDraft) =>
+  messageWords({
     attempt: `draft:${draft.context}`,
     text: loadDraft(draft.context)?.text ?? "",
-    suggestion: Boolean(payload?.suggest),
-    drawing: payload?.drawing,
+    suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
+    drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
   });
-};
 // A listed draft's words as a preview reads them: a line of them, cut at its length.
 export const draftLine = (draft: ListedDraft) =>
   excerptWords(draftWords(draft), PREVIEWED_LINE);

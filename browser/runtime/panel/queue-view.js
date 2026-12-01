@@ -9,7 +9,35 @@
    ticks stay subscribed and folded Done groups skip row derivation). Asked-message
    `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
    (`nominateAsked`) can mount `MessageAlone` roots into them without Effect UI clearing
-   them on redraw. */
+   them on redraw.
+
+   Product decisions this view embodies:
+   - Show placement: on a card, Show stands at the end of the card's first line, beside
+     what it shows and stationary when an answer changes; on a line opened into its card,
+     it stands at the end of its answers. Chosen over the end of a card's answers, where
+     under a long message it stood far from the question it showed.
+   - Told choice layout: a choice with a description or recommendation stands on its own
+     line with those words under its name (two lines at most, shown whole on hover via
+     `lfPreview` on the description span rather than the button so assistive tech does
+     not read it twice). A commit action wears its widget's commit face and carries its
+     description as a tooltip so it never reads as one more choice. Rejected: rendering
+     the option's whole card (tags and picture let one choice fill a phone screen) and
+     showing the name alone (left the user picking blind on a phone).
+   - No kind word on On Me cards: a card shows only where its item stands when its band
+     does not already say it, and keeps that place once answered so answering moves
+     nothing; its question and answers already say what it is. Chosen over putting a kind
+     word before every card's place.
+   - Running line on agent rows: an agent line shows its running step under its name (one
+     line folded, whole when opened). Chosen over showing name and stage alone, which hid
+     the work until opened and showed only the newest running item in page status.
+   - Band for every group: every group renders its band (`BandedGroups`), including a
+     group with one card, so the list keeps one shape regardless of group size. Chosen
+     over a heading only for groups of two or more with a lone card naming its group over
+     its place.
+   - Done fold: finished items sit folded behind one `Done` band row, unfolded into lines
+     while the panel stays open. Chosen over search-only resolved items (leaving nothing
+     to browse) and over showing the newest three resolved items with the rest behind a
+     row. */
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";

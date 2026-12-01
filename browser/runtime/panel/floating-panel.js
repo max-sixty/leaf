@@ -4065,6 +4065,14 @@ export function createFloatingPanel({
     const key = item.id;
     const opened = opening.openItem === key;
     const reader = presentation?.primary !== false;
+    // A question asked in words reads as its whole thread message (`nominateAsked`),
+    // images and all, when Leaf's reader owns conversations; otherwise its plain text
+    // stands under the thread's name. A widget asked in a thread lives in the document
+    // only while a drawing of its message holds it (`records/thread/messages.js`,
+    // `HOLDS`), so its card draws the message too (once per message across the view via
+    // `drawing`), and also draws its choices (`choicesOf`) which yield via CSS
+    // (`floating-panel.css`, `data-lf-holds`) while the card's own drawing holds the
+    // widget.
     const message =
       asking && thread && reader
         ? { thread, reading: asking }
@@ -4316,6 +4324,9 @@ export function createFloatingPanel({
           : "done";
     const grouping = onMe.grouping();
     const says = grouping === "plan" ? null : grouping;
+    // A record a card carries stays on that card, ended or not, and is not duplicated in
+    // Done. Each group counts what still waits in it while answered cards keep their
+    // seats, and only Done's items open as lines while Done is unfolded.
     const held = new Set(items.flatMap((item) => carrying.get(item.id) ?? []));
     const finished = lists.done.filter(
       (item) => !seatedKeys.has(item.id) && !held.has(item.id),

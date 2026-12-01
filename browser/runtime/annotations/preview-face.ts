@@ -33,7 +33,7 @@ export type FaceReading = {
   list: List | null;
 };
 
-/** How the face holds a reading to the room it stands in (preview.js, `fit`): how many
+/** How the face holds a reading to the room it stands in (preview-placement.js, `fit`): how many
  * blocks it keeps shown, in order its name, each line of detail and each of a list's
  * items; the block cut to the lines that fit, its last ending in an ellipsis; the last
  * block kept where the room ends after it, which says there is more; and a list's

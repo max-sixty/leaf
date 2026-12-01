@@ -475,7 +475,7 @@ def test_a_mark_s_preview_stands_by_its_words_on_loosely_leaded_type(
     """Where a paragraph's leading is deeper than the gap a preview keeps from its line,
     the preview's rows of hit tests land in its own line's leading, which reads as that
     line's mark. That line is the preview's own, so the preview still stands below the
-    words it is about, at their start (annotations/preview.js, `clearRoom`)."""
+    words it is about, at their start (annotations/preview-placement.js, `clearRoom`)."""
     words = "the thread's words"
     url = serve(
         LOOSE,
@@ -516,7 +516,7 @@ def test_a_mark_s_preview_keeps_clear_of_a_control_in_its_line_s_leading(
 ):
     """The preview's own line goes untested only for marks: a control standing in that
     line's deep leading, just below the words, is still one the preview keeps clear of
-    (annotations/preview.js, `clearRoom`)."""
+    (annotations/preview-placement.js, `clearRoom`)."""
     words = "the thread's words"
     url = serve(
         DEEP,

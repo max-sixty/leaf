@@ -121,7 +121,9 @@ import {
   Html,
   HtmlSubscription,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -144,7 +146,7 @@ import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
-import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 
@@ -698,24 +700,24 @@ const ReadPage = Command.make("MeasureDialPage", { args: Nodes }, ({ host, scope
   Effect.sync(() => Message.Measured({ sizes: new Reading(host, scope).measure() })),
 );
 
-const radioSelector = ".lf-dial-depth";
-function aim(host             , depth              ) {
-  const target = depth && host.querySelector(`${radioSelector}[value="${depth}"]`);
-  (target || host).dispatchEvent(
-    new CustomEvent("lf-preview", {
-      bubbles: true,
-      composed: true,
-      detail: { aim: true },
-    }),
-  );
-}
+const DepthRadioRef = Html.ref("Dial.depth-radio", "wa-radio");
 
 const AimPreview = Command.make(
   "AimDialPreview",
   { args: { host: Host, depth: Schema.NullOr(Depth) } },
   ({ host, depth }) =>
-    Effect.sync(() => {
-      aim(host, depth);
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const target = depth
+        ? Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)))
+        : null;
+      (target ?? host).dispatchEvent(
+        new CustomEvent("lf-preview", {
+          bubbles: true,
+          composed: true,
+          detail: { aim: true },
+        }),
+      );
       return Component.noop;
     }),
 );
@@ -781,6 +783,11 @@ const ended = Schema.is(
   Schema.Struct({ declared: Schema.Struct({ serial: Schema.Number }) }),
 );
 
+const WatchDepth = watchWaRadioGroup     ("Dial.depth-change", (value) => {
+  const depth = checkedDepth(value);
+  return depth ? Message.Chosen({ depth }) : undefined;
+});
+
 const DialPage = Mount.makeStream(
   "PresentDialPage",
   {
@@ -793,11 +800,16 @@ const DialPage = Mount.makeStream(
     },
   },
   (root             , args, changes) =>
-    Stream.callback     ((queue) =>
+    Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         const { host } = args;
-        const group = root.querySelector(".lf-dial-depths");
-        if (!group) return;
+        const refs = yield* Renderer.Refs;
+        const radios                                               = [];
+        for (const depth of DEPTHS) {
+          const radio = Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)));
+          if (radio) radios.push([depth, radio]);
+        }
+        if (!radios.length) return;
         const controller = new AbortController();
         const { signal } = controller;
         const listen = (at             , event        , callback               ) =>
@@ -807,23 +819,19 @@ const DialPage = Mount.makeStream(
           nextRender(() => {
             if (!signal.aborted) send(message);
           });
-        const radios = [...group.querySelectorAll             (radioSelector)];
         let nextSerial = 0;
         const read = (depth       ) => {
           const serial = ++nextSerial;
           const from = host.getBoundingClientRect().left;
-          const columns = radios.map((radio) => {
+          const columns = radios.map(([, radio]) => {
             const box = radio.getBoundingClientRect();
             return { left: box.left - from, width: box.width };
           });
           send(Message.PreviewRead({ preview: { serial, depth, columns } }));
           return { name: PREVIEWS[depth], at: host, serial };
         };
-        for (const radio of radios) {
-          const depth = checkedDepth(radio.getAttribute("value"));
-          if (depth) radio.lfPreview = () => read(depth);
-        }
-        for (const target of [host, ...radios])
+        for (const [depth, radio] of radios) radio.lfPreview = () => read(depth);
+        for (const target of [host, ...radios.map(([, radio]) => radio)])
           listen(target, "lf-preview-ended", (event) => {
             // Leaf's preview hears the press go down before the dial does.
             if (event instanceof CustomEvent && ended(event.detail))
@@ -841,10 +849,6 @@ const DialPage = Mount.makeStream(
             target.closest(".lf-dial-unfold")?.parentElement;
           const gap = marker && gapOf(host, marker);
           if (gap) send(Message.GapPressed({ gap }));
-        });
-        listen(group, "change", () => {
-          const depth = "value" in group ? checkedDepth(group.value) : null;
-          if (depth) send(Message.Chosen({ depth }));
         });
 
         // A pointer click may aim again when it lifts. A touch tap leaves no aim.
@@ -1056,12 +1060,14 @@ const Dial = Html.component({
           .attr("size", "s")
           .attr("orientation", "horizontal")
           .prop("value", depth)
+          .onMount(WatchDepth())
           // The gaps between the radios also belong to the dial's preview.
           .on("click", reaim)
           .children(
             DEPTHS.map((name) =>
               WaRadio(h)
                 .key(name)
+                .ref(DepthRadioRef.at(name))
                 .attrs(
                   offerAttributes("wa-radio", actionClass("word", "lf-dial-depth"), {
                     pressable: true,

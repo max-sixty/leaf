@@ -1,8 +1,9 @@
 /* Compiled from margin-roving.ts by build/typescript.mjs; edit that file. */ /* Roving tab stop, row visibility and reveal, cluster focus arrival, and arrow walking
    for the margin rail.
 
-   One tab stop lets Tab enter the rail at the highest whole visible marker (or the
-   nearest active marker when none stands in view), while Left/Right walk a cluster's
+   One tab stop lets Tab enter the rail at the highest marker shown whole (with none
+   shown, the marker nearest the window; a status passes it to the nearest marker that
+   offers a press), while Left/Right walk a cluster's
    visible entries and Up/Down walk the visible markers. An IntersectionObserver keeps
    the near-viewport band so scrolls measure only rows near the window. Keyboard
    arrival unfolds a compact or folded cluster and leaving folds it again unless focus

@@ -5740,7 +5740,7 @@ export function createFloatingPanel({
   }
 
   // A live revision carries the thread open here, and where its view was read to,
-  // across it (features/version.js, `captureRetainedCurrentLocation`): the reader is still at
+  // across it (features/version.js, `patchLocations`): the reader is still at
   // it, so the view comes back as they left it, with the user in it where they were,
   // and with the reply's own editing continuity handing back the field. A revision
   // installed in place keeps the view, which still shows the thread, so its restore
@@ -5769,19 +5769,20 @@ export function createFloatingPanel({
   // panel open the view in the task that asks (`reveal`), so the landing set after it
   // is the one the view's drawing lands at, and the user goes back to what they were on
   // in it once it is drawn.
-  /** @param {ReturnType<typeof captureCurrentLocation>} currentLocation */
-  async function restoreCurrentLocation(currentLocation) {
+  /** @param {ReturnType<typeof captureCurrentLocation>} currentLocation @param {import("../dom/user-intent.js").UserIntent} [intent] */
+  async function restoreCurrentLocation(currentLocation, intent = retainUserIntent()) {
     const thread = currentLocation && threadByKey(currentLocation.thread);
-    if (!thread) return false;
+    if (!thread || !intent()) return false;
     const { reading, focus } = currentLocation;
-    const intent = retainUserIntent();
     const returnFocus = () => {
       const view = openView();
       if (focus && view)
-        focusByKey(
-          focus,
-          () => view,
-          (target) => intent() && !currentLocationIn(target),
+        intent.handoff(() =>
+          focusByKey(
+            focus,
+            () => view,
+            (target) => intent() && !currentLocationIn(target),
+          ),
         );
     };
     if (trail.value.at(-1)?.thread === thread.key && openView()) {
@@ -5794,6 +5795,7 @@ export function createFloatingPanel({
       focus: false,
       travel: false,
       scroll: false,
+      intent,
     });
     landing = { key: thread.key, end: false, ...(reading && { reading }) };
     const shown = Boolean(await opened);

@@ -2260,24 +2260,28 @@ export function createMarginProjection({
       : null;
   }
 
-  /** @param {MarginLocation | null} currentLocation @returns {Promise<boolean>} */
-  async function restoreCurrentLocation(currentLocation) {
-    if (!currentLocation || typeof currentLocation.entry !== "string") return false;
+  /** @param {MarginLocation | null} currentLocation @param {import("../../dom/user-intent.js").UserIntent} [intent] @returns {Promise<boolean>} */
+  async function restoreCurrentLocation(currentLocation, intent = retainUserIntent()) {
+    if (!currentLocation || typeof currentLocation.entry !== "string" || !intent())
+      return false;
     const entry = pageInventory.find(
       (candidate) => candidate.key === currentLocation.entry,
     );
     if (!entry) return false;
     const shown = currentLocation.preview
-      ? restoreCard(entry, currentLocation.preview, currentLocation.focus)
+      ? restoreCard(entry, currentLocation.preview, currentLocation.focus, intent)
       : false;
-    return currentLocation.focus?.kind === "entry"
-      ? restoreEntryFocus(entry, currentLocation.focus)
-      : await shown;
+    if (currentLocation.focus?.kind === "entry") {
+      const focusedEntry = restoreEntryFocus(entry, currentLocation.focus, intent);
+      await shown;
+      return focusedEntry;
+    }
+    return await shown;
   }
 
-  /** @param {Entry} entry @param {SavedPreview} preview @param {SavedFocus | null} focus
+  /** @param {Entry} entry @param {SavedPreview} preview @param {SavedFocus | null} focus @param {import("../../dom/user-intent.js").UserIntent} intent
    * @returns {boolean | Promise<boolean>} */
-  function restoreCard(entry, { thread, accompanies }, focus) {
+  function restoreCard(entry, { thread, accompanies }, focus, intent) {
     const items = threadReading(entry)?.items ?? [];
     const item = items.find((candidate) => candidate.id === thread) ?? items[0];
     if (!item) return false;
@@ -2299,7 +2303,6 @@ export function createMarginProjection({
     // page under a reader who asked for nothing, and a card with no passage to stand
     // beside never places. A user who was in the card remains in the thread wherever it
     // opens.
-    const intent = retainUserIntent();
     const opened = openPageThread(id, {
       part: "thread",
       focus: inCard,
@@ -2308,18 +2311,21 @@ export function createMarginProjection({
       intent,
     });
     return opened.then((destination) => {
-      if (focus?.kind === "preview" && focus.key && destination)
-        focusByKey(
-          focus.key,
-          () => destination,
-          (named) => named !== destination && intent(),
+      const key = focus?.kind === "preview" ? focus.key : null;
+      if (key && destination)
+        intent.handoff(() =>
+          focusByKey(
+            key,
+            () => destination,
+            (named) => named !== destination && intent(),
+          ),
         );
       return Boolean(destination);
     });
   }
 
-  /** @param {Entry} entry @param {Extract<SavedFocus, {kind: "entry"}>} focus */
-  function restoreEntryFocus(entry, focus) {
+  /** @param {Entry} entry @param {Extract<SavedFocus, {kind: "entry"}>} focus @param {import("../../dom/user-intent.js").UserIntent} intent */
+  function restoreEntryFocus(entry, focus, intent) {
     const host = hosts.get(entry.key);
     const control = clusterMarginEntries(host).find(
       (candidate) =>
@@ -2330,7 +2336,7 @@ export function createMarginProjection({
     if (focused() === control) return true;
     // Roving tabindex is painted in the margin's next layout frame. The semantic
     // destination is already known here, so lend it a stop if that frame has not run.
-    focusDestination(control, "return");
+    intent.handoff(() => focusDestination(control, "return"));
     return true;
   }
 

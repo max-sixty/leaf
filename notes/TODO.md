@@ -54,8 +54,8 @@ unattended; an agent that finds an unassigned item needing Max's decision
 assigns him.
 
 To hand a `backlog` or `etc` issue to Tend later, comment `@leaf-agent` (or
-remove the label and reopen it): editing labels alone does not start triage or
-notify the bot.
+remove the label, then close and reopen it): editing labels alone does not start
+triage or notify the bot.
 
 An issue's title is an outcome, not an implementation plan; linked notes hold
 the evidence and detailed briefs. Completed work lives in closed issues and git

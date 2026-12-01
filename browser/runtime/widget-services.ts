@@ -302,8 +302,8 @@ export type LeafServices =
   | ReadFile
   | SaveFile;
 
-// Built once for the 12 services that depend on no element; `leafServices(element)`
-// merges this shared context and adds only the 6 element-bound services per mount.
+// Built once for the services that depend on no element; `leafServices(element)`
+// merges this shared context and adds only the element-bound services per mount.
 const staticServices = Effect.runSync(
   Layer.buildWithScope(
     Layer.mergeAll(
@@ -373,8 +373,8 @@ const staticServices = Effect.runSync(
 );
 
 /** Provide Leaf's services for the widget `element` to an effect, as
- *  `effect.pipe(leafServices(element))`. The 12 element-independent services share one
- *  module-level context, and only the 6 element-bound services are provided per mount. */
+ *  `effect.pipe(leafServices(element))`. The element-independent services share one
+ *  module-level context, and only the element-bound services are provided per mount. */
 export const leafServices =
   (element: Element) =>
   <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>

@@ -30,11 +30,11 @@
    nothing else will show the thread, so the floating panel takes any thread then; a
    second refusal leaves the thread unopened. These are the placements Leaf forces,
    whatever the user chose: a resolved thread, which no card draws; one whose passage
-   the page doesn't draw; and every thread about a passage on a window with no room for
-   the rail, where no margin card stands (margin-projection.js, the user's choice). A
+   the page doesn't draw; and every thread about a passage on a phone-width window,
+   where no margin card stands (margin-projection.js, the user's choice). A
    thread about the whole page always opens in the panel, which never declines one. The
    primary holds a forced thread only until
-   the page can draw it again, as when a wider window brings the rail, or shows the
+   the page can draw it again, as when a wider window holds cards, or shows the
    passage a narrow one hid: once a thread pass has drawn every surface, it goes back to
    the page, and the user in it goes with it, a reply they are writing carried with its
    caret and undo history (`returnToPage`), though only under the cards choice, since
@@ -626,8 +626,8 @@ export function createThreadDestinations({
     // are, draws the thread on the page first, and asks the primary only once the page
     // shows it, so it puts its view away as it declines, handing on the reply being
     // written there.
-    // Where the page shows the thread's place but draws no view of it, as a window with
-    // no room for the rail does (margin-projection.js), a route that travels brings that
+    // Where the page shows the thread's place but draws no view of it, as a phone-width
+    // window does (margin-projection.js), a route that travels brings that
     // place into view and lands on the margin control standing for the thread, whose
     // focus traces the place (`refreshHighlight`) after a pointer's press as after a
     // key's, and from which a tap or Enter opens the thread again; with no margin, on the

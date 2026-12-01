@@ -151,7 +151,7 @@ def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser,
     def view(name):
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
 
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.keyboard.press("t")
     expect(view("near")).to_be_focused()
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
@@ -163,7 +163,7 @@ def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser,
 
     cards.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view("near")).to_be_visible()
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     # Show on page left the user at the thread's place, so `t` arrives at it first.
@@ -185,7 +185,7 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
     the reply with it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.keyboard.press("t")
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots["near"]}"]')
     expect(view).to_be_focused()

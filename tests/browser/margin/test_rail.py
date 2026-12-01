@@ -71,9 +71,7 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
     everywhere else, so the column keeps its measure at every width. A finger's larger
     entries widen the rail, so each pointer flips at its own width: the column's box
     (720 and 2 x 24 of padding) and a rail on each side. The sweep walks down through
-    that width and reads where the markers stand. A margin card stands on a window with
-    that room and nowhere else (readings/content-layout.js, `windowHoldsRail`), so a column
-    page's card and its rail come and go together."""
+    that width and reads where the markers stand."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=touch
     )
@@ -91,12 +89,10 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
         resized(page, width, 900)
         margins_laid_out(page)
         reading = page.evaluate(
-            """async () => {
-              const {windowHoldsRail} = await window.__lfCheckApi();
+            """() => {
               const row = document.querySelector('[data-lf-margin-for="lede"]');
               return {
                 place: row.dataset.lfPlace,
-                card: windowHoldsRail(),
                 column: Math.round(document.querySelector('#lede').getBoundingClientRect().width),
                 shell: document.body.clientWidth,
               };
@@ -110,18 +106,15 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
             f"at a {reading['shell']}px shell, with a {rail:g}px rail needing "
             f"{floor:g}px, the markers stood as {reading['place']}"
         )
-        assert reading["card"] == (expected == "rail"), reading
         places.add(reading["place"])
     assert places == {"rail", "pin"}, "the sweep never crossed the rail's width"
 
 
 def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
-    """Whether a card stands asks the window, not the page's boxes: a page that narrows
-    its body still opens a card from its marker on a wide window. A column the page
-    states as a percentage keeps its width, and with no window width of its own
-    (tokens.css, `--lf-rail-room`) leaves cards opening at every width. Measuring the body
-    took the card from the first page, and registering `--lf-col` as a length left the
-    second a 0px column."""
+    """Whether a card stands asks the window against the 640px phone floor
+    (readings/content-layout.js, `windowHoldsCard`), not the page's boxes: a page that
+    narrows its body or states `--lf-col` as a percentage keeps its cards above 640px
+    and opens threads in the floating panel at or below it."""
     page = open_page(browser, serve(PANEL_PAGE, events=[_comment_on("lede")]))
     resized(page, 1440, 900)
     page.add_style_tag(
@@ -134,6 +127,14 @@ def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
     ) == pytest.approx(736, abs=1)
     page.locator('[data-lf-margin-for="lede"] .lf-margin-marker').click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
+    for width, expected in ((641, True), (640, False)):
+        resized(page, width, 900)
+        assert (
+            page.evaluate(
+                "async () => (await window.__lfCheckApi()).windowHoldsCard()"
+            )
+            is expected
+        ), width
 
 
 def test_the_first_rail_allocation_matches_its_native_row(browser, serve):

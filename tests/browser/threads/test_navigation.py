@@ -233,7 +233,7 @@ def test_back_returns_to_the_card_a_later_open_in_panel_left(
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{second}"]')).to_be_visible()
     expect(cards).to_be_hidden()
     if window == "narrow":
-        resized(page, 700, 900)
+        resized(page, 600, 900)
     page.wait_for_function("navigation.transition === null")
 
     page.go_back()

@@ -47,7 +47,7 @@ export {
 } from "./dom/geometry.js";
 export { inChrome, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
-export { windowHoldsRail } from "./readings/content-layout.js";
+export { windowHoldsCard } from "./readings/content-layout.js";
 export { CONTRIBUTION_ENTRY_SCHEMA } from "./base/contribution-model.js";
 // The margin's own registration, which a widget reaches through `Margin`
 // (effect-widget.js) and the suite calls directly, with every option it takes.

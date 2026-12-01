@@ -660,15 +660,6 @@ main {
   inherits: true;
   initial-value: 0px;
 }
-/* Read in pixels by the runtime (`windowHoldsRail`), while `--lf-col` itself stays
- * unregistered, so a page states its column in any unit and it resolves where the
- * Layout applies it. A column stated as a percentage has no window width of its own,
- * so the room falls back to 0px and cards open at every width. */
-@property --lf-rail-room {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 @property --lf-sidebar {
   syntax: "<length>";
   inherits: true;

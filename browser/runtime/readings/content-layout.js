@@ -121,15 +121,13 @@ export const railStands = (main                 = layoutBox()) => {
   const width = parseFloat(getComputedStyle(main).getPropertyValue("--lf-rail")) || 0;
   return shellRight() - proseRect(main).right >= width;
 };
-// Whether the window has room for the rail: as wide as the column with a rail on either
-// side (`--lf-rail-room`, styles/tokens.css), the width at which a column page's rail stands
-// (`railStands`), whatever this page's own Layout or body does with the room. A
-// workspace keeps no rail at any width, and still has this room on a desktop's window.
-export const windowHoldsRail = () =>
-  layoutWindow().right >=
-  (parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue("--lf-rail-room"),
-  ) || 0);
+// Whether the window is wide enough for floating thread cards: wider than a phone's
+// 640px breakpoint (`base.css`, `@media screen and (max-width: 640px)`;
+// `annotation-theme.css`, `width > 640px`). Above it, desktop sidecars, split windows
+// and tablets keep margin cards beside or above/below their targets; at or below it,
+// every thread opens in the floating panel so tall cards do not slide over their subject.
+const CARD_WINDOW_FLOOR = 640;
+export const windowHoldsCard = () => layoutWindow().right > CARD_WINDOW_FLOOR;
 
 // A page of parts' title scrolls within its fixed column. Declare that
 // surface alongside the layout, so reach need not discover it by scanning content.

@@ -215,7 +215,6 @@ function joinedWords(parts, visitorKeys, seen) {
 
 const ROLE_BUILDERS = new Set([
   "offerAction",
-  "offeredAction",
   "offerActionElement",
   "offerContentElement",
   "roleElement",
@@ -242,7 +241,7 @@ const SELECTABLE_FACE = new Map([
 ]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with offerAction, offeredAction, offerActionElement, pressAttributes, actionPress, copyControl's `role`, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, copyControl's `role`, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },
@@ -675,7 +674,7 @@ export const controlsByRoleRule = {
           const end = sourceCode.getLocFromIndex(match.index + match[0].length);
           context.report({
             loc: { start, end },
-            message: `Control face class \`${match[1]}\` belongs only in control-faces.js; build the control by role with offerAction, offeredAction, pressAttributes, or actionPress.`,
+            message: `Control face class \`${match[1]}\` belongs only in control-faces.js; build the control by role with offerAction, pressAttributes, or actionPress.`,
           });
         }
       },

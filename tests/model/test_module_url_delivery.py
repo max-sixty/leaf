@@ -374,17 +374,17 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
     assert import_map[f"leaf:{logical}"] in package["resources"]
 
 
-def test_exported_widgets_share_the_runtime_lit_module(tmp_path):
-    """A widget's import and the runtime's reach the page's one ordinary Lit module."""
+def test_exported_widgets_share_the_runtime_vendor_module(tmp_path):
+    """A widget's import and the runtime's reach the page's one shared vendor module."""
     from leaf.pages.exporting import AssetInliner, _module_urls
     from leaf.source.revision_artifact import capture_artifact
     from leaf.source.structure import SourceDocument
 
     runtime = {
-        "/leaf.js": 'import { render } from "/vendor/lit.js";',
-        "/vendor/lit.js": 'export const render = "module implementation";',
+        "/leaf.js": 'import { Html } from "/vendor/effect-ui.js";',
+        "/vendor/effect-ui.js": 'export const Html = "module implementation";',
     }
-    layer = {"/widgets/lf-later.js": 'import { render } from "/vendor/lit.js";'}
+    layer = {"/widgets/lf-later.js": 'import { Html } from "/vendor/effect-ui.js";'}
     document = SourceDocument("<main><lf-later></lf-later></main>")
     vocabulary = {"lf-later": {}, "$modules": {"lf-later": "widgets/lf-later.js"}}
     artifact = running(
@@ -392,10 +392,10 @@ def test_exported_widgets_share_the_runtime_lit_module(tmp_path):
     )
     inliner = AssetInliner(artifact.resources.__getitem__)
     modules = _module_urls(artifact, document, inliner)
-    implementation = inliner.embedded[modules["/vendor/lit.js"]].data.decode()
-    assert implementation == runtime["/vendor/lit.js"]
+    implementation = inliner.embedded[modules["/vendor/effect-ui.js"]].data.decode()
+    assert implementation == runtime["/vendor/effect-ui.js"]
     widget = inliner.embedded[modules["/widgets/lf-later.js"]].data.decode()
-    assert '"leaf:/vendor/lit.js"' in widget
+    assert '"leaf:/vendor/effect-ui.js"' in widget
 
 
 # A name the page serves under media/ (`schema.MEDIA_DIGEST`), so either prefix

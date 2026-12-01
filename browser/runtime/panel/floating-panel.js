@@ -1480,7 +1480,7 @@ export function createFloatingPanel({
     const box = el("div", "lf-fp-box");
     box.append(input);
     input.value = loadDraft(PAGE_DRAFT)?.text ?? "";
-    // The first Lit render reads this editor through the panel's field selectors.
+    // The first render reads this editor through the panel's field selectors.
     general = { box, input, sync: () => sync() };
     const sync = wireInput(input, {
       // The page's own field stands for the panel's life.
@@ -5485,8 +5485,8 @@ export function createFloatingPanel({
   );
   // What the field says turns on whether the user writes in it (`writesIn`), so the row
   // draws again as that changes, and as the user moves within the panel. It draws once
-  // the script that moved the user has ended, still before the next frame (Lit's
-  // schedule), so a press that moves the user and then acts, as Go-to's press focuses a
+  // the script that moved the user has ended, still before the next frame, so a press
+  // that moves the user and then acts, as Go-to's press focuses a
   // tab and then clicks it, draws the panel once: the act's own paint takes the update
   // over. Nothing later in the move measures what this draws.
   onCurrentLocation((node, _cause, left) => {

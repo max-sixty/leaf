@@ -3,7 +3,7 @@
  *
  * Entry URLs are delivery boundaries; every other private module can move into
  * shared chunks. Both builds keep vendor modules native, at their public URL however
- * a runtime module names them, so a page loads one Lit, and each runtime module a
+ * a runtime module names them, so a page loads one Effect UI runtime, and each runtime module a
  * vendor module imports stays an entry at its own URL. The kernel also leaves native
  * package widgets, whose absolute URLs resolve through the revision's import map.
  * It compiles in the framework's signals (`vendor/signals-core.js`), which only the

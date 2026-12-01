@@ -20,13 +20,11 @@
  * The compiler's layer paths are generated into `tsconfig.paths.json` from the
  * package directories, so its CLI and editors resolve the same installed modules.
  *
- * Third-party packages are minified
- * builds from the lock and the adaptations below. Runtime and package modules load
- * one ordinary Lit module (`build/lit.mjs`). Signals are the framework's own: the
- * kernel compiles them in with it (`runtime-bundle.mjs`). `shipped.mjs` decides whether
- * each output's imports resolve on every page and writes notices for the packages
- * that reached
- * them, as it does for every vendored bundle.
+ * Third-party packages are minified builds from the lock and the adaptations in
+ * `build/vendor.mjs`. Signals are the framework's own: the kernel compiles them in with
+ * it (`runtime-bundle.mjs`). `shipped.mjs` decides whether each output's imports
+ * resolve on every page and writes notices for the packages that reached them, as it
+ * does for every vendored bundle.
  */
 import { readFile, readdir, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -35,11 +33,10 @@ import { fileURLToPath } from "node:url";
 import { build } from "../esbuild.mjs";
 import { contractTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
-import { litNamespace, litPath } from "../lit.mjs";
 import { styleOutputs } from "../styles.mjs";
 import { panelRowOutputs } from "../panel-row.mjs";
 import { signalsPath } from "../runtime-bundle.mjs";
-import { adapt, seam, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
+import { vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./shipped.mjs";
 import {
   DIVERGED_MESSAGE,
@@ -54,7 +51,6 @@ const assets = "browser";
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
 const compilerPathsFile = `${typeRoot}/tsconfig.paths.json`;
-const litTypesFile = `${typeRoot}/lit.d.ts`;
 const packageRoot = "packages";
 
 /** Package directories in deterministic order, shared by paths and build ownership. */
@@ -74,7 +70,6 @@ async function packageDirectories(directory) {
 export async function compilerPaths(directory = root) {
   const roots = [assets, ...(await packageDirectories(directory))];
   const paths = {
-    [`/${litPath}`]: ["./lit.d.ts"],
     [`/${signalsPath}`]: ["./signals-core.d.ts"],
     ...Object.fromEntries(
       Object.entries(await vendorTypePaths()).map(([name, entries]) => [
@@ -92,81 +87,6 @@ export async function compilerPaths(directory = root) {
     "/checks/*": ["../../src/leaf/source/render-checks/*"],
   };
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
-}
-
-/** The types of `/vendor/lit.js`, whose minified build carries none: the namespace
- * it bundles (`build/lit.mjs`), read from Lit's own declarations. */
-async function litTypes() {
-  return Buffer.from(
-    `/* Generated from Lit's package exports by build/browser/build.mjs. */\n${await litNamespace()}\n`,
-  );
-}
-/**
- * Build the shared Lit implementation, adapting the locked published modules in memory.
- *
- * Backport lit/lit#5218 while 3.3.0 avoids the repeat marker leak (#5298). Route
- * keyed and child-part insertions through the mover a Leaf page installs on its root
- * (`lfMove`, installed by `runtime/dom/dom-move.js`, which keeps
- * the user's place and native state across the move). A document Leaf did not compose
- * has no mover, and Lit inserts as it always does, so this Lit loads in any document.
- *
- * `package.json` holds `lit-html` at 3.3.0 for that leak: from 3.3.1 `repeat` leaves a
- * comment behind for each item it removes, so a list the chrome redraws grows for as
- * long as the page is open. Lift the pin to a release that carries lit/lit#5299; the
- * closed-surface journey of `test_page_fixture_renders` fails while the leak remains.
- */
-async function litModule() {
-  const contents = await litNamespace();
-  const move =
-    "const leafMove = (parent, node, before) => { const move = window.lfMove; return move ? move(parent, node, before) : parent.insertBefore(node, before); };\n";
-  return [
-    {
-      name: "leaf-lit",
-      setup(build) {
-        build.onResolve({ filter: /^leaf:lit$/ }, () => ({
-          path: "lit",
-          namespace: "leaf-lit",
-        }));
-        build.onLoad({ filter: /.*/, namespace: "leaf-lit" }, () => ({
-          contents,
-          resolveDir: root,
-        }));
-      },
-    },
-    adapt([
-      {
-        file: /[/\\]lit-html[/\\]directives[/\\]ref\.js$/,
-        edit: (source) =>
-          seam(
-            seam(
-              source,
-              "e&&void 0!==this.G&&this.rt(void 0)",
-              "e&&this.rt(void 0)",
-              "Lit ref",
-            ),
-            "rt(t){if(this.isConnected",
-            "rt(t){if(void 0===this.G)return;if(this.isConnected",
-            "Lit ref",
-          ),
-      },
-      {
-        file: /[/\\]lit-html[/\\]lit-html\.js$/,
-        edit: (source) =>
-          move +
-          seam(
-            source,
-            "this._$AA.parentNode.insertBefore(t,this._$AB)",
-            "leafMove(this._$AA.parentNode,t,this._$AB)",
-            "Lit move",
-          ),
-      },
-      {
-        file: /[/\\]lit-html[/\\]directive-helpers\.js$/,
-        edit: (source) =>
-          move + seam(source, "e.insertBefore(o,l)", "leafMove(e,o,l)", "Lit move"),
-      },
-    ]),
-  ];
 }
 
 // Every schema a page's log at the current protocol relies on, and every record's,
@@ -223,9 +143,6 @@ export async function buildOutputs() {
   const paths = await compilerPaths();
   if (!(await readFile(path.join(root, compilerPathsFile))).equals(paths))
     throw new Error("Stale compiler paths; run pnpm run build:browser");
-  const lit = await litTypes();
-  if (!(await readFile(path.join(root, litTypesFile))).equals(lit))
-    throw new Error("Stale Lit types; run pnpm run build:browser");
   const contractPath = path.join(root, typeRoot, "contract.d.ts");
   const protocol = await protocolOutputs();
   if ((await readFile(contractPath, "utf8")) !== protocol.contract)
@@ -234,7 +151,6 @@ export async function buildOutputs() {
 
   const outputs = new Map([
     [compilerPathsFile, paths],
-    [litTypesFile, lit],
     [baselineName, Buffer.from(protocol.baseline)],
   ]);
   const result = await build({
@@ -252,19 +168,7 @@ export async function buildOutputs() {
             namespace: "leaf-signals",
           }));
           build.onLoad({ filter: /.*/, namespace: "leaf-signals" }, () => ({
-            // The package barrel also initializes its optional template directives,
-            // pulling another Lit into this bundle. Build the published mixin alone.
-            contents:
-              'export * from "@preact/signals-core"; export { SignalWatcher } from ' +
-              JSON.stringify(
-                fileURLToPath(
-                  new URL(
-                    "./lib/signal-watcher.js",
-                    import.meta.resolve("@lit-labs/preact-signals"),
-                  ),
-                ),
-              ) +
-              ";",
+            contents: 'export * from "@preact/signals-core";',
             resolveDir: root,
             loader: "js",
           }));
@@ -288,37 +192,10 @@ export async function buildOutputs() {
     checkModule(file.text, name);
     outputs.set(name, Buffer.from(file.contents));
   }
-  const moduleLit = await build({
-    absWorkingDir: root,
-    stdin: {
-      contents: `export * from "leaf:lit";`,
-      resolveDir: root,
-      sourcefile: "leaf-module-lit.js",
-    },
-    outfile: `${assets}/${litPath}`,
-    plugins: await litModule(),
-    platform: "browser",
-    format: "esm",
-    target: "es2022",
-    bundle: true,
-    minify: true,
-    legalComments: "eof",
-    metafile: true,
-    write: false,
-    logLevel: "silent",
-  });
-  const [moduleLitFile] = moduleLit.outputFiles;
-  checkModule(moduleLitFile.text, litPath);
-  outputs.set(`${assets}/${litPath}`, Buffer.from(moduleLitFile.contents));
-  // Each served bundle's notices, named after it.
-  for (const [name, metafile] of [
-    ["signals-core", result.metafile],
-    ["lit", moduleLit.metafile],
-  ])
-    outputs.set(
-      `${assets}/vendor/${name}.LICENSES.txt`,
-      Buffer.from(licenseNotices(name, bundledPackages(metafile, root))),
-    );
+  outputs.set(
+    `${assets}/vendor/signals-core.LICENSES.txt`,
+    Buffer.from(licenseNotices("signals-core", bundledPackages(result.metafile, root))),
+  );
   for (const producer of [
     styleOutputs,
     vendorOutputs,
@@ -391,7 +268,6 @@ async function main(args) {
   if (args.length > 1 || (args.length && args[0] !== "--check")) throw new Error(usage);
   if (args[0] !== "--check") {
     await writeFile(path.join(root, compilerPathsFile), await compilerPaths());
-    await writeFile(path.join(root, litTypesFile), await litTypes());
     const { contract } = await protocolOutputs();
     await writeFile(path.join(root, typeRoot, "contract.d.ts"), contract);
   }

@@ -126,8 +126,8 @@ const ACTION_FACES = {
   proxy: "lf-proxy",
 };
 
-// The classes of `role`'s face, then `className`, which places the press: for a Lit
-// template that writes a press's whole `class` itself. A press built by its role
+// The classes of `role`'s face, then `className`, which places the press: for a caller
+// that writes a press's whole `class` itself. A press built by its role
 // (controls.js) wears these already.
 export function actionClass(role                , className = "") {
   const face = ACTION_FACES[role];

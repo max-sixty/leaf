@@ -14,27 +14,20 @@ import { under } from "/runtime/lib/shadow-tree.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { placesFailure, showFailure } from "/runtime/lib/failure.js";
-import { createRef, html, ref, render } from "/vendor/lit.js";
 
-test("failure replacement releases directives and supports native and template recovery", () => {
+test("failure replacement replaces children and supports native recovery", () => {
   const host = document.createElement("test-widget");
-  const reference = createRef();
-  const paint = (text) => render(html`<p ${ref(reference)}>${text}</p>`, host);
-  paint("Before failure");
-  assert.equal(reference.value.textContent, "Before failure");
+  const initial = document.createElement("p");
+  initial.textContent = "Before failure";
+  setChildren(host, [initial]);
   showFailure(host, new Error("first failure"));
-  assert.equal(reference.value, undefined);
   assert.equal(host.textContent, "<test-widget> failed: first failure");
-  paint("Recovered template");
-  assert.equal(host.textContent, "Recovered template");
-  showFailure(host, new Error("second failure"));
   const native = document.createElement("p");
   native.textContent = "Recovered native reading";
   setChildren(host, [native]);
   assert.equal(host.textContent, "Recovered native reading");
-  showFailure(host, new Error("third failure"));
-  paint("Final template");
-  assert.equal(host.textContent, "Final template");
+  showFailure(host, new Error("second failure"));
+  assert.equal(host.textContent, "<test-widget> failed: second failure");
 });
 
 test("an owner that registers its failure placer on every connection keeps one", () => {

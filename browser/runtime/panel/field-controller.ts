@@ -575,7 +575,7 @@ export function createFieldController({
     input.name = "comment";
     input.dataset.lfCommand = "comment.page";
     // Pointing at the field reads its words whole where it cuts them short
-    // (floating-panel.js, "The row"); annotations/preview.js drops words the field shows
+    // (floating-panel.js, "The row"); annotations/preview-reading.js drops words the field shows
     // whole (`beyondFace`). A draft hides the words, so the field previews nothing while
     // it holds one.
     input.lfPreview = () =>

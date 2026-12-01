@@ -53,7 +53,7 @@ import {
 import { mayShow } from "../../readings/reading-place.js";
 import { anchoringIsReady, sectionOf } from "../../readings/anchor-resolution.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { pressHolds, pressRecords } from "../../dom/focus.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import {
@@ -74,7 +74,7 @@ import { raiseError } from "../../transport/errors.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { Box } from "../../base/box.js";
-import type { PressRecords } from "../../dom/focus.js";
+import type { PressRecords } from "../../dom/press.js";
 import type { DrawingInk } from "./drawing-record.js";
 import type { Scope } from "../../dom/keyboard/bindings.js";
 import type { resolveAnchor } from "../../readings/anchor-resolution.js";
@@ -226,7 +226,7 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   let lastDrawn: { anchor: Anchor } | null = null;
   let mounted = false;
-  // The press Draw mode claimed. The claim is the press's (dom/focus.js, `pressRecords`), so
+  // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
   // and goes with the press: leaving Draw mode with the pointer still down, as Escape
   // can, keeps that physical press claimed through its click; only the drawing stops.

@@ -70,6 +70,7 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
+
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
 export function createObligationView({
   prepareNavigationStep,

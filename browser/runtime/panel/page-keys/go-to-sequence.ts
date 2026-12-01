@@ -124,13 +124,10 @@ import {
   pageScope,
 } from "../../dom/keyboard/register.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
-import {
-  focusBox,
-  focusDestination,
-  focused,
-  letGo,
-  typesText,
-} from "../../dom/focus.js";
+import { focusBox } from "../../dom/focus-paint.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { letGo } from "../../dom/focus-layers.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";

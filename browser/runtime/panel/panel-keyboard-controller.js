@@ -14,12 +14,12 @@ import { afterScript } from "../base/rendering.js";
 import {
   currentLocationIn,
   focusDestination,
-  focusElement,
   focused,
-  letGo,
   onCurrentLocation,
   pressLed,
 } from "../dom/focus.js";
+import { focusElement } from "../dom/focus-targets.js";
+import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import {               cycledRow, parsed } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";

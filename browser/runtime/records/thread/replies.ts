@@ -56,14 +56,9 @@ import {
   tellDraft,
 } from "../drafts.js";
 import { sendLanding } from "./reply-landing.js";
-import {
-  drawn,
-  readCaret,
-  blurFocused,
-  currentLocationIn,
-  onCurrentLocation,
-  onPressAway,
-} from "../../dom/focus.js";
+import { drawn, readCaret, blurFocused } from "../../dom/focus-targets.js";
+import { currentLocationIn, onCurrentLocation } from "../../dom/focus.js";
+import { onPressAway } from "../../dom/press.js";
 import { threadKey } from "../../state/thread/model.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";

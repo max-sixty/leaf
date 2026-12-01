@@ -66,7 +66,8 @@ import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
 import type { Arrival, Arrive, NavigationStep } from "../../dom/arrival-plan.js";
 import type { createThreadDestinations } from "../thread/destination.js";
-import type { FocusDestination, focusDestination } from "../../dom/focus.js";
+import type { FocusDestination } from "../../dom/focus-targets.js";
+import type { focusDestination } from "../../dom/focus.js";
 
 type Obligation = ObligationRecord;
 

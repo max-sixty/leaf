@@ -41,7 +41,7 @@
    and the press arrives at the stop at their place (`stepFrom`), else at the nearest
    one in the press's direction. A thread's target, with the thread's card open beside
    it, is at the thread and not on it. With no current location, a walk starts at what
-   the user let go of (dom/focus.js, `onLetGo`) while they still see it, since letting go
+   the user let go of (dom/focus-layers.js, `onLetGo`) while they still see it, since letting go
    leaves them beside it rather than anywhere else, until they go on from there by
    standing on another page place or by pressing, wheeling or touching the page; failing
    that, at what they see, from the block they read (readings/reading-place.js,
@@ -66,7 +66,9 @@ import { answers, cycledRow } from "../dom/keyboard/bindings.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
-import { focused, onCurrentLocation, onLetGo, onUserInput } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { onLetGo } from "../dom/focus-layers.js";
+import { onUserInput } from "../dom/focus-targets.js";
 import { announce } from "../transport/notifications.js";
 import { beginWalk, walkPositionLabel } from "./walk-position.js";
 import type { WalkPosition } from "./walk-position.js";

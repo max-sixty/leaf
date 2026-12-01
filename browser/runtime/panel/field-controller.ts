@@ -26,13 +26,9 @@ import {
   wordsText,
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import {
-  claimReleaseClick,
-  currentLocationIn,
-  inputCount,
-  pressHolds,
-  pressRecords,
-} from "../dom/focus.js";
+import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
+import { currentLocationIn } from "../dom/focus.js";
+import { inputCount } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -730,7 +726,7 @@ export function createFieldController({
   // handoff, and claims the click other engines deliver after it, which would land on
   // the comment box the release opened under the pointer, as on its Other responses. A
   // Tab through the row, or the runtime putting the caret there, writes on the page.
-  // The words are kept against the press (dom/focus.js, `pressing`), so a press that
+  // The words are kept against the press (dom/press.js, `pressing`), so a press that
   // never completes, cancelled or let go elsewhere, leaves none behind for a later
   // release.
   const pressedWords = pressRecords<SelectedWords>();

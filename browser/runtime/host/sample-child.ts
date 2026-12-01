@@ -2,12 +2,8 @@
  * port; documents, DOM nodes, functions and browser owners remain in this realm.
  * `ready` announces the usable, upgraded interface, independently of saved state.
  * Commands that need history wait at their owning child capability. */
-import {
-  canPlaceFocus,
-  focusDestination,
-  onCurrentLocation,
-  onUserInput,
-} from "../dom/focus.js";
+import { canPlaceFocus, onUserInput } from "../dom/focus-targets.js";
+import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
@@ -80,7 +76,7 @@ if (child) {
   // The reader's own input here goes to the containing page by its event type, for its
   // focus (dom/focus.js, `inputInFrame`) and for whether the frame is theirs to move
   // (sample.js, `claim`). The inputs are the document's one reading of them
-  // (dom/focus.js, `onUserInput`). A click is input of its own, since by pointer or by
+  // (dom/focus-targets.js, `onUserInput`). A click is input of its own, since by pointer or by
   // Enter or Space it lands after the press that began it.
   const input = (event: Event) => {
     if (!event.isTrusted || event.type === "blur") return;

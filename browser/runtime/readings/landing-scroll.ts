@@ -89,7 +89,7 @@
  * anchoring or a clamp before the keeper restores that layout change.
  *
  * A destination the user is on is measured by the box that wears its focus ring
- * (dom/focus.js, `ringBox`), with its own margins, the ring's room: a playground's choice
+ * (dom/focus-paint.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
  * face's ring cut at its pane's foot. Where that box is longer than its room, the
  * destination is its own box again, so the user still sees the control. Every other
@@ -109,7 +109,9 @@
  */
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
-import { deepFocus, onCurrentLocation, onUserInput, ringBox } from "../dom/focus.js";
+import { deepFocus, onUserInput } from "../dom/focus-targets.js";
+import { onCurrentLocation } from "../dom/focus.js";
+import { ringBox } from "../dom/focus-paint.js";
 import {
   carried,
   clippedPlace,

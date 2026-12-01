@@ -83,7 +83,6 @@ const exactClosures = {
     "dom/focus.js",
     "dom/focus-holds.js",
     "dom/focus-layers.js",
-    "dom/focus-location.js",
     "dom/focus-paint.js",
     "dom/focus-targets.js",
     "dom/press.js",

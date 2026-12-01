@@ -509,7 +509,7 @@ rooted on the compound also answers once, but its root needs a class, id or
 attribute (`leaf-css/has-typed-subject`), and it reaches
 only the root's subtree, never its later siblings.
 
-No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus.js`
+No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark `dom/focus-paint.js`
 writes: each can make every focus move restyle much of the page
 (`leaf-css/no-has-focus`). A rule for focus anywhere in a box reads the box's
 `data-lf-focus-within` or `data-lf-focus-visible-within` in the box's own compound.
@@ -525,7 +525,7 @@ the container depends on it; once one does, Chromium restyles everything under t
 container when the property changes. An inherited property restyles everything the box
 holds when it changes, and so does an explicit `inherit` on each element between the
 box and its readers. A rule for one control's focus
-reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus.js`
+reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus-paint.js`
 marks `data-lf-control-focus` and `data-lf-control-focus-visible`.
 
 An explicit `inherit` of a property that doesn't inherit costs even when the property
@@ -650,7 +650,7 @@ it. Call an API every engine ships directly, with no fallback, and record remain
 browser gaps in `notes/browser-support.md`, whose "Recording and assessing a gap" says
 which ones Leaf's code corrects.
 
-These script answers already exist. `dom/focus.js` sets `data-lf-focus` and
+These script answers already exist. `dom/focus-paint.js` sets `data-lf-focus` and
 `data-lf-focus-within`, because native `:focus` also matches retargeted shadow hosts
 and a held label press; those attributes mark the user's current location, and rings are
 styled with `data-lf-focus-visible` and `data-lf-focus-visible-within`, which also

@@ -117,18 +117,20 @@ import { move } from "../../dom/dom-move.js";
 
 import {
   declareRelease,
-  focusDestination,
   handBack,
-  holdFocus,
   layerLanding,
   letGo,
-  onPressAway,
+  closeLayer,
+} from "../../dom/focus-layers.js";
+import {
+  focusDestination,
   onCurrentLocation,
   pressLed,
   focused,
-  closeLayer,
   currentLocationIn,
 } from "../../dom/focus.js";
+import { holdFocus } from "../../dom/focus-holds.js";
+import { onPressAway } from "../../dom/press.js";
 import { focusByKey, focusKey } from "../../records/carry.js";
 
 import { generatedElement } from "../../dom/widget-elements.js";
@@ -567,7 +569,7 @@ export function createMarginProjection({
     expandedOptionsKey = nextKey;
     expandedOptionsOwner = nextOwner;
     const paint = () => {
-      // Folding is closing a layer (dom/focus.js, `closeLayer`): the refresh moves no one, and
+      // Folding is closing a layer (dom/focus-layers.js, `closeLayer`): the refresh moves no one, and
       // a closer that names a landing, as the fold's own Escape does, puts the user there.
       if (!open) {
         closeLayer(() => renderAnnotations.refresh(), land);
@@ -1087,7 +1089,7 @@ export function createMarginProjection({
         focusedOption: Boolean(host.options && currentLocationIn(host.options)),
         focusedToggle: focused() === more,
         // The entry the user is on, by its contribution's key, across the projection
-        // that may replace its control (dom/focus.js, keyed `holdFocus`).
+        // that may replace its control (dom/focus-holds.js, keyed `holdFocus`).
         restore: holdFocus(host, { key: "data-lf-margin-entry-identity" }),
       };
       const projection = clusterProjection(entry, {
@@ -1334,7 +1336,7 @@ export function createMarginProjection({
     });
   }
 
-  // Closing the card hands a user who was in it on (dom/focus.js, `closeLayer`). A close
+  // Closing the card hands a user who was in it on (dom/focus-layers.js, `closeLayer`). A close
   // aimed at the card itself, its Close or its Escape, hands them back to the margin
   // entry it hangs from (`landOnEntry`); any other, a mode or a rerender, lets them go.
   // A user the thread pass is carrying with its thread to where it now stands is that
@@ -1858,7 +1860,7 @@ export function createMarginProjection({
   declareRelease(() => {
     if (previewOpen()) closePreview();
   });
-  // A press away from the card puts it away (dom/focus.js, `onPressAway`).
+  // A press away from the card puts it away (dom/press.js, `onPressAway`).
   const pressedAway = (path               ) => {
     if (!previewOpen()) return false;
     // A pointer mode reinterprets a press on the page as a stroke or an interface

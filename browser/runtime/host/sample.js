@@ -81,7 +81,7 @@
  * document reaches the other's DOM, storage or runtime, and the child's requests to
  * other servers follow opaque-origin CORS. Native focus and reveal calls an authored
  * script makes keep their browser behavior; Leaf's own placements are skipped unless
- * the child holds focus (dom/focus.js, `canPlaceFocus`), and its reveals stay within its
+ * the child holds focus (dom/focus-targets.js, `canPlaceFocus`), and its reveals stay within its
  * document. Child-capability responses carry `Referrer-Policy: no-referrer`
  * (`http_security.sample_cors_headers`). The frame delegates no permission policy, so the browser refuses
  * the child's clipboard writes and its copy controls fall back as on any page whose

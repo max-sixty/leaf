@@ -43,7 +43,8 @@
 import type { EditorDestination } from "../records/drafts.js";
 
 import { selectEnds } from "../dom/native-selection.js";
-import { focusElement, focused } from "../dom/focus.js";
+import { focusElement } from "../dom/focus-targets.js";
+import { focused } from "../dom/focus.js";
 import { referencedProjection, requireReference } from "../readings/references.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
@@ -91,7 +92,8 @@ import type {
 import type { UserIntent } from "../dom/user-intent.js";
 import type { Caret } from "../base/held-place.js";
 import { placedThread } from "../records/thread/placement.js";
-import type { FocusDestination, focusDestination } from "../dom/focus.js";
+import type { FocusDestination } from "../dom/focus-targets.js";
+import type { focusDestination } from "../dom/focus.js";
 import type {
   ThreadPart,
   createThreadDestinations,

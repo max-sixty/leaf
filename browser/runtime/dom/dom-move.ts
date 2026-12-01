@@ -17,7 +17,8 @@
  * iframe still reloads there. The return value matches insertBefore, including when
  * inserting a fragment. */
 import { isElement } from "../lib/shadow-tree.js";
-import type { holdFocus, watchCurrentLocationIn } from "./focus.js";
+import type { holdFocus } from "./focus-holds.js";
+import type { watchCurrentLocationIn } from "./focus.js";
 import type { holdSelection as nativeHoldSelection } from "./native-selection.js";
 
 type MoveFocus = {

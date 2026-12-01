@@ -46,7 +46,7 @@
    holding the widget.
 
    A hold is a reading and nothing more, so one its caller never restores, such as a
-   batch's that commits, costs nothing: `focus-location.ts`'s listener counts placements
+   batch's that commits, costs nothing: `focus.ts`'s listener counts placements
    for every hold, and a hold compares the count it began at. */
 import {
   eachRenderedElement,
@@ -74,7 +74,7 @@ import {
   heldByLabel,
   standingFor,
   withRestoring,
-} from "./focus-location.js";
+} from "./focus.js";
 
 
 

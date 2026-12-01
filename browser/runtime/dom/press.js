@@ -173,7 +173,7 @@ function endPress(event       , completed         ) {
 }
 
 let started = false;
-/** Wire press listeners once, called by `focus-location.ts` at the exact point in the
+/** Wire press listeners once, called by `focus.ts` at the exact point in the
  * window/document capture order where press tracking sits between place-input and
  * label-press listeners. */
 export function startPressTracking(hooks                     ) {

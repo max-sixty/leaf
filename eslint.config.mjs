@@ -48,7 +48,6 @@ const runtimePrimitives = [
   "dom/focus.js",
   "dom/focus-holds.js",
   "dom/focus-layers.js",
-  "dom/focus-location.js",
   "dom/focus-paint.js",
   "dom/focus-targets.js",
   "dom/press.js",
@@ -1091,7 +1090,7 @@ export const movesRule = {
 };
 
 // A layer hands the user back as it closes in one act (`closeLayer(close, land)` in
-// dom/focus.js), so the platform's own hand-back and the owner's reach readers once, as where
+// dom/focus-layers.js), so the platform's own hand-back and the owner's reach readers once, as where
 // the user ends up. A return made anywhere else is a layer return beside it, which
 // readers hear as a second move and holds read as a newer word. The rule admits
 // `handBack(...)` only in a landing's own body: the function passed as a close's `land`,
@@ -1105,9 +1104,9 @@ export const movesRule = {
 // sight. `letGo` lands the user on the page by a route, as `g p` does, so it is no layer
 // return of itself. The option names the files that may still return the user directly.
 const LAYER_RETURN_MESSAGE =
-  "Hand the user back as the layer closes, in the body of closeLayer(close, land)'s land, or of a layerLanding (runtime/dom/focus.js): a return beside it reaches readers as a second move.";
+  "Hand the user back as the layer closes, in the body of closeLayer(close, land)'s land, or of a layerLanding (runtime/dom/focus-layers.js): a return beside it reaches readers as a second move.";
 const CLOSE_PLACES_MESSAGE =
-  "closeLayer's close hides the layer and places nothing; put the user in its land (runtime/dom/focus.js).";
+  "closeLayer's close hides the layer and places nothing; put the user in its land (runtime/dom/focus-layers.js).";
 const HIDING_CALLS = new Set(["hide", "hidePopover", "close"]);
 // Whether `node` hides something by the platform's own means: a dialog's or popover's
 // close, `hidden = true`, or a style that takes the box out of view. A function it
@@ -1971,7 +1970,7 @@ export default [
         "error",
         {
           // The owner of every focus event.
-          "browser/runtime/dom/focus-location.js": ["focus", "focusin", "focusout"],
+          "browser/runtime/dom/focus.js": ["focus", "focusin", "focusout"],
           // Records the raw events of a session for the interaction log, the one
           // exception that is not one element's or one subtree's own question: it is a
           // recorder of events, and does not read the current location from them.
@@ -1992,7 +1991,7 @@ export default [
         "error",
         [
           // The one placement, and the one handing on an arrival in progress.
-          "browser/runtime/dom/focus-location.js",
+          "browser/runtime/dom/focus.js",
           // The text field's own `focus()`, which the placement calls, hands on to the
           // editor its shadow tree holds.
           "browser/runtime/annotations/composing/text-field.js",
@@ -2042,10 +2041,10 @@ export default [
       "architecture/current-location-reads": [
         "error",
         [
-          // The one reading of the user’s current location.
+          // The one low-level reading of native `activeElement` (`deepFocus`, `activeIn`).
           "browser/runtime/dom/focus-targets.js",
           // The editor asks whether its own content holds focus inside the closed
-          // root it renders in, which dom/focus.js, reading through open roots, cannot see.
+          // root it renders in, which dom/focus-targets.js, reading through open roots, cannot see.
           "browser/runtime/annotations/editor-view.js",
           "browser/runtime/annotations/composing/text-field.js",
         ],

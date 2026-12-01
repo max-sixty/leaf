@@ -17,7 +17,8 @@ import { offlineInteractive } from "../../state/context.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { leafSurface, elementFromPointAcross } from "../../readings/passages.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { onCurrentLocation, pressHolds, pressRecords } from "../../dom/focus.js";
+import { onCurrentLocation } from "../../dom/focus.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
@@ -34,7 +35,7 @@ export function createRegionCapture({
   let opening = false;
   let selector                                                 = null;
   // A claimed drag owns its compatibility mouse events, even after release, for as long
-  // as the press lasts (dom/focus.js, `pressRecords`), and the next primary press starts a
+  // as the press lasts (dom/press.js, `pressRecords`), and the next primary press starts a
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
   // its work may outlive the next tap.
   const claimed                     = pressRecords();

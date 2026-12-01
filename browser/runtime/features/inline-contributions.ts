@@ -14,7 +14,7 @@ import {
 } from "./contribution-controls.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { addressableWord } from "../lib/element-word.js";
-import { holdFocus } from "../dom/focus.js";
+import { holdFocus } from "../dom/focus-holds.js";
 import { move } from "../dom/dom-move.js";
 import { generatedElement } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";

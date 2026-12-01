@@ -43,7 +43,8 @@
 
 
 import { selectEnds } from "../dom/native-selection.js";
-import { focusElement, focused } from "../dom/focus.js";
+import { focusElement } from "../dom/focus-targets.js";
+import { focused } from "../dom/focus.js";
 import { referencedProjection, requireReference } from "../readings/references.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
@@ -91,6 +92,7 @@ import { notice } from "../transport/notifications.js";
 
 
 import { placedThread } from "../records/thread/placement.js";
+
 
 
 

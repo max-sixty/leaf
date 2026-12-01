@@ -23,7 +23,7 @@ import {
   publishReturn,
   withoutFocusEvents,
   withoutFocusIn,
-} from "./focus-location.js";
+} from "./focus.js";
 
 // Where a layer hands the user back when it closes: the control they had focused as it
 // opened, or the one its opener names, as a menu row's door. Recorded once at the opening

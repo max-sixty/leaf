@@ -1,4 +1,4 @@
-/* The part of the helper surface that loads in any document. A widget importing only
+/* Compiled from portable-api.ts by build/typescript.mjs; edit that file. */ /* The part of the helper surface that loads in any document. A widget importing only
    from here runs on a plain HTML page as well as a Leaf page: the host maps Leaf's
    rooted module paths with an import map of its own, as a Leaf page does
    (`layer_import_map` in revision_delivery.py), and runs none of Leaf's runtime. On a

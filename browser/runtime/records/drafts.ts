@@ -1127,8 +1127,6 @@ const openedFrom = new Map<string, string>();
 // it and so may move nothing.
 const draftEditors = new Set<DraftEditor>();
 const editorsByContext = new Map<string, Set<DraftEditor>>();
-const editorsByField = new Map<DraftField, Set<DraftEditor>>();
-const dynamicEditors = new Set<DraftEditor>();
 
 function addEditor(editor: DraftEditor) {
   draftEditors.add(editor);
@@ -1138,16 +1136,6 @@ function addEditor(editor: DraftEditor) {
     editorsByContext.set(editor.ctx, byCtx);
   }
   byCtx.add(editor);
-  if (typeof editor.input === "function") {
-    dynamicEditors.add(editor);
-  } else {
-    let byField = editorsByField.get(editor.input);
-    if (!byField) {
-      byField = new Set();
-      editorsByField.set(editor.input, byField);
-    }
-    byField.add(editor);
-  }
 }
 
 function removeEditor(editor: DraftEditor) {
@@ -1157,15 +1145,6 @@ function removeEditor(editor: DraftEditor) {
     byCtx.delete(editor);
     if (!byCtx.size) editorsByContext.delete(editor.ctx);
   }
-  if (typeof editor.input === "function") {
-    dynamicEditors.delete(editor);
-  } else {
-    const byField = editorsByField.get(editor.input);
-    if (byField) {
-      byField.delete(editor);
-      if (!byField.size) editorsByField.delete(editor.input);
-    }
-  }
 }
 
 function firstEditorForContext(ctx: string): DraftEditor | null {
@@ -1174,12 +1153,7 @@ function firstEditorForContext(ctx: string): DraftEditor | null {
 
 function editorForField(node: EventTarget | null): DraftEditor | null {
   if (!node) return null;
-  const direct = editorsByField
-    .get(node as DraftField)
-    ?.values()
-    .next().value;
-  if (direct) return direct;
-  for (const view of dynamicEditors) {
+  for (const view of draftEditors) {
     if (editorInput(view) === node) return view;
   }
   return null;
@@ -1235,26 +1209,14 @@ const savedWritingPlaces = (): [WritingPlace | null, WritingPlace[]] => {
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
 const prefixHosts = new Map<string, DraftHost>();
-const exactHosts = new Map<string, Set<DraftHost>>();
-function addExactHost(ctx: string, host: DraftHost) {
-  let hosts = exactHosts.get(ctx);
-  if (!hosts) {
-    hosts = new Set();
-    exactHosts.set(ctx, hosts);
-  }
-  hosts.add(host);
-  return () => {
-    const current = exactHosts.get(ctx);
-    if (!current) return;
-    current.delete(host);
-    if (!current.size) exactHosts.delete(ctx);
-  };
-}
 function findDraftHost(ctx: string): DraftHost | null {
   for (const [prefix, host] of prefixHosts) {
     if (ctx.startsWith(prefix)) return host;
   }
-  return exactHosts.get(ctx)?.values().next().value ?? null;
+  for (const view of editorsByContext.get(ctx) ?? []) {
+    if (view.resume) return { destination: view.resume };
+  }
+  return null;
 }
 const editorInput = (editor: DraftEditor) =>
   typeof editor.input === "function" ? editor.input() : editor.input;
@@ -1430,17 +1392,7 @@ export function rememberWriting(input: DraftField | null) {
 }
 document.addEventListener("input", (event) => {
   const path = event.composedPath();
-  for (const node of path) {
-    const editor = editorsByField
-      .get(node as DraftField)
-      ?.values()
-      .next().value;
-    if (editor) {
-      recordWriting(editor, node as DraftField);
-      return;
-    }
-  }
-  for (const view of dynamicEditors) {
+  for (const view of draftEditors) {
     const input = editorInput(view);
     if (input !== null && path.includes(input)) {
       recordWriting(view, input);
@@ -1762,14 +1714,11 @@ export function watchDraft(
 ) {
   const editor = input && { ctx, input, mirrored, resume, closed, box };
   if (editor) addEditor(editor);
-  const dropHost =
-    editor && resume ? addExactHost(ctx, { destination: () => resume() }) : null;
   const update = (ev: CustomEvent<DraftNews>) =>
     ev.detail.ctx === ctx && callback(ev.detail.value, ev.detail.payload);
   document.addEventListener(DRAFT_NEWS, update);
   return () => {
     document.removeEventListener(DRAFT_NEWS, update);
-    dropHost?.();
     if (editor) removeEditor(editor);
   };
 }

@@ -284,7 +284,7 @@ test("words given back with none of their own bring only the reply under them", 
   assert.equal(loadDraft("composer:untouched"), null);
 });
 
-test("DraftHost unifies prefix hosts, watchDraft resume hosts, and O(1) editor lookups", async () => {
+test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
   const staticField = document.createElement("textarea");
   staticField.value = "static words";
   document.body.append(staticField);
@@ -330,7 +330,7 @@ test("DraftHost unifies prefix hosts, watchDraft resume hosts, and O(1) editor l
     // Stale unregister from a replaced prefix host must not drop the newer host.
     offPrefixOld();
 
-    // O(1) field index handles both static elements and dynamic getter inputs.
+    // Editor lookup handles both static elements and dynamic getter inputs.
     assert.equal(captureDraftEditing(staticField)?.context, "host:static");
     assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
 
@@ -371,7 +371,7 @@ test("DraftHost unifies prefix hosts, watchDraft resume hosts, and O(1) editor l
     await resume.resumeDraft("host:static");
     assert.equal(arrivedVia?.where, staticField);
 
-    // Double-unsubscribing an earlier exact host must not wipe a newly subscribed host.
+    // Double-unsubscribing an earlier editor must not wipe a newly subscribed editor.
     offStatic();
     const offStatic2 = watchDraft("host:static", () => {}, {
       input: staticField,

@@ -11,9 +11,6 @@ packages/*/widgets/*.js linguist-generated=true
 browser/runtime/**/*.js linguist-generated=true
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-browser/runtime/annotations/annotation-overlay/margin-cluster-view.js linguist-generated=false
-browser/runtime/annotations/annotation-overlay/margin-layout.js linguist-generated=false
-browser/runtime/annotations/annotation-overlay/margin-placement.js linguist-generated=false
 browser/runtime/panel/change-walk.js linguist-generated=false
 browser/runtime/panel/field-readings.js linguist-generated=false
 browser/runtime/panel/names.js linguist-generated=false

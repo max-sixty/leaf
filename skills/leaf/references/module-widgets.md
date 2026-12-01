@@ -59,7 +59,7 @@ a shadow root.
 - **`state`.** Leaf sets `state` once the tag is defined and on every state change (from
   this tab, another tab, Undo, or a new version); `widgetProps` declares it. It is
   immutable and holds each declared verb in its state shape (`module-state.md`,
-  "Declared widget state"), plus:
+  "Declared widget state"); each verb's entry also holds:
   - `available`: whether the user may act now (always `false` inside an exhibit);
   - `unavailable`: a phrase explaining why not (such as `no agent or server is available`),
     or `null`;
@@ -94,7 +94,7 @@ a shadow root.
   recorded string (or `""` when unset) to the property, records `{value}` when the
   component emits the event, ignores events fired during its own set or with no value
   change, and restores the recorded value when unavailable or refused. Leaf does not
-  disable the element, so check `state`'s `available` if you want to prevent transient
+  disable the element, so check the verb's `available` in `state` if you want to prevent transient
   edits. Undo uses Leaf's own wording (`module-state.md`, "Reading and recording state").
   The tag may also declare the property as an output (`package-data.md`, "Widget outputs").
 - **A third-party component.** Keep a third-party component on its own tag (so its styles
@@ -202,10 +202,10 @@ a shadow root.
 
 ## Low-level widget protocol
 
-This section describes the underlying custom-element transport protocol for widgets
-written without `defineWidget`, Mounts dispatching lifecycle events directly, and
-non-Effect hosts. Standard `defineWidget` components use `RecordAction`, `SendDraft`,
-`TakeBack`, `Keys`, `Margin`, `Outputs`, and `declare` instead.
+This section describes the custom-element transport protocol under `defineWidget`. A
+`defineWidget` component reaches most of it through `RecordAction`, `SendDraft`,
+`TakeBack`, `Keys`, `Margin`, `Outputs`, and `declare`; what none of those covers, such
+as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described here.
 
 - **Dispatching `lf-` events.** From a Mount node, find the host element with
   `closestAcross(node, tag)` from

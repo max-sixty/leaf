@@ -349,7 +349,7 @@ geometry or style another package's internals.
 ## A widget that also runs off Leaf
 
 A widget that also runs on a plain page without Leaf imports `/runtime/portable-api.js`
-(re-exported by `widget-api.js`), `effect-widget.js`, `widget-services.js`, and
+(never `widget-api.js`, which can't load off Leaf), `effect-widget.js`, `widget-services.js`, and
 `/runtime/lib/`. See [`portable-api.js`](../../../browser/runtime/portable-api.js) for
 the portable exports. The host page serves `browser/runtime/` and `browser/vendor/`
 (from `leaf --root`) at `/runtime/` and `/vendor/` (or maps them with an import map),

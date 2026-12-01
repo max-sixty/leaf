@@ -339,8 +339,8 @@ library's [`roving.js`](../../../browser/runtime/lib/roving.js) sets.
 `begin(pointerdown, path)` (passive) may return `end(event, completed)`: `true` on
 release, `false` on cancel, context menu, or leaving the document; the function `end`
 returns runs after any compatibility mouseup and click. Register in a Mount's scope
-(or `whileConnected` outside a component); unsubscribe on release and cancel in-flight
-work when the scope closes.
+(or `whileConnected` outside a component): when the scope closes, call the returned
+unsubscribe and cancel work still running.
 
 `onCurrentLocation(read)` calls `read(node, cause, left)` synchronously on focus
 changes (declared shadow roots included) and returns an unsubscribe function; register

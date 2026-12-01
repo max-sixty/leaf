@@ -68,7 +68,7 @@
     },
     "completion": {
       "since": 43,
-      "schema": {"description":"A model completion a page server asks of a Claude Code session, in the state home's `sessions/<digest>.completion.<id>`, which Leaf's hooks module makes and replies to (`completions`).","type":"object","properties":{"request":{"description":"What the module passes to `$.model.complete` as it stands.","type":"object"},"deadline":{"description":"When the page server stops waiting, in POSIX seconds.","type":"number"},"reply":{"description":"What the model call came to, as the module reports it: the answer's `text`, or why there is none (`failed`, with the HTTP `status` of an API error), its `usage` and `elapsed_ms`.","type":"object"}},"required":["request","deadline"]}
+      "schema": {"description":"A model completion a page server asks of a session, in the state home's `sessions/<digest>.completion.<id>`, which Leaf's hooks module or extension makes and replies to (`completions`).","type":"object","properties":{"request":{"description":"The completion request payload for the session's hooks module or extension.","type":"object"},"deadline":{"description":"When the page server stops waiting, in POSIX seconds.","type":"number"},"reply":{"description":"What the model call came to, as the module or extension reports it: the answer's `text` (and `model` when the session selects it), or why there is none (`failed`, with the HTTP `status` of an API error), its `usage` and `elapsed_ms`.","type":"object"}},"required":["request","deadline"]}
     },
     "data-source": {
       "since": 16,

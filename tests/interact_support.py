@@ -1825,9 +1825,9 @@ def retire_test_services(tmp_path, isolated_session):
     ]
 
     def answer_completions():
-        # No hooks module runs for a test's Claude Code session, so a title
+        # No hooks module or Pi extension runs for a test's session, so a title
         # worker's completion would wait out its whole deadline; answer each as a
-        # failed call, as the module reports one.
+        # failed call, as the module or extension reports one.
         for session_id in sessions:
             for asked in completions_model.pending(session_id):
                 completions_model.replied(

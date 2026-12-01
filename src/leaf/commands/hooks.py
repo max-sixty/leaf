@@ -43,13 +43,14 @@ tool call, one per registration the command matches, only the first does the tur
 work (`sessions.first_hook_for_tool`). Hooks that do run with no retained claim avoid
 page reading. Page-owning prompt and Stop hooks reach `hook_transport`; Codex's tool and
 Stop hooks reach its delivery records in `codex`. Claude Code's background Stop hook
-and Pi's extension watch between turns (`cmd_watch`), and Leaf's Claude Code hooks
-module follows the session's pages (`cmd_pages`) to draw them beside the prompt and
-to take the instructions Leaf lists for it, and reports what each came to with
-`--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). The follower
-records the process it runs in, so a Stop can tell the user where Claude Code didn't
-load the module (`Harness.unloaded_module`). `leaf hook` (`cli.hook`) dispatches
-here.
+and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks
+module follows the session's pages (`cmd_pages`) to draw them beside the prompt
+and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
+same follower for completions only; both report what each instruction came to
+with `--fork` (`cmd_fork`; `carrier.py`'s header holds that contract). Claude
+Code's follower records the process it runs in, so a Stop can tell the user
+where Claude Code didn't load the module (`Harness.unloaded_module`). `leaf
+hook` (`cli.hook`) dispatches here.
 
 Claude Code's PostToolBatch carries pending input before the next model call,
 after successful or failed tools, using the same envelope and receipt as its
@@ -320,45 +321,59 @@ SHOWN_FIELDS = (
 )
 
 
-def cmd_pages(payload: dict) -> None:
+def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     """Print the live pages the payload's session holds (`presence.live_leaves`)
-    and the instructions Leaf has for its hooks module (`carrier.py`), as one JSON
-    object, `{"pages": [...], "do": [...]}`, then again each time either changes,
-    until the session holds no page. The module draws the pages beside the prompt
-    and runs each instruction once: a completion each page server asks of the
-    session (`completions.listed`) and a line fork for each round of the user's that
-    awaits the agent's working line (`forks.look`).
+    and the instructions Leaf has for its hooks module or extension
+    (`carrier.py`), as one JSON object, `{"pages": [...], "do": [...]}`, then
+    again each time either changes, until the session holds no page.
+
+    Under Claude Code, the module draws the pages beside the prompt and runs
+    each instruction once: a completion each page server asks of the session
+    (`completions.listed`) and a line fork for each round of the user's that
+    awaits the agent's working line (`forks.look`). Under Pi, the extension
+    runs only completions, so the follower skips Claude Code's module tracking,
+    live-page listing and forks lane, waking on `completions.watch` and exiting
+    once the session holds no page.
 
     Read the pages every presence interval: a dead server leaves its row behind, so
     native notifications cannot replace this timer. It waits on the session's
     requests (`completions.watch`), so it lists one as it is written.
 
-    The follower is the session's forks lane (`leases.take_lane`) while it runs, and
-    lists the line forks while it holds it. Between presence reads it waits on each
-    page's subscription (`file_changes.page_changes`) and on the lane's name, so it
-    looks again as a message is admitted or as a later follower takes the lane. It
-    reads a page again only once its reading has moved. Its first look at a page
-    takes the log as it stands, so it lists no round older than itself, and a
-    follower started again lists none an earlier one listed.
+    Under Claude Code, the follower is the session's forks lane
+    (`leases.take_lane`) while it runs, and lists the line forks while it holds
+    it. Between presence reads it waits on each page's subscription
+    (`file_changes.page_changes`) and on the lane's name, so it looks again as a
+    message is admitted or as a later follower takes the lane. It reads a page
+    again only once its reading has moved. Its first look at a page takes the
+    log as it stands, so it lists no round older than itself, and a follower
+    started again lists none an earlier one listed.
 
-    It runs the code it started with until it exits or the module that started it
-    ends it, and Claude Code ends a module only to load another copy or the module's
-    own changed code (`hooks/claude-code.ts`). So in a checkout Claude Code loads in
-    place (`--plugin-dir`) it can run older Python than the session's hooks, as two
-    versions of Leaf at one page protocol may run side by side. It exits with
-    `EX_TEMPFAIL`, without a last line, once the tree it runs from has moved on under
-    it (`_moved_on`), and the module starts it again from that tree as it then
-    stands. A follower started again may print to an older module, which runs its
-    instructions as any (`carrier.py`).
+    It runs the code it started with until it exits or the module or extension
+    that started it ends it, and Claude Code ends a module only to load another
+    copy or the module's own changed code (`hooks/claude-code.ts`). So in a
+    checkout loaded in place (`--plugin-dir`) it can run older Python than the
+    session's hooks, as two versions of Leaf at one page protocol may run side
+    by side. It exits with `EX_TEMPFAIL`, without a last line, once the tree it
+    runs from has moved on under it (`_moved_on`), and the caller starts it
+    again from that tree as it then stands. A follower started again may print
+    to an older module, which runs its instructions as any (`carrier.py`).
 
-    The follower notes once in each page it holds that it runs
-    (`interaction_log.record_follower`), so a round that got no line fork says
-    whether a follower had run (`leaf-dev logs timeline`)."""
+    Under Claude Code, the follower notes once in each page it holds that it
+    runs (`interaction_log.record_follower`), so a round that got no line fork
+    says whether a follower had run (`leaf-dev logs timeline`)."""
     sid = payload.get("session_id") or ""
+    if harness != "claude-code":
+        if not owned_pages(sid):
+            print(json.dumps({"pages": [], "do": []}), flush=True)
+            return
+        _follow_completions(sid)
+        return
+
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
-    # Only Leaf's Claude Code module starts a follower, so one running shows the
-    # module loaded in this process (`ClaudeCodeHarness.unloaded_module`).
+    # Only Leaf's Claude Code module starts a Claude Code follower, so one
+    # running shows the module loaded in this process
+    # (`ClaudeCodeHarness.unloaded_module`).
     if (pid := ClaudeCodeHarness.process_pid()) is not None:
         mark_module(sid, pid)
     if not owned_pages(sid):
@@ -442,6 +457,39 @@ def cmd_pages(payload: dict) -> None:
             renamed.close()
 
 
+def _follow_completions(sid: str) -> None:
+    """Follow `sid`'s completion requests (`completions.watch`) until `sid` holds
+    no owned page, printing `{"pages": [], "do": [...]}` whenever the list
+    changes and exiting `EX_TEMPFAIL` when the tree moves on."""
+    from leaf.agents.completions import listed as completions_listed
+    from leaf.agents.completions import watch
+    from leaf.agents.presence import PRESENCE_CACHE_S
+    from leaf.log.file_changes import wait
+
+    queued = watch(sid)
+    shown = None
+    try:
+        while True:
+            if _moved_on():
+                raise SystemExit(os.EX_TEMPFAIL)
+            held = owned_pages(sid)
+            presence_due = time.monotonic() + PRESENCE_CACHE_S
+            while True:
+                marks = [(queued, queued.mark())]
+                listed = json.dumps({"pages": [], "do": completions_listed(sid)})
+                if listed != shown:
+                    print(listed, flush=True)
+                    shown = listed
+                if not held:
+                    return
+                end_if_terminated()
+                wait(marks, max(0.0, presence_due - time.monotonic()))
+                if time.monotonic() >= presence_due:
+                    break
+    finally:
+        queued.close()
+
+
 def _moved_on() -> bool:
     """Whether the tree this process runs from has moved on under it: a checkout
     moved to another page protocol (`state.installed_protocol`), or the
@@ -477,13 +525,14 @@ def _lines(sid: str, page_dir, looked: dict) -> list[dict]:
 
 
 def cmd_fork(payload: dict) -> dict | None:
-    """Leaf's answer to the hooks module's report `payload` (`carrier.py`): a turn's
-    end goes to the turn-end check (`clerk.turn_ended`) with what its fork is shown of
-    each page the session holds (`agent_state.turn_end_facts`), and an instruction's
-    result to the step its basis's `kind` names: the turn-end check's fork (`check`),
-    a completion (`completion`), or a thread's line fork or a fork beside it (`line`,
-    `beside`). A kind no step takes answers with a line for the log, so the module
-    stops reporting it."""
+    """Leaf's answer to a hooks module's or Pi extension's report `payload`
+    (`carrier.py`): a turn's end goes to the turn-end check (`clerk.turn_ended`)
+    with what its fork is shown of each page the session holds
+    (`agent_state.turn_end_facts`), and an instruction's result to the step its
+    basis's `kind` names: the turn-end check's fork (`check`), a completion
+    (`completion`), or a thread's line fork or a fork beside it (`line`,
+    `beside`). A kind no step takes answers with a line for the log, so the
+    caller stops reporting it."""
     sid = payload.get("session_id") or ""
     if not sid:
         return None
@@ -554,7 +603,7 @@ def main(
         hook_harness(harness, sid).escape_sandbox()
     if pages:
         release_on_termination()
-        cmd_pages(payload)
+        cmd_pages(payload, harness)
         return
     if fork:
         answered = cmd_fork(payload)

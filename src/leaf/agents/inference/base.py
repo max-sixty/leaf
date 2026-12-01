@@ -12,6 +12,7 @@ that is not JSON matching the schema fails the request as any other failure does
 
 import json
 
+from leaf.agents import completions
 from leaf.base.json_block import json_block
 from leaf.source.registry.schema import json_validator
 
@@ -20,6 +21,30 @@ TIMEOUT = 60
 
 class RateLimited(RuntimeError):
     """The provider refused the request for rate limits (HTTP 429)."""
+
+
+def ask_completion(session_id: str, request: dict) -> dict:
+    """Ask `session_id`'s hooks module or extension for a completion (`completions.ask`),
+    giving it the model budget inside `TIMEOUT`, and raise `RateLimited` on HTTP 429
+    or `RuntimeError` when the reply holds no text."""
+    reply = completions.ask(
+        session_id,
+        {
+            **request,
+            "timeoutMs": round((TIMEOUT - completions.GRACE_S) * 1000),
+        },
+        timeout=TIMEOUT,
+    )
+    if "text" not in reply:
+        status = reply.get("status")
+        error = reply.get("error")
+        detail = (
+            f" (HTTP {status}: {error})" if status else f": {error}" if error else ""
+        )
+        raise (RateLimited if status == 429 else RuntimeError)(
+            f"the completion gave no answer: {reply.get('failed')}{detail}"
+        )
+    return reply
 
 
 # What a model that takes no answer schema is told after the caller's instructions.

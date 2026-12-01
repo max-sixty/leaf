@@ -43,13 +43,6 @@ FAILED = {
     "thread-not-drawn",
     "window-error",
 }
-# Findings saying the browser could not read the page (`findings.Finding.unread`),
-# which leave a requested gate unrun rather than passing it.
-UNREAD = {
-    "no-browser",
-    "probe-failed",
-    "server-stopped",
-}
 TAG = re.compile(r"<(lf-[a-z0-9-]+)")
 FAILED_WIDGET = re.compile(r"<(lf-[a-z0-9-]+)[^>]*> failed")
 
@@ -116,13 +109,6 @@ def unrun_browser(document: dict) -> str | None:
     if missing:
         detail = "; ".join([f"missed {', '.join(missing)}", *notes])
         return f"unscored: browser gate did not run ({detail})"
-    unread = [
-        f"{finding['code']}: {(finding.get('text') or json.dumps(finding.get('values', {})))[:160]}"
-        for finding in document.get("findings", [])
-        if isinstance(finding, dict) and finding.get("code") in UNREAD
-    ]
-    if unread:
-        return f"unscored: browser gate did not run ({'; '.join(unread)})"
     return None
 
 

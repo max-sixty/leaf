@@ -1,4 +1,10 @@
-/* Leaf runtime boot and application composition root. */
+/* Leaf runtime boot and application composition root.
+
+   The maintainer approved keeping the `data-annotations="page"` opt-out allocation
+   contract so custom annotation packages can supply their own annotation presentation
+   without loading the default overlay. That approval covers the authored opt-out
+   behavior and contract, not this boot wiring; a simpler implementation that preserves
+   the same contract can replace this code. */
 // Install the mover's focus accounting first before any module the boot loads can
 // move elements.
 import "./runtime/dom/move-focus.js";

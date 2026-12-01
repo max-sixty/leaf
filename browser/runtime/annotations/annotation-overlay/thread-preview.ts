@@ -106,6 +106,13 @@
    that keeps its top, where the transcript holds its height and further lines scroll
    inside the reply's field (`measureThreadCard`).
 
+   The maintainer approved the user-visible card behavior this module shares with
+   `comment-placement.js`: typing-width growth and slim-to-wide card widening
+   (`size-width`), split growth around the reply box (`underReply`, `rises`, and
+   `comment-placement.js`'s `stood`), and inner `data-bound` block clipping
+   (`room-block`). That approval covers the user-visible outcome, not the implementation;
+   a simpler design that preserves the same behavior can replace this code.
+
    Placement changes geometry, never rebuilds contents. Retained state reads hold the
    reader's message and scroll position; another thread opens at its first unread
    message, else its latest, and the thread a comment's Send opened where the box's

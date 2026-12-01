@@ -283,9 +283,14 @@ export function createObligationView({
   function choicesOf(item            ) {
     const owner = obligationSource(item);
     if (!owner) return null;
+    const seen = new Map                ();
     return actionsFor(owner).map(
-      ({ id, label, description, recommended, commits, control }) =>
-        Object.freeze({
+      ({ id, label, description, recommended, commits, control }) => {
+        const base = `${commits ? "commit" : "answer"}:${id}`;
+        const ordinal = seen.get(base) ?? 0;
+        seen.set(base, ordinal + 1);
+        return Object.freeze({
+          key: ordinal === 0 ? base : `${base}#${ordinal}`,
           id,
           label,
           description,
@@ -296,7 +301,8 @@ export function createObligationView({
             control.getAttribute("aria-checked") === "true" ||
             (control.localName === "input" && control.checked),
           press: () => nativePress(presentedControl(control))?.(),
-        }),
+        });
+      },
     );
   }
   // The commands that answer where `origin` stands: the obligation the user there is in

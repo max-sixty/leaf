@@ -147,7 +147,6 @@ import type { Box } from "../base/box.js";
 import type { Route, Read } from "../base/preview-declaration.js";
 
 export { labelText } from "./preview-reading.js";
-export { declareRanges } from "./preview-placement.js";
 
 type Shown = {
   from: Target;

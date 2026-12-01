@@ -147,7 +147,6 @@ import { holds } from "../dom/rect.js";
 
 
 export { labelText } from "./preview-reading.js";
-export { declareRanges } from "./preview-placement.js";
 
 
 

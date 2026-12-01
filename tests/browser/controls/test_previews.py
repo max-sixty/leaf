@@ -427,7 +427,7 @@ def test_a_mark_s_preview_stands_clear_of_the_mark_on_the_next_line(
     """A passage mark's preview keeps clear of another thread's mark as of any control,
     though the mark is a range of words in the same paragraph, so the pointer going on
     to that mark finds it and its press opens that thread, rather than landing on the
-    preview and only putting it away (annotations/preview.js, `declareRanges`)."""
+    preview and only putting it away (annotations/preview-placement.js, `declareRanges`)."""
     url = serve(
         STACKED,
         events=[

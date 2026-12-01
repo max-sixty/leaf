@@ -214,8 +214,8 @@ type ChangeReading = Pick<
 // each message's words (`messageChange`), each reaction put on a reply or taken off it,
 // each summary that comes or goes, and the thread's settlement.
 // `changed` the keys of the messages the news changes in place, every one where the
-// settlement changes, which moves the thread's controls into or out of its head row and
-// draws or folds its reaction strips; `folds` the keys of the messages a summary that
+// settlement changes, which moves the thread's controls into or out of its head row;
+// `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
 // change redraws from their tops. A step a new message ends, as the agent's answer
 // ends the step before it, is that message's news, so the notice does not count it;
@@ -258,16 +258,18 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
       if (message.author === "agent") news.replies += 1;
       else news.messages += 1;
       news.appended = true;
-    } else if (change === "grew" || change === "rewritten") {
-      news[change === "grew" ? "replies" : "edits"] += 1;
-      changed.add(message.key);
-    } else if (settled) changed.add(message.key);
-    else if (message.reactions && prior?.reactions) {
-      const turned = inForceEmoji(prior.reactions).symmetricDifference(
-        inForceEmoji(message.reactions),
-      );
-      news.reactions += turned.size;
-      if (turned.size) changed.add(message.key);
+    } else {
+      if (change === "grew" || change === "rewritten") {
+        news[change === "grew" ? "replies" : "edits"] += 1;
+        changed.add(message.key);
+      } else if (settled) changed.add(message.key);
+      if (message.reactions && prior?.reactions) {
+        const turned = inForceEmoji(prior.reactions).symmetricDifference(
+          inForceEmoji(message.reactions),
+        );
+        news.reactions += turned.size;
+        if (turned.size) changed.add(message.key);
+      }
     }
   }
   const summaries = (reading: ChangeReading) => {

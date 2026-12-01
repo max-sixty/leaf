@@ -37,6 +37,7 @@ import { cycledRow } from "../dom/keyboard/bindings.js";
 
 
 
+
 export const IDLE                                  = Object.freeze({ tag: "idle" });
 
 
@@ -57,6 +58,16 @@ export const IDLE                                  = Object.freeze({ tag: "idle"
 
 
 
+
+function retireParked               (
+  parked                                    ,
+  input                 ,
+)                                     {
+  if (!parked) return null;
+  if (input.leavingPage) return null;
+  if (parked.kind === "placeless" && input.scrollKey) return null;
+  return parked;
+}
 
 export function beginStep                     (
   state                                 ,
@@ -82,11 +93,19 @@ export function beginStep                     (
 )                                                                         {
   if (!stops.length) {
     return {
-      state: state.tag === "stepping" ? IDLE : state,
+      state:
+        state.tag === "stepping" && state.chaining
+          ? { ...state, chaining: false }
+          : state,
       outcome: { kind: "empty" },
     };
   }
-  if (state.tag === "stepping" && state.walk === walk && stops.includes(state.target)) {
+  if (
+    state.tag === "stepping" &&
+    state.chaining &&
+    state.walk === walk &&
+    stops.includes(state.target)
+  ) {
     const next = cycledRow(stops, state.target, dir) ;
     if (next === state.target) {
       return {
@@ -105,27 +124,49 @@ export function beginStep                     (
         token,
         walk,
         target: next,
+        chaining: true,
         leftStops,
         fallback: state.fallback,
       },
       outcome: { kind: "arrive", token, target: next },
     };
   }
-  const fallback = state.tag === "parked" ? state.parked : null;
+  const fallback =
+    state.tag === "parked"
+      ? state.parked
+      : state.tag === "stepping" && !state.chaining
+        ? state.fallback
+        : null;
   const { current, next, stay = true } = resolveSettled();
   if (next === null) {
     return {
-      state: state.tag === "stepping" ? IDLE : state,
+      state:
+        state.tag === "stepping" && state.chaining
+          ? { ...state, chaining: false }
+          : state,
       outcome: { kind: "empty" },
     };
   }
   if (current !== null && next === current && stay) {
     return { state: IDLE, outcome: { kind: "stay", target: next } };
   }
-  const leftStops = current !== null && trackLeft(current) ? [current] : [];
+  const priorLeft =
+    state.tag === "stepping" && state.walk === walk ? state.leftStops : [];
+  const leftStops =
+    current !== null && trackLeft(current) && !priorLeft.includes(current)
+      ? [...priorLeft, current]
+      : priorLeft;
   const token = nextToken();
   return {
-    state: { tag: "stepping", token, walk, target: next, leftStops, fallback },
+    state: {
+      tag: "stepping",
+      token,
+      walk,
+      target: next,
+      chaining: true,
+      leftStops,
+      fallback,
+    },
     outcome: { kind: "arrive", token, target: next },
   };
 }
@@ -162,7 +203,11 @@ export function onLetGoEvent                     (
     case "placeless":
       return { tag: "parked", parked: input };
     case "chrome":
-      return state.tag === "parked" ? state : IDLE;
+      if (state.tag === "parked") return state;
+      if (state.tag === "stepping") {
+        return state.chaining ? { ...state, chaining: false } : state;
+      }
+      return IDLE;
     case "clear":
       return IDLE;
   }
@@ -172,7 +217,11 @@ export function onLocationEvent                     (
   state                                 ,
   hasTarget         ,
 )                                  {
-  if (hasTarget && state.tag === "parked") return IDLE;
+  if (!hasTarget) return state;
+  if (state.tag === "parked") return IDLE;
+  if (state.tag === "stepping" && !state.chaining && state.fallback) {
+    return { ...state, fallback: null };
+  }
   return state;
 }
 
@@ -181,18 +230,15 @@ export function onInputEvent                     (
   input                 ,
 )                                  {
   if (state.tag === "stepping") {
-    if (input.modifier || input.keepsWalk === state.walk) return state;
-    if (
-      state.fallback &&
-      !input.leavingPage &&
-      !(state.fallback.kind === "placeless" && input.scrollKey)
-    )
-      return { tag: "parked", parked: state.fallback };
-    return IDLE;
+    if (state.chaining && (input.modifier || input.keepsWalk === state.walk)) {
+      return state;
+    }
+    const fallback = retireParked(state.fallback, input);
+    if (!state.chaining && fallback === state.fallback) return state;
+    return { ...state, chaining: false, fallback };
   }
   if (state.tag === "parked") {
-    if (input.leavingPage) return IDLE;
-    if (state.parked.kind === "placeless" && input.scrollKey) return IDLE;
+    return retireParked(state.parked, input) ? state : IDLE;
   }
   return state;
 }
@@ -207,8 +253,13 @@ export function readParked                     (
 
    ,
 )                                     {
-  if (state.tag !== "parked") return null;
-  const { parked } = state;
+  const parked =
+    state.tag === "parked"
+      ? state.parked
+      : state.tag === "stepping" && !state.chaining
+        ? state.fallback
+        : null;
+  if (!parked) return null;
   if (parked.kind === "placed") {
     return isPlaceVisible(parked.place) ? parked : null;
   }

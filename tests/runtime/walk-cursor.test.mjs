@@ -156,15 +156,91 @@ test("in-flight retirement on modifiers, walk switch, non-walk input, and disapp
   // Focus changes during an arrival do not clear stepping.
   assert.equal(onLocationEvent(s1, true), s1);
 
-  // Unrelated input clears stepping so a late arrival is ignored.
-  const interrupted = onInputEvent(s1, {
+  // Unrelated input stops chaining so the next press reads settled origin, while
+  // letting the in-flight arrival still settle and close stops it left behind.
+  const leavingDraft = beginStep(IDLE, {
+    walk: "thread",
+    dir: 1,
+    stops: ["draft:a", "t2", "t3"],
+    nextToken,
+    trackLeft: (key) => key.startsWith("draft:"),
+    resolveSettled: () => ({ current: "draft:a", next: "t2" }),
+  });
+  const interrupted = onInputEvent(leavingDraft.state, {
+    leavingPage: true,
+    scrollKey: false,
+    modifier: false,
+    keepsWalk: null,
+  });
+  assert.equal(interrupted.tag, "stepping");
+  assert.equal(interrupted.chaining, false);
+  // Still lands -> active: true and draft:a closes.
+  const settledAfterInput = settleStep(interrupted, leavingDraft.outcome.token, true);
+  assert.equal(settledAfterInput.active, true);
+  assert.equal(settledAfterInput.state.tag, "idle");
+  assert.deepEqual(settledAfterInput.closeLeft, ["draft:a"]);
+  // Pressing again before settlement does not chain, supersedes token 1, and carries leftStops.
+  let settledAfterInterrupt = false;
+  const superseded = beginStep(interrupted, {
+    walk: "thread",
+    dir: 1,
+    stops: ["draft:a", "t2", "t3"],
+    nextToken,
+    trackLeft: (key) => key.startsWith("draft:"),
+    resolveSettled: () => {
+      settledAfterInterrupt = true;
+      return { current: null, next: "t3" };
+    },
+  });
+  assert.equal(settledAfterInterrupt, true);
+  assert.equal(
+    settleStep(superseded.state, leavingDraft.outcome.token, true).active,
+    false,
+  );
+  const supersededSettled = settleStep(
+    superseded.state,
+    superseded.outcome.token,
+    true,
+  );
+  assert.equal(supersededSettled.active, true);
+  assert.deepEqual(supersededSettled.closeLeft, ["draft:a"]);
+
+  // Non-leaving input mid-flight from a parked stop exposes fallback to readParked,
+  // and a failed settlement restores parked.
+  const parkedPlaced = onLetGoEvent(IDLE, {
+    kind: "placed",
+    node: "view",
+    place: "para",
+    thread: "t1",
+  });
+  const fromPark = beginStep(parkedPlaced, {
+    walk: "thread",
+    dir: 1,
+    stops: ["t1", "t2"],
+    nextToken,
+    resolveSettled: () => ({ current: null, next: "t1" }),
+  });
+  const nonLeaving = onInputEvent(fromPark.state, {
     leavingPage: false,
     scrollKey: false,
     modifier: false,
     keepsWalk: null,
   });
-  assert.equal(interrupted.tag, "idle");
-  assert.equal(settleStep(interrupted, 1, true).active, false);
+  assert.deepEqual(
+    readParked(nonLeaving, { isPlaceVisible: () => true, currentScrollChoice: 0 }),
+    parkedPlaced.parked,
+  );
+  assert.deepEqual(
+    settleStep(nonLeaving, fromPark.outcome.token, false).state,
+    parkedPlaced,
+  );
+  // Real focus on a target clears the held fallback without dropping the in-flight token.
+  const focusedTarget = onLocationEvent(nonLeaving, true);
+  assert.equal(
+    readParked(focusedTarget, { isPlaceVisible: () => true, currentScrollChoice: 0 }),
+    null,
+  );
+  assert.equal(settleStep(focusedTarget, fromPark.outcome.token, true).active, true);
 
   // Switching walks or losing the target stop falls back to resolveSettled.
   let settledCalled = false;
@@ -179,7 +255,8 @@ test("in-flight retirement on modifiers, walk switch, non-walk input, and disapp
     },
   });
   assert.equal(settledCalled, true);
-  assert.deepEqual(switched.outcome, { kind: "arrive", token: 2, target: "q1" });
+  assert.equal(switched.outcome.kind, "arrive");
+  assert.equal(switched.outcome.target, "q1");
 
   let droppedCalled = false;
   const dropped = beginStep(s1, {
@@ -193,7 +270,8 @@ test("in-flight retirement on modifiers, walk switch, non-walk input, and disapp
     },
   });
   assert.equal(droppedCalled, true);
-  assert.deepEqual(dropped.outcome, { kind: "arrive", token: 3, target: "t3" });
+  assert.equal(dropped.outcome.kind, "arrive");
+  assert.equal(dropped.outcome.target, "t3");
 });
 
 test("parked state survives chrome-list peeks and scroll anchoring, and retires on real moves", () => {

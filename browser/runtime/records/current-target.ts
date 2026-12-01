@@ -354,6 +354,7 @@ onUserInput((event) => {
   const keepsWalk =
     isKeydown &&
     cursor.tag === "stepping" &&
+    cursor.chaining &&
     flightHandle?.token === cursor.token &&
     flightHandle.keys.some((key) => answers(key, event))
       ? cursor.walk
@@ -364,7 +365,7 @@ onUserInput((event) => {
     modifier,
     keepsWalk,
   });
-  if (cursor.tag !== "stepping") flightHandle = null;
+  if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
 });
 
 // Where a walk starts: the user's current location, else what they let go of while they
@@ -444,7 +445,10 @@ export function stepWalk<T, K = unknown>({
 }): Promise<boolean> {
   const byKey = new Map(stops.map((stop) => [identity(stop), stop]));
   const stopKeys = [...byKey.keys()];
-  const baseState = origin && cursor.tag === "stepping" ? IDLE : cursor;
+  const baseState =
+    origin && cursor.tag === "stepping" && cursor.chaining
+      ? { ...cursor, chaining: false }
+      : cursor;
   const { state, outcome } = beginStep<K, WeakRef<Element>, WeakRef<Element>>(
     baseState as WalkCursor<K, WeakRef<Element>, WeakRef<Element>>,
     {
@@ -465,7 +469,7 @@ export function stepWalk<T, K = unknown>({
   );
   cursor = state;
   if (outcome.kind === "empty") {
-    if (cursor.tag !== "stepping") flightHandle = null;
+    if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
   const targetStop = byKey.get(outcome.target)!;

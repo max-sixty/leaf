@@ -22,7 +22,6 @@
 !/browser/runtime/panel/page-geometry.js
 !/browser/runtime/panel/page-keys/controller.js
 !/browser/runtime/panel/page-keys/disclosure.js
-!/browser/runtime/panel/page-keys/go-to-sequence.js
 !/browser/runtime/panel/page-keys/page.js
 !/browser/runtime/panel/page-keys/status-context.js
 !/browser/runtime/panel/page-keys/touch-controls.js

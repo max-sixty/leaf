@@ -22,7 +22,6 @@ browser/runtime/panel/page-about.js linguist-generated=false
 browser/runtime/panel/page-geometry.js linguist-generated=false
 browser/runtime/panel/page-keys/controller.js linguist-generated=false
 browser/runtime/panel/page-keys/disclosure.js linguist-generated=false
-browser/runtime/panel/page-keys/go-to-sequence.js linguist-generated=false
 browser/runtime/panel/page-keys/page.js linguist-generated=false
 browser/runtime/panel/page-keys/status-context.js linguist-generated=false
 browser/runtime/panel/page-keys/touch-controls.js linguist-generated=false

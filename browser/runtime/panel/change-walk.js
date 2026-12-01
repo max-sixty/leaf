@@ -1,5 +1,4 @@
-// @ts-check
-/* Comparison mode and the change walk: while comparing against an earlier version (a
+/* Compiled from change-walk.ts by build/typescript.mjs; edit that file. */ /* Comparison mode and the change walk: while comparing against an earlier version (a
    Compare in Versions, which `g V v` presses, or the return notice's Show changes),
    the page stands in Comparison mode, a stance like Draw and Design modes with a
    mode chip (`Changes`) and ✕ in the floating panel and an Escape exit at the foot
@@ -32,10 +31,11 @@ import {
   comparisonChanges,
   endComparison,
   selectedBase,
+
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
 import { pageRung, pageScope } from "../dom/keyboard/register.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { cycledRow,           } from "../dom/keyboard/bindings.js";
 import {
   currentLocationOrigin,
   stepFrom,
@@ -48,16 +48,14 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 import { notice } from "../transport/notifications.js";
 import { listWalkPosition } from "../records/walk-position.js";
 
-/** @typedef {import("../features/version.js").Change} Change */
 // Where a change stands in the page's order.
-const start = (/** @type {Change} */ change) => change.at;
+const start = (change        ) => change.at;
 // Where a step puts the user: the change's first block, or its gap's stand-in.
-/** @param {Change} change */
-const landing = (change) => change.blocks[0] ?? removalProxy(change) ?? change.at;
+const landing = (change        ) =>
+  change.blocks[0] ?? removalProxy(change) ?? change.at;
 
 // The change the user's current location is on, if any.
-/** @param {readonly Change[]} list */
-const currentChange = (list, origin = currentLocationOrigin()) =>
+const currentChange = (list                   , origin = currentLocationOrigin()) =>
   origin?.kind === "current-location"
     ? (list.find((change) =>
         change.blocks.length
@@ -83,8 +81,7 @@ const position = () => {
 
 const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
 
-/** @param {import("../dom/keyboard/bindings.js").Step} dir */
-function step(dir) {
+function step(dir      ) {
   const list = comparisonChanges();
   void stepWalk({
     walk: "change",

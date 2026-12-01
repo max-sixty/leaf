@@ -766,7 +766,9 @@ export const motionPlaysRule = {
     ) {
       return {};
     }
-    const allowRawPreference = file === "browser/runtime/panel/user-view.js";
+    const allowRawPreference =
+      file === "browser/runtime/panel/user-view.ts" ||
+      file === "browser/runtime/panel/user-view.js";
     const checkMedia = (node, value) => {
       if (value.includes("prefers-reduced-motion")) {
         context.report({

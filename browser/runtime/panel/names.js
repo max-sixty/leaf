@@ -1,4 +1,4 @@
-/* The name Leaf gives a thing in words, for packages (`nameOf`): an element's, the
+/* Compiled from names.ts by build/typescript.mjs; edit that file. */ /* The name Leaf gives a thing in words, for packages (`nameOf`): an element's, the
    page's, a thread's or an obligation's. Each owner keeps its rule, and the runtime's
    surfaces call the owner; this module only chooses among them by what it is handed, so
    a widget names any of these as Leaf does without knowing which rule names it.
@@ -18,16 +18,16 @@ import { queueTitle } from "./queue-title.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
 
-/** @typedef {import("../records/thread/workflow.js").ThreadRecord} Thread */
-/** @typedef {import("../state/semantic-application.js").ObligationRecord} Obligation */
 
-/** The name Leaf gives `thing` in words, or "" where it gives none.
-    @param {Element | Document | Thread | Obligation | null | undefined} thing */
-export function nameOf(thing) {
+
+/** The name Leaf gives `thing` in words, or "" where it gives none. */
+export function nameOf(
+  thing                                                                         ,
+) {
   if (!thing) return "";
   if ("nodeType" in thing)
     return thing.nodeType === Node.DOCUMENT_NODE
-      ? authoredTitle(/** @type {Document} */ (thing))
-      : addressableLabel(/** @type {Element} */ (thing));
+      ? authoredTitle(thing            )
+      : addressableLabel(thing           );
   return "msgs" in thing ? threadName(thing) : queueTitle(thing);
 }

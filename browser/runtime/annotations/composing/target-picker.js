@@ -63,7 +63,7 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-
+import { scrollToPassage } from "../../features/anchor-travel.js";
 
 
 
@@ -196,14 +196,12 @@ function paintSearchStatus(reading                    ) {
 
 
 
-
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words        ) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,

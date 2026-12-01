@@ -27,7 +27,7 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { draft } from "../records/drafts.js";
+import { draft } from "../records/draft-delivery.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -73,7 +73,7 @@ import type { createVersionController } from "../features/version.js";
 import type { WireInput } from "../records/composition-input.js";
 import type { ReactionCommands } from "../records/thread/reaction-strips.js";
 import type { MessageCommands } from "../records/thread/messages.js";
-import type { DraftRoute } from "../records/drafts.js";
+import type { DraftRoute } from "../records/draft-editors.js";
 import type { DeliveryHandle } from "../records/pending/state.js";
 import type { CreateComment } from "../records/thread/actions.js";
 
@@ -115,7 +115,6 @@ type MarginProjectionOptions = Pick<
     outlets: ViewOutlets,
   ) => { drawn: ReturnType<typeof renderMarginThread>; stop: () => void };
   marksFor: (id: string | null) => (Element | Range)[];
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
   openInPanel: (id: string) => unknown;
 };
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
@@ -338,7 +337,6 @@ function createApplication<Overlay extends MarginOverlay>(
     stateApplying,
     unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
-    threadPlace: (id) => dependencies.anchorTravel.threadDestination(id),
     arrive: dependencies.anchorTravel.arrive,
     resumeDraft: (context, route) =>
       dependencies.annotationCommands.resumeDraft(context, route),
@@ -420,7 +418,6 @@ function createApplication<Overlay extends MarginOverlay>(
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
   });
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
@@ -527,7 +524,6 @@ function createApplication<Overlay extends MarginOverlay>(
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
-    scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
@@ -535,7 +531,6 @@ function createApplication<Overlay extends MarginOverlay>(
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,
-    prepareNavigationStep: dependencies.anchorTravel.prepareNavigationStep,
     ...(overlay ? { preview: overlay.threadPreview } : {}),
   });
 

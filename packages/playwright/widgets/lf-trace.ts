@@ -1388,9 +1388,12 @@ const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
+const SourceImgRef = Html.ref("Trace.source-img", "img");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
+const ImageToolsRef = Html.ref("Trace.image-tools", "div");
+const MetadataRef = Html.ref("Trace.metadata", "div");
 
 type Update = Component.Update<Model, Msg, TraceEvent, Props>;
 type Issued = Command.Command<Msg | Component.Noop, LeafServices>;
@@ -1482,12 +1485,15 @@ const ViewPicture = Mount.makeStream(
     },
   },
   (figure: HTMLElement, initial, changes) =>
-    Stream.callback<Msg>((queue) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const canvas = figure.querySelector<HTMLElement>(":scope > .lf-trace-canvas");
-        const source = canvas?.querySelector<HTMLImageElement>(":scope > img");
+        const canvas = Option.getOrNull(yield* refs.lookup(CanvasRef.at(initial.id)));
+        const source = Option.getOrNull(
+          yield* refs.lookup(SourceImgRef.at(initial.id)),
+        );
         if (!canvas || !source) return;
         let viewer: Viewer | null = null;
         let committed: CompletedViewer | null = null;
@@ -1797,50 +1803,52 @@ const ReviewGestures = Mount.makeStream(
   "WatchTraceReview",
   { args: { host: Itself } },
   (evidence: HTMLElement, { host }) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-          const part = (selector: string) => evidence.querySelector(selector);
-          const stop = onUserInput((event: Event) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            if (
-              metadata &&
-              path.includes(metadata) &&
-              (event.type === "wheel" ||
-                event.type === "pointerdown" ||
-                (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
-            )
-              send(Message.PausedForReading());
-          });
-          const lifetime = new AbortController();
-          const inspect = (event: Event) => {
-            const path = event.composedPath();
-            const metadata = part(".lf-trace-metadata");
-            const viewport = part(".lf-trace-image-viewport");
-            const tools = part(".lf-trace-image-tools");
-            if (metadata && path.includes(metadata)) send(Message.PausedForReading());
-            else if (
-              event.type === "lf-inspect" ||
-              (viewport && path.includes(viewport)) ||
-              (tools && path.includes(tools))
-            )
-              send(Message.InspectedEvidence());
-          };
-          evidence.addEventListener("click", inspect, {
-            capture: true,
-            signal: lifetime.signal,
-          });
-          if (host instanceof Element)
-            host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
-          return () => {
-            stop();
-            lifetime.abort();
-          };
-        }),
-        (stop) => Effect.sync(stop),
-      ).pipe(Effect.andThen(Effect.never)),
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
+        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+        const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const send = (message: Msg) => Queue.offerUnsafe(queue, message);
+            const stop = onUserInput((event: Event) => {
+              const path = event.composedPath();
+              if (
+                metadata &&
+                path.includes(metadata) &&
+                (event.type === "wheel" ||
+                  event.type === "pointerdown" ||
+                  (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
+              )
+                send(Message.PausedForReading());
+            });
+            const lifetime = new AbortController();
+            const inspect = (event: Event) => {
+              const path = event.composedPath();
+              if (metadata && path.includes(metadata)) send(Message.PausedForReading());
+              else if (
+                event.type === "lf-inspect" ||
+                (viewport && path.includes(viewport)) ||
+                (tools && path.includes(tools))
+              )
+                send(Message.InspectedEvidence());
+            };
+            evidence.addEventListener("click", inspect, {
+              capture: true,
+              signal: lifetime.signal,
+            });
+            if (host instanceof Element)
+              host.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
+            return () => {
+              stop();
+              lifetime.abort();
+            };
+          }),
+          (stop) => Effect.sync(stop),
+        );
+        yield* Effect.never;
+      }),
     ),
 );
 
@@ -2060,8 +2068,8 @@ const LandOnRow = Command.make(
   ({ row }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const tree = Option.getOrNull(yield* refs.lookup(TreeRef));
       const node = Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
-      const tree = node?.closest("details");
       if (tree && !tree.open) tree.open = true;
       if (node) scrollIntoView(node, { block: "nearest", behavior: "smooth" });
       return Component.noop;
@@ -2534,7 +2542,8 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
     const pending = !standing;
     const failed = standing && !model.viewed;
     const label = index?.targets.get(idOf(index, "image", image.id))?.label ?? "";
-    const canvas = (standing ? h.div.ref(CanvasRef) : h.div)
+    const canvas = h.div
+      .ref(CanvasRef.at(image.id))
       .class("lf-trace-canvas lf-ring-overlay")
       .attrs({
         tabindex: "0",
@@ -2600,7 +2609,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       )
       .children(
         keyed.children(
-          h.img.attrs({
+          h.img.ref(SourceImgRef.at(image.id)).attrs({
             src: scopedMediaUrl(image.url),
             alt: label,
             width: String(image.width),
@@ -3042,6 +3051,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                     ),
                 ),
               h.div
+                .ref(ImageToolsRef)
                 .class("lf-trace-image-tools")
                 .attr("hidden", extent ? undefined : "")
                 .children(
@@ -3142,6 +3152,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             ),
           controls,
           h.div
+            .ref(MetadataRef)
             .class(
               point?.action
                 ? "lf-trace-metadata"
@@ -3462,7 +3473,7 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       const next = { ...model, shown: id, viewed, frame: null };
       return focused
-        ? commit($, next, HtmlCommand.focus(CanvasRef, noop))
+        ? commit($, next, HtmlCommand.focus(CanvasRef.at(id), noop))
         : commit($, next);
     },
     InspectedPicture: ($, { id, view, ratio }) =>
@@ -3473,7 +3484,9 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
-      return step.run(HtmlCommand.focus(CanvasRef, noop));
+      return model.shown
+        ? step.run(HtmlCommand.focus(CanvasRef.at(model.shown), noop))
+        : step;
     },
     DecodedFrame: ($, { id, decoded }) =>
       !decoded

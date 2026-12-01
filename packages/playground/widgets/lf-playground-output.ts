@@ -2,13 +2,4 @@
  * prose across live value slots. The enclosing playground's view owns
  * those slots and any instruction a script sets. A script's words
  * are generated, and are not read as authored prose. */
-import { once } from "/runtime/lib/once.js";
-
-customElements.define(
-  "lf-playground-output",
-  class extends HTMLElement {
-    connectedCallback() {
-      once(this);
-    }
-  },
-);
+customElements.define("lf-playground-output", class extends HTMLElement {});

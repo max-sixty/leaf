@@ -3,8 +3,8 @@
 The page's active claimant selects the host's inference transport; credentials stay
 with that transport. Callers supply only input, instructions and a required JSON
 Schema, never a model, executable, tools or provider parameters. The host can select
-its cheap model: Luna for Codex, Haiku for Claude; Pi runs the model its user
-configured.
+its cheap model: Luna for Codex, Haiku for Claude, Hydrogen for Antigravity; Pi runs
+the model its user configured.
 
 Results return to the caller without collecting data or writing page state. Leaf
 makes one harness request and adds no retries. The harness owns its own transport
@@ -62,7 +62,8 @@ def generate(page_dir: Path, request: dict) -> dict:
     inference = harness_generator(harness) if harness else None
     if inference is None:
         raise LLMError(
-            "LLM access needs a page claimed by Codex, Claude Code or Pi.", 503
+            "LLM access needs a page claimed by Codex, Claude Code, Pi or Antigravity.",
+            503,
         )
     try:
         return inference(

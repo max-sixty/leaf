@@ -142,13 +142,14 @@ import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
-import type { createFloatingPanel } from "../floating-panel.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
-import type {
-  createNavigation,
+import { leavesOffered } from "../../host/live-leaves.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
+import {
+  type createNavigation,
   placeThreadEdge,
   readingStepAt,
 } from "../navigation.js";
+import type { createFloatingPanel } from "../floating-panel.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -160,7 +161,7 @@ goToHintLayer.setAttribute("aria-hidden", "true");
 export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 // Construct the command vocabulary once; boot mounts the viewport listeners after
-// the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
+// the chrome is attached. Panel, margin, and scroll effects enter as capabilities.
 type TargetMember = {
   kind: string;
   member: Element;
@@ -196,16 +197,12 @@ type GoToOptions = {
   heldByStance: (element: Element) => boolean;
   openPageMap: () => unknown;
   directDestinations: () => readonly Command[];
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
-  leavesOffered: () => boolean;
   marginEntries: {
     visibleMarginEntries: () => HTMLElement[];
     activateMarginEntry: (element: HTMLElement) => unknown;
     marginEntryKind: (element: Element) => string | null;
   } | null;
-  placeThreadEdge: typeof placeThreadEdge;
   stepReading: ReturnType<typeof createNavigation>["stepReading"];
-  readingStepAt: typeof readingStepAt;
 };
 
 export function createGoToSequence({
@@ -213,12 +210,8 @@ export function createGoToSequence({
   heldByStance,
   openPageMap,
   directDestinations,
-  scrollToElement,
-  leavesOffered,
   marginEntries,
-  placeThreadEdge,
   stepReading,
-  readingStepAt,
 }: GoToOptions) {
   // ---------- the g sequence: visible targets ----------
   // These queries declare which actions join the generated namespace, read across the

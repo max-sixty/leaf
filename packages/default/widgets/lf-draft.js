@@ -139,7 +139,13 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import { SendDraft } from "/runtime/widget-services.js";
-import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Outputs,
+  declare,
+  defineWidget,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -198,13 +204,11 @@ const DraftMessage = UiSchema.TaggedEnum({
 });
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state         ) => {
-  const edit = (
-    state
-  )?.edit;
+const readingOf = (state                         ) => {
+  const edit = state?.edit;
   if (typeof edit?.value !== "string")
     throw new Error("A draft reading must contain its Markdown text");
-  return { saved: edit.value, available: Boolean(edit.available) };
+  return { saved: edit.value, available: edit.available };
 };
 
 const hostOf = (node         ) => {

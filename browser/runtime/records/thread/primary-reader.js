@@ -280,8 +280,6 @@ export function createPrimaryReader(
         opening: () => {
           shown.get(key)?.news?.open();
         },
-        landInThread: commands.reply.landInThread,
-        landSent: commands.reply.landSent,
       });
       rewrites.set(key, rewrite);
     }

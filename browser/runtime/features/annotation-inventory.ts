@@ -63,7 +63,10 @@ import {
 import { agentSays, leafSays } from "../base/voice.js";
 import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { obligationPlace } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  readObligations as readPageObligations,
+} from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -166,7 +169,7 @@ export const annotationSelection = (root: SemanticRoot) => ({
 });
 
 export function createAnnotationInventory({
-  readObligations,
+  readObligations = readPageObligations,
   placedAt = placedThread,
   savedAt = savedDraftPlace,
   openThread,
@@ -174,7 +177,7 @@ export function createAnnotationInventory({
   scrollToElement,
   resumeDraft,
 }: {
-  readObligations: typeof import("../records/obligations/place.js").readObligations;
+  readObligations?: typeof readPageObligations;
   placedAt?: ThreadPlacements["placedAt"];
   savedAt?: ThreadPlacements["savedAt"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];

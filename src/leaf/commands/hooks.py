@@ -431,6 +431,7 @@ def cmd_pages(payload: dict) -> None:
                     shown = listed
                 if not held:
                     return
+                end_if_terminated()
                 wait(marks, max(0.0, presence_due - time.monotonic()))
                 if time.monotonic() >= presence_due:
                     break
@@ -552,6 +553,7 @@ def main(
         # `leaf`, so a session that never runs one opens no road out (`bridge.py`).
         hook_harness(harness, sid).escape_sandbox()
     if pages:
+        release_on_termination()
         cmd_pages(payload)
         return
     if fork:

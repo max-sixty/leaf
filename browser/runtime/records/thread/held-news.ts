@@ -452,7 +452,7 @@ export type NewsNotice = { text: string; label: string; open: () => Element | nu
 /** The control that says what a row holds and shows it, drawn from the reading's
  *  `news` ({text, label, open}) while news waits and only then, so its key stands only
  *  while a press has something to show; `open` returns the thread to land a keyboard
- *  on, since the notice goes with what it held. A thread's view draws it as a child
+ *  on, since the notice goes with what it held. A thread's view draws it inline
  *  wherever the thread keeps the notice: in its body, on its head line or in a message
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
@@ -480,25 +480,19 @@ export const NewsHeader = Schema.Struct({
   room: Schema.Boolean,
 });
 export type NewsHeader = (typeof NewsHeader)["Type"];
-const NewsNoticeProps = Schema.Struct({
-  news: Schema.Struct({
-    text: Schema.String,
-    label: Schema.String,
-    open: Schema.declare(
-      (value): value is NewsNotice["open"] => typeof value === "function",
-    ),
-  }),
-  primary: Schema.Boolean,
-  reflows: Schema.Boolean,
-  header: Schema.NullOr(NewsHeader),
-});
+export type NewsNoticeProps = {
+  readonly news: NewsNotice;
+  readonly primary: boolean;
+  readonly reflows: boolean;
+  readonly header: NewsHeader | null;
+};
 const noLanding = () => null;
 const isOpen = (value: unknown): value is NewsNotice["open"] =>
   typeof value === "function";
 
 // What a press on the notice does (`pressNews`), standing from before the draw that
 // made the notice commits, so focus that draw places finds it.
-const PressNews = Mount.make(
+export const PressNews = Mount.make(
   "NewsNotice.press",
   {
     args: {
@@ -521,42 +515,31 @@ const PressNews = Mount.make(
   },
 );
 
-export const NewsNotice = Html.component({
-  name: "NewsNotice",
-  props: NewsNoticeProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => {
-    const { news, primary, reflows, header } = h.props;
-    return (
-      h.button
-        .attrs(
-          pressAttributes(
-            "inline",
-            primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",
-          ),
-        )
-        .attr("data-lf-news", "")
-        .attr("data-lf-reflow", reflows ? "text" : undefined)
-        .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
-        .style({
-          "--lf-thread-news-start": header?.start,
-          "--lf-thread-news-visible-end": header?.end ?? undefined,
-        })
-        // Its whole label, under the count it shows, is what the preview reads
-        // (annotations/preview.js).
-        .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
-        .onMount(PressNews({ open: news.open }))
-        // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
-        // a reading all Leaf says (base/voice.js).
-        .children(h.span.attr("data-lf-voice", "leaf").children(news.text))
-    );
-  },
-});
-export type NewsNoticeProps = (typeof NewsNoticeProps)["Type"];
+export const newsNoticeView = <Msg>(
+  h: Html.H<Msg>,
+  { news, primary, reflows, header }: NewsNoticeProps,
+) =>
+  h.button
+    .attrs(
+      pressAttributes(
+        "inline",
+        primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",
+      ),
+    )
+    .attr("data-lf-news", "")
+    .attr("data-lf-reflow", reflows ? "text" : undefined)
+    .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
+    .style({
+      "--lf-thread-news-start": header?.start,
+      "--lf-thread-news-visible-end": header?.end ?? undefined,
+    })
+    // Its whole label, under the count it shows, is what the preview reads
+    // (annotations/preview.js).
+    .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
+    .onMount(PressNews({ open: news.open }))
+    // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
+    // a reading all Leaf says (base/voice.js).
+    .children(h.span.attr("data-lf-voice", "leaf").children(news.text));
 
 /** The notice as a node its owner places itself, `set(news)` giving it the reading's
  *  `news`, for an owner that draws no Effect UI view around it: a thread view's head
@@ -581,7 +564,7 @@ export function newsNotice() {
   };
 }
 
-/** What a press on a notice of news does, on `node`, the notice `NewsNotice` draws:
+/** What a press on a notice of news does, on `node`, the notice `newsNoticeView` draws:
  * `open` shows what it holds, and answers where the user goes. A key on the notice,
  * which stands the user on it, lands them on the thread, since the notice goes with what
  * it held. A pointer's press takes no focus itself, and its owner's `open` decides where

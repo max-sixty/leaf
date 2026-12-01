@@ -9,9 +9,9 @@
    Margin disclosure remains the margin's; selection records only whether a walk
    opened a cluster so its end can return that disclosure.
 
-   The card opens only on a window with room for the rail: on one without, its thread
-   opens in the floating panel (margin-projection.js, `showPreview`), and nothing here
-   places a card for a narrow window.
+   The card opens only on a window wider than a phone's 640px breakpoint: on a narrower
+   one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
+   nothing here places a card for a phone-width window.
 
    ThreadView owns conversation rendering; comment-placement.js owns the side,
    frame adoption and opening-scroll policy. Floating UI follows the attachment within
@@ -132,7 +132,15 @@
    on it, so the page never moves. Where its passage holds no other thread, the card
    moves on to one on another passage of the same target, the one a keyboard arrival at
    the target shows (margin-projection.js, `showNextAtTarget`); at a target with no other
-   thread the card closes and leaves the user on the target (`landing`). Undo opens the
+   thread the card closes, and a user who was in it is let go beside the target, as the
+   card's Escape does, so nothing stands where the card stood. Landing that user on the
+   target instead raised the empty comment box that rests beside a focused target
+   (composing/surface.js, `restFab`) in the card's place, and the thread read as giving
+   way to a new comment rather than as done. A user who resolved with `r` while standing
+   on the target stays on it, and the box rests there as at any target they stand on:
+   their `r` settled the thread beside them and left their place to them, which may be
+   an ask still waiting on its answer, and Escape is the key that lets go of a place.
+   Undo opens the
    thread again in the card where it was resolved (records/undo.js, the page's reader).
    The user chose this
    over closing the card onto its passage whatever else stands there, which
@@ -1374,26 +1382,20 @@ export function createThreadPreview({
       standsAtEnd: () => Boolean(session.end?.standsAtEnd()),
       // Resolve stands the user on the thread that took the resolved one's place in the
       // card, from its passage (`buildThreadCard`) or another passage of its target
-      // (margin-projection.js, `showNextAtTarget`), or, where the target held no other,
-      // on the target the closed card stood by, since a resolved thread has no margin
-      // card (header).
+      // (margin-projection.js, `showNextAtTarget`). Where the target held no other, the
+      // card's close lets a user who was in it go beside the target, as it does for
+      // every thread that leaves a card empty, and a user on the target stays there, so
+      // this lands no one (header).
       // Reopen lands as the thread's own does.
       landing: (resolved) => {
         if (resolved) return null;
-        const target = targetFor(previewSession?.entry);
-        const mayLand = retainUserIntent({
-          source: focused(),
-          available: () => previewOpen() || Boolean(target?.isConnected),
-        });
+        const mayLand = retainUserIntent({ source: focused(), available: previewOpen });
         return () => {
           const next = previewOpen()
             ? previewList.querySelector(".lf-page-thread")
             : null;
-          const place = next ?? target;
-          if (!place) return false;
-          return mayLand.handoff(() =>
-            focusDestination(place, next ? "move" : "return"),
-          );
+          if (!next) return false;
+          return mayLand.handoff(() => focusDestination(next, "move"));
         };
       },
     });

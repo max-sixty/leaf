@@ -172,6 +172,72 @@ test("a reply to a thread reads its own message and the reactions it moves", () 
   );
 });
 
+test("a resolved thread keeps reactions on agent messages and stays resolved when one changes", async () => {
+  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const reacting = {
+    ...NO_DOCUMENT,
+    registry: { $reactions: { emoji: ["👍", "👎"] } },
+  };
+  const root = agent("root", { kind: "comment", author: "user" });
+  const answer = agent("answer", { seq: 2, parent: "root" });
+  const liked = {
+    ...agent("liked", { seq: 3, author: "user" }),
+    parent: "answer",
+    emoji: "👍",
+  };
+  const resolved = { id: "close", author: "user", seq: 4, ts: "2026-03-01T12:01:00Z" };
+  const thread = servedThread([root, answer, liked], { resolved });
+
+  const [record] = readThreadRecords([thread], reacting, new Map(), []);
+  assert.equal(record.msgs[1].reactions?.latest, true);
+  assert.equal(record.msgs[1].reactions?.choices[0]?.inForce?.id, "liked");
+  assert.equal(record.msgs[1].reactions?.choices[1]?.inForce, null);
+
+  const [added] = foldThreads(
+    [thread],
+    [
+      {
+        ...agent("pending:down", { author: "user" }),
+        parent: "answer",
+        emoji: "👎",
+        pending: true,
+      },
+    ],
+  );
+  assert.deepEqual(added.resolved, resolved);
+  assert.equal(
+    readThreadRecords([added], reacting, new Map(), [])[0].msgs[1].reactions?.choices[1]
+      ?.inForce?.id,
+    "pending:down",
+  );
+
+  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  assert.deepEqual(taken.resolved, resolved);
+  assert.equal(
+    readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
+      ?.inForce,
+    null,
+  );
+
+  // A settlement and a reaction arriving in one reading both count as news.
+  const [open] = readThreadRecords(
+    [servedThread([root, answer])],
+    reacting,
+    new Map(),
+    [],
+  );
+  const reading = (source) => ({
+    messages: source.turns,
+    resolved: Boolean(source.resolved),
+    summaries: source.summaries,
+    working: null,
+    source,
+  });
+  const change = threadChange(reading(open), reading(record));
+  assert.equal(change?.news.settled, "Resolved");
+  assert.equal(change?.news.reactions, 1);
+});
+
 test("marking one thread read reads that thread's record again, and no other", () => {
   const threads = ["a", "b", "c"].map((id) =>
     servedThread([agent(id, { kind: "comment" })], { unread: { [id]: id } }),
@@ -539,6 +605,50 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   assert.deepEqual(pageCalls, []);
   inFlightUpdate.resolve();
   assert.equal(await active, view);
+  unregister();
+  workspace.remove();
+});
+
+test("a primary reader returning a thenable waits for layout before update and destination", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  workspace.append(view);
+  document.body.append(workspace);
+
+  const layoutReady = Promise.withResolvers();
+  const events = [];
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    prepareNavigationStep: () => null,
+  });
+  const unregister = router.register(
+    workspace,
+    () => {
+      events.push("reveal");
+      return {
+        then: (onFulfilled, onRejected) =>
+          layoutReady.promise.then(onFulfilled, onRejected),
+      };
+    },
+    {
+      update: () => {
+        events.push("update");
+        return Promise.resolve();
+      },
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  );
+
+  const opening = router.openPageThread(thread.id, { focus: false });
+  await afterTask();
+  assert.deepEqual(events, ["reveal"]);
+  layoutReady.resolve();
+  assert.equal(await opening, view);
+  assert.deepEqual(events, ["reveal", "update"]);
   unregister();
   workspace.remove();
 });

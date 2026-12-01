@@ -19,10 +19,10 @@
 }
 /* How long room takes to go back. Long enough that the eye can follow a paragraph's
    worth of page closing, short enough that the act still reads as having happened at
-   the press: a board's own FLIP is 150ms over a card's width, and this is a taller
-   distance travelled by the whole column below it. A decided suggestion's retired
-   slot, a resolved inline thread and a message leaving a thread fold over it, a frame
-   returns from its editor to its shorter reading over it, and a picture's zoom
+   the press: a board card's move uses `--lf-motion-mark` over a card's width, and this
+   is a taller distance travelled by the whole column below it. A decided suggestion's
+   retired slot, a resolved inline thread and a message leaving a thread fold over it, a
+   frame returns from its editor to its shorter reading over it, and a picture's zoom
    (runtime/records/media.js) takes the same time. */
 @property --lf-motion-fold {
   syntax: "<time>";
@@ -34,7 +34,8 @@
   inherits: true;
   initial-value: 120ms;
 }
-/* A mark moving to where it now stands, such as a tab strip's selection line. */
+/* A mark or card moving to where it now stands, such as a tab strip's selection line or
+   a board card's move. */
 @property --lf-motion-mark {
   syntax: "<time>";
   inherits: true;
@@ -354,10 +355,6 @@
   /* The document Layouts' prose measure and outer gutter. */
   --lf-col: 720px;
   --lf-col-pad: 24px;
-  /* The window width that holds the column with a rail on either side, the width at
-     which a column page's rail stands; narrower, a thread opens in the floating panel
-     rather than a margin card (readings/content-layout.js, `windowHoldsRail`). */
-  --lf-rail-room: calc(var(--lf-col) + 2 * var(--lf-rail));
   /* The room a page Layout leaves above its first block and below its last, the latter
      past the window's safe area at its foot, where a phone draws its home indicator. A
      phone's and a block sample's are smaller (base.css). */
@@ -772,10 +769,11 @@
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's, where they are and what waits on
      them: focus, the location ring, the aim, the contents' current section, a thread in
-     their turn, what is On me and its count, with --lf-ok-ink for words and --lf-ok-wash
-     for a ground. Blue (--lf-accent) is the agent's and what is going on: a thread's
-     marker, the agent at work on the leaf, the bar beside a block and a plan's progress,
-     and the unread dot. Ink records what changed or is settled: what changed since the
+     their turn, an unread dot on what waits on them, and what is On me with its count,
+     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is
+     the agent's and what is going on: a thread's marker, the agent at work on the
+     leaf, the bar beside a block and a plan's progress, and an unread dot for other
+     agent news. Ink records what changed or is settled: what changed since the
      version compared wears --lf-muted, and what the user chose or finished --lf-ink-2,
      with --lf-ink words on a --lf-chip ground. Trouble wears --lf-warn and --lf-danger.
      So where the user stands beside where the agent works, the two read as two

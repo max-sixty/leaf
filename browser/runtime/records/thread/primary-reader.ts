@@ -6,11 +6,16 @@ import { randomId } from "../../base/ids.js";
 import { under, renderedUnder, shadowHost } from "../../lib/shadow-tree.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { HOLDS, authoredSettled, messageReading } from "./messages.js";
+import { threadAttention } from "./workflow.js";
 import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { readApplication, whenWidgetsPresented } from "../../state/semantic-state.js";
+import {
+  agentName,
+  readApplication,
+  whenWidgetsPresented,
+} from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
 import {
   OWN_SAY_ROW,
@@ -441,6 +446,7 @@ export function createPrimaryReader(
     return messageReading(message, {
       authoredRank: messagesAside ? HOLDS.aside : HOLDS.reader,
       workflows: message.workflows,
+      userTurn: threadAttention(thread, agentName())?.turn === "user",
     });
   };
   async function paint(current: number, drawn: () => void) {

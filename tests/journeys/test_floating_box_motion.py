@@ -407,13 +407,13 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         field = page.locator(".lf-fp-field leaf-text").first
         field.click()
     if case == "panel-more-room":
-        write(field, "Line 1\nLine 2\nLine 3\nLine 4")
-        page.locator(".lf-fp-expand").click()
+        page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
         at_rest(page, composer)
         field.click()
-        page.keyboard.press("ControlOrMeta+a")
-        page.keyboard.type("Short reply from More room.")
+        # A tall composer collapsing to one line while sending a one-line trimmed reply
+        # lowers the panel top without slicing the top turn under the header.
+        write(field, "Short reply from expanded view.\n\n\n\n\n\n")
     else:
         write(field, "First reply line.\nSecond reply line.\nThird reply line.")
     at_rest(page, composer)
@@ -456,6 +456,11 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         assert last_top > stood_top + 5, (
             f"More room send did not lower the panel top: {stood_top} -> {last_top}"
         )
+        stood_left = before[-1]["parts"]["outline left"]
+        last_left = after[-1]["parts"]["outline left"]
+        assert last_left > stood_left + 5, (
+            f"More room send did not narrow the panel: {stood_left} -> {last_left}"
+        )
         sliced = [
             (idx, scroller, cut["firstMsgTop"], cut["viewTop"])
             for idx, frame in enumerate(after)
@@ -464,6 +469,31 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
             and cut["firstMsgTop"] < cut["viewTop"] - SLACK
         ]
         assert not sliced, f"first message sliced above view top: {sliced[:5]}"
+        # As the expanded panel narrows back to its rest width on send, the scroller
+        # carries its inline start edge with the outline rather than jumping right.
+        rest_offset = next(
+            cut["firstMsgLeft"] - after[-1]["parts"]["outline left"]
+            for cut in after[-1]["cuts"].values()
+            if cut["firstMsgLeft"] is not None
+        )
+        drifted_x = [
+            (
+                idx,
+                scroller,
+                round(cut["firstMsgLeft"] - frame["parts"]["outline left"], 1),
+                round(rest_offset, 1),
+            )
+            for idx, frame in enumerate(after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgLeft"] is not None
+            and abs(
+                (cut["firstMsgLeft"] - frame["parts"]["outline left"]) - rest_offset
+            )
+            > SLACK
+        ]
+        assert not drifted_x, (
+            f"first message drifted sideways from outline during send: {drifted_x[:5]}"
+        )
     if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
         # Gecko flags the view's send ride as scroll-linked when the capped scroller
         # scrolls to the new turn in the same frame. The frame checks above verify the

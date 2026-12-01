@@ -134,7 +134,7 @@ def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serv
         resolve.click()
     expect_open_threads(page, 0)
     expect(thread.get_by_role("button", name="Resolve thread")).to_have_count(0)
-    expect(page.locator("#bracket")).to_be_focused()
+    let_go_with_nothing_in_the_card_s_place(page)
     assert not any(
         event["kind"] == "resolve" for event in events_model.read_events(serve.page_dir)
     )
@@ -163,7 +163,15 @@ def test_resolve_acknowledges_the_press_and_recovers_a_refusal(held_events, serv
         if event["kind"] == "resolve"
     ] == [root]
     expect(page.locator(PANEL)).not_to_have_attribute("data-lf-open", re.compile("."))
-    expect(page.locator("#bracket")).to_be_focused()
+    let_go_with_nothing_in_the_card_s_place(page)
+
+
+def let_go_with_nothing_in_the_card_s_place(page):
+    """The card a Resolve closed lets the user go beside its passage, as its Escape
+    does, so its place empties: no comment box rests where it stood, as one does beside
+    a target the user stands on."""
+    page.wait_for_function("() => document.activeElement === document.body")
+    expect(page.locator(".lf-fab-bar[data-lf-rest]")).to_have_count(0)
 
 
 # Where focus stands, followed into shadow roots: inside `node`, or on it.
@@ -487,8 +495,8 @@ def test_every_way_back_from_a_settlement_returns_the_user_where_they_made_it(
 def test_resolving_one_of_two_threads_leaves_the_user_in_the_card(browser, serve):
     """Resolving a thread the card outlives keeps focus in the card.
 
-    Only the last thread at an anchor closes its margin card, and only that closure hands
-    focus back to the anchor. With a second thread present, the card stays up showing
+    Only the last thread at an anchor closes its margin card, and only that closure lets
+    the user go beside the anchor. With a second thread present, the card stays up showing
     it, so the user stays in the card rather than being carried out to the text.
     """
     comment = {

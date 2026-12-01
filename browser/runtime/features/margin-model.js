@@ -342,6 +342,11 @@ export const awaitingUser = (items                           ) =>
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
 export const unreadIn = (items                           ) =>
   items.reduce((sum, item) => sum + (item.unread ?? 0), 0);
+// Whether any unread thread a reading carries also waits on the user: kept per item
+// so a read On Me thread beside an unread non-On-Me thread on the same target leaves
+// the unread dot blue, matching the leaf.
+export const unreadOnUser = (items                           ) =>
+  items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
 // place, from the one reading of the thread's state (`threadAttention`) that Threads

@@ -202,8 +202,8 @@ TALL = Element("#long", from_foot=12)
 # its block's top is scrolled to, 0.4 unless it says; `again`, a thread already there,
 # so its margin row stands before the box opens). One case per placement the solver
 # chooses between, with passages and elements both represented, each on a window
-# with room for the rail: on one without, Send opens the thread in the floating
-# panel.
+# wider than the 640px phone floor: at or below it, Send opens the thread in the
+# floating panel.
 CASES = {
     "column-passage-first-line": ((1440, 900), False, FIRST_LINE, "right"),
     "column-element": ((1440, 900), False, STEP, "right"),

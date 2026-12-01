@@ -2,9 +2,8 @@
  * Leaf sidecar for Antigravity Desktop App:
  * 1. Publishes the live Language Server endpoint (`antigravity-app@66.json`,
  *    mode 0600) so sandboxed Desktop App MCP calls inherit it.
- * 2. Serves an auxiliary-pane Web UI (`SIDECAR_UI_ENTRYPOINT_AUX_PANE`) listing
- *    live Leaf pages from `bin/leaf page list`, with On Me counts, unread thread
- *    counts, and one-click Open / Copy URL actions.
+ * 2. Serves an auxiliary-pane Web UI (`SIDECAR_UI_ENTRYPOINT_AUX_PANE`) that
+ *    embeds the current conversation's live Leaf pages from `bin/leaf page list`.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

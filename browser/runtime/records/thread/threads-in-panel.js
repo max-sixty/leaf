@@ -4,7 +4,7 @@
    panel, and then in the panel; records/thread/destination.js states the rule every route
    follows and why. Only the user's two presses choose: a card's Open in panel chooses
    the panel, and the panel's Show on page chooses cards. A press chooses only on a window
-   wide enough for cards (readings/content-layout.js, `windowHoldsRail`): a narrower one puts every
+   wide enough for cards (readings/content-layout.js, `windowHoldsCard`): a narrower one puts every
    thread in the panel whatever was chosen, and Show on page there goes to the passage and
    leaves the choice as it stood. Each choice says what now holds in a notice offering the
    press that takes it back, as `o` does (annotations/annotation-layer.js). The notice says "Threads
@@ -22,14 +22,14 @@
 import { signal } from "/vendor/signals-core.js";
 import { tabStore } from "../../state/tab-store.js";
 import { notice } from "../../transport/notifications.js";
-import { windowHoldsRail } from "../../readings/content-layout.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
 const inPanel = signal(false);
 
 export const threadsInPanel = () => inPanel.value;
 // Whether a press choosing `on` would change the choice now, as its preview says.
-export const wouldChoose = (on         ) => on !== inPanel.value && windowHoldsRail();
+export const wouldChoose = (on         ) => on !== inPanel.value && windowHoldsCard();
 
 // What each choice leaves holding, as its notice says it. The press that makes the
 // choice previews the same words with "from now on".

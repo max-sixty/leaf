@@ -9,9 +9,9 @@
    Margin disclosure remains the margin's; selection records only whether a walk
    opened a cluster so its end can return that disclosure.
 
-   The card opens only on a window with room for the rail: on one without, its thread
-   opens in the floating panel (margin-projection.js, `showPreview`), and nothing here
-   places a card for a narrow window.
+   The card opens only on a window wider than a phone's 640px breakpoint: on a narrower
+   one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
+   nothing here places a card for a phone-width window.
 
    ThreadView owns conversation rendering; comment-placement.js owns the side,
    frame adoption and opening-scroll policy. Floating UI follows the attachment within

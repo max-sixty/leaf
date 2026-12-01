@@ -172,6 +172,72 @@ test("a reply to a thread reads its own message and the reactions it moves", () 
   );
 });
 
+test("a resolved thread keeps reactions on agent messages and stays resolved when one changes", async () => {
+  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const reacting = {
+    ...NO_DOCUMENT,
+    registry: { $reactions: { emoji: ["👍", "👎"] } },
+  };
+  const root = agent("root", { kind: "comment", author: "user" });
+  const answer = agent("answer", { seq: 2, parent: "root" });
+  const liked = {
+    ...agent("liked", { seq: 3, author: "user" }),
+    parent: "answer",
+    emoji: "👍",
+  };
+  const resolved = { id: "close", author: "user", seq: 4, ts: "2026-03-01T12:01:00Z" };
+  const thread = servedThread([root, answer, liked], { resolved });
+
+  const [record] = readThreadRecords([thread], reacting, new Map(), []);
+  assert.equal(record.msgs[1].reactions?.latest, true);
+  assert.equal(record.msgs[1].reactions?.choices[0]?.inForce?.id, "liked");
+  assert.equal(record.msgs[1].reactions?.choices[1]?.inForce, null);
+
+  const [added] = foldThreads(
+    [thread],
+    [
+      {
+        ...agent("pending:down", { author: "user" }),
+        parent: "answer",
+        emoji: "👎",
+        pending: true,
+      },
+    ],
+  );
+  assert.deepEqual(added.resolved, resolved);
+  assert.equal(
+    readThreadRecords([added], reacting, new Map(), [])[0].msgs[1].reactions?.choices[1]
+      ?.inForce?.id,
+    "pending:down",
+  );
+
+  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  assert.deepEqual(taken.resolved, resolved);
+  assert.equal(
+    readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
+      ?.inForce,
+    null,
+  );
+
+  // A settlement and a reaction arriving in one reading both count as news.
+  const [open] = readThreadRecords(
+    [servedThread([root, answer])],
+    reacting,
+    new Map(),
+    [],
+  );
+  const reading = (source) => ({
+    messages: source.turns,
+    resolved: Boolean(source.resolved),
+    summaries: source.summaries,
+    working: null,
+    source,
+  });
+  const change = threadChange(reading(open), reading(record));
+  assert.equal(change?.news.settled, "Resolved");
+  assert.equal(change?.news.reactions, 1);
+});
+
 test("marking one thread read reads that thread's record again, and no other", () => {
   const threads = ["a", "b", "c"].map((id) =>
     servedThread([agent(id, { kind: "comment" })], { unread: { [id]: id } }),

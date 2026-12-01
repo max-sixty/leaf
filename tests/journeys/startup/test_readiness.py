@@ -297,7 +297,7 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
 ):
     """Leaf reloads the tab, not the user, so their place rides across the reload, as
     it does into a revision that needs a fresh document, in the entry's record
-    (records/history.js) and the reload's handoff (features/version.js, `handOff`): the thread they had
+    (records/history.js) and the reload's handoff (features/version-continuity.js, `captureHandoff`): the thread they had
     open, in the margin card or the floating panel they had it in, its reply box with
     the words they had selected, and a disclosure they opened. The
     handoff is spent on that reload, so an ordinary one after it keeps only what a

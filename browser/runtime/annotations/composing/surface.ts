@@ -157,6 +157,7 @@ import {
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
+import { landInThread } from "../../records/thread/landing.js";
 import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -179,7 +180,6 @@ import type { Signal } from "@preact/signals-core";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
 import type { PressRecords } from "../../dom/focus.js";
 import type { SelectionEnd } from "../../dom/native-selection.js";
-import type { landInThread } from "../../records/thread/landing.js";
 
 export type FabFocusHandoff = { intent: ReturnType<typeof retainUserIntent> };
 
@@ -204,13 +204,11 @@ type ResponseOptions = Pick<
   | "designModeActive"
   | "openPageThread"
   | "createComment"
-  | "landSent"
   | "refreshThread"
   | "wireInput"
   | "drawingEdits"
 > & {
   rememberSelection: ReturnType<typeof createPassageSelection>["remember"];
-  landInThread: typeof landInThread;
   threadHere: ThreadDestinations["threadHere"];
   threadAtCurrentLocation: ThreadDestinations["threadAtCurrentLocation"];
   threadTarget: ThreadDestinations["threadTarget"];
@@ -239,7 +237,6 @@ type ResponseOptions = Pick<
 
 export function createResponseSurface({
   rememberSelection,
-  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -265,7 +262,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  landSent,
   wireInput,
   drawingEdits,
   createPlacement = null,
@@ -1182,7 +1178,6 @@ export function createResponseSurface({
     letGoOfFab,
     takeDownFab,
     createComment,
-    landSent,
     refreshThread,
     wireInput,
     drawingEdits,

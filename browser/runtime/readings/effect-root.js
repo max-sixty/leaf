@@ -28,16 +28,17 @@
      `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
      does, within this document. Effect UI's own host does the rest. Leaf's `Html.Host`
      is merged after `BrowserHost.layer({ document })`, so it wins over Effect UI's.
-   - The scheduler its Commands and Subscriptions run on: microtasks of the task that
-     asked, so a Command a gesture issues runs before the browser's next frame (root
-     AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
-     time-sliced HtmlScheduler, as later tasks.
+   - The scheduler its Subscriptions run on, and any Command Effect UI defers rather
+     than starting in the task that issued it, as it defers starts past the first
+     hundred in one task: microtasks of the task that asked, so they too run before the
+     browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
+     posts them through its time-sliced HtmlScheduler, as later tasks.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
-   focuses or reveals a node it drew with one. Its other Commands start on a later
-   microtask, often once that draw has committed and started its Mounts, so a Command
+   focuses or reveals a node it drew with one. Its other Commands start as soon as
+   that update is applied, before the draw commits and starts its Mounts, and a Command
    and those Mounts never count on each other having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
@@ -141,7 +142,9 @@ export const mountRoot =                               (
 ) =>
   Renderer.mount                                                     (
     component,
-    props,
+    // Leaf's props are plain values, never an Effect that produces them, which
+    // `PropsInput` can't tell from a generic `Props`.
+    props                               ,
     container,
     {
       head: false,

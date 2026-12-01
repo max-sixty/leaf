@@ -14,6 +14,7 @@ import {
 import { raiseError } from "/runtime/transport/errors.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
+import { installMoveSelection } from "/runtime/dom/dom-move.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -379,6 +380,37 @@ test("a box wired out of the page and taken away before it stood mounts nothing"
   t.after(() => row.remove());
   assert.equal(sync.composition().frame.childElementCount, 0);
   assert.equal(input.querySelector(".lf-compose-placeholder, .lf-compose-press"), null);
+});
+
+test("a box wired out of the page arrives in its seat without moving a connected editor", async (t) => {
+  let holds = 0;
+  installMoveSelection((placed) => {
+    if ([...placed].some((node) => node.isConnected)) holds += 1;
+    return null;
+  });
+  t.after(() => installMoveSelection(() => null));
+  const inputs = createCompositionInputs({
+    uploadMedia: () => {},
+    inputHint: () => null,
+  });
+  const row = document.createElement("div");
+  const input = document.createElement("textarea");
+  input.restartHistory = () => {};
+  input.checkVisibility = () => true;
+  row.append(input);
+  inputs.wireInput(input, {
+    hint: "Comment",
+    sends: "send",
+    save: () => {},
+    send: () => {},
+  });
+  assert.equal(input.isConnected, false);
+  assert.equal(row.querySelector("textarea"), null);
+  document.body.append(row);
+  t.after(() => row.remove());
+  await drawn();
+  assert.equal(row.querySelector("textarea"), input);
+  assert.equal(holds, 0);
 });
 
 test("a press of the microphone, by pointer or by key, says once that dictation ran", async (t) => {

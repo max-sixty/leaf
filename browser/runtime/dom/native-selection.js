@@ -166,10 +166,12 @@ export const selectionEnds = (selection           ) => {
 // Moving a node resets any live range with an end inside it, `moveBefore` included,
 // as the DOM's move algorithm runs the live range pre-remove steps. So a selection
 // with an end inside one of the nodes about to move is read before they move, and its
-// ends go back through `selectEnds` once both stand again. An end inside a shadow tree
-// lies outside every placed node, and stays its editor's to keep (`connectedMoveCallback`).
+// ends go back through `selectEnds` once both stand again. Firefox reports a mouse
+// selection inside an open shadow stage on `getSelection()`, and Chromium reports one
+// `selectEnds` wrote there, so connected shadow-stage nodes stay in `moving`; an
+// editor's own shadow tree keeps its caret through `connectedMoveCallback`.
 export function holdSelection(placed                )                      {
-  // The selection's ends stand in the document, so only a connected node can hold one.
+  // Only a connected node can hold an end of the page selection.
   // Where the page holds no selection, Chromium recalculates style and lays the page out
   // for any read of it, `rangeCount` included (and for `isCollapsed` whatever it holds),
   // so a placement of nodes not yet in the document, as a renderer's first paint makes,

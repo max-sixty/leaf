@@ -2216,8 +2216,8 @@ export function createFloatingPanel({
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putAway() {
     const inside = currentLocationIn(opened);
-    close();
     if (inside) letGo();
+    close();
   }
   function close({ handedOn = false } = {}) {
     const before = trail.value.at(-1);
@@ -5417,10 +5417,11 @@ export function createFloatingPanel({
       root: host,
       title: `close ${titleOf(top).toLowerCase()}`,
       // Putting a view away returns the user to the page, where the view's thread or
-      // list took them from.
+      // list took them from. Let go before clearing the trail so `onLetGo` still reads
+      // the open thread's page place.
       out: () => {
-        close();
         letGo();
+        close();
       },
     };
   });
@@ -6085,33 +6086,35 @@ export function createFloatingPanel({
       // window with no room for the rail, the destination's last resort
       // (`request.last`), or for one of its messages
       // while the view already shows it, so a walk to an ask in it leaves the user
-      // where they read. A route to the page alone, as Show on page is, has the view go
-      // under either choice once the page shows the thread (`request.page`). Where the user lands in it is the route's (`request.part`),
-      // which Leaf's destinations take them to once it is drawn: the reply, a message,
-      // or the thread itself, the view, where the `t` walk goes on from.
+      // where they read. Declining (`request.page` false) leaves any open view standing
+      // so a last-resort fallback transitions directly or stays put on the same thread.
+      // Once the page commits to showing a thread, Leaf calls again with `request.page`
+      // set; the panel then closes its thread view so only one thread stands open, and
+      // where the page took the thread shown here, hands on the live reply row
+      // (records/thread/replies.js, `releaseReplies`) so the user goes on writing there.
+      // Where the user lands in it is the route's (`request.part`), which Leaf's
+      // destinations take them to once it is drawn: the reply, a message, or the thread
+      // itself, the view, where the `t` walk goes on from.
       /** @type {import("../records/thread/destination.js").OpenPrimary} */
       reveal: (key, { part, last, page }) => {
         const thread = threadByKey(key);
         if (!thread) return false;
         const top = trail.value.at(-1);
         const shown = threadOf(top)?.key === thread.key;
-        const declines = page || !threadsInPanel();
-        if (thread.anchor && declines && !(part === "message" && shown)) {
-          if (!last) {
-            // The page draws it, so a thread's view here goes, its own or another's, as
-            // Show on page puts it away: the thread shows once, and the one the user
-            // arrived at is the one thread open, which the field's reply and a walk's
-            // position then name. The panel closes rather than going back to a list
-            // the view stood over, since the user has gone on to the page. Where the
-            // page takes the thread this view shows, the reply being written in it goes
-            // along, the row itself, to the page's view of the thread, or to wait for
-            // it to open (records/thread/replies.js, `releaseReplies`), so the user goes on
-            // writing there.
+        if (page) {
+          if (top?.thread) {
             if (shown) releaseReplies(replyOutlet);
-            if (top?.thread) close({ handedOn: shown });
-            return false;
+            close({ handedOn: shown });
           }
+          return false;
         }
+        if (
+          thread.anchor &&
+          !threadsInPanel() &&
+          !(part === "message" && shown) &&
+          !last
+        )
+          return false;
         open(
           { view: "thread", thread: thread.key },
           { reopen: true, focus: false, keepMode: Boolean(last) },

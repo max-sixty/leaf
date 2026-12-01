@@ -115,12 +115,8 @@
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
 import { aborted } from "../../base/abort.js";
-import {
-  registerDraftHost,
-  replyContext,
-  rewriteContext,
-  threadDraft,
-} from "../drafts.js";
+import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
+import { registerDraftHost } from "../draft-editors.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";

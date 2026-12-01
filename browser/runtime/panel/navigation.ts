@@ -52,13 +52,9 @@ import {
   type WalkOrigin,
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
-import {
-  closeDraft,
-  draftAnchor,
-  draftsReading,
-  standsOnDraft,
-  type createWritingResume,
-} from "../records/drafts.js";
+import { draftAnchor, draftsReading } from "../records/drafts.js";
+import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
+import type { createWritingResume } from "../records/draft-resume.js";
 import { pageSelection } from "../annotations/composing/capture.js";
 import { blockAt, inPage, layoutBox } from "../readings/passages.js";
 import { readingBlock } from "../readings/reading-place.js";
@@ -133,7 +129,7 @@ function walkStops(): Stops {
 // The stop the walk stands on. A thread's is the one the origin's current location is
 // in, wherever it is drawn; its target, with the thread's card beside it, is at the
 // thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
-// box the user stands on (records/drafts.js, `standsOnDraft`), as the walk's arrival leaves
+// box the user stands on (records/draft-editors.js, `standsOnDraft`), as the walk's arrival leaves
 // them; in its editor, a walk key is a letter of the comment.
 function currentStop({ keys, drafts }: Stops, origin: WalkOrigin | null) {
   for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
@@ -173,7 +169,7 @@ const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
 // opens its box beside its passage or element, holding its words, and stands the user
-// on the box without putting the caret in it (records/drafts.js, `showDraft`), so the next `t`
+// on the box without putting the caret in it (records/draft-resume.js, `showDraft`), so the next `t`
 // walks on and `c` puts the caret after the words, as `c` opens a thread's reply box
 // from the thread (records/thread/landing.js). A walk that put the caret in the box would type
 // its next `t` there.

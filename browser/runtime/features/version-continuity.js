@@ -130,7 +130,7 @@ import {
   draftEditingDestination,
   draftEditingStands,
   restoreDraftEditing,
-} from "../records/drafts.js";
+} from "../records/draft-editors.js";
 import { pendingRestoration } from "../records/history.js";
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";

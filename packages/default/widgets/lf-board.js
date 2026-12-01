@@ -359,18 +359,14 @@ export const AnnounceGrab = Command.make(
 const takes = (choice        , value        ) =>
   !value || choice.options.filter((option) => option.value === value).length === 1;
 
-const available = (props       ) =>
-  Boolean(
-    (props.state                                                  )?.move?.available,
-  );
+const available = (props       ) => Boolean(props.state?.move?.available);
 
 // The board's own move state, which positions every card it places.
 const position = (props       ) => {
-  const state = (
-    props.state
-  ).move;
-  if (!state || !state.ranks) throw new Error("Board requires positional move state");
-  return { value: state.value, ranks: state.ranks };
+  const move = props.state?.move;
+  if (!move || !("ranks" in move))
+    throw new Error("Board requires positional move state");
+  return { value: move.value, ranks: move.ranks };
 };
 
 // Where a card showing a choice stands: the first column holding the value the choice

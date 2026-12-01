@@ -14,7 +14,7 @@ import { marksWords, sectionMarks } from "../../packages/default/widgets/toc-mar
 // changes over the blocks each of `changes` names, or a removal whose gap stands
 // `before`, `after` or `in` the element `at` names.
 /** @param {string} markup
- * @param {{threads?: {id: string, resolved?: boolean}[], onMe?: string[], changes?: {blocks?: string[], at?: string, gap?: "before" | "after" | "in"}[], toc?: string}} items */
+ * @param {{threads?: {id: string, resolved?: boolean, nextActor?: string | null}[], onMe?: string[], changes?: {blocks?: string[], at?: string, gap?: "before" | "after" | "in"}[], toc?: string}} items */
 function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}) {
   document.body.innerHTML = `<aside><lf-toc id="contents" ${toc}></lf-toc><p id="aside-note">Aside.</p></aside><main>${markup}</main>`;
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
@@ -25,7 +25,11 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
   const byId = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
   const marks = sectionMarks(/** @type {Element} */ (main), sections, {
-    threads: threads.map(({ id, resolved }) => ({ resolved, anchor: { section: id } })),
+    threads: threads.map(({ id, resolved, nextActor }) => ({
+      resolved,
+      anchor: { section: id },
+      attention: nextActor === undefined ? null : { next_actor: nextActor },
+    })),
     onMe: onMe.map((id) => ({ source: { id } })),
     changes: changes.map(({ blocks = [], at = blocks[0] ?? "", gap = null }) => ({
       blocks: blocks.map(byId),
@@ -176,10 +180,84 @@ test("a thread about a whole question or card counts in the row of the heading t
   );
 });
 
-test("a section's marks read as its counts, and none read as nothing", () => {
+test("an anchored thread waiting on the user counts as On Me rather than a thread", () => {
+  assert.deepEqual(
+    marked(
+      `<h1>Plan</h1>
+      <h2>Ask</h2><p id="ask-p">Question in words.</p>
+      <h2>Mixed</h2><p id="mixed-p">Both kinds.</p>
+      <h2>Agent</h2><p id="agent-p">Waiting on agent.</p>
+      <h2>Done</h2><p id="done-p">Resolved.</p>`,
+      {
+        threads: [
+          { id: "ask-p", nextActor: "user" },
+          { id: "mixed-p", nextActor: "user" },
+          { id: "mixed-p", nextActor: null },
+          { id: "agent-p", nextActor: "agent" },
+          { id: "done-p", resolved: true, nextActor: "user" },
+        ],
+      },
+    ),
+    {
+      Ask: { threads: 0, onMe: 1, changes: 0 },
+      Mixed: { threads: 1, onMe: 1, changes: 0 },
+      Agent: { threads: 1, onMe: 0, changes: 0 },
+    },
+  );
+});
+
+test("an inline anchored thread widget is counted once, and a widget resend counts as On Me", () => {
+  document.body.innerHTML =
+    '<aside><lf-toc id="contents"></lf-toc></aside><main>' +
+    '<h1>Plan</h1><h2>Inline</h2><p id="inline-p">Context.</p><lf-options id="inline-w"></lf-options>' +
+    '<h2>Resend</h2><lf-options id="stuck-w"></lf-options></main>';
+  const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
+  const { main, sections } = readOutline(
+    host,
+    (/** @type {Element} */ heading) => heading.textContent ?? "",
+  );
+  const marks = sectionMarks(/** @type {Element} */ (main), sections, {
+    threads: [
+      {
+        id: "t-inline",
+        resolved: null,
+        anchor: { section: "inline-p" },
+        attention: { id: "widget:inline-w", next_actor: "user" },
+      },
+    ],
+    onMe: [
+      {
+        id: "widget:inline-w",
+        thread: "t-inline",
+        source: { kind: "widget", id: "inline-w" },
+      },
+      {
+        id: "update:u-stuck",
+        thread: null,
+        source: {
+          kind: "update",
+          id: "u-stuck",
+          subject: { kind: "widget", id: "stuck-w" },
+        },
+      },
+    ],
+    changes: [],
+  });
+  assert.deepEqual(
+    Object.fromEntries(
+      [...marks].map(([heading, held]) => [heading?.textContent ?? "", held]),
+    ),
+    {
+      Inline: { threads: 0, onMe: 1, changes: 0 },
+      Resend: { threads: 0, onMe: 1, changes: 0 },
+    },
+  );
+});
+
+test("a section's marks read as its counts, On Me first, and none read as nothing", () => {
   assert.equal(
     marksWords({ threads: 2, onMe: 1, changes: 1 }),
-    "2 threads · 1 waiting on me · 1 change",
+    "1 waiting on me · 2 threads · 1 change",
   );
   assert.equal(marksWords({ threads: 0, onMe: 2, changes: 0 }), "2 waiting on me");
   assert.equal(marksWords(undefined), "");

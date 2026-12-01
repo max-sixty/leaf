@@ -412,13 +412,16 @@ export function createQueueWalk({
   );
   const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user)));
 
-  // The stops of a walk within `region`: the obligations waiting on the user it holds,
-  // in page order whatever On Me's grouping, as the region is read on the page.
+  // The stops of a walk within `region`: every On Me stop the region holds (widget
+  // obligations, anchored On Me threads and resends), in page order whatever On Me's
+  // grouping, as the region is read on the page.
   /** @param {Element} region */
   function stopsWithin(region) {
     const held = new Set(readObligations(region).all.map((item) => item.id));
     return pageStops().filter(
-      (stop) => stop.kind === "obligation" && held.has(stop.id),
+      (stop) =>
+        (stop.kind === "obligation" && held.has(stop.id)) ||
+        (stop.place !== null && under(stop.place, region)),
     );
   }
   /** @param {Element | null | undefined} region */
@@ -702,12 +705,15 @@ export function createQueueWalk({
     const kept = items.find((item) => item.id === wentTo);
     const toward = dir < 0 ? -1 : 1;
     if (under(here.place, within)) return walk(toward, within, here);
-    if (kept)
-      return walk(toward, within, {
-        node: obligationPlace(kept).source,
-        place: obligationPlace(kept).source,
-        kind: "current-location",
-      });
+    if (kept) {
+      const source = obligationPlace(kept).source;
+      if (source)
+        return walk(toward, within, {
+          node: source,
+          place: source,
+          kind: "current-location",
+        });
+    }
     // What the user sees of the region, where they are without being on any of its
     // obligations, so one on screen ahead of what they read there, else the one
     // holding it or the next waiting one, is the next.

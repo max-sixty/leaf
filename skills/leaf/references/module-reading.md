@@ -193,13 +193,17 @@ included, `user` the open obligations waiting on the user, `unanswered` every op
 obligation, including those with the agent, and `byId` a `Map` from each one's `id` to
 its record.
 
-`readObligations(region)` returns the three lists holding only what a region of the
-page holds, by the rule `lf-tabs` and `lf-tally` count with: the obligations whose
-widget is `region` or stands inside it, shadow trees included, less those withdrawn.
-It adds `asks`, whether the region's markup holds a widget declaring `awaits`, even one
-whose obligation has yet to arrive or was withdrawn, as a side list keeps a row's room
-for an answer through both. A module that marks every card or section reads each one
-this way. Each record looks like this:
+`readObligations(region)` returns the three lists holding the obligations a region of
+the page holds, by the rule `lf-tabs`, `lf-tally`, `lf-deck`, `lf-toc` and `NextOnMe`
+share: every live widget obligation whose widget is `region` or stands inside it (shadow
+trees included, less those withdrawn), plus every open On Me obligation
+(`next_actor === "user"`) anchored in `region` via an open thread's anchor or a page
+widget's failed-update subject. Because On Me is a higher level than threads, an open
+anchored thread waiting on the user counts as On Me in its region while open, and leaves
+the region's list once answered so answered widget tallies stay accurate. It adds
+`asks`, whether the region's markup holds a widget declaring `awaits`, even one whose
+obligation has yet to arrive or was withdrawn, as a side list keeps a row's room for an
+answer through both. Each record looks like this:
 
 ```js
 {
@@ -247,7 +251,8 @@ arrives. Each `source.kind` adds its own facts:
   widget the update concerns. Its next actor is the agent while it owes a reply or a version,
   the user when it was handed back to send again, and `null` once a reply, named by
   `answer.event`, answered it. Where the user sends several of these in one Thread
-  before an answer, only the newest has one. No region holds an update.
+  before an answer, only the newest has one. An update on a page widget handed back to
+  the user stands in its widget's region while open; other updates stand in no region.
 
 `answerWords(obligation)` words an answer for display, using a widget's `answerWords`
 (`module-state.md`, "Declared widget state").

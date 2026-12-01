@@ -1,5 +1,5 @@
-/* Compiled from toc-marks.ts by build/typescript.mjs; edit that file. */ /* Where the page's open threads, its On Me items and, while the changes view is on, its
- * changes stand along the contents: how many of each the section each row leads holds.
+/* Compiled from toc-marks.ts by build/typescript.mjs; edit that file. */ /* Where the page's On Me items, its other open threads and, while the changes view is on,
+ * its changes stand along the contents: how many of each the section each row leads holds.
  *
  * A row's section is its stretch of the page, as the map draws it: from its destination
  * (lf-toc.js), the element its heading titles or an identified one inside that
@@ -12,12 +12,15 @@
  * the start row. Items outside the document the outline covers count nowhere, and one
  * inside a widget's shadow tree stands where its host does.
  *
- * Threads are the open ones, each at the element its anchor names, as a heading's link
- * preview counts them. On Me items are the obligations waiting on the user that the
- * outline's document holds, by the rule every count of a region's obligations reads
- * (`readObligations(region)`), each at the widget that asks it; a question answered in words
- * stands nowhere on the page, so it counts here only as its thread. A change counts once
- * in each section its blocks stand in, and a removal in the section it was taken from,
+ * On Me is a higher level than threads. On Me items are the open obligations waiting on
+ * the user that the outline's document holds (`readObligations(region).user`), including
+ * widget obligations at their widgets, page-widget resends at their widgets, and open
+ * anchored threads waiting on the user (`attention.next_actor === "user"`) at the element
+ * each thread's anchor names. Remaining open anchored threads count as threads, as a
+ * heading's link preview places them; once an On Me thread is answered while staying
+ * open, it drops from On Me to a thread. An anchored thread rendered inline inside the
+ * document is counted once, never twice. A change counts
+ * once in each section its blocks stand in, and a removal in the section it was taken from,
  * by where its gap stands: a paragraph taken from a section's end, whose gap stands
  * before the next section's heading, counts in the section that held it.
  *
@@ -29,6 +32,16 @@
  * Each item costs a binary search over the rows, comparing positions in the document. */
 import { elementById } from "/runtime/widget-api.js";
 import { under } from "/runtime/lib/shadow-tree.js";
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -93,14 +106,31 @@ export function sectionMarks(
     marks.set(row.heading, held);
   };
 
+  const countedThreads = new Set        ();
+  const countedObligations = new Set        ();
   for (const thread of threads) {
     const section = thread.resolved ? null : thread.anchor?.section;
-    const element = section ? elementById(section) : null;
-    if (element && under(element, scope)) count(rowFor(element), "threads");
+    const element = section ? elementById(section, scope) : null;
+    if (!element || !under(element, scope)) continue;
+    const waiting = thread.attention?.next_actor === "user";
+    count(rowFor(element), waiting ? "onMe" : "threads");
+    if (waiting) {
+      if (thread.id) countedThreads.add(thread.id);
+      if (thread.attention?.id) countedObligations.add(thread.attention.id);
+    }
   }
   for (const item of onMe) {
-    const element = elementById(item.source.id);
-    if (element) count(rowFor(element), "onMe");
+    if (item.id && countedObligations.has(item.id)) continue;
+    if (item.thread && countedThreads.has(item.thread)) continue;
+    const id =
+      item.source.kind === "update"
+        ? item.source.subject?.kind === "widget" ||
+          item.source.subject?.kind === "element"
+          ? item.source.subject.id
+          : null
+        : item.source.id;
+    const element = id ? elementById(id, scope) : null;
+    if (element && under(element, scope)) count(rowFor(element), "onMe");
   }
   for (const change of changes) {
     const touched = new Set(
@@ -112,14 +142,14 @@ export function sectionMarks(
 }
 
 /** What a section's marks say, in the words its link's preview shows them in, or ""
- *  for none: "2 threads · 1 waiting on me · 1 change". */
+ *  for none: "1 waiting on me · 2 threads · 1 change". */
 export function marksWords(marks                          ) {
   if (!marks) return "";
   const counted = (count        , one        ) =>
     `${count} ${one}${count === 1 ? "" : "s"}`;
   return [
-    marks.threads ? counted(marks.threads, "thread") : "",
     marks.onMe ? `${marks.onMe} waiting on me` : "",
+    marks.threads ? counted(marks.threads, "thread") : "",
     marks.changes ? counted(marks.changes, "change") : "",
   ]
     .filter(Boolean)

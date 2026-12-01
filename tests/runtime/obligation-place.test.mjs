@@ -9,7 +9,7 @@ import {
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedThread } from "../served.mjs";
 
 test("shared context keeps placement and containment specific to each obligation", () => {
   document.body.innerHTML =
@@ -168,13 +168,15 @@ test("a region holds the live widget obligations whose source is it or stands un
   }
 });
 
-// The page's published obligations, as the server serves them.
-/** @param {readonly object[]} obligations */
-function publish(obligations) {
+// The page's published obligations (and optional threads), as the server serves them.
+/** @param {readonly object[]} obligations @param {readonly object[]} [threads] */
+function publish(obligations, threads = []) {
   applicationState.identify(1);
   assert.ok(
     applicationState.adopt(
-      servedState({ browser: { views: { 1: { obligations } } } }),
+      servedState({
+        browser: { views: { 1: { obligations, thread: { threads } } } },
+      }),
       {
         ...applicationState.read().document,
         registry: { $states: {} },
@@ -376,4 +378,94 @@ test("whether a region asks the user is read from the captured widgets, not its 
     document.body.replaceChildren();
   }
   assert.equal(searched, 0);
+});
+
+test("a region holds open anchored On Me threads and widget resends, and drops them once answered", () => {
+  document.body.innerHTML =
+    '<section id="prose"><p id="prose-p">Check the window.</p></section>' +
+    '<section id="mixed"><div id="keep"></div><p id="mixed-p">Follow-up.</p></section>' +
+    '<section id="resend"><div id="stuck"></div></section>' +
+    '<section id="quiet"><p id="quiet-p">Notes.</p></section>';
+  const messageItem = (id, thread, next_actor = "user", state = "waiting") => ({
+    id: `message:${id}`,
+    source: { kind: "message", id },
+    thread,
+    message: id,
+    prompt: { text: "Reply?", target: null },
+    answer: null,
+    end: null,
+    next_actor,
+    state,
+    reason: null,
+    outcome: state === "done" ? "done" : null,
+  });
+  const resendItem = (id, widget) => ({
+    id: `update:${id}`,
+    source: { kind: "update", id, subject: { kind: "widget", id: widget } },
+    thread: null,
+    message: null,
+    prompt: { text: null, target: null },
+    answer: null,
+    end: null,
+    next_actor: "user",
+    state: "blocked",
+    reason: "failed",
+    outcome: null,
+  });
+  const thread = (id, section, attention, resolved = null) =>
+    servedThread(
+      [
+        {
+          id,
+          kind: "comment",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text: "Reply?",
+          anchor: section ? { section } : null,
+        },
+      ],
+      { anchor: section ? { section } : null, attention, resolved },
+    );
+  publish(
+    [
+      messageItem("e-prose", "t-prose"),
+      served("keep", { next_actor: null, state: "done" }),
+      messageItem("e-mixed", "t-mixed"),
+      resendItem("u-stuck", "stuck"),
+      messageItem("e-agent", "t-agent", "agent", "waiting"),
+      messageItem("e-resolved", "t-resolved", "user", "waiting"),
+      messageItem("e-unanchored", "t-unanchored", "user", "waiting"),
+    ],
+    [
+      thread("t-prose", "prose-p", "message:e-prose"),
+      thread("t-mixed", "mixed-p", "message:e-mixed"),
+      thread("t-agent", "quiet-p", "message:e-agent"),
+      thread("t-resolved", "quiet-p", "message:e-resolved", { event: "r1" }),
+      thread("t-unanchored", null, "message:e-unanchored"),
+    ],
+  );
+  const ids = (/** @type {string} */ region) =>
+    readObligations(document.getElementById(region)).all.map((item) => item.id);
+  try {
+    assert.deepEqual(ids("prose"), ["message:e-prose"]);
+    assert.deepEqual(ids("mixed"), ["widget:keep", "message:e-mixed"]);
+    assert.deepEqual(ids("resend"), ["update:u-stuck"]);
+    assert.deepEqual(ids("quiet"), []);
+
+    // Once the anchored thread is answered, it leaves its region while the answered
+    // widget stays.
+    publish(
+      [
+        messageItem("e-prose", "t-prose", null, "done"),
+        served("keep", { next_actor: null, state: "done" }),
+        messageItem("e-mixed", "t-mixed", null, "done"),
+      ],
+      [thread("t-prose", "prose-p", null), thread("t-mixed", "mixed-p", null)],
+    );
+    assert.deepEqual(ids("prose"), []);
+    assert.deepEqual(ids("mixed"), ["widget:keep"]);
+  } finally {
+    document.body.replaceChildren();
+  }
 });

@@ -1554,7 +1554,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     # map's row, the map stands open under the pointer again.
     toc.get_by_role("link", name="Ledger").focus()
     assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [
-        "1 thread · 1 waiting on me · 1 change"
+        "1 waiting on me · 1 thread · 1 change"
     ]
     # A changed stretch is a change mark, so hiding annotations hides it, as it hides
     # the change's bar in the margin (toc.css).
@@ -1644,6 +1644,109 @@ def test_the_outline_beside_the_body_marks_its_introduction_on_its_label(
     assert toc.evaluate(ROW_MARKS) == {"Inputs": "thread"}
     assert toc.evaluate(MARKS_IN_WORDS) == []
     assert preview_parts(label) == ["Before the first section", "1 thread"]
+
+
+def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serve):
+    """On Me is a higher level than threads: an anchored thread waiting on the user
+    marks its contents row with On Me's green halo and counts under waiting on me,
+    dropping down to a plain blue thread mark once the user answers it."""
+    source = leaf_page(
+        "anchored on me contents",
+        '<header><h1>Release check</h1></header><aside id="rail"><div class="layout-track">'
+        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<section id="s-ask"><h2>Rollout</h2><p id="p-ask">Can we cut over tonight?</p></section>'
+        '<section id="s-mixed"><h2>Backups</h2><p id="p-mixed">Retention is thirty days.</p></section>'
+        '<section id="s-fyi"><h2>Notes</h2><p id="p-fyi">Logs rotate hourly.</p></section></div>',
+        layout="sidebar",
+    )
+    events = [
+        {
+            "id": "ask-thread",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-ask"},
+            "obligation": True,
+            "text": "Should we cut over tonight?",
+        },
+        {
+            "id": "mixed-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-mixed"},
+            "obligation": True,
+            "text": "Keep thirty days or ninety?",
+        },
+        {
+            "id": "mixed-fyi",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-mixed"},
+            "text": "Snapshots passed last night.",
+        },
+        {
+            "id": "fyi-thread",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-fyi"},
+            "text": "FYI: log rotation is automatic.",
+        },
+    ]
+    page = open_page(clocked(browser), serve(source, events=events))
+    resized(page, 1440, 900)
+    toc = page.locator("lf-toc")
+    rollout = toc.locator("li", has_text="Rollout")
+    backups = toc.locator("li", has_text="Backups")
+    notes = toc.locator("li", has_text="Notes")
+    expect(rollout).to_have_attribute("data-lf-toc-mark", "on-me")
+    expect(backups).to_have_attribute("data-lf-toc-mark", "on-me")
+    expect(notes).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == {
+        "Rollout": "on-me",
+        "Backups": "on-me",
+        "Notes": "thread",
+    }
+    assert preview_parts(toc.get_by_role("link", name="Rollout"), route="focus") == [
+        "1 waiting on me"
+    ]
+    assert preview_parts(toc.get_by_role("link", name="Backups"), route="focus") == [
+        "1 waiting on me · 1 thread"
+    ]
+    assert preview_parts(toc.get_by_role("link", name="Notes"), route="focus") == [
+        "1 thread"
+    ]
+
+    # Answering the On Me thread leaves it open as an ordinary thread: the section drops
+    # from On Me's green halo to a plain blue thread mark.
+    append_command(
+        serve.page_dir,
+        {
+            "id": "ask-answer",
+            "kind": "reply",
+            "author": "user",
+            "parent": "ask-thread",
+            "revision": 1,
+            "text": "Yes, cut over tonight.",
+        },
+    )
+    told(page)
+    expect(rollout).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == {
+        "Rollout": "thread",
+        "Backups": "on-me",
+        "Notes": "thread",
+    }
+    page.keyboard.press("Escape")
+    assert preview_parts(toc.get_by_role("link", name="Rollout"), route="focus") == [
+        "1 thread"
+    ]
 
 
 def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, serve):

@@ -117,10 +117,13 @@
  * words where the panel holds one obligation. So a queue shows each obligation's state
  * and how far the user has worked through it, and an undo that reopens an obligation
  * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`,
- * read from the admitted obligation inventory, so a tally of the queue counts the same
- * obligations. A row whose panel's markup asks the user something keeps the line's
- * room either way (`asks`), so an answer moves no row. While the version diff is on,
- * each tab counts the marked passages its panel holds, including inactive panels.
+ * read from the admitted obligation inventory — live widgets plus open anchored threads
+ * and resends waiting on the user — so a tally of the queue counts the same obligations.
+ * A row whose panel's markup asks the user something keeps the line's room either way
+ * (`asks`), so an answer moves no row; a row with no asking widget still shows On Me's
+ * symbol (`on-me`) while an anchored On Me obligation waits in its panel. While the
+ * version diff is on, each tab counts the marked passages its panel holds, including
+ * inactive panels.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -187,6 +190,7 @@ const TabsPanel = Schema.Struct({
   face: Schema.NullOr(Schema.String),
   changes: Schema.Number,
   asked: Schema.NullOr(TabsAsked),
+  onMe: Schema.Boolean,
 });
 
 
@@ -524,7 +528,9 @@ export function rowFacts(
     summarized ? "" : panel.summary,
     changes === 1 ? "1 change" : changes ? `${changes} changes` : "",
     !total
-      ? ""
+      ? panel.onMe
+        ? "To answer"
+        : ""
       : !answered
         ? only
           ? said
@@ -541,7 +547,13 @@ export function rowFacts(
   ]
     .filter(Boolean)
     .join(". ");
-  return { answer, answered, summarized, waiting: onUser > 0, description };
+  return {
+    answer,
+    answered,
+    summarized,
+    waiting: onUser > 0 || panel.onMe,
+    description,
+  };
 }
 
 // A run of neighbouring panels sharing a group, which a side list stands under its
@@ -702,7 +714,7 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
-      panel.asked
+      panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
             .attr("aria-hidden", "true")
@@ -956,6 +968,7 @@ export const tabSetInputs =
           ...tally(items),
           words: items.length === 1 ? answerWords(items[0] ) : "",
         },
+        onMe: Boolean(held?.user.length),
       };
     });
     return {

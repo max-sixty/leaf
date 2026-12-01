@@ -209,7 +209,7 @@ def test_back_returns_to_the_card_a_later_open_in_panel_left(
     though a later Open in panel chose the panel for threads from then on: the entry's
     record names the view they stood in, which the choice doesn't (records/thread/address.js),
     as Back after Show on page returns to the panel's view. Where no card can stand by
-    then, as on a window too narrow for the rail, the thread opens in the panel, as Leaf
+    then, as on a phone-width window, the thread opens in the panel, as Leaf
     places it there whatever was chosen."""
     url = serve(LONG_PAGE)
     first = panel_comment(
@@ -233,7 +233,7 @@ def test_back_returns_to_the_card_a_later_open_in_panel_left(
     expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{second}"]')).to_be_visible()
     expect(cards).to_be_hidden()
     if window == "narrow":
-        resized(page, 700, 900)
+        resized(page, 600, 900)
     page.wait_for_function("navigation.transition === null")
 
     page.go_back()

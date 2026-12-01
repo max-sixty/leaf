@@ -13,10 +13,10 @@
    also carry), so On Me wears `M` and the comment box wears `C`; and a jump to an edge
    of its box wears `g` or `G` while that key moves that box.
    Or it may be the page's, a key that reached the target from where the user stood as
-   they pressed `g`, as `r` presses the Resolve of the thread the user is in, `c` enters
-   its reply box (`commentTarget`), and `/` runs a menu row's Search, so the chip teaches
-   the key the user presses with no `g` at all. Only a target that taking presses or
-   enters wears a page key, and one target each key. The
+   they pressed `g`, as `r` presses the Resolve of the thread the user is in and `/`
+   runs a menu row's Search, so the chip teaches the key the user presses with no `g`
+   at all. Only a target that taking presses or enters wears a page key, and one target
+   each key. The
    map answers such a key as it answers a code, taking the target (`pageCodes`), so
    `g` and then the key does what a click on the target does, where the user stands
    now, and a key whose chip a filter or a typed letter hides takes nothing, as a
@@ -151,7 +151,6 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
  * @typedef {Object} GoToOptions
  * @property {Pick<ReturnType<typeof import("../floating-panel.js").createFloatingPanel>["doors"], "threads" | "queue" | "agent" | "leaves">} doors
  * @property {(element: Element) => boolean} heldByStance
- * @property {() => Element | null} [commentTarget]
  * @property {() => unknown} openPageMap
  * @property {() => readonly Command[]} directDestinations
  * @property {ReturnType<typeof import("../../features/anchor-travel.js").createAnchorTravel>["scrollToElement"]} scrollToElement
@@ -165,7 +164,6 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 export function createGoToSequence({
   doors,
   heldByStance,
-  commentTarget,
   openPageMap,
   directDestinations,
   scrollToElement,
@@ -542,11 +540,6 @@ export function createGoToSequence({
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
   /** @type {ReturnType<typeof readReaching> | null} */
   let pageKeys = null;
-  // The comment or reply field `c` (`comment.create`) entered from where the user stood
-  // as they pressed `g`, so that visible field wears `c` instead of a generated letter
-  // unless a named Go-to destination already claims it (as `g C` claims the page box).
-  /** @type {Element | null} */
-  let commentBox = null;
   // Whether a target may wear `binding`, a page key that reaches it: a key a chip
   // spells as one keycap, which the map answers as it answers a code's letter, and
   // which no row of the sequence's own declares, the map's apart.
@@ -709,9 +702,7 @@ export function createGoToSequence({
   // activates or enters it (`pressed`, including fields), the page's first key that
   // reaches it (`wearable`), with that key's `binding`, which the map answers
   // (`pageCodes`), and whether a row names the target its `control` (`presses`) rather
-  // than the target naming the key's command (`data-lf-command`), plus `commentBox` for
-  // dynamic `comment.create` routing (`c`), which declares no static `control` so `c`
-  // stays live wherever no box is mounted (annotations/composing/surface.js). Each is
+  // than the target naming the key's command (`data-lf-command`). Each is
   // read from what stood before the sequence took the keyboard, rather than from the keys
   // reachable now, which a typed letter or a filter stands down, so reading the map again
   // mid-route recodes nothing. A destination's key is a capital or one the generated
@@ -729,10 +720,6 @@ export function createGoToSequence({
       return own === undefined ? null : { code: spell(own) };
     }
     if (!pressed) return null;
-    if (member === commentBox) {
-      const binding = pageKeys?.commands.get("comment.create")?.find(wearable);
-      if (binding !== undefined) return { code: spell(binding), binding, presses: true };
-    }
     const pressing = pageKeys?.controls.get(member) ?? [];
     const binding = [...pressing, ...((id && pageKeys?.commands.get(id)) || [])].find(
       wearable,
@@ -834,10 +821,7 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !goToActive) {
-      pageKeys = readReaching();
-      commentBox = commentTarget?.() ?? null;
-    }
+    if (on && !goToActive) pageKeys = readReaching();
     goToActive = on;
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter = null;
@@ -847,7 +831,6 @@ export function createGoToSequence({
     standPageJumps();
     if (!on) {
       pageKeys = null;
-      commentBox = null;
       pageCodes = [];
       hints.disarm();
       return repaint();

@@ -5,6 +5,7 @@
    pointer handoff, and the `pageComment` comment destination. */
 
 import { signal } from "/vendor/signals-core.js";
+import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
 
@@ -79,7 +80,14 @@ import {
   statusNodes,
 
 } from "./panel-helpers.js";
-import {                  threadByKey, threadOf, threadTitle } from "./panel-routes.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
+import {
+  LATEST_VERSION_COMMAND,
+
+  threadByKey,
+  threadOf,
+  threadTitle,
+} from "./panel-routes.js";
 
 
 
@@ -198,15 +206,11 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
-
-
-
 export function createFieldController({
   host,
   field,
   wireInput,
   threadActions,
-  annotationsHidden,
   observeFeedback,
   getStatus,
   getTop,
@@ -214,8 +218,6 @@ export function createFieldController({
   hasPointer,
   isDrafted,
   hasActiveSearch,
-  latestCommandId,
-  latestOffered,
   streamSend,
   open,
   openPageField,
@@ -363,7 +365,7 @@ export function createFieldController({
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST             = {
     action: "open-latest",
-    command: latestCommandId,
+    command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
     // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
@@ -379,7 +381,7 @@ export function createFieldController({
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOffer = ()                    =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer                    = null;
   let offerShownAt = -1;
   function pagePress()                  {

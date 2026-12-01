@@ -80,7 +80,7 @@ import {
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
 import { livePoint } from "../readings/pointed-place.js";
-import { notice } from "../transport/notifications.js";
+import { announce, notice } from "../transport/notifications.js";
 
 
 
@@ -123,13 +123,11 @@ export const fragmentShown = (address                                    ) =>
 
 
 
-
 export function createAnchorTravel({
   refreshThread,
   focusForNavigation,
   threadFocusTarget,
   clearFor,
-  announce,
 }               ) {
   let travelIntent = 0;
   const retainTravel = (retained = retainUserIntent()) => {

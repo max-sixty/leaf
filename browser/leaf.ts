@@ -26,7 +26,7 @@ import {
   marksSheet,
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
-import { reportPageError, uploadMedia } from "./runtime/transport/layer-client.js";
+import { reportPageError } from "./runtime/transport/layer-client.js";
 import { prepareDocument, upgradeWidgets } from "./runtime/records/widget-loader.js";
 import {
   markPagePresented,
@@ -53,7 +53,6 @@ import { createEngagement } from "./runtime/annotations/composing/engagement.js"
 import { createCompositionInputs } from "./runtime/annotations/composing/input.js";
 import {
   composerOpen,
-  composerQuote,
   fabBar,
   pendingAbout,
   pendingAnchor,
@@ -70,38 +69,19 @@ import {
   targetPickerHintLayer,
 } from "./runtime/annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./runtime/annotations/composing/current-target.js";
-import {
-  createReactionController,
-  reactionEmoji,
-} from "./runtime/annotations/reactions.js";
+import { createReactionController } from "./runtime/annotations/reactions.js";
 import { createAnchorControls } from "./runtime/annotations/anchor-controls.js";
 import { createAnchorTravel } from "./runtime/features/anchor-travel.js";
-import {
-  aimTargetAt,
-  aimTargets,
-  resolveAnchor,
-  setAnchoringReady,
-} from "./runtime/readings/anchor-resolution.js";
+import { aimTargets, setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { createPageGeometry } from "./runtime/panel/page-geometry.js";
-import {
-  aimLayer,
-  clearAim,
-  geometryChanged,
-  labelAim,
-  paintAim,
-} from "./runtime/readings/target-paint.js";
-import { pointerAt } from "./runtime/base/pointer.js";
+import { aimLayer } from "./runtime/readings/target-paint.js";
 import { createWritingResume } from "./runtime/records/drafts.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { placedThread } from "./runtime/records/thread/placement.js";
-import { anchorLabel } from "./runtime/records/thread/messages.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
-import {
-  declareThreadKeys,
-  currentLocationThread,
-} from "./runtime/records/thread/landing.js";
+import { declareThreadKeys } from "./runtime/records/thread/landing.js";
 import { createFloatingPanel } from "./runtime/panel/floating-panel.js";
 import { currentLocationThreadId } from "./runtime/records/thread/focus.js";
 import { createPageMapDialog } from "./runtime/panel/page-map-dialog.js";
@@ -120,13 +100,11 @@ import {
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import {
-  annotationsHidden,
   ANNOTATIONS_TOGGLE,
   restoreAnnotations,
 } from "./runtime/annotations/annotation-layer.js";
 import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
 import { createAnchorPaint } from "./runtime/annotations/anchor-paint.js";
-import { createVisualMarkPaint } from "./runtime/annotations/visual-mark-paint.js";
 import {
   createVersionController,
   openedChange,
@@ -142,7 +120,6 @@ import "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/keyboard/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
-import { leavesOffered } from "./runtime/host/live-leaves.js";
 import {
   createGoToSequence,
   goToHintLayer,
@@ -167,13 +144,9 @@ import {
 } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
-import {
-  createNavigation,
-  placeThreadEdge,
-  readingStepAt,
-} from "./runtime/panel/navigation.js";
+import { createNavigation } from "./runtime/panel/navigation.js";
 import { declareReading, focusDestination, releaseFocus } from "./runtime/dom/focus.js";
-import { announce, liveEl, notice } from "./runtime/transport/notifications.js";
+import { liveEl, notice } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import type { UserIntent } from "./runtime/dom/user-intent.js";
@@ -272,9 +245,6 @@ async function boot() {
   // Every page marks its commented words, previews their threads under the pointer
   // and opens one on a press, whoever draws its margin.
   const anchorPaint = createAnchorPaint({
-    targetPaint: createVisualMarkPaint(),
-    pointer: pointerAt,
-    currentLocationThreadId,
     rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
     threadRow: (id) => floatingPanel.threadRow(id) ?? null,
     marginThread: () => app.overlay?.pointedThread() ?? null,
@@ -296,8 +266,6 @@ async function boot() {
       openComposer: (...args) => responseSurface.openComposer(...args),
     },
     marginTargetAt: (...args) => app.overlay?.marginTargetAt(...args) ?? null,
-    announce,
-    repaint,
   });
   const aim = createAim({
     marginTargetAt: (...args) => app.overlay?.marginTargetAt(...args) ?? null,
@@ -313,10 +281,8 @@ async function boot() {
   pageGeometry = createPageGeometry({
     refreshAnchorHover: anchorPaint.refreshHover,
     aim: { isOn: aim.aimIsOn, target: aim.aimedTarget },
-    pointer: pointerAt,
     designMode,
     pointerModeActive: () => drawing.drawModeActive() || regionCapture.active(),
-    targetPaint: { clearAim, geometryChanged, labelAim, paintAim },
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,
@@ -338,17 +304,13 @@ async function boot() {
       app.threadDestinations.threadFocusTarget(id, options),
     clearFor: (destination, landed) =>
       floatingPanel.clearFor(destination, landed) ?? null,
-    announce,
   });
   declareThreadKeys(() => app.threadDestinations.threadHere() ?? null);
   const anchorControls = createAnchorControls({
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     openThread: (...args) => app.threadDestinations.openPageThread(...args),
-    labelAnchor: anchorLabel,
     invalidateThread: () => app.refreshThread(),
     invalidatePageGeometry: pageGeometry.invalidate,
-    messageReferenceRoot: chromeRoot,
-    draftQuote: composerQuote,
   });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
@@ -401,7 +363,6 @@ async function boot() {
   });
 
   const inputs = createCompositionInputs({
-    uploadMedia,
     inputHint: () => responseSurface.commentHint(),
   });
 
@@ -491,7 +452,6 @@ async function boot() {
     arrive: anchorTravel.arrive,
     openPageThread: app.threadDestinations.openPageThread,
     threadLanding: anchorTravel.threadLanding,
-    repaint,
   });
   const queueWalk = createQueueWalk({
     arriveAtRecord: items.arriveAtRecord,
@@ -521,7 +481,6 @@ async function boot() {
     openThreadSubject: (id, options) =>
       app.threadDestinations.openThreadSubject(id, options),
     showsOnPage: (key) => app.threadDestinations.showsOnPage(key),
-    annotationsHidden,
     // Resume writing is built once the thread destinations it reveals in stand.
     resumeDraft: (context) => writingResume.resumeDraft(context),
   });
@@ -548,7 +507,6 @@ async function boot() {
     isReactArmed: () => reactions.isReactArmed(),
     reactionContextContains: (...args) =>
       Boolean(reactions.reactionContextContains(...args)),
-    reactionEmoji,
     setReact: (...args) => reactions.setReact(...args),
     openPageThread: app.threadDestinations.openPageThread,
     drawModeActive: () => drawing.drawModeActive(),
@@ -576,7 +534,6 @@ async function boot() {
     showFab: responseSurface.showFab,
     showFabOptions: responseSurface.showFabOptions,
     updateFab: responseSurface.updateFab,
-    currentLocationThread,
     currentTarget,
   });
   targets = createTargetPicker({
@@ -588,9 +545,7 @@ async function boot() {
     searchInPanel: floatingPanel.searchPage,
   });
   drawing = createDrawingController({
-    anchors: { aimTargetAt, resolveAnchor },
     pageGeometry: { refreshAim: pageGeometry.refreshAim },
-    pointer: pointerAt,
     visibleTargets: targets.visibleTargets,
     anchoredDrawing: responseSurface.draftDrawing,
     heldDrawings: responseSurface.heldDrawings,
@@ -599,14 +554,11 @@ async function boot() {
     openAnchoredDrawing: (anchor, drawing) =>
       responseSurface.openComposer(anchor, "", { drawing }),
     replaceDrawing,
-    announce,
     paintDrawings: drawingPaint.paint,
     shiftDrawingPaint: drawingPaint.shifted,
-    repaint,
   });
   regionCapture = createRegionCapture({
     refreshCrosshair: pageGeometry.refreshCrosshair,
-    parent: chromeForeground,
     visibleTargets: targets.visibleTargets,
     openComposerWithMedia: responseSurface.openComposerWithMedia,
   });
@@ -660,11 +612,8 @@ async function boot() {
       responseSurface.pageCommentCommand,
     ],
     scrollToElement: anchorTravel.scrollToElement,
-    leavesOffered,
     marginEntries: app.overlay ?? null,
-    placeThreadEdge,
     stepReading: navigation.stepReading,
-    readingStepAt,
   });
   const liveRepaintPainters = [
     // Head: reflect newly registered scopes before any register reader runs.

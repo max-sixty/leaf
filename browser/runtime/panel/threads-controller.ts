@@ -29,7 +29,7 @@ import {
   threadPreview,
 } from "../records/thread/messages.js";
 import { resolveThreadPlace } from "../records/thread/placement.js";
-import { readThreads, threadNamed } from "../records/thread/state.js";
+import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
 import { agentName } from "../state/semantic-state.js";
@@ -39,7 +39,7 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import type { Opening } from "./panel-routes.js";
+import { type Opening, threadByKey } from "./panel-routes.js";
 import type { JoinedNoticeProps } from "./panel-view.js";
 import type {
   ThreadsListCallbacks,
@@ -94,8 +94,6 @@ export function createThreadsController({
   }
   const threads = () => readThreads().threads;
   const inventoried = () => readThreads().phase === "ready";
-  const threadByKey = (key: string | null | undefined) =>
-    key ? threadNamed(key) : null;
 
   function clearDrawn() {
     const opening = getOpening();

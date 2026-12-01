@@ -630,45 +630,30 @@ export function createThreadDestinations({
           if (!page) dismissPrimary();
           if (!(await opened.presented) || !mayPresent()) return null;
           if (page) dismissPrimary();
-          if (focus !== false) {
-            if (part === "message") {
-              if (
-                !(await arrive(
-                  () => {
-                    const current = threadFocusTarget(id, { part, page: true });
-                    return (
-                      current && {
-                        where: current,
-                        focus: current,
-                        scroll: scroll ? [{ at: current, block: "nearest" }] : [],
-                      }
-                    );
-                  },
-                  { intent },
-                ))
-              )
-                return null;
-              if (scroll) {
-                const thread = threadFocusTarget(id, { part: "thread", page: true });
-                if (thread) intent.handoff(() => scrollThreadIntoView(thread, thread));
-              }
-            } else {
-              // The card's thread and reply box stand open as soon as `presented`
-              // resolves, with no closed disclosure to reveal. Landing in that same
-              // microtask avoids an extra placement frame after `presented`, and
-              // `scrollThreadIntoView` brings an off-screen card back (`bringBackSurfaceOf`)
-              // without scrolling its transcript past `showReturnTurn`.
-              const current = threadFocusTarget(id, { part, page: true });
-              const thread = threadFocusTarget(id, { part: "thread", page: true });
-              if (!current) return null;
-              if (
-                !intent.handoff(() => {
-                  focusDestination(current, "move");
-                  if (scroll && thread) scrollThreadIntoView(thread, thread);
-                })
-              )
-                return null;
-            }
+          if (
+            focus !== false &&
+            !(await arrive(
+              () => {
+                const current = threadFocusTarget(id, { part, page: true });
+                return (
+                  current && {
+                    where: current,
+                    focus: current,
+                    scroll: scroll ? [{ at: current, block: "nearest" }] : [],
+                  }
+                );
+              },
+              { intent },
+            ))
+          )
+            return null;
+          // `arrive`'s scroll stops at a `position: fixed` card (`landing-scroll.js`).
+          // Register the thread landing so an off-screen card is brought back into view
+          // (`off-flow.js`, `bringBackSurfaceOf`) and subsequent fits keep it in view
+          // (`keepThreadLanding`), without moving a message-targeted landing.
+          if (focus !== false && scroll && part !== "message") {
+            const thread = threadFocusTarget(id, { part: "thread", page: true });
+            if (thread) intent.handoff(() => scrollThreadIntoView(thread, thread));
           }
         }
         return threadFocusTarget(id, { part, page: true });

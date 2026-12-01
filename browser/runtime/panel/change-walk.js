@@ -39,7 +39,7 @@ import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   currentLocationOrigin,
   stepFrom,
-  walkOrigin,
+  stepWalk,
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
@@ -78,21 +78,38 @@ const position = () => {
   });
 };
 
+const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
+
 /** @param {import("../dom/keyboard/bindings.js").Step} dir */
 function step(dir) {
   const list = comparisonChanges();
-  const origin = walkOrigin();
-  const current = currentChange(list, origin);
-  const change = current
-    ? cycledRow(list, current, dir)
-    : stepFrom(list, origin, dir, start);
-  if (!change) return;
-  // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
-  if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-    scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
-  focusDestination(landing(change), "move");
-  const said = beginWalk("change", "Change", position, { about: "comparison" });
-  if (said) announce(said);
+  const report = () => {
+    const said = beginWalk("change", "Change", position, { about: "comparison" });
+    if (said) announce(said);
+  };
+  void stepWalk({
+    walk: "change",
+    keys: CHANGE_WALK_KEYS,
+    dir,
+    stops: list,
+    identity: landing,
+    resolveSettled: (origin) => {
+      const current = currentChange(list, origin);
+      const next = current
+        ? cycledRow(list, current, dir)
+        : stepFrom(list, origin, dir, start);
+      return { current, next };
+    },
+    arrive: (change) => {
+      // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
+      if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
+        scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
+      focusDestination(landing(change), "move");
+      return true;
+    },
+    onLanded: report,
+    onStay: report,
+  });
 }
 
 export function createChangeWalk() {
@@ -105,7 +122,7 @@ export function createChangeWalk() {
         id: "change.walk",
         ready: () => selectedBase() === comparisonBase(),
         touch: false,
-        keys: ["h", "Shift+h"],
+        keys: CHANGE_WALK_KEYS,
         routes: [
           { id: "change.next", binding: "h", title: "Next change" },
           { id: "change.previous", binding: "Shift+h", title: "Previous change" },

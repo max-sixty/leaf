@@ -489,7 +489,7 @@ def test_open_draft_retains_words_when_responsive_layout_hides_its_target(
             resized(page, width, 900)
             rendered(page)
             if reply and width == 480:
-                # A window with no room for the rail shows the thread in the floating
+                # A phone-width window shows the thread in the floating
                 # panel, whether or not the page draws its target, and the user goes
                 # on there in the editor they typed in.
                 panel_field = page.locator(".lf-fp-field leaf-text")

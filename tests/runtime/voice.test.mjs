@@ -1,28 +1,46 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "/vendor/lit.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   agentSays,
   leafSays,
   voiceOf,
-  voiced,
+  voicedNodes,
   wordsText,
 } from "/runtime/base/voice.js";
 
 // A seat draws each word in its speaker's face, and one that holds a single face, such
 // as the field's native placeholder, takes the run's one voice or none.
-test("words draw in their speakers' faces, and a run wears one voice only when all share it", () => {
+test("words draw in their speakers' faces, and a run wears one voice only when all share it", async (t) => {
   const run = [
     "Draw mode · ",
     agentSays("checking the roof"),
     leafSays(" · New On Me"),
   ];
+  const Seat = Html.component({
+    name: "VoiceSeat",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(...voicedNodes(h, run)),
+  });
   const host = document.createElement("div");
-  render(voiced(run), host);
+  const root = mountChrome(Seat, host);
+  t.after(() => root.close());
+  await root.draw({});
+  const box = host.firstElementChild;
+  assert.ok(box);
   assert.deepEqual(
-    [...host.childNodes]
+    [...box.childNodes]
       .filter((node) => node.nodeType !== Node.COMMENT_NODE)
-      .map((node) => [node.textContent, node.dataset?.lfVoice ?? null]),
+      .map((node) => [
+        node.textContent,
+        /** @type {any} */ (node).dataset?.lfVoice ?? null,
+      ]),
     [
       ["Draw mode · ", null],
       ["checking the roof", "agent"],

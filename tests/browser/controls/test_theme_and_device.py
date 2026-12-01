@@ -378,6 +378,40 @@ def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests
             assert root_overflow(page) <= 0
 
 
+def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
+    """A list in the reading face keeps the markers its markup asks for (reading.css,
+    `ul`): an `ol` whose `type` is "A" or "i" shows letters or numerals, which prose
+    may cite it by, and a list without one keeps the browser's markers at each depth,
+    over a page's `reset` that clears them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Markers",
+                '<h1>Markers</h1><ol id="upper" type="A"><li>One</li></ol>'
+                '<ol id="lower" type="a"><li>One</li></ol>'
+                '<ol id="roman" type="i"><li>One</li></ol>'
+                '<ol id="plain" class="cleared"><li>One</li></ol>'
+                '<ul id="outer" class="cleared"><li>One<ul id="inner"><li>Two</li></ul>'
+                "</li></ul>",
+                head="<style>@layer reset { .cleared { list-style: none } }</style>",
+            )
+        ),
+    )
+    markers = page.evaluate(
+        "[...document.querySelectorAll('main :is(ol, ul)')]"
+        ".map(list => [list.id, getComputedStyle(list).listStyleType])"
+    )
+    assert dict(markers) == {
+        "upper": "upper-alpha",
+        "lower": "lower-alpha",
+        "roman": "lower-roman",
+        "plain": "decimal",
+        "outer": "disc",
+        "inner": "circle",
+    }
+
+
 def test_a_wrapped_row_hangs_from_its_line_s_indent_behind_a_mark(browser, serve):
     """Each line of a code block stands in a box of its own (readings/code-lines.js), so the
     rows a long line wraps onto start two columns past that line's own indent, and the

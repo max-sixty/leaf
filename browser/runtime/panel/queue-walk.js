@@ -86,6 +86,7 @@ import {
   currentLocationOrigin,
   questionAsked,
   stepFrom,
+  stepWalk,
   walkOrigin,
 } from "../records/current-target.js";
 import { readingBlock } from "../readings/reading-place.js";
@@ -103,7 +104,7 @@ import {
 import { readPlan, readQueues } from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
-import { drawnThreadId } from "../records/thread/selectors.js";
+import { drawnThreadId, messageWithId } from "../records/thread/selectors.js";
 import { partOver } from "../records/thread/placement.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
@@ -135,6 +136,7 @@ import { inChrome } from "../base/ui-marks.js";
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
+const QUEUE_WALK_KEYS = Object.freeze(["m", "Shift+m"]);
 const NOUNS = Object.freeze({
   thread: "Thread",
   subject: "Update",
@@ -495,9 +497,10 @@ export function createQueueWalk({
   function step(list, dir, region, origin) {
     // Outside the region nothing the user is on is one of its stops, even where the
     // press sits inside the group around an obligation.
-    if (region && !under(origin.place, region)) return cycledRow(list, null, dir);
-    const currentLocation = currentLocationStop(list, origin);
-    if (currentLocation) return cycledRow(list, currentLocation, dir);
+    if (region && !under(origin.place, region))
+      return { current: null, next: cycledRow(list, null, dir) };
+    const current = currentLocationStop(list, origin);
+    if (current) return { current, next: cycledRow(list, current, dir) };
     const at =
       origin.kind !== "enter" && origin.thread
         ? (list.find(
@@ -505,7 +508,10 @@ export function createQueueWalk({
               candidate.kind === "thread" && candidate.id === origin.thread,
           ) ?? null)
         : null;
-    return stepFrom(list, origin, dir, (stop) => stop.place, at);
+    return {
+      current: null,
+      next: stepFrom(list, origin, dir, (stop) => stop.place, at),
+    };
   }
 
   // What no owner arrives at, such as a page widget action handed back to the user,
@@ -568,37 +574,49 @@ export function createQueueWalk({
     region && list.length < stopsOf(null).length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
-  /** @param {Step} dir @param {Element | null} region @param {Origin} origin */
-  function walk(dir, region = null, origin = walkOrigin()) {
+  /** @param {Step} dir @param {Element | null} [region] @param {Origin} [explicitOrigin] */
+  function walk(dir, region = null, explicitOrigin) {
     const list = stopsOf(region);
     if (!list.length) return Promise.resolve(false);
-    const next = step(list, dir, region, origin);
-    if (!next) return Promise.resolve(false);
-    // The walk reads the current destination, so begin it once the arrival has moved
-    // focus. A failed arrival has not arrived and must not register the prior item as
-    // this walk's destination.
-    const ready = arriveAt(next).then((arrived) => {
-      if (!arrived) return false;
+    /** @param {PlacedStop} stop */
+    const reportPosition = (stop) => {
       announce(
         beginWalk("queue", null, () => position(region)) ??
           walkPositionLabel(
             null,
-            list.indexOf(next) + 1,
+            list.indexOf(stop) + 1,
             list.length,
             qualifier(region, list),
           ),
       );
-      return true;
+    };
+    return stepWalk({
+      walk: "queue",
+      keys: region === null ? QUEUE_WALK_KEYS : [],
+      dir,
+      stops: list,
+      identity: (stop) => stop.key,
+      ...(explicitOrigin ? { origin: explicitOrigin } : {}),
+      resolveSettled: (origin) => {
+        const { current, next } = step(list, dir, region, origin);
+        const stay = !(
+          current?.kind === "thread" &&
+          current.message !== null &&
+          !closestAcross(origin.node, messageWithId(current.message))
+        );
+        return { current, next, stay };
+      },
+      arrive: arriveAt,
+      onLanded: reportPosition,
+      onStay: reportPosition,
     });
-    void ready.catch(() => {});
-    return ready;
   }
 
   pageCommand({
     id: "queue.walk",
     ready: savedReadingSettled,
     touch: false,
-    keys: ["m", "Shift+m"],
+    keys: QUEUE_WALK_KEYS,
     routes: [
       // The whole page's list, which a tally's Next On Me, walking one region, is not.
       {

@@ -406,9 +406,12 @@ Motion helps the eye follow a change, and costs the user time whenever they wait
 - **Nothing the user must read, press or decide waits on a clock.** Motion the user waits
   on stays under 300ms. A delay may hide a flicker but never adds a minimum spinner time
   or a staged reveal. `runtime/dom/motion.js` owns the shared motion gate, easing and
-  reduced-motion check, and `--lf-motion-*` properties set durations and curves: the
-  theme's for the document, and a runtime surface's own sheet for that surface, as
-  `floating-panel.css` does for the panel. A script reads one with
+  reduced-motion check, and a script gates its motion and smooth scrolls on
+  `motionPlays()`. `state.css` alone answers reduced motion for Leaf's CSS; a sheet adds
+  its own `@media (prefers-reduced-motion)` only where that guard can't reach, such as a
+  closed shadow part or `::details-content`. `--lf-motion-*` properties set every finite
+  duration and curve: the theme's for the document, and a runtime surface's own sheet for
+  that surface, as `floating-panel.css` does for the panel. A script reads one with
   `runtime/lib/motion-timing.js`.
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list, a timeline or a tab strip, or

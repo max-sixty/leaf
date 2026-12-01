@@ -937,3 +937,33 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
     frame.remove();
   }
 });
+
+test("landAtReading publishes null as a synchronous move and voids pending holds", async () => {
+  const { declareReading, landAtReading } = await import("/runtime/dom/focus.js");
+  const { box, first } = scene();
+  const block = document.createElement("p");
+  block.textContent = "Reading block paragraph.";
+  box.prepend(block);
+
+  declareReading(() => block);
+  focusDestination(first, "move");
+  const restore = holdFocus(box);
+  const seen = [];
+  const stop = onCurrentLocation((node, cause, left) => {
+    seen.push({ node, cause, left });
+  });
+  try {
+    landAtReading(first);
+  } finally {
+    stop();
+    declareReading(() => null);
+  }
+
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].node, null);
+  assert.equal(seen[0].cause, "move");
+  assert.equal(seen[0].left, first);
+  const fresh = document.createElement("input");
+  first.replaceWith(fresh);
+  assert.equal(restore(fresh), false);
+});

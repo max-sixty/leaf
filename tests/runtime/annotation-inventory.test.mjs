@@ -21,7 +21,6 @@ const obligation = (id) => ({
 const inventoryOf = (user = []) =>
   createAnnotationInventory({
     readObligations: () => ({ all: user, user }),
-    placedAt: () => null,
     openThread() {},
     goToObligation() {},
     scrollToElement() {},
@@ -367,7 +366,6 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   saveDraft(context, "Why here?", { anchor });
   const inventory = createAnnotationInventory({
     readObligations: () => ({ all: [], user: [] }),
-    placedAt: () => null,
     savedAt: (/** @type {string} */ saved) =>
       saved === context ? placed(anchor) : null,
     openThread() {},

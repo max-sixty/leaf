@@ -1,6 +1,6 @@
 /* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* Widget command construction and the checked submission boundary. Presentation
-   and collision notices belong to the composition root; its callbacks run after
-   the ledger publishes the command synchronously.
+   belongs to the composition root; its callbacks run after the ledger publishes
+   the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
    obligation as the gesture leaves its state (`awaits`). The ledger publishes the
@@ -14,6 +14,7 @@ import { randomId } from "../../base/ids.js";
 import { saidNow } from "../../state/presence.js";
 import { writeLaunchesAgent } from "../../transport/layer-client.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
+import { raiseError } from "../../transport/errors.js";
 import { messageText } from "../thread/messages.js";
 
 
@@ -31,7 +32,6 @@ import { messageText } from "../thread/messages.js";
  * judges each registry-declared detail schema. An action's `says` names the gesture in
  * the widget's words: the one name Leaf acknowledges it by once the log admits it, and
  * names it by when the user undoes it. */
-
 
 
 
@@ -73,10 +73,10 @@ export function createCommandDispatch() {
     return dependencies;
   };
   const startPost = (event                ) => {
-    const { onCollision, afterEnqueue, answered } = current();
+    const { afterEnqueue, answered } = current();
     const entry = ledger.enqueue(event);
     if (!entry) {
-      onCollision(event.attempt);
+      raiseError(`Couldn't send — attempt ${event.attempt} is already in use`);
       return null;
     }
     applicationState.answer(entry.event.attempt, answered);

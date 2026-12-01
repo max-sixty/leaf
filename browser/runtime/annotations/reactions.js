@@ -31,7 +31,7 @@
    after admission to the local ledger. Its durable answer never closes a newer composer
    or returns focus: those belong to the gesture that has already ended.
 
-   Chip rendering and per-press submission helpers are passive exports. Boot
+   Chip rendering and reaction vocabulary helpers are passive exports. Boot
    constructs the reaction controller with auxiliary-surface, composer, and travel
    capabilities; thread views register their template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
@@ -85,6 +85,7 @@ import {
   savedReadingSettled,
 } from "../dom/keyboard/bindings.js";
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
+import { sendReaction } from "../records/thread/actions.js";
 import { readThreads, threadList } from "../records/thread/state.js";
 import { effect, untracked } from "/vendor/signals-core.js";
 import { annotationSelection } from "../features/annotation-inventory.js";
@@ -698,14 +699,4 @@ export function createReactionController({
     reactionContextContains,
     mount,
   };
-}
-
-export async function sendReaction(
-  event                                                             ,
-  where        ,
-  postReaction      ,
-) {
-  const sent = await postReaction(event);
-  if (sent) announce(`${event.emoji} on ${where}`);
-  return sent;
 }

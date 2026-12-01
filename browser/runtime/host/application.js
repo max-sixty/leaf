@@ -68,7 +68,10 @@ import { raiseError } from "../transport/errors.js";
 
 
 
+import {
+  setThreadPlacedAt,
 
+} from "../records/thread/placement.js";
 
 
 
@@ -418,6 +421,7 @@ function createApplication                               (
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
+  setThreadPlacedAt(dependencies.anchorPlacement.placedAt);
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

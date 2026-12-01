@@ -12,11 +12,8 @@
 !/browser/runtime/annotations/annotation-overlay/margin-cluster-view.js
 !/browser/runtime/annotations/annotation-overlay/margin-layout.js
 !/browser/runtime/annotations/annotation-overlay/margin-placement.js
-!/browser/runtime/annotations/annotation-overlay/margin-projection.js
-!/browser/runtime/annotations/annotation-overlay/thread-preview.js
 !/browser/runtime/panel/change-walk.js
 !/browser/runtime/panel/field-readings.js
-!/browser/runtime/panel/floating-panel.js
 !/browser/runtime/panel/names.js
 !/browser/runtime/panel/navigation.js
 !/browser/runtime/panel/page-about.js
@@ -32,8 +29,6 @@
 !/browser/runtime/panel/queue-walk.js
 !/browser/runtime/panel/user-view.js
 !/browser/runtime/portable-api.js
-!/browser/runtime/dom/box-motion.js
-!/browser/runtime/dom/css-anchors.js
 !/browser/runtime/lib/controls.js
 !/browser/runtime/lib/failure.js
 !/browser/runtime/lib/frame-pass.js

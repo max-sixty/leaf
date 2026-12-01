@@ -203,7 +203,6 @@
  * leave the field behind the box widening around it. Rejected: revealing everything a
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
-import { Equal } from "/vendor/effect-ui.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -755,7 +754,7 @@ export function createFloatingPanel({
   /** @type {import("./panel-view.js").PanelBadgesProps} */
   let heldBadges = { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 };
   /** @type {import("./panel-view.js").PanelCallbacks} */
-  const panelCallbacks = Equal.byReferenceUnsafe({
+  const panelCallbacks = {
     declareView: (view) => declareView(view),
     leafPreview: () => leafPreview(),
     onPagePreview: (inMessage) =>
@@ -766,7 +765,7 @@ export function createFloatingPanel({
       const steps = command ? commandBindingsNow(command) : [];
       return steps.length ? { name: label, keys: [steps] } : null;
     },
-  });
+  };
   /** @param {import("./panel-view.js").FloatingPanelEvents} event */
   function heardPanel(event) {
     switch (event._tag) {
@@ -1143,9 +1142,7 @@ export function createFloatingPanel({
   // Exposure observer for agent status sentences (`panel-helpers.ts`, `ObserveFeedback`),
   // shared by the menu's state block, the field's placeholder and the leaf's preview.
   /** @type {import("./panel-helpers.js").ObserveFeedbackFn} */
-  const observeStatusFeedback = Equal.byReferenceUnsafe((node, feedback) =>
-    observeFeedback(node, feedback),
-  );
+  const observeStatusFeedback = (node, feedback) => observeFeedback(node, feedback);
   /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
    * @param {import("../state/activity-words.js").Words} words */
   const panelStatusNodes = (h, words) => statusNodes(h, words, observeStatusFeedback);
@@ -3278,7 +3275,7 @@ export function createFloatingPanel({
     });
     return null;
   }
-  const openJoined = Equal.byReferenceUnsafe(showJoined);
+  const openJoined = showJoined;
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
   /** @returns {import("./panel-view.js").JoinedNoticeProps | null} */
   function joinedNoticeProps() {
@@ -3355,7 +3352,7 @@ export function createFloatingPanel({
     };
   }
   /** @type {import("./threads-list.js").ThreadsListCallbacks} */
-  const threadsCallbacks = Equal.byReferenceUnsafe({
+  const threadsCallbacks = {
     previewDraft: (/** @type {string} */ context, /** @type {string} */ about) => {
       const draft = draftsReading().find((entry) => entry.context === context);
       return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
@@ -3376,7 +3373,7 @@ export function createFloatingPanel({
         ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
         : read;
     },
-  });
+  };
   /** @returns {import("./threads-list.js").ThreadsListProps} */
   function threadsProps() {
     const { rows, searched } = threadsListing();

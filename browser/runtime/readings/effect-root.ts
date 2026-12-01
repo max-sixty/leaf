@@ -63,7 +63,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Exit,
   Html,
   Layer,
@@ -76,6 +75,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination, holdFocus } from "../dom/focus.js";
 import { leadChildren } from "../dom/dom-children.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -272,7 +272,8 @@ export function mountChrome<Props, Model, Msg, Events>(
       return Promise.resolve();
     },
     send(message: Msg): Promise<void> {
-      root?.send(message);
+      if (!root) return Promise.resolve();
+      root.send(message);
       return keeper.drawn();
     },
     committed: keeper.committed,
@@ -316,9 +317,7 @@ export function markInputNodes(value: unknown): void {
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
  *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
  *  nodes in props with `Equal.byReferenceUnsafe` via `markInputNodes`. */
-export const SameNode = Schema.declare(isNode).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+export const SameNode = strictRef(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element: Element, nodes: readonly Node[]) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

@@ -666,7 +666,7 @@ type Values = Readonly<Record<string, unknown>>;
 // and the values its latest draw stated, while they wait for their microtask.
 const outputsOf = new WeakMap<
   Element,
-  { outputs: Map<string, unknown>; pending: Values | null }
+  { outputs: Map<string, unknown>; pending: Values | null; owner: symbol | null }
 >();
 
 const OutputsMount = Mount.make(
@@ -676,8 +676,20 @@ const OutputsMount = Mount.make(
     Effect.gen(function* () {
       const element = drawerOf(node.parentNode);
       if (!element) return Component.noop;
-      const held = outputsOf.get(element) ?? { outputs: new Map(), pending: null };
+      const held = outputsOf.get(element) ?? {
+        outputs: new Map(),
+        pending: null,
+        owner: null,
+      };
       outputsOf.set(element, held);
+      const token = Symbol();
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (held.owner !== token) return;
+          held.owner = null;
+          held.pending = null;
+        }),
+      );
       const stand = (values: Values) => {
         let moved = false;
         for (const [name, value] of Object.entries(values)) {
@@ -709,10 +721,12 @@ const OutputsMount = Mount.make(
               (name in element || (DECLARED as readonly string[]).includes(name))
             )
               throw new Error(`Outputs: the element already has a property ${name}`);
-          const queued = held.pending !== null;
+          const queued = held.pending !== null && held.owner === token;
+          held.owner = token;
           held.pending = values;
           if (queued) return;
           queueMicrotask(() => {
+            if (held.owner !== token) return;
             const latest = held.pending;
             held.pending = null;
             if (latest) stand(latest);
@@ -1330,6 +1344,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       // reattachment during cleanup connects cleanly once old resources are released.
       const idle: Phase = { tag: "idle", freshState: false };
       this.#phase = idle;
+      phase.keeper.cancel();
       Effect.runFork(Scope.close(phase.scope, Exit.void));
       phase.unwatch?.();
       return this.#phase === idle;

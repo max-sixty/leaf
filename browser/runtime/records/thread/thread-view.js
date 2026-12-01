@@ -25,7 +25,6 @@
 import {
   Component,
   Effect,
-  Equivalence,
   Html,
   Mount,
   Queue,
@@ -34,6 +33,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
@@ -215,9 +215,9 @@ const PlaceGap = Mount.make(
   "ThreadCardView.gap",
   {
     args: {
-      gap: Schema.declare((value)                                       =>
+      gap: strictRef((value)                                       =>
         isFunction(value),
-      ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual)),
+      ),
     },
   },
   (node             , { gap }) =>

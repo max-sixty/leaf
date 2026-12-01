@@ -106,7 +106,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -2249,9 +2248,7 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Itself = strictRef((_value): _value is unknown => true);
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // authored note named for the slot it shows in, or its lost address; each new failure
 // as the element's `error`; whether a refusal of the whole diff stands in the root,

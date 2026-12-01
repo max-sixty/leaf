@@ -90,7 +90,7 @@
      refusal in the server's words, which wrote nothing, is a success,
      `{refused, current}`, and a failure means the save may have reached the file
      (file-api.js, `saveFile`). */
-import { Command, Effect, Schema } from "/vendor/effect-ui.js";
+import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted,                         } from "./host/mounted.js";
 import { tabStore, widgetKey } from "./state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "./lib/widget-events.js";
@@ -302,14 +302,84 @@ const requested =    (asked                                                 ) =>
 
 
 
+// Built once for the 12 services that depend on no element; `leafServices(element)`
+// merges this shared context and adds only the 6 element-bound services per mount.
+const staticServices = Effect.runSync(
+  Layer.buildWithScope(
+    Layer.mergeAll(
+      OpenObligation.toLayer(({ id }) =>
+        Effect.sync(() => {
+          void mounted()?.openObligation(id);
+        }),
+      ),
+      NextOnMe.toLayer(({ within }) =>
+        Effect.sync(() => {
+          void mounted()?.nextObligation({ within });
+        }),
+      ),
+      Announce.toLayer(({ words }) =>
+        Effect.sync(() => {
+          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
+        }),
+      ),
+      OpenThread.toLayer(({ thread, part }) =>
+        Effect.sync(() => {
+          void mounted()?.openThread(thread, { part });
+        }),
+      ),
+      StartThread.toLayer(({ text, anchor }) =>
+        delivered(
+          () =>
+            mounted()?.startThread({
+              text,
+              ...(anchor && { anchor: anchor           }),
+            })?.delivery,
+        ),
+      ),
+      ReplyInThread.toLayer(({ thread, text, attempt }) =>
+        delivered(() =>
+          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
+        ),
+      ),
+      ResolveThread.toLayer(({ thread, resolved }) =>
+        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
+      ),
+      ReactToMessage.toLayer(({ thread, message, emoji, on }) =>
+        delivered(() =>
+          mounted()?.threadActions.setReaction(thread, message, emoji, on),
+        ),
+      ),
+      Generate.toLayer(({ input, instructions, schema }) =>
+        requested((application) =>
+          application.generate({
+            input,
+            ...(instructions !== undefined && { instructions }),
+            schema: schema                    ,
+          }),
+        ),
+      ),
+      FetchFromConnection.toLayer(({ connection, path }) =>
+        requested((application) => application.fetchConnection(connection, path)),
+      ),
+      ReadFile.toLayer(({ binding }) =>
+        requested((application) => application.readFile(binding)),
+      ),
+      SaveFile.toLayer(({ binding, revision, text }) =>
+        requested((application) => application.saveFile(binding, { revision, text })),
+      ),
+    ),
+    Scope.makeUnsafe(),
+  ),
+);
+
 /** Provide Leaf's services for the widget `element` to an effect, as
- *  `effect.pipe(leafServices(element))`. Each is the implementation `X.toLayer(fn)`
- *  would hold, provided as it stands: building a Layer on every mount cost each widget
- *  more than its own first draw. */
+ *  `effect.pipe(leafServices(element))`. The 12 element-independent services share one
+ *  module-level context, and only the 6 element-bound services are provided per mount. */
 export const leafServices =
   (element         ) =>
         (effect                                   )                      =>
     effect.pipe(
+      Effect.provide(staticServices),
       Effect.provideService(RecordAction, (args) =>
         delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
       ),
@@ -329,16 +399,6 @@ export const leafServices =
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),
-      Effect.provideService(OpenObligation, ({ id }) =>
-        Effect.sync(() => {
-          void mounted()?.openObligation(id);
-        }),
-      ),
-      Effect.provideService(NextOnMe, ({ within }) =>
-        Effect.sync(() => {
-          void mounted()?.nextObligation({ within });
-        }),
-      ),
       Effect.provideService(
         NavigateToDatum,
         ({ reference, key, success, missing, focus = false }) =>
@@ -350,66 +410,16 @@ export const leafServices =
             });
           }),
       ),
-      Effect.provideService(Announce, ({ words }) =>
-        Effect.sync(() => {
-          window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
-        }),
-      ),
       Effect.provideService(KeepInTab, ({ name, value }) =>
         Effect.sync(() => {
           const key = widgetKey(element, name);
           if (key !== null) tabStore.set(key, value);
         }),
       ),
-      Effect.provideService(OpenThread, ({ thread, part }) =>
-        Effect.sync(() => {
-          void mounted()?.openThread(thread, { part });
-        }),
-      ),
-      Effect.provideService(StartThread, ({ text, anchor }) =>
-        delivered(
-          () =>
-            mounted()?.startThread({
-              text,
-              ...(anchor && { anchor: anchor           }),
-            })?.delivery,
-        ),
-      ),
-      Effect.provideService(ReplyInThread, ({ thread, text, attempt }) =>
-        delivered(() =>
-          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
-        ),
-      ),
-      Effect.provideService(ResolveThread, ({ thread, resolved }) =>
-        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
-      ),
-      Effect.provideService(ReactToMessage, ({ thread, message, emoji, on }) =>
-        delivered(() =>
-          mounted()?.threadActions.setReaction(thread, message, emoji, on),
-        ),
-      ),
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
           mounted()?.showHeldReadings(element);
         }),
-      ),
-      Effect.provideService(Generate, ({ input, instructions, schema }) =>
-        requested((application) =>
-          application.generate({
-            input,
-            ...(instructions !== undefined && { instructions }),
-            schema: schema                    ,
-          }),
-        ),
-      ),
-      Effect.provideService(FetchFromConnection, ({ connection, path }) =>
-        requested((application) => application.fetchConnection(connection, path)),
-      ),
-      Effect.provideService(ReadFile, ({ binding }) =>
-        requested((application) => application.readFile(binding)),
-      ),
-      Effect.provideService(SaveFile, ({ binding, revision, text }) =>
-        requested((application) => application.saveFile(binding, { revision, text })),
       ),
     );
 

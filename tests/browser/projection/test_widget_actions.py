@@ -567,6 +567,9 @@ def test_a_page_at_rest_is_read_across_a_widgets_own_root(
     )
     page = open_page(browser, url)
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
+    # The panel's leaf takes the agent's tone after the page upgrades, and settles
+    # into it over a finite transition of its own in the document's tree.
+    panel_settled(page, open=False)
 
     # The status dot pulses forever and is deliberately not the page moving, so the
     # control asks after a finite end rather than after an empty list.

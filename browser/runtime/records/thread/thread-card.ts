@@ -162,7 +162,7 @@ import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import { ThreadCardView } from "./thread-view.js";
-import { partTrail } from "./placement.js";
+import { partTrail, placedThread } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
@@ -236,14 +236,14 @@ export type ThreadReading = {
 // place of their own, and the head's title for any other.
 function quoteReading(
   thread: ThreadRecord,
-  anchors: Pick<ThreadPlacements, "placedAt">,
+  anchors: { placedAt?: ThreadPlacements["placedAt"] },
 ) {
   const quoted = threadPassage(thread);
   const gone = goneLabel(thread);
   const place = anchorPlace(quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
-  const placement = anchors.placedAt(thread.id);
+  const placement = (anchors.placedAt ?? placedThread)(thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
   // A version that moved the thread off what it was about left it on its section
@@ -540,7 +540,7 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
     Parameters<typeof settleThread>[0],
     "parent" | "key" | "resolved" | "prepareLanding"
   >;
-  placedAt: Parameters<typeof quoteReading>[1]["placedAt"];
+  placedAt?: ThreadPlacements["placedAt"];
   landInThread: ReplyCommands["landInThread"];
 };
 

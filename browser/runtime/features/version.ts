@@ -12,7 +12,7 @@
  * shown offers a Compare that marks what changed since it, and names the version the
  * user last saw (host/since-seen.js) "last seen" while the page has changed since it.
  * Versions opens on the version it offers (`selection.offered`), whose Compare
- * Versions' `v` presses (panel/floating-panel.js). A lit Compare clears the comparison. The
+ * Versions' `v` presses (panel/panel-keyboard-controller.ts). A lit Compare clears the comparison. The
  * comparison and the picker's presentation need no application capability, so they
  * live at module scope, one per document, and other surfaces import their readers
  * directly; the controller keeps travel and activation, which do. Block marks show

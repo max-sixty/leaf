@@ -396,12 +396,12 @@ widget that answers no obligation, such as a card moved on a board sent in a rep
 keeps a delivery receipt and owes no reply, as a page action does (`workflows.py`).
 
 While a thread is open, the user's message after a state-answered obligation in it hands
-that obligation to the agent, still open, until the agent answers that turn or ends the
-to-do a reply promised (`obligations.thread_obligation_readings`). A thread anchored on
-a page obligation does the same, so an obligation the user has commented on leaves their
-On Me list while the reply owed to the comment stands on the agent's, or the to-do a
-reply promised, and stays off it when the user resolves the thread
-(`obligations.anchors_with_agent`). A question asked in words (`obligation: true`)
+that obligation to the agent, still open, until the agent answers that turn
+(`obligations.thread_obligation_readings`). A thread anchored on a page obligation does
+the same, so an obligation the user has commented on leaves their On Me list while the
+reply owed to the comment stands on the agent's, through the user's resolve
+(`obligations.anchors_with_agent`). Once the agent replies, the obligation returns to On
+Me even when that reply opens a `--todo`. A question asked in words (`obligation: true`)
 is answered by that message instead, words or a reaction, along with every open
 question before it. That answer doesn't resolve the thread, and a `resolve` by either
 side ends every question asked before it, however the thread

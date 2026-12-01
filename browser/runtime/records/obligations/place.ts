@@ -23,27 +23,31 @@
    the user chose to give a to-do on the page no place, over standing it at its first
    heading, which has nothing to do with it.
 
-   A region holds an obligation when the obligation's source element is the region or
-   stands under it, shadow trees included: `readObligations(region)` reads the page's
-   inventory so, and `obligationsByRegion` a list of the runtime's own. A withdrawn
-   obligation no longer asks anything, and an obligation with no source (a question
-   answered in words, an update's, or a thread source not drawn) stands in no region, so
-   a region counts what its widgets ask. Membership reads the complete inventory,
-   answered obligations included, and each consumer selects what it counts from the
-   members: a tab row and `lf-tally` count every member, how many are answered, and whose
-   turn the open ones are by next actor, so an obligation the user discussed and left
-   with the agent counts as unanswered and on the agent; and a goal's interventions
-   (host/work.js) are the members whose next actor is the user, since only those stop work on
-   the user.
+   A region's reading (`readObligations(region)`) keeps widget answer progress separate from
+   actionable On Me items:
+   - `all` and `unanswered` hold the region's live widget obligations — those whose widget
+     source is the region or stands under it, shadow trees included, less withdrawn ones —
+     so widget progress denominators (`"2 of 3 answered"`) never shift when a conversation
+     opens or closes. `obligationsByRegion` files a caller-supplied list of widget
+     obligations the same way.
+   - `user` holds the leading obligations of the region's actionable On Me queue rows
+     (`readQueues().on_user`), filed once by each row's canonical page place (`queueItemPlace`):
+     its widget source for a page widget or mounted inline-message widget, its thread's
+     resolved anchor (`resolveAnchor` with `sectionOf` fallback) for an anchored thread,
+     or its subject element for a page-widget resend. Unanchored threads and page-wide
+     to-dos stand in no region. Because `readQueues().on_user` already groups conversational
+     questions onto their unanswered page widget via `also` while keeping independent
+     thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-parts`,
+     `lf-deck`, `lf-toc`, and `NextOnMe`) agree with the panel badge and On Me list.
    A region's reading also says whether its markup asks the user something (`asks`): it
    holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
    inventory says of its obligation. Before the first reading the obligation isn't listed
    yet, and once withdrawn it stands in no region; a side list's row keeps room for the
    answer through both.
-   Every obligation and every asking widget of the page's markup is filed under each node
-   above it once for the inventory, the captured widgets and the page's reading
+   Every obligation, On Me row, and asking widget of the page's markup is filed under each
+   node above it once for the inventory, queue, captured widgets and page reading
    (state/kept.js), so a widget that reads every panel or card of its own pays one climb per
-   obligation for the page, a region's reading costs a lookup, and no region's elements
+   item for the page, a region's reading costs a lookup, and no region's elements
    are searched: a panel holding a 96,000-line text document has about 97,000. A
    message's markup is a document of its own, drawn and moved by Leaf's surfaces and
    package readers, and nothing versions where it stands (readings/passages.js,
@@ -54,15 +58,19 @@
    Which obligation holds a node the user is in is the converse question, current location rather
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
-import { elementById } from "../../readings/passages.js";
+import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
+import { elementById, leafSurface } from "../../readings/passages.js";
+import { readQueues, type CurrentQueueItem } from "../../state/queue-api.js";
 import { readPart } from "../../state/semantic-state.js";
 import { composedParentNode, under } from "../../lib/shadow-tree.js";
 import { kept, keptEach } from "../../state/kept.js";
+import { threadNamed } from "../thread/state.js";
 import type {
   ObligationRecord,
   WidgetDescriptor,
 } from "../../state/semantic-application.js";
 import type { ServedSubject } from "../../../types/contract.js";
+import type { Anchor } from "../../../types/domain.js";
 
 const pageObligations = readPart((root) => root.effective.obligations);
 /** The page's reading less its index, holding what one region holds, and whether the
@@ -79,11 +87,12 @@ export function readObligations(
 ): ReturnType<typeof pageObligations> | RegionObligations {
   const page = pageObligations();
   if (region === undefined) return page;
-  const all = heldBy(region, page.all);
+  const all = heldBy(region, page);
+  const user = userBy(region);
   return {
     phase: page.phase,
     all,
-    user: all.filter((item) => item.next_actor === "user"),
+    user,
     unanswered: all.filter((item) => item.state !== "done"),
     // Read when asked, so a widget that doesn't ask doesn't draw again as the captured
     // widgets change.
@@ -168,17 +177,78 @@ const placed = keptEach((all: readonly ObligationRecord[]) => {
     inMessages: widgets.filter((item) => item.thread !== null),
   };
 });
-// Each region's list is handed to every reader of the region, so it is frozen, as the
-// page's reading is.
+// Where an anchor stands in the authored page: resolved passage/element place first,
+// falling back to its section element, excluding Leaf's own surfaces.
+function anchorPlace(anchor: Anchor | null | undefined): Element | null {
+  if (!anchor) return null;
+  const resolved = resolveAnchor(anchor);
+  const place = resolved?.place ?? sectionOf(anchor);
+  return place?.isConnected && !leafSurface(place) ? place : null;
+}
+
+// Where an actionable On Me queue row stands on the authored page (excluding Leaf's own
+// surfaces): page widgets, page-widget resends, seated inline-message widgets, and
+// anchored threads. Message widgets mounted inside a Leaf surface are matched live in
+// `userBy` (just as `heldBy` matches `inMessages` live), so mounting or removing a
+// message surface updates `.user` without stale caching.
+function queueItemPagePlace(item: CurrentQueueItem): Element | null {
+  const record = item.obligation;
+  if (item.thread === null) {
+    if (item.kind === "widget") return obligationSource(record);
+    if (item.kind === "update") {
+      const at = subjectPlace(item.subject);
+      return at?.isConnected && !leafSurface(at) ? at : null;
+    }
+    return null;
+  }
+  if (item.kind === "widget") {
+    const mounted = obligationSource(record);
+    if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
+  }
+  return anchorPlace(threadNamed(item.thread)?.anchor);
+}
+
+// Each region's live page-widget list is handed to every reader of the region, so it is
+// frozen, as the page's reading is.
 const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
   const filed = filedAbove(placed(all).onPage, obligationSource);
   for (const held of filed.values()) Object.freeze(held);
   return filed;
 });
+// Each region's authored-page actionable On Me obligations, derived from
+// `readQueues().on_user` once per queue/thread/page reading.
+const filedOnUser = kept(() => {
+  const filed = filedAbove(readQueues().on_user, queueItemPagePlace);
+  const byRegion = new Map<Node, readonly ObligationRecord[]>();
+  for (const [node, rows] of filed)
+    byRegion.set(node, Object.freeze(rows.map(({ obligation }) => obligation)));
+  return byRegion;
+});
 const NONE: readonly ObligationRecord[] = [];
 
-// The obligations of `all` that `region` holds, in its order.
-function heldBy(region: Node, all: readonly ObligationRecord[]) {
+// Actionable On Me obligations held by `region` in `readQueues().on_user` order:
+// authored-page placements from `filedOnUser` plus live mounted message widgets inside
+// `region`, deduplicated by obligation identity.
+function userBy(region: Node): readonly ObligationRecord[] {
+  const onPage = filedOnUser().get(region) ?? NONE;
+  const queue = readQueues().on_user;
+  const inMessages = queue.filter(
+    (item) =>
+      item.kind === "widget" &&
+      item.thread !== null &&
+      under(obligationSource(item.obligation), region),
+  );
+  if (!inMessages.length) return onPage;
+  const held = new Set<ObligationRecord>(onPage);
+  for (const item of inMessages) held.add(item.obligation);
+  return queue
+    .map(({ obligation }) => obligation)
+    .filter((obligation) => held.has(obligation));
+}
+
+// The live widget obligations of `page.all` that `region` holds, in its order.
+function heldBy(region: Node, page: ReturnType<typeof pageObligations>) {
+  const { all } = page;
   const onPage = filedOnPage(all).get(region) ?? NONE;
   const inMessages = placed(all).inMessages.filter((item) =>
     under(obligationSource(item), region),

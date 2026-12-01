@@ -300,12 +300,12 @@ rules read them, and a theme restates one it wants otherwise:
 
 Leaf's own marks wear these roles rather than tokens of their own, so a theme recolours
 a mark by setting its role. The user's marks wear `--lf-ok`: focus, the location ring,
-the aim, a thread in their turn and what is On me, whose count on the folded leaf
-carries `--lf-paper` digits on `--lf-ok-ink`. The agent's wear `--lf-accent`: a
-thread's marker, the agent at work and a reply the user hasn't read. What changed since
-the version compared wears `--lf-muted`, and what the user chose or finished wears
-`--lf-ink-2`, with `--lf-ink` words on `--lf-chip`. A pin wears a margin entry's paper,
-`--lf-border` and the status inks.
+the aim, a thread in their turn, an unread dot on what waits on them, and what is On
+Me, whose count on the leaf carries `--lf-paper` digits on `--lf-ok-ink`. The agent's
+wear `--lf-accent`: a thread's marker, the agent at work and an unread dot for other
+agent news. What changed since the version compared wears `--lf-muted`, and what the
+user chose or finished wears `--lf-ink-2`, with `--lf-ink` words on `--lf-chip`. A pin
+wears a margin entry's paper, `--lf-border` and the status inks.
 
 Type, space and shape:
 

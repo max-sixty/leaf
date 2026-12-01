@@ -66,11 +66,12 @@
  * usually stands at its scroll end, so an outline that read it marked the last section
  * as current at every scroll.
  *
- * Marks. Each row also marks where the page's open threads, its On Me items and, while
- * the changes view is on, its changes stand (toc-marks.js), and its link previews how
- * many of each its section holds. `inputs` reads them, so they draw again exactly when
- * those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
- * section holds an On Me item, else `thread`. While the changes view is on,
+ * Marks. Each row also marks where the page's On Me items, its other open threads and,
+ * while the changes view is on, its changes stand (toc-marks.js), and its link previews
+ * how many of each its section holds. `inputs` reads them, so they draw again exactly
+ * when those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
+ * section holds an On Me item (a widget question or an anchored thread waiting on the
+ * user), else `thread`. While the changes view is on,
  * `data-lf-toc-changed` marks a changed section. toc.css draws both on the outline's rule
  * or the map's spine; the start row's go on the outline's head too, its toggle or its
  * label, which stands where that row would where the row is left out. On the map, the

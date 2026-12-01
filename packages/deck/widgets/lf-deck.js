@@ -512,48 +512,18 @@ const FocusCard = Command.make("FocusDeckCard", { args: { card: Card } }, ({ car
   }),
 );
 
-const Drag = Mount.make(
-  "DeckDrag",
-  { args: { host: Card, card: Card, id: Schema.Number, shown: Schema.Number } },
-  (_, { host, card, id }, changes) =>
-    Effect.gen(function* () {
-      if (!card.isConnected) return Component.noop;
-      card.setPointerCapture(id);
-      const release = hold(host);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          card.style.removeProperty("translate");
-          card.style.removeProperty("rotate");
-          release();
-        }),
-      );
-      yield* Stream.runForEach(changes, ({ shown }) =>
-        Effect.sync(() => {
-          card.style.translate = `${shown}px`;
-          card.style.rotate = `${shown / 30}deg`;
-        }),
-      );
+const PositionCard = Command.make(
+  "PositionDeckCard",
+  { args: { card: Card, shown: Schema.Number } },
+  ({ card, shown }) =>
+    Effect.sync(() => {
+      card.style.translate = `${shown}px`;
+      card.style.rotate = `${shown / 30}deg`;
       return Component.noop;
     }),
 );
 
-const Return = Mount.make(
-  "DeckReturn",
-  { args: { card: Card, from: Schema.String, id: Schema.Number } },
-  (_, { card, from, id }) =>
-    Effect.gen(function* () {
-      const animation = motion(
-        card,
-        [{ transform: from }, { transform: "none" }],
-        RETURN_MS,
-      );
-      if (animation) {
-        yield* Effect.addFinalizer(() => Effect.sync(() => animation.cancel()));
-        yield* Effect.promise(() => Promise.allSettled([animation.finished]));
-      }
-      return Msg.FinishedReturn({ id });
-    }),
-);
+const intents = new WeakMap                            ();
 
 const pointerPosition = (event              ) => ({
   id: event.pointerId,
@@ -562,151 +532,121 @@ const pointerPosition = (event              ) => ({
   t: event.timeStamp,
 });
 
-const WatchDeck = Mount.makeStream(
-  "WatchDeck",
-  {
-    args: {
-      host: Card,
-      exhibit: Schema.Boolean,
-      aim: Schema.Number,
-      pending: Index,
-      behind: Schema.Number,
-    },
-  },
-  (_, { host, exhibit }, changes) =>
-    Stream.callback                 ((queue) =>
-      Effect.gen(function* () {
-        const send = (message                 ) => Queue.offerUnsafe(queue, message);
-        const focus = yield* Queue.sliding         (1);
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const controller = new AbortController();
-            const { signal } = controller;
-            host.addEventListener(
-              "beforematch",
-              ({ target }) => {
-                if (!(target instanceof HTMLElement) || target.parentElement !== host)
-                  return;
-                const card = viewMembers(host).indexOf(target);
-                if (card >= 0) send(Msg.Revealed({ card }));
-              },
-              { signal },
-            );
-            if (exhibit) return controller;
-            const focusMarked = () =>
-              Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
-            const focusMarks = new MutationObserver(focusMarked);
-            focusMarks.observe(host, { attributeFilter: ["data-lf-focus-within"] });
-            signal.addEventListener("abort", () => focusMarks.disconnect());
-            focusMarked();
-            let width                    ;
-            const sizes = sizeObserver(([entry]) => {
-              const inline = entry?.borderBoxSize[0]?.inlineSize;
-              if (inline === undefined || inline === width) return;
-              if (width !== undefined) keeps(host, FLOOR, null);
-              width = inline;
-            });
-            sizes.observe(host);
-            signal.addEventListener("abort", () => sizes.disconnect());
-            host.addEventListener(
-              "pointerdown",
-              (event) => {
-                send(Msg.Aimed());
-                const { target } = event;
-                if (
-                  event.pointerType !== "touch" ||
-                  !(target instanceof Element) ||
-                  target.closest("lf-deck") !== host ||
-                  target.closest(TOUCH_CONTROLS)
-                )
-                  return;
-                const card = viewMembers(host).findIndex((one) => one.contains(target));
-                if (card >= 0)
-                  send(Msg.PressedCard({ ...pointerPosition(event), card }));
-              },
-              { signal, capture: true },
-            );
-            host.addEventListener(
-              "pointermove",
-              (event) => {
-                if (event.pointerType === "touch")
-                  send(Msg.Dragged(pointerPosition(event)));
-              },
-              { signal },
-            );
-            host.addEventListener(
-              "pointerup",
-              (event) => {
-                if (event.pointerType === "touch")
-                  send(Msg.Released({ id: event.pointerId, t: event.timeStamp }));
-              },
-              { signal },
-            );
-            const cancel = (event              ) => {
+const watchDeckHost = (host             , exhibit         ) =>
+  Stream.callback                 ((queue) =>
+    Effect.gen(function* () {
+      const send = (message                 ) => Queue.offerUnsafe(queue, message);
+      const focus = yield* Queue.sliding         (1);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const controller = new AbortController();
+          const { signal } = controller;
+          host.addEventListener(
+            "beforematch",
+            ({ target }) => {
+              if (!(target instanceof HTMLElement) || target.parentElement !== host)
+                return;
+              const card = viewMembers(host).indexOf(target);
+              if (card >= 0) send(Msg.Revealed({ card }));
+            },
+            { signal },
+          );
+          if (exhibit) return controller;
+          const focusMarked = () =>
+            Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
+          const focusMarks = new MutationObserver(focusMarked);
+          focusMarks.observe(host, { attributeFilter: ["data-lf-focus-within"] });
+          signal.addEventListener("abort", () => focusMarks.disconnect());
+          focusMarked();
+          let width                    ;
+          const sizes = sizeObserver(([entry]) => {
+            const inline = entry?.borderBoxSize[0]?.inlineSize;
+            if (inline === undefined || inline === width) return;
+            if (width !== undefined) keeps(host, FLOOR, null);
+            width = inline;
+          });
+          sizes.observe(host);
+          signal.addEventListener("abort", () => sizes.disconnect());
+          host.addEventListener(
+            "pointerdown",
+            (event) => {
+              send(Msg.Aimed());
+              const { target } = event;
+              if (
+                event.pointerType !== "touch" ||
+                !(target instanceof Element) ||
+                target.closest("lf-deck") !== host ||
+                target.closest(TOUCH_CONTROLS)
+              )
+                return;
+              const card = viewMembers(host).findIndex((one) => one.contains(target));
+              if (card >= 0) send(Msg.PressedCard({ ...pointerPosition(event), card }));
+            },
+            { signal, capture: true },
+          );
+          host.addEventListener(
+            "pointermove",
+            (event) => {
               if (event.pointerType === "touch")
-                send(Msg.Cancelled({ id: event.pointerId }));
-            };
-            host.addEventListener("pointercancel", cancel, { signal });
-            host.addEventListener(
-              "lostpointercapture",
-              (event) => {
-                if (
-                  !viewMembers(host).some((card) =>
-                    card.hasPointerCapture(event.pointerId),
-                  )
+                send(Msg.Dragged(pointerPosition(event)));
+            },
+            { signal },
+          );
+          host.addEventListener(
+            "pointerup",
+            (event) => {
+              if (event.pointerType === "touch")
+                send(Msg.Released({ id: event.pointerId, t: event.timeStamp }));
+            },
+            { signal },
+          );
+          const cancel = (event              ) => {
+            if (event.pointerType === "touch")
+              send(Msg.Cancelled({ id: event.pointerId }));
+          };
+          host.addEventListener("pointercancel", cancel, { signal });
+          host.addEventListener(
+            "lostpointercapture",
+            (event) => {
+              if (
+                !viewMembers(host).some((card) =>
+                  card.hasPointerCapture(event.pointerId),
                 )
-                  cancel(event);
-              },
-              { signal },
-            );
-            return controller;
-          }),
-          (controller) => Effect.sync(() => controller.abort()),
-        );
-        // A key can only aim at a deck on the focused node's path.
-        yield* Stream.fromQueue(focus).pipe(
-          Stream.changes,
-          Stream.switchMap((within) =>
-            within
-              ? Stream.callback       (() =>
-                  Effect.acquireRelease(
-                    Effect.sync(() =>
-                      onUserInput((event) => {
-                        if (
-                          event.type === "keydown" &&
-                          event.composedPath().includes(host)
-                        )
-                          send(Msg.Aimed());
-                      }),
-                    ),
-                    (stop) => Effect.sync(stop),
+              )
+                cancel(event);
+            },
+            { signal },
+          );
+          return controller;
+        }),
+        (controller) => Effect.sync(() => controller.abort()),
+      );
+      // A key can only aim at a deck on the focused node's path.
+      yield* Stream.fromQueue(focus).pipe(
+        Stream.changes,
+        Stream.switchMap((within) =>
+          within
+            ? Stream.callback       (() =>
+                Effect.acquireRelease(
+                  Effect.sync(() =>
+                    onUserInput((event) => {
+                      if (
+                        event.type === "keydown" &&
+                        event.composedPath().includes(host)
+                      )
+                        send(Msg.Aimed());
+                    }),
                   ),
-                )
-              : Stream.empty,
-          ),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
-        let intent                                                 ;
-        yield* changes.pipe(
-          Stream.zipWithPrevious,
-          Stream.runForEach(([previous, { aim, pending, behind }]) =>
-            Effect.sync(() => {
-              const before = Option.getOrUndefined(previous);
-              if (before?.behind !== behind)
-                keeps(host, "data-lf-deck-behind", String(behind));
-              if (before?.aim !== aim) intent = aim ? retainUserIntent() : undefined;
-              // Admit an answer's delayed scroll or focus only if the input
-              // that aimed at the card still holds Leaf's intent.
-              if (pending !== null && before?.pending !== pending)
-                send(Msg.CheckedAim({ id: pending, aimed: intent?.() ?? false }));
-            }),
-          ),
-          Effect.forkScoped,
-        );
-      }),
-    ),
-);
+                  (stop) => Effect.sync(stop),
+                ),
+              )
+            : Stream.empty,
+        ),
+        Stream.runDrain,
+        Effect.forkScoped,
+      );
+    }),
+  );
 
 const DeckProps = Schema.Struct({
   ...widgetProps,
@@ -868,26 +808,124 @@ export const Deck = Html.component({
     );
   },
   subscriptions: ({
-    props: { reading, cards },
-    model: { open, defaulted, waitedIds, answers, drag, move },
+    props: { host, reading, cards, exhibit },
+    model: { open, defaulted, waitedIds, answers, aim, drag, move, returning },
   }) => {
+    const subs                                                                = [];
+    if (cards.length) {
+      const behind = Math.min(
+        open === null
+          ? 0
+          : (reading?.cards.slice(open + 1).filter((card) => card.waiting).length ?? 0),
+        2,
+      );
+      subs.push(
+        Subscription.make("DeckHost", [exhibit], () => watchDeckHost(host, exhibit)),
+        Subscription.make("DeckBehind", [behind], () =>
+          Stream.fromEffect(
+            Effect.sync(() => {
+              keeps(host, "data-lf-deck-behind", String(behind));
+            }),
+          ).pipe(Stream.drain),
+        ),
+      );
+      if (aim > 0)
+        subs.push(
+          Subscription.make("DeckAim", [aim], () =>
+            Stream.unwrap(
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  const intent = retainUserIntent();
+                  intents.set(host, intent);
+                  return intent;
+                }),
+                (intent) =>
+                  Effect.sync(() => {
+                    if (intents.get(host) === intent) intents.delete(host);
+                  }),
+              ).pipe(Effect.as(Stream.never)),
+            ),
+          ),
+        );
+      // Admit an answer's delayed scroll or focus only if the input
+      // that aimed at the card still holds Leaf's intent.
+      if (move?.aimed === null) {
+        const id = move.id;
+        subs.push(
+          Subscription.make("DeckCheckAim", [id], () =>
+            Stream.make(Msg.CheckedAim({ id, aimed: intents.get(host)?.() ?? false })),
+          ),
+        );
+      }
+      const current = open === null ? null : (cards[open] ?? null);
+      if (current && drag?.moving) {
+        const id = drag.id;
+        subs.push(
+          Subscription.make("DeckDrag", [id, open], () =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                if (!current.isConnected) return Stream.empty;
+                current.setPointerCapture(id);
+                const release = hold(host);
+                yield* Effect.addFinalizer(() =>
+                  Effect.sync(() => {
+                    current.style.removeProperty("translate");
+                    current.style.removeProperty("rotate");
+                    release();
+                  }),
+                );
+                return Stream.never;
+              }),
+            ),
+          ),
+        );
+      }
+      const returned = returning ? cards[returning.card] : undefined;
+      if (returning && returned) {
+        const { id, from } = returning;
+        subs.push(
+          Subscription.make("DeckReturn", [id], () =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const animation = motion(
+                  returned,
+                  [{ transform: from }, { transform: "none" }],
+                  RETURN_MS,
+                );
+                if (animation) {
+                  yield* Effect.addFinalizer(() =>
+                    Effect.sync(() => animation.cancel()),
+                  );
+                  return Stream.fromEffect(
+                    Effect.promise(() => Promise.allSettled([animation.finished])).pipe(
+                      Effect.as(Msg.FinishedReturn({ id })),
+                    ),
+                  );
+                }
+                return Stream.make(Msg.FinishedReturn({ id }));
+              }),
+            ),
+          ),
+        );
+      }
+    }
     if (open === null || !reading || drag?.moving || (move && move.next !== open))
-      return [];
+      return subs;
     const card = reading.cards[open];
-    if (!card) return [];
+    if (!card) return subs;
     const nextIds = nextWaited(waitedIds, card, reading);
     const waiting = !!card.waiting;
     const latest = answersOf(card.held);
     const settled = cardSettled(waitedIds, card, reading);
     const waitingChanged = nextIds !== waitedIds;
-    if (!(defaulted || waitingChanged || latest !== answers || settled)) return [];
+    if (!(defaulted || waitingChanged || latest !== answers || settled)) return subs;
     const next =
       defaulted && !waiting
         ? firstWaiting(reading)
         : settled
           ? after(open, cards.length, reading, false)
           : null;
-    return [
+    subs.push(
       Subscription.make(
         "DeckReading",
         [
@@ -902,7 +940,8 @@ export const Deck = Html.component({
         ],
         () => Stream.make(Msg.ReadingChanged()),
       ),
-    ];
+    );
+    return subs;
   },
   update: {
     ReadingChanged: ($) => followReading($, $.props),
@@ -964,7 +1003,8 @@ export const Deck = Html.component({
       }
       const stays = drag.moving ? drag.stays : !!$.props.reading?.cards[open]?.waiting;
       const shown = dx > 0 && stays ? 24 * Math.log1p(dx / 24) : dx;
-      return $.evolve({
+      const card = $.props.cards[open];
+      const next = $.evolve({
         drag: {
           ...drag,
           dx,
@@ -975,6 +1015,7 @@ export const Deck = Html.component({
           vx: (dx - drag.dx) / Math.max(1, t - drag.t),
         },
       });
+      return card ? next.run(PositionCard.make({ card, shown })) : next;
     },
     Released: ($, { id, t }) => {
       const { drag, open } = $.model;
@@ -1010,18 +1051,12 @@ export const Deck = Html.component({
       exhibit,
     } = h.props;
     if (!cards.length) return h.span.attr("hidden", "");
-    const { open, move, aim, drag, returning } = model;
+    const { open, move } = model;
     const current = open === null ? null : (cards[open] ?? null);
-    const returned = returning ? cards[returning.card] : undefined;
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
     const review = left ? `Go through the ${left} left` : "Review from the start";
     const word =
       open === null ? review : reading?.cards[open]?.waiting ? "Later" : "Next";
-    const behind =
-      open === null
-        ? 0
-        : (reading?.cards.slice(open + 1).filter((card) => card.waiting).length ?? 0);
-    const pips = h.span.class("lf-deck-pips").attr("aria-hidden", "true");
     // Back and Forward hear their own presses, which their keys make too. A quoted
     // deck's take none, as it declares no keys.
     const backPress = actionPress(h, "symbol", "lf-deck-back", "Back", {
@@ -1032,51 +1067,33 @@ export const Deck = Html.component({
     })
       .attr("hidden", open === null ? "" : undefined)
       .ref(Forward);
-    const count = h.span.class("lf-deck-count").attr("role", "status");
-    const bar = h.div
-      .attrs(offerAttributes("div", "lf-deck-bar"))
-      .onMount(
-        WatchDeck({
-          host,
-          exhibit,
-          aim,
-          pending: move?.aimed === null ? move.id : null,
-          behind: Math.min(behind, 2),
-        }),
-      )
-      .children(
-        exhibit
-          ? backPress
-          : (open ?? cards.length) > 0
-            ? backPress.on("click", Msg.Back())
-            : backPress.attr("aria-disabled", "true"),
+    const bar = h.div.attrs(offerAttributes("div", "lf-deck-bar")).children(
+      exhibit
+        ? backPress
+        : (open ?? cards.length) > 0
+          ? backPress.on("click", Msg.Back())
+          : backPress.attr("aria-disabled", "true"),
+      h.span.class("lf-deck-status").children(
         h.span
-          .class("lf-deck-status")
+          .class("lf-deck-pips")
+          .attr("aria-hidden", "true")
           .children(
-            (current && drag?.moving
-              ? pips.onMount(
-                  Drag({ host, card: current, id: drag.id, shown: drag.shown }),
-                )
-              : pips
-            ).children(
-              ...cards.map((_, index) =>
-                h.span
-                  .class("lf-deck-pip")
-                  .attr(
-                    "data-lf-state",
-                    index === open ? "open" : (reading?.cards[index]?.mark ?? ""),
-                  ),
-              ),
+            ...cards.map((_, index) =>
+              h.span
+                .class("lf-deck-pip")
+                .attr(
+                  "data-lf-state",
+                  index === open ? "open" : (reading?.cards[index]?.mark ?? ""),
+                ),
             ),
-            (returning && returned
-              ? count.onMount(
-                  Return({ card: returned, id: returning.id, from: returning.from }),
-                )
-              : count
-            ).children(reading?.count ?? ""),
           ),
-        exhibit ? forwardPress : forwardPress.on("click", Msg.Forward()),
-      );
+        h.span
+          .class("lf-deck-count")
+          .attr("role", "status")
+          .children(reading?.count ?? ""),
+      ),
+      exhibit ? forwardPress : forwardPress.on("click", Msg.Forward()),
+    );
     const rows =
       open === null && reading
         ? reading.cards.flatMap((card, index) => {

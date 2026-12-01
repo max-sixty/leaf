@@ -12,7 +12,7 @@
    across a formula in a sentence, and it names the formula by its source, which is
    what its author can find. A selection inside one takes all of it
    (dom/native-selection.js, `pageRange`), and its range stands at the host's edges, so it
-   is drawn where the formula is (passages.js, `rangeOf`). The shadow root also keeps
+   is drawn where the formula is (passage-geometry.js, `rangeOf`). The shadow root also keeps
    Temml's rules for `<math>` off any MathML the page writes itself.
 
    Temml loads only on a page that shows a formula. Its sheet stands in each formula's

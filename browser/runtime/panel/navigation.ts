@@ -75,8 +75,8 @@ import {
 } from "../records/thread/state.js";
 import {
   resolveThreadPlace,
+  savedDraftPlace,
   threadPlace,
-  type PlacedAt,
 } from "../records/thread/placement.js";
 import {
   byRenderedOrder,
@@ -105,13 +105,13 @@ type Stops = {
 // The walk's stops, in the page's order (records/thread/placement.js, `threadPlace`): each
 // thread that stands open or holds the user's unsent words, by its id, and each comment
 // the user began and hasn't sent, by its draft's context (records/drafts.js, the drafts list),
-// placed at its passage or element (`savedAt`), so the walk reaches every draft
+// placed at its passage or element (`savedDraftPlace`), so the walk reaches every draft
 // Threads lists. A reply or a rewrite is its thread's, whose stop opens the thread, a
 // resolved one included. A comment whose subject this version no longer shows stands
 // after every placed stop, as a general thread does. Read from the models rather than
 // from any surface that draws them, so every route into the walk steps through the
 // same list.
-function walkStops(savedAt: PlacedAt): Stops {
+function walkStops(): Stops {
   const places = new Map<string, Element | null>();
   const drafts: Stops["drafts"] = new Map();
   const drafted = new Set<string>();
@@ -125,7 +125,7 @@ function walkStops(savedAt: PlacedAt): Stops {
     if (!thread.resolved || drafted.has(thread.id))
       places.set(thread.id, resolveThreadPlace(thread));
   for (const [context, anchor] of drafts)
-    places.set(context, threadPlace({ id: context, anchor }, savedAt));
+    places.set(context, threadPlace({ id: context, anchor }, savedDraftPlace));
   const placeOf = (key: string) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
 }
@@ -191,15 +191,13 @@ function stepThread(
   dir: Step,
   {
     destinations,
-    savedAt,
     showDraft,
   }: {
     destinations: ThreadDestinations;
-    savedAt: PlacedAt;
     showDraft: ShowDraft;
   },
 ) {
-  const stops = walkStops(savedAt);
+  const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
@@ -207,7 +205,7 @@ function stepThread(
   }
   const { noun, qualifier } = listNames(stops);
   const position = (): WalkPosition | null => {
-    const now = walkStops(savedAt);
+    const now = walkStops();
     return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
@@ -447,11 +445,9 @@ function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
 
 export function createNavigation({
   threadDestinations,
-  savedAt,
   showDraft,
 }: {
   threadDestinations: ThreadDestinations;
-  savedAt: PlacedAt;
   showDraft: ShowDraft;
 }) {
   const currentItem = () => {
@@ -537,7 +533,6 @@ export function createNavigation({
     runKey: (binding) =>
       stepThread(binding === "t" ? 1 : -1, {
         destinations: threadDestinations,
-        savedAt,
         showDraft,
       }),
   });

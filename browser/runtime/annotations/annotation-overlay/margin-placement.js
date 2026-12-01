@@ -188,7 +188,7 @@ export const inSeatingOrder =                (rows              ) =>
 // where they stand off it; `parts` are the subject's boxes, `inline` whether it is a
 // run of words, which adds the seat after its last word, and `passage` whether the
 // above seat hangs off quoted words. `cover` is what a pin keeps off, and `beside` says
-// whether another block stands across a rect (margin-layout.js, `coverIn`).
+// whether another block stands across a rect (pin-seating.js, `coverIn`).
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
 // no other block stands level with the part it stands by: a pin in a neighbour's box
@@ -245,7 +245,7 @@ export function seatsBy(
 }
 
 // Where one pin stands among the footprints the layout has already seated. It
-// offers its seats in the order it prefers them (`seats`, margin-layout.js says
+// offers its seats in the order it prefers them (`seats`, pin-seating.js says
 // which), and takes the first that covers nothing (`pinSpot`). Its home seat
 // stands for the first spot down the target's right edge, as far as the target's
 // `floor`, that clears what is there: the empty end of a line below a full one.
@@ -280,7 +280,7 @@ export function seatsBy(
 // search's bounds give up that width on the left.
 //
 // A pin kept `level` on a block of preformatted lines, such as a code block, has its
-// home seat alone (margin-layout.js says where): seats beside words that reach as far as
+// home seat alone (pin-seating.js says where): seats beside words that reach as far as
 // their neighbours' leave the line, and a seat slid left past the words lands at the
 // window's edge. It stands there whatever words it covers, as Copy covers the first
 // line's last ones, or where a control or a pin already seated stands there, slid left

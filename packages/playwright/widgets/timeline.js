@@ -24,15 +24,16 @@
  * gestures. Times are milliseconds from the recording's origin. */
 import {
   Effect,
-  Equivalence,
+  Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -717,6 +718,8 @@ function CapturesLane     (
  *  they show changes, so a playhead moving between captures redraws the playhead
  *  alone. `h.lazy` tells its calls apart by their first argument, so each lane's
  *  comes first: the marks it draws. */
+const ScrollerRef = Html.ref("TraceTimeline.scroller", "div");
+
 export function Timeline     (h             , props               ) {
   const { marks, time, frame, quoted, action, capture, moments } = props;
   const { zoom, start, width, font } = frame;
@@ -727,6 +730,7 @@ export function Timeline     (h             , props               ) {
     .children(
       h.lazy(LaneNames, marks),
       h.div
+        .ref(ScrollerRef)
         .class("lf-trace-scroller")
         .attr("data-lf-scroll", "")
         .children(
@@ -788,12 +792,10 @@ export function Timeline     (h             , props               ) {
 
 // Gestures -------------------------------------------------------------------------
 
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Itself = strictRef((_value         )                    => true);
 
 /** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
- *  window's left time once each draw commits, and says what the reader did. `host` is
+ *  window's left time once each draw commits, measures the track, and says what the reader did. `host` is
  *  the element a scrub holds still (`lf-hold`). A quoted timeline takes no input. */
 export const FollowTimeline = Mount.makeStream(
   "FollowTimeline",
@@ -807,8 +809,10 @@ export const FollowTimeline = Mount.makeStream(
     },
   },
   (node             , initial, changes) =>
-    Stream.callback               ((queue) =>
+    Stream.callback                                     ((queue) =>
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const scrollerNode = Option.getOrNull(yield* refs.lookup(ScrollerRef));
         const send = (event               ) => Queue.offerUnsafe(queue, event);
         let args = initial;
         // The width last reported, the offset a scroll of ours goes to, the pointer a
@@ -818,8 +822,7 @@ export const FollowTimeline = Mount.makeStream(
         let scrubbing                = null;
         let release                      = null;
         let touched                                              = null;
-        const scroller = () =>
-          node.querySelector             (":scope > .lf-trace-scroller");
+        const scroller = () => scrollerNode;
         const scale = () => ({
           duration: args.duration,
           zoom: args.zoom,

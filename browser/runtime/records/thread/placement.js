@@ -7,7 +7,6 @@
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
    a place has no name of its own. */
-import { signal } from "/vendor/signals-core.js";
 import {
   addressableLabel,
   ownNaming,
@@ -29,12 +28,14 @@ import {
   settledAway,
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
-import { tick } from "../../state/version-signal.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, upFrom } from "../../lib/shadow-tree.js";
 import { readThreads as readPageThreads } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
+import { anchorPlacement,             } from "./anchor-placement.js";
+
+
 
 
 
@@ -74,66 +75,24 @@ import { kept } from "../../state/kept.js";
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 
-/** Where anchor placement puts a thread, a saved draft or the comment being composed
- * (annotations/anchor-placement.js), as the readers it is handed to read it. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const pagePlace = (place                            )                 =>
   place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
-
-
-
-
-
 
 export const threadPlace = (
   t                                                                  ,
   placedAt          ,
 ) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
 
-// The mounted application's incremental anchor-placement index, wired once on boot by
-// `host/application.js` (`records/` sits below `host/` in `runtimeLayers`, so it cannot
-// read `host/mounted.js` directly). Runtime readers (`placedThread`, `resolveThreadPlace`,
-// `readThreads(region)`, `readObligations(region)`) consult it so every consumer shares
-// one quote-indexed placement owner without threading `placedAt` callbacks through every layer.
-let currentPlacedAt                                      = null;
-const placedAtSource = signal(0);
-export function setThreadPlacedAt(placedAt                                     ) {
-  currentPlacedAt = placedAt;
-  tick(placedAtSource);
-}
-
-/** Where anchor placement puts `id` on the mounted page. Returns `undefined` when
- *  unmounted or unplaced. */
-export function placedThread(id                           )                        {
-  placedAtSource.value;
-  return currentPlacedAt?.(id);
-}
+/** Where anchor placement puts a thread, saved comment draft, or pending composer on the
+ *  page (`records/thread/anchor-placement.js`). */
+export const placedThread = anchorPlacement.placedAt;
+export const savedDraftPlace = anchorPlacement.savedAt;
+export const pendingPlacement = anchorPlacement.pendingAt;
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
- *  resolved element via `threadPlace` when mounted, falling back to `resolveAnchor` +
- *  `sectionOf` only in standalone unit tests without a mounted app, excluding Leaf's
- *  own surfaces and settled-away suggestion slots. */
+ *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
+ *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
+ *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
 export function resolveThreadPlace(
   thread
 
@@ -141,9 +100,10 @@ export function resolveThreadPlace(
                ,
 )                 {
   if (!thread) return null;
-  placedAtSource.value;
-  if (currentPlacedAt) return threadPlace(thread, currentPlacedAt);
+  const placed = anchorPlacement.placedAt(thread.id);
+  if (placed?.place) return pagePlace(placed.place);
   if (!thread.anchor) return null;
+  if (anchorPlacement.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
   return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
 }
 

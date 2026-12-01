@@ -47,15 +47,40 @@ CLAIM = Record(
                 "cwd": described("The claimant's working directory.", STRING),
             },
             {
-                "messaged_ending": described(
-                    "The turn ending after which input last messaged the session "
-                    "(`note_messaged`).",
-                    STRING,
+                "wake": described(
+                    "Wake delivery state for the current turn ending "
+                    "(`wake.wake_due`, `PageTransaction.update_wake`).",
+                    object_schema(
+                        {
+                            "ending": described(
+                                "The turn incarnation this wake state covers "
+                                "(`presence.turn_ending`).",
+                                STRING,
+                            ),
+                            "state": described(
+                                "Whether the ending was nudged, awaits a backoff "
+                                "retry, or exhausted retries.",
+                                {
+                                    "type": "string",
+                                    "enum": ["nudged", "backoff", "failed"],
+                                },
+                            ),
+                            "attempts": described(
+                                "Failed wake attempts recorded for this turn ending.",
+                                {"type": "integer", "minimum": 0},
+                            ),
+                            "retry_at": described(
+                                "POSIX epoch seconds when the next retry is allowed, "
+                                "or null.",
+                                {"type": ["number", "null"]},
+                            ),
+                        }
+                    ),
                 )
             },
         ),
     ),
-    since=13,
+    since=68,
 )
 
 

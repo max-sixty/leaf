@@ -192,7 +192,7 @@ async function settle(
 }
 
 /** The authored document as the page first stood, and the live node each of its
- * nodes became (features/version.js, `InitialDocument`). */
+ * nodes became (features/version-patch.js, `InitialDocument`). */
 export async function prepareDocument(captured: {
   source: Element | null;
   pairs: { require: (node: Element) => Element };

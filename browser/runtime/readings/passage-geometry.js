@@ -1,0 +1,130 @@
+/* Compiled from passage-geometry.ts by build/typescript.mjs; edit that file. */ /* Passage geometry: DOM Ranges, client line boxes, first-line spans, and bounding rects.
+
+   Converts ordered passage `Segment[]` lists from `readings/passages.js` into DOM `Range`
+   objects and rendered line geometry, accounting for opaque shadow hosts (such as typeset
+   formulas) and vertical/horizontal writing modes. */
+
+import { union } from "../dom/rect.js";
+import { declaredRoot } from "../dom/shadow.js";
+import { segmentBlock } from "./passages.js";
+
+
+// A passage as one Range: what selects it, and what tells two passages' bounds apart.
+// Both ends of a Range stand in one tree, so a passage that runs into a shadow tree, as
+// the words of a declared stage stand at their host's place in the page's string, makes
+// a range that collapses onto its end (DOM, "set the start or end"). What a passage's
+// words are drawn in is its segments' own lines (`segmentLines`).
+export function rangeOf(segments                    ) {
+  const first = segments[0];
+  const last = segments.at(-1);
+  if (!first || !last)
+    throw new RangeError("A passage range needs at least one segment");
+  const range = document.createRange();
+  const [startNode, startOffset] = segmentBounds(first);
+  const [, , endNode, endOffset] = segmentBounds(last);
+  range.setStart(startNode, startOffset);
+  range.setEnd(endNode, endOffset);
+  return range;
+}
+
+// Where a segment's range starts and ends: around its characters in their text node,
+// unless what draws them is another tree. A host whose shadow root no entry declares is
+// read by its light children (`walk`), and its tree may draw words it slots nowhere as
+// something else, as a typeset formula draws its LaTeX as MathML (formulas.js); words
+// drawn so have no box of their own, so their range stands at the host's edges, and
+// holds the drawing that shows them.
+export function segmentBounds({
+  node,
+  start,
+  end,
+}         )                               {
+  const host = node.parentElement;
+  const parent = host?.parentNode;
+  if (!host?.shadowRoot || !parent || node.assignedSlot || declaredRoot(host))
+    return [node, start, node, end];
+  const at = Array.prototype.indexOf.call(parent.childNodes, host);
+  return [parent, at, parent, at + 1];
+}
+
+// A passage's pieces in order: each segment, the block holding its words
+// (`segmentBlock`) and the lines it is drawn in, wherever it stands, in the page's tree
+// or a shadow tree. What clips a passage's lines, stands a mark over them or tells
+// whether a point is on them reads each piece against its own block, since a passage
+// runs across blocks and into shadow trees.
+export const segmentPieces = (segments                    ) =>
+  segments.map((segment) => ({
+    segment,
+    block: segmentBlock(segment),
+    lines: [...rangeOf([segment]).getClientRects()],
+  }));
+
+// Whether a character's box stands on a line after `line`, as lines follow one another
+// along the block axis of the writing mode they are set in: down the page, or across
+// it from the right or from the left.
+const lineBelow = (box         , line         ) => box.top >= line.bottom;
+const lineLeft = (box         , line         ) => box.right <= line.left;
+const lineRight = (box         , line         ) => box.left >= line.right;
+const LINE_AFTER                                   = {
+  "vertical-rl": lineLeft,
+  "sideways-rl": lineLeft,
+  "vertical-lr": lineRight,
+  "sideways-lr": lineRight,
+};
+
+// Where a passage starts: the first line the browser draws it on, which a passage is
+// travelled to and asked whether it shows by, so a passage taller than the window, or
+// one whose end alone shows, as one running into a shadow stage far below its start, is
+// brought to where it is read from, and the whole of that line, a panel covering part
+// of it included. Search, thread travel and the comment box all go there. Words the
+// page draws no box for, as hidden ones, start no line. The line runs on through the
+// segments after the first drawn one, as one set in an inline element of its own, until
+// a character stands on a line after it, found in each segment by halving it a
+// character's box at a time; it stops at a shadow root's edge, since a range is one
+// tree's.
+export function passageStart(segments                    )            {
+  const drawn = segments.findIndex((segment) =>
+    [...rangeOf([segment]).getClientRects()].some((box) => box.width || box.height),
+  );
+  const at = Math.max(0, drawn);
+  const first = segments[at];
+  if (!first) return [];
+  const character = (segment         , offset        ) =>
+    rangeOf([{ ...segment, start: offset, end: offset + 1 }]).getBoundingClientRect();
+  const mode = first.node.parentElement
+    ? getComputedStyle(first.node.parentElement).writingMode
+    : "horizontal-tb";
+  const below = LINE_AFTER[mode] ?? lineBelow;
+  const line = character(first, first.start);
+  // A character the page draws no box for, as a hidden one, stands on no later line.
+  const after = (box         ) => Boolean(box.width || box.height) && below(box, line);
+  const root = first.node.getRootNode();
+  const start            = [];
+  for (const segment of segments.slice(at)) {
+    const opening = segment === first;
+    if (!opening && segment.node.getRootNode() !== root) break;
+    if (!opening && segment.end > segment.start)
+      if (after(character(segment, segment.start))) break;
+    let low = opening ? segment.start + 1 : segment.start;
+    for (let high = segment.end; low < high;) {
+      const mid = (low + high) >> 1;
+      if (after(character(segment, mid))) high = mid;
+      else low = mid + 1;
+    }
+    start.push({ ...segment, end: low });
+    if (low < segment.end) break;
+  }
+  return start;
+}
+
+// The lines a passage's words are drawn in, all its pieces' in order.
+export const segmentLines = (segments                    ) =>
+  segmentPieces(segments).flatMap((piece) => piece.lines);
+
+// The box around them, as `Range.getBoundingClientRect` gives one tree's range: around
+// the lines with an area, else the first.
+export function segmentsBox(segments                    ) {
+  const lines = segmentLines(segments);
+  const drawn = lines.filter((line) => line.width || line.height);
+  const box = union(drawn.length ? drawn : lines.slice(0, 1));
+  return box ? new DOMRect(box.left, box.top, box.width, box.height) : new DOMRect();
+}

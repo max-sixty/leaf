@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { KeepInTab, leafServices } from "/runtime/widget-services.js";
+import { KeepInTab } from "/runtime/widget-services.js";
+import { leafServices } from "/runtime/host/leaf-services.js";
 import { Trace } from "../../packages/playwright/widgets/lf-trace.js";
 
 const sha = "a".repeat(64);

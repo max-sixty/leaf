@@ -154,7 +154,8 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
 
 // Runs `then` once the draw a `setProps` or `send` just started has committed, where
 // no view transition holds the commit back (above).
-const afterDraw = <T>(then: () => T) => Promise.resolve().then(then);
+const afterDraw = <T>(then: () => T | PromiseLike<T>): Promise<T> =>
+  Promise.resolve().then(then);
 
 type Keep = NonNullable<Parameters<typeof holdFocus>[1]> & {
   standIns?: Parameters<NonNullable<ReturnType<typeof holdFocus>>>;
@@ -168,9 +169,10 @@ type Keep = NonNullable<Parameters<typeof holdFocus>[1]> & {
  *  nowhere. A draw started before the last one's draw committed carries that one's hold
  *  where it finds the user already gone, and only the latest restores, then runs
  *  `latest` (the owner's work after its draws), in the same task, so no newer draw
- *  comes between. `drawn`'s promise resolves after that, and `committed` gives the
- *  latest draw's promise while it is pending, and a resolved one where none is.
- *  `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
+ *  comes between. An earlier superseded draw's promise chains onto that latest draw,
+ *  and if `latest` starts a follow-up draw, the promise waits for it too. `committed`
+ *  gives the latest draw's promise while it is pending, and a resolved one where none
+ *  is. `cancel` drops a hold whose draw won't come, as a view closed before its flush. */
 export function keepAcross(
   scope: Element,
   { standIns = [], ...keep }: Keep = {},
@@ -179,19 +181,23 @@ export function keepAcross(
   let pending:
     | { restore: ReturnType<typeof holdFocus>; drawn: Promise<void> }
     | undefined;
+  const latestDrawn = () => pending?.drawn;
   return {
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       const drawn: Promise<void> = afterDraw(() => {
-        if (pending?.drawn !== drawn) return;
+        if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
         restore?.(...standIns);
+        const rerun = latestDrawn();
+        if (rerun) return rerun;
         latest?.();
+        return latestDrawn();
       });
       pending = { restore, drawn };
       return drawn;
     },
-    committed: () => pending?.drawn ?? Promise.resolve(),
+    committed: () => latestDrawn() ?? Promise.resolve(),
     cancel() {
       pending = undefined;
     },
@@ -213,8 +219,10 @@ export type ChromeView<Props, Msg = never> = {
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later
- *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
- *  promise resolves once that draw has committed. `send` gives the root a message, its
+ *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), `onCommit`
+ *  runs after focus restoration once the latest draw commits (and if it starts another
+ *  draw, the promise waits for it too), and its promise resolves once that work has
+ *  finished. `send` gives the root a message, its
  *  draw kept the same way, and `committed` resolves once the latest draw has committed.
  *  `close` frees `container` at once. `onEmit` hears the root's events. A throw in it is the owner's defect,
  *  reported as a listener's throw is, and the view stays; Effect UI would fail the root
@@ -238,13 +246,15 @@ export function mountChrome<Props, Model, Msg, Events>(
     onFailure,
     keep,
     onEmit,
+    onCommit,
   }: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> & {
     onFailure?: () => void;
     keep?: Keep;
+    onCommit?: () => void;
   } = {},
 ): ChromeView<Props, Msg> {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep);
+  const keeper = keepAcross(container, keep, onCommit);
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
     draw(props: Props): Promise<void> {

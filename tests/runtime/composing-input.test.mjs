@@ -29,7 +29,6 @@ function composer(t, options = {}, owner = null) {
   const inputs =
     owner ??
     createCompositionInputs({
-      uploadMedia: () => {},
       inputHint: () => null,
     });
   const sync = inputs.wireInput(input, {
@@ -79,7 +78,6 @@ test("composer chrome reacts to errors and availability while preserving the edi
 test("focus, contextual hints and errors leave unrelated composition readings alone", async (t) => {
   let hinted = null;
   const owner = createCompositionInputs({
-    uploadMedia: () => {},
     inputHint: () => hinted,
   });
   const reads = [0, 0, 0];
@@ -274,7 +272,6 @@ test("a frame that fails its first draw leaves the box wired and its words kept"
   t.after(() => row.remove());
   const saved = [];
   const inputs = createCompositionInputs({
-    uploadMedia: () => {},
     inputHint: () => null,
   });
   // A word the view can't draw, as a bug in a caller would give it, fails the first draw.
@@ -321,7 +318,6 @@ test("a box that comes back draws its frame again, holding its editor and its ow
 
 test("a box wired out of the page draws its views only as it arrives, and a lasting one at once and for good", async (t) => {
   const inputs = createCompositionInputs({
-    uploadMedia: () => {},
     inputHint: () => null,
   });
   const wire = (lasting) => {
@@ -357,7 +353,6 @@ test("a box wired out of the page draws its views only as it arrives, and a last
 
 test("a box wired out of the page and taken away before it stood mounts nothing", async (t) => {
   const inputs = createCompositionInputs({
-    uploadMedia: () => {},
     inputHint: () => null,
   });
   const row = document.createElement("div");
@@ -390,7 +385,6 @@ test("a box wired out of the page arrives in its seat without moving a connected
   });
   t.after(() => installMoveSelection(() => null));
   const inputs = createCompositionInputs({
-    uploadMedia: () => {},
     inputHint: () => null,
   });
   const row = document.createElement("div");

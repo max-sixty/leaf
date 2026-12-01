@@ -5,6 +5,7 @@
    pointer handoff, and the `pageComment` comment destination. */
 
 import { signal } from "/vendor/signals-core.js";
+import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
 
@@ -44,12 +45,8 @@ import {
   innermostStance,
   pressCommand,
 } from "../dom/keyboard/dispatch.js";
-import { versionPicker } from "../features/version-picker.js";
-import {
-  comparisonBase,
-  comparisonChanges,
-  versionsReading,
-} from "../features/version.js";
+import { versionPicker, versionsReading } from "../features/version-picker.js";
+import { comparisonBase, comparisonChanges } from "../features/version.js";
 
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
@@ -83,7 +80,14 @@ import {
   statusNodes,
 
 } from "./panel-helpers.js";
-import {                  threadByKey, threadOf, threadTitle } from "./panel-routes.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
+import {
+  LATEST_VERSION_COMMAND,
+
+  threadByKey,
+  threadOf,
+  threadTitle,
+} from "./panel-routes.js";
 
 
 
@@ -202,15 +206,11 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
-
-
-
 export function createFieldController({
   host,
   field,
   wireInput,
   threadActions,
-  annotationsHidden,
   observeFeedback,
   getStatus,
   getTop,
@@ -218,8 +218,6 @@ export function createFieldController({
   hasPointer,
   isDrafted,
   hasActiveSearch,
-  latestCommandId,
-  latestOffered,
   streamSend,
   open,
   openPageField,
@@ -287,7 +285,7 @@ export function createFieldController({
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
   // words in the order they are said (`STANDING_PARTS`): the version the page shows
-  // where it is older than the latest (features/version.js, `shownBehind`), how many
+  // where it is older than the latest (features/version-picker.js, `shownBehind`), how many
   // changes the page marks since the version it compares with (features/version.js),
   // whose bars say only that a block changed, and that the user hid the annotation
   // layer (`g H`, annotations/annotation-layer.js), which a reload keeps, or a page
@@ -367,9 +365,9 @@ export function createFieldController({
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST             = {
     action: "open-latest",
-    command: latestCommandId,
+    command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
-    // the reply being written there (features/version.js, `restoreEditingContinuity`).
+    // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
   };
 
@@ -383,7 +381,7 @@ export function createFieldController({
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOffer = ()                    =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer                    = null;
   let offerShownAt = -1;
   function pagePress()                  {

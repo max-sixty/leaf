@@ -13,10 +13,10 @@ version: 2
 # its own.
 #
 # Every ecosystem proposes only releases at least three days old (`cooldown`), the
-# window `minimumReleaseAge` in `pnpm-workspace.yaml` and `exclude-newer` in
-# `pyproject.toml` hold every other pnpm and uv update to. A longer npm cooldown would
-# fail an npm update whenever the lockfile holds a version between the two ages, as
-# `pnpm-workspace.yaml` says.
+# window `minimumReleaseAge` in `pnpm-workspace.yaml` holds every other pnpm update
+# to. A longer npm cooldown would fail an npm update whenever the lockfile holds a
+# version between the two ages, as `pnpm-workspace.yaml` says. uv has no such window
+# outside Dependabot; `pyproject.toml` says why.
 #
 # Grouped so each ecosystem opens one PR a week rather than one per dependency;
 # on a repo this size the review cost of a group is the same as a single bump.

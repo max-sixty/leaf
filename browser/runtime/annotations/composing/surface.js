@@ -113,19 +113,15 @@ import {
   pendingAbout,
 } from "./selection.js";
 
-import { paintBarReactions, reactionAvailable } from "../reactions.js";
+import { paintBarReactions } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys,              } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
-import {
-  elementById,
-  pageWords,
-  passageStart,
-  rangeOf,
-} from "../../readings/passages.js";
+import { elementById, pageWords } from "../../readings/passages.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,
@@ -161,6 +157,8 @@ import {
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
+import { landInThread } from "../../records/thread/landing.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -169,7 +167,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -238,12 +235,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
-
 export function createResponseSurface({
   rememberSelection,
-  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -258,7 +251,6 @@ export function createResponseSurface({
   openOnDesign,
   isReactArmed,
   reactionContextContains,
-  reactionEmoji,
   setReact,
   openPageThread,
   drawModeActive,
@@ -269,7 +261,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  landSent,
   wireInput,
   drawingEdits,
   createPlacement = null,
@@ -363,7 +354,7 @@ export function createResponseSurface({
   // file's comment below a long hunk: the opening's landing brings it in
   // (`landFabFocus`), and it stays beside its subject. An editor the user already sees
   // stays where it is rather than move to such a seat. The move itself scrolls the page
-  // to the editor, and a resize's restore of the reader's place (features/version.js,
+  // to the editor, and a resize's restore of the reader's place (features/version-continuity.js,
   // `restoreShifted`) can then scroll back to the place read while the editor stood
   // outside the page, which leaves the editor and the draft in it below the window, as
   // when a window widened from a phone's width offers a widget's outlet as the seat of
@@ -1169,8 +1160,6 @@ export function createResponseSurface({
   // gesture, so one owner builds both and boot wires neither to the other.
   const composer = createSelectionComposer({
     setReact,
-    reactionEmoji,
-    reactionAvailable,
     designModeActive,
     openPageThread,
     anchorTravelAt,
@@ -1186,7 +1175,6 @@ export function createResponseSurface({
     letGoOfFab,
     takeDownFab,
     createComment,
-    landSent,
     refreshThread,
     wireInput,
     drawingEdits,

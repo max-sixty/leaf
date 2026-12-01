@@ -33,6 +33,12 @@ import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { threadNamed } from "../records/thread/state.js";
 import { threadPreview } from "../records/thread/messages.js";
+import {
+  anchorPlacement,
+  type Placed,
+  type PendingPlacement,
+  type PlacementReading,
+} from "../records/thread/anchor-placement.js";
 import { pointRange } from "./preview.js";
 import { declareRanges } from "./preview-placement.js";
 import { holds } from "../dom/rect.js";
@@ -40,9 +46,9 @@ import { shadowHost, upFrom, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
 import { keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import type { createVisualMarkPaint } from "./visual-mark-paint.js";
-import type { pointerAt } from "../base/pointer.js";
-import type { Placed, createAnchorPlacement } from "./anchor-placement.js";
+import { pointerAt } from "../base/pointer.js";
+import { currentLocationThreadId } from "../records/thread/focus.js";
+import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import type { Segment } from "../readings/passages.js";
 
 const MARK = "lf-mark";
@@ -109,26 +115,15 @@ type Mark = Element | Range;
 // `marginThread()` names
 // the thread whose margin entry the pointer is on; each is null where there is none.
 export function createAnchorPaint({
-  targetPaint,
-  pointer,
-  currentLocationThreadId,
   rowThread,
   threadRow,
   marginThread,
-  placedAt,
-  pendingAt,
-  settle,
 }: {
-  targetPaint: ReturnType<typeof createVisualMarkPaint>;
-  pointer: typeof pointerAt;
-  currentLocationThreadId: () => string | null;
   rowThread: (under: Element | null) => string | null;
   threadRow: (id: string) => Element | null;
   marginThread: () => string | null;
-  placedAt: ReturnType<typeof createAnchorPlacement>["placedAt"];
-  pendingAt: ReturnType<typeof createAnchorPlacement>["pendingAt"];
-  settle: () => void;
 }) {
+  const targetPaint = createVisualMarkPaint();
   const marked = new Map<string, Mark[]>();
   // Each marked thread's place in the page's reading order, as the last paint put them.
   const orderOf = new Map<string, number>();
@@ -138,7 +133,7 @@ export function createAnchorPaint({
   // shadow trees holding a passage's text, which the caret lookup looks into. It is read
   // from anchor placement's segments, the one record of where a passage stands, which
   // placement reads again for the anchors a change to the page's words touches
-  // (anchor-placement.js, `settle`); the index then reads again only those threads'
+  // (records/thread/anchor-placement.js, `settle`); the index then reads again only those threads'
   // pieces, in the text nodes they left and the ones they stand in (`replace`).
   type Findable = { id: string; where: Range; order: number };
   type Piece = Findable & Span;
@@ -379,7 +374,7 @@ export function createAnchorPaint({
   ): { id: string; where: Range; alike: readonly Findable[] } | null {
     if (annotationsHidden() || !under || !pageWords(under)) return null;
     // Changes to the page's words not yet placed are placed now, ahead of the reading.
-    settle();
+    anchorPlacement.settle();
     if (!inText.size) return null;
     const caret = document.caretPositionFromPoint(x, y, {
       shadowRoots: [...markedRoots],
@@ -440,7 +435,7 @@ export function createAnchorPaint({
   // The draft's marks: its passage's words, or the element it stands on, unless the
   // draft draws (`draftDraws`) or its anchor stands on an outdated datum.
   let draftDraws = false;
-  function paintPending(resolved: ReturnType<typeof pendingAt>) {
+  function paintPending(resolved: PendingPlacement) {
     const marked = Boolean(resolved && resolved.status !== "outdated") && !draftDraws;
     pendingOutline = marked && targetElement(resolved) ? targetParts(resolved) : [];
     // The live ranges placement keeps of the draft's passage, as of a thread's.
@@ -454,7 +449,7 @@ export function createAnchorPaint({
     );
   }
   // Placement read again the threads `ids` a change to the page's words touched
-  // (anchor-placement.js, `settle`): their passages' marks are its new ranges, painted
+  // (records/thread/anchor-placement.js, `settle`): their passages' marks are its new ranges, painted
   // in place of the old ones, and the index reads again only the text nodes they left
   // and stand in, each once, however many of their pieces it holds. A thread whose
   // anchor now stands on an element, or on nothing it marks, is painted again whole, and
@@ -465,13 +460,13 @@ export function createAnchorPaint({
   function replace({ threads: ids, pending }: Placed) {
     if (pending) {
       const before = outlined();
-      paintPending(pendingAt());
+      paintPending(anchorPlacement.pendingAt());
       paintOutlines(before);
       paintVisualStates();
     }
     const arrived = ids.some((id) => {
       if (passages.has(id) || unmarked.has(id)) return false;
-      const found = placedAt(id);
+      const found = anchorPlacement.placedAt(id);
       return Boolean(found && found.status !== "outdated");
     });
     if (arrived) return void presentDocument();
@@ -482,7 +477,7 @@ export function createAnchorPaint({
     const nodes = new Set<Node>();
     let whole = false;
     for (const id of affected) {
-      const found = placedAt(id);
+      const found = anchorPlacement.placedAt(id);
       const segments = targetSegments(found);
       const ranges =
         found?.kind === "passage" && found.status !== "outdated" ? found.ranges : null;
@@ -601,13 +596,13 @@ export function createAnchorPaint({
     if (hoverFrame) return;
     hoverFrame = nextRender(() => {
       hoverFrame = 0;
-      settle();
+      anchorPlacement.settle();
       // The user's aim is this frame's alone, whether or not anything is marked to read
       // it: a mark that comes under the pointer later is under a still pointer.
       const userAimed = aimed;
       aimed = false;
       if (!marked.size && !hovering && !hoveredRow && !pointed) return;
-      const at = pointer();
+      const at = pointerAt();
       const under = elementFromPointAcross(at.x, at.y);
       const hit = markHit(at.x, at.y, under);
       const onMark = hit?.id ?? null;
@@ -633,11 +628,7 @@ export function createAnchorPaint({
   // and the highlight painting them as they stand, and the hover stays bound to them;
   // only a pass that changes a mark, or the order of the threads marked, builds them
   // again.
-  function paint({
-    readings,
-    draft,
-    action,
-  }: NonNullable<ReturnType<ReturnType<typeof createAnchorPlacement>["read"]>>) {
+  function paint({ readings, draft, action }: PlacementReading) {
     const before = outlined();
     const last = new Map(marked);
     marked.clear();
@@ -701,12 +692,14 @@ export function createAnchorPaint({
     refreshHover();
   }
 
+  let stopHearing: (() => void) | null = null;
   function mount() {
     if (mounted) return;
     mounted = true;
     document.addEventListener("pointermove", pointerAimed);
     document.addEventListener("pointerdown", pointerAimed);
     releaseMarks = declareRanges(markBox);
+    stopHearing = anchorPlacement.hearPlaced(replace);
   }
 
   function destroy() {
@@ -716,6 +709,8 @@ export function createAnchorPaint({
     }
     releaseMarks?.();
     releaseMarks = null;
+    stopHearing?.();
+    stopHearing = null;
 
     mounted = false;
     if (pointed) pointRange(null);
@@ -751,7 +746,6 @@ export function createAnchorPaint({
     mount,
     destroy,
     paint,
-    replace,
     paintCurrentLocation,
     refreshHover,
     markAt,

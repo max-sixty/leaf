@@ -704,12 +704,13 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
         cc_copy.close()
 
 
-def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
+def test_antigravity_failed_nudge_logs_and_backs_off(
     agy_claimed, monkeypatch, tmp_path
 ):
     """When detached `agentapi send-message` exits non-zero (e.g. HTTP 401 invalid
-    CSRF token), `wake_page()` logs `wake_failed` to `observations.jsonl` and clears
-    `messaged_ending` so the next attempt can retry instead of staying wedged.
+    CSRF token), `wake_page()` logs `wake_failed` to `observations.jsonl` and
+    transitions `claim["wake"]` into exponential `backoff` so immediate polls do
+    not retry-storm while a retry at `retry_at` succeeds.
     Also verifies `wake_pending_page` wakes Antigravity on turn close for a stalled
     to-do even when there is no new user input."""
     import threading
@@ -717,6 +718,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
 
     from interact_support import STATED_TIMEOUT
 
+    from leaf.base import detached as detached_model
     from leaf.base import service as service_model
     from leaf.commands import tasks as tasks_model
     from leaf.log import interaction_log as interaction_log_model
@@ -743,6 +745,8 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     sessions_model.close_session_turn(sid)
 
     done = threading.Event()
+    now = [1000.0]
+    monkeypatch.setattr(wake_model.time, "time", lambda: now[0])
 
     class FailingProc:
         returncode = 1
@@ -756,17 +760,20 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert wake_model.wake_pending_page(page_dir) is True
     assert done.wait(STATED_TIMEOUT)
 
-    # Wait briefly for the daemon reaper to log and clear `messaged_ending`.
+    # Wait briefly for the daemon reaper to log and move `wake` to `backoff`.
     deadline = time.monotonic() + STATED_TIMEOUT
     while time.monotonic() < deadline:
         claim = service_model.page_claim(page_dir)
-        if claim is not None and "messaged_ending" not in claim:
+        if claim is not None and (claim.get("wake") or {}).get("state") == "backoff":
             break
         time.sleep(0.02)
 
     claim = service_model.page_claim(page_dir)
     assert claim is not None
-    assert "messaged_ending" not in claim
+    wake = claim["wake"]
+    assert wake["state"] == "backoff"
+    assert wake["attempts"] == 1
+    assert wake["retry_at"] == 1000.0 + detached_model.retry_delay(1)
     failed = [
         rec
         for rec in interaction_log_model.read_interactions(page_dir)
@@ -777,7 +784,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert failed[0]["returncode"] == 1
     assert "invalid CSRF token" in failed[0]["detail"]
 
-    # After `messaged_ending` cleared, a retry succeeds and keeps `messaged_ending`.
+    # Before `retry_at`, another poll is suppressed (no 2s retry storm).
     retried = []
 
     class OkProc:
@@ -791,6 +798,12 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
         return OkProc()
 
     monkeypatch.setattr(subprocess, "Popen", ok_popen)
+    now[0] = wake["retry_at"] - 1.0
+    assert wake_model.wake_pending_page(page_dir) is False
+    assert retried == []
+
+    # At `retry_at`, retry succeeds and transitions back to `nudged`.
+    now[0] = wake["retry_at"]
     assert wake_model.wake_pending_page(page_dir) is True
     assert len(retried) == 1
     assert retried[0][3:5] == ["--title", "Leaf: stalled to-do"]
@@ -798,7 +811,9 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert "has new input" not in retried[0][6]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
-    assert "messaged_ending" in claim
+    assert claim["wake"]["state"] == "nudged"
+    assert claim["wake"]["attempts"] == 1
+    assert claim["wake"]["retry_at"] is None
 
 
 def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(

@@ -26,8 +26,12 @@ import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
 import { overlaps } from "../dom/rect.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { versionPicker } from "../features/version-picker.js";
-import { comparable, offeredVersion, versionsReading } from "../features/version.js";
+import {
+  comparable,
+  offeredVersion,
+  versionPicker,
+  versionsReading,
+} from "../features/version-picker.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
@@ -123,7 +127,7 @@ export function createVersionsCommands({
   // Compare, so `g V v` marks what changed since the version Versions offers, and on a
   // lit Compare takes the marks off. The Compare beside each row is a finger's route.
   // While Versions stands, the row holding focus decides through `control`; before it
-  // opens, the version it opens at does (features/version.js, `offeredVersion`), so the keys of
+  // opens, the version it opens at does (features/version-picker.js, `offeredVersion`), so the keys of
   // Show changes can say `g V v` (dom/keyboard/control-keys.js, `pressNow`).
   const compareRow: Command = {
     id: "panel.floating.versions.compare",

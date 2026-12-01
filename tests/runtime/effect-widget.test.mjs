@@ -2397,6 +2397,30 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
   }
 });
 
+test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
+  const Props = Schema.Struct({ ...widgetProps });
+  const isProps = Schema.is(Props);
+  assert.equal(isProps({}), true);
+  assert.equal(isProps({ state: undefined }), true);
+  assert.equal(
+    isProps({
+      state: {
+        choose: {
+          action: "choose",
+          value: ["a"],
+          detail: { value: ["a"] },
+          undoable: true,
+          available: true,
+          unavailable: null,
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(isProps({ state: null }), false);
+  assert.equal(isProps({ state: "not-a-state" }), false);
+});
+
 test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
   /** @type {(() => void)[]} */
   const cleanups = [];

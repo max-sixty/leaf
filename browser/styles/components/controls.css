@@ -86,15 +86,22 @@
    the response bar's choices, whose role keeps only its own resting ground (the
    response face, below). The margin draws a reaction as an entry (below). A reaction
    is named first at no weight, and the list after it keeps the rule's weight
-   (browser/AGENTS.md, "A rule costs only the elements it could style"). */
+   (browser/AGENTS.md, "A rule costs only the elements it could style").
+   Keyboard focus fills a reaction as the pointer does. Focus a pointer press placed
+   fills nothing, as on Web Awesome's dropdown items: a list opened by a press puts
+   focus on its first reaction, and a fill there would read as a reaction the user
+   already gave. */
 :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]),
 .lf-response-face[aria-pressed] {
   color: var(--lf-muted);
   border-color: transparent;
   background: transparent;
 }
-:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed])[data-lf-focus],
-.lf-response-face[aria-pressed][data-lf-focus] {
+:where(.lf-reaction):is(
+    .lf-reaction,
+    .lf-response-face[aria-pressed]
+  )[data-lf-focus-visible],
+.lf-response-face[aria-pressed][data-lf-focus-visible] {
   color: var(--lf-ink-2);
   border-color: var(--lf-border);
   background: var(--lf-chip);
@@ -116,7 +123,10 @@
   border-color: var(--lf-ink-2);
   background: var(--lf-chip);
 }
-:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"][data-lf-focus] {
+:is(
+    .lf-reaction,
+    .lf-response-face[aria-pressed]
+  )[aria-pressed="true"][data-lf-focus-visible] {
   background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
 }
 @media (hover: hover) {

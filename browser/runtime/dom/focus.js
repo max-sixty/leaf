@@ -242,13 +242,12 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
-  // Firefox otherwise inherits a pointer arrival's invisible focus through a
-  // keyboard route, including a composer return. Ask the platform to show that
-  // destination; pointer routes keep its own visibility heuristic.
-  const options = {
-    preventScroll: true,
-    ...(!pressLed() && { focusVisible: true }),
-  };
+  // Whether the destination shows its focus follows the input that led here. Left to
+  // guess, the platform carries over the visibility of the focus being left, so a
+  // keyboard route after a press would land unseen in Firefox, as a composer return
+  // does, and a press after a key would land ringed, as on the first reaction of a
+  // list a click opens.
+  const options = { preventScroll: true, focusVisible: !pressLed() };
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
     return placeOn(element, options, itself);

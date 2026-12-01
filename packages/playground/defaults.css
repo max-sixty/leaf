@@ -32,17 +32,14 @@ lf-playground:has(> * > .lf-playground-split) {
 }
 
 /* With an aside, the preview takes two thirds and the rail the third beside it:
- * the aside at its content's height and the instruction under them. The rail is
- * the Layout's track (`data-lf-track`, layouts.css), which keeps it in view while a stage
- * taller than the window scrolls past, bounded to the window and scrolling what it holds.
- * Narrower than 43.5rem, a document's column included, a rail would be too narrow for
- * the controls it holds, so its panes stack: shared controls, stage, instruction. The
- * controls stay above the scrolling stage, leaving at least half the window for it. */
+ * the aside at its content's height and the instruction under them. Narrower than
+ * 43.5rem, a document's column included, a rail would be too narrow for the controls
+ * it holds, so its panes stack: shared controls, stage, instruction. The controls
+ * stay above the scrolling stage, leaving at least half the window for it. */
 .lf-playground-split {
   display: grid;
   gap: var(--lf-sp-4);
   grid-template-columns: minmax(0, 1fr);
-  --lf-track-scroll-behavior: flow;
   --lf-playground-top: var(--lf-top);
 }
 
@@ -95,14 +92,13 @@ lf-playground:has(> * > .lf-playground-split) {
 @container (min-width: 43.5rem) {
   .lf-playground-split:has(> .lf-playground-rail > .lf-playground-controls-region) {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    --lf-track-scroll-behavior: inherit;
   }
 
-  /* Bounded to the window as a track, which then holds its height
-     (`--lf-holds-height`, layouts.css), the rail is one unified card: presets header,
-     scrolling controls body, and docked footer of actions separated by a single rule.
-     The `fr` row shrinks to the rail's bound so the controls scroll inside their pane
-     while the docked actions stay whole at the card's foot. */
+  /* Bounded to the window as a sticky rail, which then holds its height
+     (`--lf-holds-height`), the rail is one unified card: presets header, scrolling
+     controls body, and docked footer of actions separated by a single rule. The `fr`
+     row shrinks to the rail's bound so the controls scroll inside their pane while the
+     docked actions stay whole at the card's foot. */
   .lf-playground-rail:has(> .lf-playground-controls-region) {
     container-name: lf-playground-rail;
     display: grid;
@@ -136,6 +132,25 @@ lf-playground:has(> * > .lf-playground-split) {
     > .lf-playground-actions
     > .lf-playground-submit {
     margin-inline-start: auto;
+  }
+  /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
+     stick the rail below the page's sticky headers and bound it to the window while a
+     taller stage scrolls past, resetting the header offsets for what the rail holds. */
+  @media screen and (min-height: 480px) {
+    @container not style(--lf-track-scroll-behavior: flow) {
+      .lf-playground-rail:has(> .lf-playground-controls-region) {
+        position: sticky;
+        top: calc(var(--lf-playground-top) + var(--lf-sp-4));
+        max-block-size: calc(100dvh - var(--lf-playground-top) - 2 * var(--lf-sp-4));
+        overflow-y: auto;
+        --lf-top: 0px;
+        --lf-top-covered: 0px;
+        --lf-landing-room: 0px;
+        --lf-head-inset: initial;
+        --lf-track-scroll-behavior: flow;
+        --lf-holds-height: 1;
+      }
+    }
   }
   @container lf-playground-rail style(--lf-holds-height: 1) {
     .lf-playground-controls-region > .lf-playground-asides {

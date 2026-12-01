@@ -348,6 +348,24 @@ svg[data-lf-icon] {
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
 }
+/* A dialog or popover card's head holds its title, then any other controls, with Close
+   last. Every chrome dialog and titled popover sets its title in one face, the UI sans
+   at weight 600, as a list's group heading and the floating panel's view title are. */
+.lf-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lf-dialog-title {
+  flex: 1;
+  margin: 0;
+  font: var(--lf-font-title);
+}
+/* Close's ✕, rather than its box, ends where the dialog's words end, as in the
+   floating panel's head (`--lf-symbol-inset`). */
+.lf-dialog-head > .lf-icon-action:last-child {
+  margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+}
 /* The list is an auto popover, in the top layer: open, it stands over everything in
    the thread, the sticky title and reply row included, so its message is never raised
    among the rows to carry it, and closing it hands focus back to where the user opened

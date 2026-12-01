@@ -757,24 +757,6 @@ html[data-lf-draw-mode] {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
-  /* A dialog's head holds its title, then its other controls, with Close last. Every
-     dialog the chrome opens sets its title in one face, the chrome's sans at weight
-     600, as a list's group heading and the floating panel's view title are. Three
-     dialogs set their titles in the browser's bold until they shared this. */
-  .lf-dialog-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .lf-dialog-title {
-    flex: 1;
-    font: var(--lf-font-title);
-  }
-  /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
-     floating panel's head (controls.css, `--lf-symbol-inset`). */
-  .lf-dialog-head > .lf-icon-action:last-child {
-    margin-inline-end: calc(-1 * var(--lf-symbol-inset));
-  }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
      as one (`.lf-row-plain`), so their words share one edge. A row on the user's turn
      stands on the turn's wash, as its margin entry does (controls.css). */

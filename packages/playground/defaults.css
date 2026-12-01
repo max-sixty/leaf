@@ -99,10 +99,10 @@ lf-playground:has(> * > .lf-playground-split) {
   }
 
   /* Bounded to the window as a track, which then holds its height
-     (`--lf-holds-height`, layouts.css), the rail gives up the aside's height first: it
-     scrolls in its pane and the bar of actions stays whole under it, as in a
-     full-height workspace (below). The `fr` row shrinks to the rail's bound, where a
-     row sized to its content ran the bar past it, cut off behind the rail's scroll. */
+     (`--lf-holds-height`, layouts.css), the rail is one unified card: presets header,
+     scrolling controls body, and docked footer of actions separated by a single rule.
+     The `fr` row shrinks to the rail's bound so the controls scroll inside their pane
+     while the docked actions stay whole at the card's foot. */
   .lf-playground-rail:has(> .lf-playground-controls-region) {
     container-name: lf-playground-rail;
     display: grid;
@@ -110,7 +110,32 @@ lf-playground:has(> * > .lf-playground-split) {
     grid-template-rows: minmax(0, 1fr);
     align-content: start;
     align-self: start;
-    gap: var(--lf-sp-4);
+    gap: 0;
+    --lf-ground: var(--lf-card);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-ground);
+  }
+  .lf-playground-rail:has(> .lf-playground-controls-region)
+    > .lf-playground-controls-region {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .lf-playground-rail:has(> .lf-playground-controls-region)
+    > .lf-playground-instruction-region {
+    border-top: 1px solid var(--lf-rule);
+  }
+  .lf-playground-rail:has(> .lf-playground-controls-region)
+    > .lf-playground-instruction-region
+    > .lf-playground-actions {
+    padding: 12px 18px;
+  }
+  .lf-playground-rail:has(> .lf-playground-controls-region)
+    > .lf-playground-instruction-region
+    > .lf-playground-actions
+    > .lf-playground-submit {
+    margin-inline-start: auto;
   }
   @container lf-playground-rail style(--lf-holds-height: 1) {
     .lf-playground-controls-region > .lf-playground-asides {
@@ -211,15 +236,24 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   flex: 1 0 auto;
 }
 
-/* A rail pane is a panel: the card a sidebar page draws each region in, titled in the panel's
- * small capitals. Only a playground draws these regions, so the rules name no scope
- * root: `:scope` would weigh a class, and the presets band's rule below would lose its
- * bottom rule and padding to the generic header's. */
-.lf-playground-controls-region,
-.lf-playground-instruction-region {
+/* The controls pane is a panel: the card a sidebar page draws each region in, titled in
+ * the panel's small capitals. Only a playground draws these regions, so the rules name no
+ * scope root: `:scope` would weigh a class, and the presets band's rule below would lose
+ * its bottom rule and padding to the generic header's. Standalone (without an aside, or
+ * stacked when narrow), the action bar draws no card of its own so a 3-control row never
+ * sits inside an empty full-width box; in a desktop rail with controls it docks into the
+ * rail card above. */
+.lf-playground-controls-region {
   --lf-ground: var(--lf-card);
   border-color: var(--lf-rule);
   background: var(--lf-ground);
+}
+
+.lf-playground-instruction-region {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 
 .lf-playground-controls-region > header {
@@ -294,11 +328,52 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   justify-self: stretch;
   margin-inline-start: calc(-1 * var(--lf-choice-pad));
 }
+:where(.lf-playground-controls-region > .lf-playground-asides > aside fieldset)
+  > .lf-playground-detail-row
+  > label:has(> input:is([type="radio"], [type="checkbox"])) {
+  margin-inline-start: calc(-1 * var(--lf-choice-pad));
+}
+:where(.lf-playground-controls-region > .lf-playground-asides > aside legend):has(
+  > .lf-playground-detail-trigger
+) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.lf-playground-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.lf-playground-detail-row:has(
+  > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea)
+) {
+  align-items: start;
+}
+.lf-playground-detail-row
+  > label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea)) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lf-playground-detail-trigger {
+  --lf-icon-action-face: 1lh;
+  flex: none;
+}
 :where(.lf-playground-controls-region > .lf-playground-asides > aside output) {
   color: var(--lf-muted);
   font: var(--lf-font-code);
 }
 .lf-playground-presets {
+  display: grid;
+  gap: var(--lf-sp-2);
+}
+
+.lf-playground-presets-label {
+  margin: 0;
+}
+
+.lf-playground-presets-list {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -360,7 +435,7 @@ lf-playground-output output {
 
 .lf-playground-actions {
   border-block-start: 0;
-  padding: 12px 18px;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -413,4 +488,52 @@ lf-playground-output output {
   min-block-size: 0;
   padding: 12px 18px 16px;
   overflow-y: auto;
+}
+
+/* Option and group detail popovers (`lf-playground.ts`, `Details`): anchored beside the
+ * rail in the top layer so sweeping down sibling options stays clear of the controls,
+ * falling back below or above centred in the window when narrow screens leave no inline
+ * room. Only the currently open item takes an anchor name, so closed cards cost no
+ * anchor layout. */
+[data-lf-detail-anchor="1"] {
+  anchor-name: --lf-playground-detail;
+}
+
+@position-try --lf-playground-detail-below {
+  position-area: block-end span-all;
+  margin: var(--lf-sp-2) auto;
+}
+
+@position-try --lf-playground-detail-above {
+  position-area: block-start span-all;
+  margin: var(--lf-sp-2) auto;
+}
+
+.lf-playground-detail:popover-open {
+  --lf-block-frame: 1;
+  position: fixed;
+  position-anchor: --lf-playground-detail;
+  position-visibility: var(--lf-anchor-visible);
+  inset: auto;
+  position-area: inline-start span-block-end;
+  position-try-fallbacks:
+    flip-inline, --lf-playground-detail-below, --lf-playground-detail-above;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(16rem, calc(100vw - 24px));
+  max-width: min(22rem, calc(100vw - 24px));
+  max-height: min(28rem, calc(100dvh - 24px));
+  /* Clear the rail card's 18px horizontal padding so the popover stands outside its border. */
+  margin: 0 calc(18px + var(--lf-sp-2));
+  padding: 12px 14px;
+  overflow-y: auto;
+  font: var(--lf-font-widget);
+}
+
+.lf-playground-detail-head {
+  margin-block-end: var(--lf-sp-2);
+}
+
+.lf-playground-detail:not([data-lf-pinned="true"]) > .lf-playground-detail-head > .lf-playground-detail-close {
+  display: none;
 }

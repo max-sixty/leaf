@@ -103,18 +103,59 @@ const stages = new WeakMap();
 /** @param {Element} host @param {(box: HTMLDivElement) => boolean} place */
 export const stagesFailure = (host, place) => stages.set(host, place);
 
+/** @typedef {{
+ *   box: HTMLDivElement,
+ *   message: string,
+ *   source: string,
+ *   placer: ((box: HTMLDivElement) => boolean) | null,
+ *   parent: Node | null,
+ * }} ShownFailure */
+/** @type {WeakMap<Element, ShownFailure>} */
+const shown = new WeakMap();
+
+/** Whether `prior`'s box still stands where `showFailure` placed it.
+ * @param {Element} el @param {ShownFailure} prior */
+const stillShown = (el, prior) => {
+  if (!prior.parent || prior.box.parentNode !== prior.parent) return false;
+  return prior.placer ? true : el.childNodes.length === 1;
+};
+
 /** Show `err` where `el` stands, with `source` beneath it when given, and dispatch
- * nothing.
+ * nothing. Repeating the same failure while its box still stands leaves the box in
+ * place so a re-running failure does not produce unchanged DOM writes.
  * @param {Element} el @param {unknown} err @param {string} [source] */
 export function showFailure(el, err, source) {
+  const message = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
+  const detail = source || "";
+  const placer = placers.get(el) ?? null;
+  const stage = stages.get(el) ?? null;
+  const prior = shown.get(el);
+  if (
+    prior &&
+    prior.message === message &&
+    prior.source === detail &&
+    prior.placer === (placer ?? stage) &&
+    stillShown(el, prior)
+  )
+    return;
   const box = document.createElement("div");
   box.className = "lf-error";
-  box.textContent = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
-  if (source) {
+  box.textContent = message;
+  if (detail) {
     const pre = document.createElement("pre");
-    pre.textContent = source;
+    pre.textContent = detail;
     box.append(pre);
   }
-  if (placers.get(el)?.(box) || stages.get(el)?.(box)) return;
-  el.replaceChildren(box);
+  const placedBy = placer?.(box)
+    ? placer
+    : stage?.(box)
+      ? stage
+      : (el.replaceChildren(box), null);
+  shown.set(el, {
+    box,
+    message,
+    source: detail,
+    placer: placedBy,
+    parent: box.parentNode,
+  });
 }

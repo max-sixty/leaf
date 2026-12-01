@@ -886,22 +886,9 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """\
-import { placesFailure } from "/runtime/lib/failure.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 customElements.define("lf-trial", class extends HTMLElement {
-  #box = null;
   connectedCallback() {
-    if (once(this)) {
-      placesFailure(this, (box) => {
-        if (this.#box?.parentNode === this && this.#box.textContent === box.textContent)
-          return true;
-        this.#box?.remove();
-        this.#box = box;
-        this.append(box);
-        return true;
-      });
-    }
     this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
   }
   set state(_state) { throw new Error("trial replay broke"); }

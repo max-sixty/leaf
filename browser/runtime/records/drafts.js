@@ -665,7 +665,7 @@ function heardWrite(
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
 // draft is about. Threads lists the drafts under Drafts (`draftsReading`;
-// panel/floating-panel.js, `draftsListing`), and a press on a row or Resume writing brings the
+// panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move only

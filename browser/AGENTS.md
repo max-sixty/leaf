@@ -114,7 +114,7 @@ rule draws at once is drawn.
   scrolls glides to its end (`records/thread/thread-card.js`) and one that grows carries its
   parts (`dom/box-motion.js`).
   Check: `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
-  and `threadsListing` in `panel/floating-panel.js` for the rows of Threads.
+  and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** The browser's
   scroll anchoring holds it while content above changes height, so a render keeps the
   nodes it doesn't change, as a revision's patch, a widget whose module declares `lfPatch`

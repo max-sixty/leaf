@@ -1,5 +1,6 @@
 /* Shared route types, opening-record state, and view constants for the floating panel
-   (`floating-panel.js`, `box-motion-controller.ts`, `menu-controller.ts`). */
+   and its controllers (`floating-panel.js`, `box-motion-controller.ts`,
+   `menu-controller.ts`, `threads-controller.ts`, `queue-controller.ts`). */
 import type { Command } from "../dom/keyboard/bindings.js";
 import type {
   NominationParts,

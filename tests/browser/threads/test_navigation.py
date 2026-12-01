@@ -468,7 +468,15 @@ def test_forward_to_a_decision_in_a_message_returns_to_the_decision(
     expect(decision).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
-    expect(decision).not_to_be_focused()
+    # Back may close the card on its way to the earlier stop, taking the choice with
+    # it, so read focus from the document rather than from the choice.
+    page.wait_for_function(
+        """() => {
+          for (let at = document.activeElement; at; at = at.shadowRoot?.activeElement)
+            if (at.closest('#budget-pick')) return false;
+          return true;
+        }"""
+    )
     page.wait_for_function("navigation.transition === null")
     page.go_forward()
     expect(decision).to_be_focused()

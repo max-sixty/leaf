@@ -216,21 +216,18 @@ test("a queue's row says whose turn its question is, on its line or in its name"
     waiting: true,
     description: "To answer, 1 of 3 answered",
   });
-  // An anchored thread waiting on the user marks the row On Me even without a widget,
-  // and on a panel with widgets is counted with them in `asked` via `readObligations`.
+  // An anchored thread waiting on the user marks the row On Me without shifting widget
+  // answer progress or hiding an existing widget answer label.
   assert.deepEqual(pick(facts({ onMe: true })), {
     answer: "",
     waiting: true,
     description: "To answer",
   });
-  assert.deepEqual(
-    pick(facts({ asked: asked({ total: 2, open: 1, onUser: 1 }), onMe: true })),
-    {
-      answer: "",
-      waiting: true,
-      description: "To answer, 1 of 2 answered",
-    },
-  );
+  assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), onMe: true })), {
+    answer: "Alpha",
+    waiting: true,
+    description: "To answer",
+  });
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }), onMe: true })), {
     answer: "",
     waiting: true,

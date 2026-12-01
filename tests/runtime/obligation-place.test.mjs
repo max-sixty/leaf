@@ -9,7 +9,7 @@ import {
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread } from "../served.mjs";
+import { servedObligationRow, servedState, servedThread } from "../served.mjs";
 
 test("shared context keeps placement and containment specific to each obligation", () => {
   document.body.innerHTML =
@@ -168,14 +168,40 @@ test("a region holds the live widget obligations whose source is it or stands un
   }
 });
 
-// The page's published obligations (and optional threads), as the server serves them.
-/** @param {readonly object[]} obligations @param {readonly object[]} [threads] */
-function publish(obligations, threads = []) {
+// The page's published obligations (and optional threads / on_user queue rows), as the
+// server serves them. When `onUser` is omitted, each live `next_actor === "user"`
+// obligation gets its own queue row.
+/** @param {readonly any[]} obligations @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
+function publish(obligations, threads = [], onUser) {
+  const rows =
+    onUser ??
+    obligations
+      .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
+      .map((item) =>
+        servedObligationRow(item, {
+          kind: item.source.kind,
+          owner: "user",
+          subject:
+            item.source.kind === "update"
+              ? item.source.subject
+              : item.thread
+                ? { kind: "thread", id: item.thread }
+                : { kind: "widget", id: item.source.id },
+        }),
+      );
   applicationState.identify(1);
   assert.ok(
     applicationState.adopt(
       servedState({
-        browser: { views: { 1: { obligations, thread: { threads } } } },
+        browser: {
+          views: {
+            1: {
+              obligations,
+              queues: { on_user: rows },
+              thread: { threads },
+            },
+          },
+        },
       }),
       {
         ...applicationState.read().document,
@@ -380,11 +406,15 @@ test("whether a region asks the user is read from the captured widgets, not its 
   assert.equal(searched, 0);
 });
 
-test("a region holds open anchored On Me threads and widget resends, and drops them once answered", () => {
+test("a region keeps widget progress in all and actionable On Me rows in user", () => {
   document.body.innerHTML =
     '<section id="prose"><p id="prose-p">Check the window.</p></section>' +
     '<section id="mixed"><div id="keep"></div><p id="mixed-p">Follow-up.</p></section>' +
-    '<section id="resend"><div id="stuck"></div></section>' +
+    '<section id="joined"><div id="ask"></div></section>' +
+    '<section id="two-widgets"><p id="two-p">Pick both.</p></section>' +
+    '<section id="quoted"><div><p id="q-one">First paragraph.</p></div>' +
+    '<div id="q-tab"><p id="q-two">Unique quoted sentence here.</p></div></section>' +
+    '<section id="resend"><div id="stuck"></div><p id="resend-p">Retry thread.</p></section>' +
     '<section id="quiet"><p id="quiet-p">Notes.</p></section>';
   const messageItem = (id, thread, next_actor = "user", state = "waiting") => ({
     id: `message:${id}`,
@@ -399,10 +429,10 @@ test("a region holds open anchored On Me threads and widget resends, and drops t
     reason: null,
     outcome: state === "done" ? "done" : null,
   });
-  const resendItem = (id, widget) => ({
+  const resendItem = (id, subject, thread = null) => ({
     id: `update:${id}`,
-    source: { kind: "update", id, subject: { kind: "widget", id: widget } },
-    thread: null,
+    source: { kind: "update", id, subject },
+    thread,
     message: null,
     prompt: { text: null, target: null },
     answer: null,
@@ -412,7 +442,7 @@ test("a region holds open anchored On Me threads and widget resends, and drops t
     reason: "failed",
     outcome: null,
   });
-  const thread = (id, section, attention, resolved = null) =>
+  const thread = (id, anchor, attention, resolved = null) =>
     servedThread(
       [
         {
@@ -422,49 +452,122 @@ test("a region holds open anchored On Me threads and widget resends, and drops t
           agent: "Claude",
           revision: 1,
           text: "Reply?",
-          anchor: section ? { section } : null,
+          anchor,
         },
       ],
-      { anchor: section ? { section } : null, attention, resolved },
+      { anchor, attention, resolved },
     );
+  const proseMsg = messageItem("e-prose", "t-prose");
+  const keepWidget = served("keep", { next_actor: null, state: "done" });
+  const mixedMsg = messageItem("e-mixed", "t-mixed");
+  const joinedWidget = served("ask");
+  const joinedMsg = messageItem("e-joined", "t-joined");
+  const tw1 = served("tw-1", { thread: "t-two" });
+  const tw2 = served("tw-2", { thread: "t-two" });
+  const quotedBroader = messageItem("e-q-broad", "t-q-broad");
+  const quotedOnly = messageItem("e-q-only", "t-q-only");
+  const widgetResend = resendItem("u-stuck", { kind: "widget", id: "stuck" });
+  const threadResend = resendItem(
+    "u-thread",
+    { kind: "thread", id: "t-resend" },
+    "t-resend",
+  );
+  const agentMsg = messageItem("e-agent", "t-agent", "agent", "waiting");
+  const unanchoredMsg = messageItem("e-unanchored", "t-unanchored");
+  const row = (item, also = []) =>
+    servedObligationRow(item, {
+      kind: item.source.kind,
+      owner: "user",
+      subject:
+        item.source.kind === "update"
+          ? item.source.subject
+          : item.thread
+            ? { kind: "thread", id: item.thread }
+            : { kind: "widget", id: item.source.id },
+      also,
+    });
   publish(
     [
-      messageItem("e-prose", "t-prose"),
-      served("keep", { next_actor: null, state: "done" }),
-      messageItem("e-mixed", "t-mixed"),
-      resendItem("u-stuck", "stuck"),
-      messageItem("e-agent", "t-agent", "agent", "waiting"),
-      messageItem("e-resolved", "t-resolved", "user", "waiting"),
-      messageItem("e-unanchored", "t-unanchored", "user", "waiting"),
+      proseMsg,
+      keepWidget,
+      mixedMsg,
+      joinedWidget,
+      joinedMsg,
+      tw1,
+      tw2,
+      quotedBroader,
+      quotedOnly,
+      widgetResend,
+      threadResend,
+      agentMsg,
+      unanchoredMsg,
     ],
     [
-      thread("t-prose", "prose-p", "message:e-prose"),
-      thread("t-mixed", "mixed-p", "message:e-mixed"),
-      thread("t-agent", "quiet-p", "message:e-agent"),
-      thread("t-resolved", "quiet-p", "message:e-resolved", { event: "r1" }),
-      thread("t-unanchored", null, "message:e-unanchored"),
+      thread("t-prose", { section: "prose-p" }, proseMsg.id),
+      thread("t-mixed", { section: "mixed-p" }, mixedMsg.id),
+      thread("t-joined", { section: "ask" }, joinedMsg.id),
+      thread("t-two", { section: "two-p" }, tw1.id),
+      thread(
+        "t-q-broad",
+        { section: "quoted", quote: "Unique quoted sentence here." },
+        quotedBroader.id,
+      ),
+      thread("t-q-only", { quote: "Unique quoted sentence here." }, quotedOnly.id),
+      thread("t-resend", { section: "resend-p" }, threadResend.id),
+      thread("t-agent", { section: "quiet-p" }, agentMsg.id),
+      thread("t-unanchored", null, unanchoredMsg.id),
+    ],
+    [
+      row(proseMsg),
+      row(mixedMsg),
+      // Server groups a question about an unanswered page widget via `also`: 1 row.
+      row(joinedWidget, [joinedMsg.id]),
+      // Server keeps two independent widgets in one anchored thread as 2 rows.
+      row(tw1),
+      row(tw2),
+      row(quotedBroader),
+      row(quotedOnly),
+      row(widgetResend),
+      row(threadResend),
+      row(unanchoredMsg),
     ],
   );
-  const ids = (/** @type {string} */ region) =>
+  const allIds = (/** @type {string} */ region) =>
     readObligations(document.getElementById(region)).all.map((item) => item.id);
+  const userIds = (/** @type {string} */ region) =>
+    readObligations(document.getElementById(region)).user.map((item) => item.id);
   try {
-    assert.deepEqual(ids("prose"), ["message:e-prose"]);
-    assert.deepEqual(ids("mixed"), ["widget:keep", "message:e-mixed"]);
-    assert.deepEqual(ids("resend"), ["update:u-stuck"]);
-    assert.deepEqual(ids("quiet"), []);
+    // Widget progress in `.all` stays stable; conversational On Me rows live in `.user`.
+    assert.deepEqual(allIds("prose"), []);
+    assert.deepEqual(userIds("prose"), ["message:e-prose"]);
+    assert.deepEqual(allIds("mixed"), ["widget:keep"]);
+    assert.deepEqual(userIds("mixed"), ["message:e-mixed"]);
+    // Joined widget+question counts once; two independent thread widgets count twice.
+    assert.deepEqual(userIds("joined"), ["widget:ask"]);
+    assert.deepEqual(userIds("two-widgets"), ["widget:tw-1", "widget:tw-2"]);
+    // Quoted threads (with broader enclosing section or no section) resolve to the
+    // exact quoted paragraph's region.
+    assert.deepEqual(userIds("q-tab"), ["message:e-q-broad", "message:e-q-only"]);
+    // Both page-widget and anchored-thread failed-update resends land in their region.
+    assert.deepEqual(userIds("resend"), ["update:u-stuck", "update:u-thread"]);
+    assert.deepEqual(userIds("quiet"), []);
 
-    // Once the anchored thread is answered, it leaves its region while the answered
-    // widget stays.
+    // Once answered, threads leave `.user` while answered widgets remain in `.all`.
     publish(
       [
         messageItem("e-prose", "t-prose", null, "done"),
-        served("keep", { next_actor: null, state: "done" }),
+        keepWidget,
         messageItem("e-mixed", "t-mixed", null, "done"),
       ],
-      [thread("t-prose", "prose-p", null), thread("t-mixed", "mixed-p", null)],
+      [
+        thread("t-prose", { section: "prose-p" }, null),
+        thread("t-mixed", { section: "mixed-p" }, null),
+      ],
+      [],
     );
-    assert.deepEqual(ids("prose"), []);
-    assert.deepEqual(ids("mixed"), ["widget:keep"]);
+    assert.deepEqual(userIds("prose"), []);
+    assert.deepEqual(allIds("mixed"), ["widget:keep"]);
+    assert.deepEqual(userIds("mixed"), []);
   } finally {
     document.body.replaceChildren();
   }

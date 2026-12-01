@@ -180,36 +180,16 @@ test("a thread about a whole question or card counts in the row of the heading t
   );
 });
 
-test("an anchored thread waiting on the user counts as On Me rather than a thread", () => {
-  assert.deepEqual(
-    marked(
-      `<h1>Plan</h1>
-      <h2>Ask</h2><p id="ask-p">Question in words.</p>
-      <h2>Mixed</h2><p id="mixed-p">Both kinds.</p>
-      <h2>Agent</h2><p id="agent-p">Waiting on agent.</p>
-      <h2>Done</h2><p id="done-p">Resolved.</p>`,
-      {
-        threads: [
-          { id: "ask-p", nextActor: "user" },
-          { id: "mixed-p", nextActor: "user" },
-          { id: "mixed-p", nextActor: null },
-          { id: "agent-p", nextActor: "agent" },
-          { id: "done-p", resolved: true, nextActor: "user" },
-        ],
-      },
-    ),
-    {
-      Ask: { threads: 0, onMe: 1, changes: 0 },
-      Mixed: { threads: 1, onMe: 1, changes: 0 },
-      Agent: { threads: 1, onMe: 0, changes: 0 },
-    },
-  );
-});
-
-test("an inline anchored thread widget is counted once, and a widget resend counts as On Me", () => {
+test("On Me counts come from grouped queue rows while ordinary open threads count as threads", () => {
   document.body.innerHTML =
     '<aside><lf-toc id="contents"></lf-toc></aside><main>' +
-    '<h1>Plan</h1><h2>Inline</h2><p id="inline-p">Context.</p><lf-options id="inline-w"></lf-options>' +
+    "<h1>Plan</h1>" +
+    '<h2>Ask</h2><p id="ask-p">Question in words.</p>' +
+    '<h2>Joined</h2><lf-options id="join-w"></lf-options>' +
+    '<h2>Two widgets</h2><p id="two-p">Two asks in one thread.</p>' +
+    '<h2>Inline</h2><p id="inline-p">Context.</p><lf-options id="inline-w"></lf-options>' +
+    '<h2>Mixed</h2><p id="mixed-p">Both kinds.</p>' +
+    '<h2>Agent</h2><p id="agent-p">Waiting on agent.</p>' +
     '<h2>Resend</h2><lf-options id="stuck-w"></lf-options></main>';
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
   const { main, sections } = readOutline(
@@ -219,17 +199,66 @@ test("an inline anchored thread widget is counted once, and a widget resend coun
   const marks = sectionMarks(/** @type {Element} */ (main), sections, {
     threads: [
       {
+        id: "t-ask",
+        resolved: null,
+        anchor: { section: "ask-p" },
+        attention: { id: "message:e-ask", next_actor: "user" },
+      },
+      {
+        id: "t-join",
+        resolved: null,
+        anchor: { section: "join-w" },
+        attention: { id: "message:e-join", next_actor: "user" },
+      },
+      {
+        id: "t-two",
+        resolved: null,
+        anchor: { section: "two-p" },
+        attention: { id: "widget:tw-1", next_actor: "user" },
+      },
+      {
         id: "t-inline",
         resolved: null,
         anchor: { section: "inline-p" },
         attention: { id: "widget:inline-w", next_actor: "user" },
       },
+      {
+        id: "t-mixed-ask",
+        resolved: null,
+        anchor: { section: "mixed-p" },
+        attention: { id: "message:e-mixed", next_actor: "user" },
+      },
+      {
+        id: "t-mixed-fyi",
+        resolved: null,
+        anchor: { section: "mixed-p" },
+        attention: null,
+      },
+      {
+        id: "t-agent",
+        resolved: null,
+        anchor: { section: "agent-p" },
+        attention: { id: "message:e-agent", next_actor: "agent" },
+      },
     ],
     onMe: [
+      {
+        id: "message:e-ask",
+        thread: "t-ask",
+        source: { kind: "message", id: "e-ask" },
+      },
+      { id: "widget:join-w", thread: null, source: { kind: "widget", id: "join-w" } },
+      { id: "widget:tw-1", thread: "t-two", source: { kind: "widget", id: "tw-1" } },
+      { id: "widget:tw-2", thread: "t-two", source: { kind: "widget", id: "tw-2" } },
       {
         id: "widget:inline-w",
         thread: "t-inline",
         source: { kind: "widget", id: "inline-w" },
+      },
+      {
+        id: "message:e-mixed",
+        thread: "t-mixed-ask",
+        source: { kind: "message", id: "e-mixed" },
       },
       {
         id: "update:u-stuck",
@@ -248,7 +277,12 @@ test("an inline anchored thread widget is counted once, and a widget resend coun
       [...marks].map(([heading, held]) => [heading?.textContent ?? "", held]),
     ),
     {
+      Ask: { threads: 0, onMe: 1, changes: 0 },
+      Joined: { threads: 0, onMe: 1, changes: 0 },
+      "Two widgets": { threads: 0, onMe: 2, changes: 0 },
       Inline: { threads: 0, onMe: 1, changes: 0 },
+      Mixed: { threads: 1, onMe: 1, changes: 0 },
+      Agent: { threads: 1, onMe: 0, changes: 0 },
       Resend: { threads: 0, onMe: 1, changes: 0 },
     },
   );

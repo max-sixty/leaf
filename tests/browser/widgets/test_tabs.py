@@ -1944,13 +1944,25 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tabs.nth(0)).to_have_accessible_description("To answer")
 
     expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
-    expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("")
-    expect(tabs.nth(1)).to_have_accessible_description("To answer, 1 of 2 answered")
+    expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
+    expect(tabs.nth(1)).to_have_accessible_description("To answer")
 
     expect(tabs.nth(2).locator(".lf-tab-on-me")).to_have_count(0)
 
-    # Next On Me steps to the anchored On Me thread inside the region.
+    # Next On Me steps to the first anchored On Me thread; clicking again steps on to
+    # the second thread in another tab, and closing + tabbing back to Next On Me wraps
+    # to the first rather than revisiting the same thread.
     next_on_me.click()
+    expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
+    next_on_me.click()
+    expect(page.locator('[data-lf-thread="tab-plus-ask"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    for _ in range(12):
+        if next_on_me.evaluate("el => el === document.activeElement"):
+            break
+        page.keyboard.press("Shift+Tab")
+    expect(next_on_me).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
 
     append_command(

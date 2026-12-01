@@ -12,14 +12,12 @@
  * the start row. Items outside the document the outline covers count nowhere, and one
  * inside a widget's shadow tree stands where its host does.
  *
- * On Me is a higher level than threads. On Me items are the open obligations waiting on
- * the user that the outline's document holds (`readObligations(region).user`), including
- * widget obligations at their widgets, page-widget resends at their widgets, and open
- * anchored threads waiting on the user (`attention.next_actor === "user"`) at the element
- * each thread's anchor names. Remaining open anchored threads count as threads, as a
- * heading's link preview places them; once an On Me thread is answered while staying
- * open, it drops from On Me to a thread. An anchored thread rendered inline inside the
- * document is counted once, never twice. A change counts
+ * On Me is a higher level than threads. On Me items are the actionable On Me queue rows
+ * that the outline's document holds (`readObligations(region).user`), each counted once
+ * where its widget, anchored thread, or resend subject stands, matching the panel badge
+ * and On Me walk. Remaining open anchored threads (those whose `attention?.next_actor` is
+ * not `"user"`) count as threads; once an On Me thread is answered while staying open, it
+ * leaves `onMe` and counts as a thread. A change counts
  * once in each section its blocks stand in, and a removal in the section it was taken from,
  * by where its gap stands: a paragraph taken from a section's end, whose gap stands
  * before the next section's heading, counts in the section that held it.
@@ -106,30 +104,32 @@ export function sectionMarks(
     marks.set(row.heading, held);
   };
 
-  const countedThreads = new Set        ();
-  const countedObligations = new Set        ();
+  const threadAnchors = new Map                ();
   for (const thread of threads) {
     const section = thread.resolved ? null : thread.anchor?.section;
-    const element = section ? elementById(section, scope) : null;
-    if (!element || !under(element, scope)) continue;
-    const waiting = thread.attention?.next_actor === "user";
-    count(rowFor(element), waiting ? "onMe" : "threads");
-    if (waiting) {
-      if (thread.id) countedThreads.add(thread.id);
-      if (thread.attention?.id) countedObligations.add(thread.attention.id);
-    }
+    if (thread.id && section) threadAnchors.set(thread.id, section);
+    if (!section || thread.attention?.next_actor === "user") continue;
+    const element = elementById(section, scope);
+    if (element && under(element, scope)) count(rowFor(element), "threads");
   }
   for (const item of onMe) {
-    if (item.id && countedObligations.has(item.id)) continue;
-    if (item.thread && countedThreads.has(item.thread)) continue;
-    const id =
+    const direct =
       item.source.kind === "update"
         ? item.source.subject?.kind === "widget" ||
           item.source.subject?.kind === "element"
           ? item.source.subject.id
           : null
-        : item.source.id;
-    const element = id ? elementById(id, scope) : null;
+        : item.source.kind === "widget" || item.source.kind === undefined
+          ? item.source.id
+          : null;
+    const mounted = direct ? elementById(direct, scope) : null;
+    const anchor = item.thread ? threadAnchors.get(item.thread) : null;
+    const element =
+      mounted && under(mounted, scope)
+        ? mounted
+        : anchor
+          ? elementById(anchor, scope)
+          : null;
     if (element && under(element, scope)) count(rowFor(element), "onMe");
   }
   for (const change of changes) {

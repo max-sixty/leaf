@@ -64,10 +64,7 @@ export const fieldOf = (host         )                     =>
 // Read at a press, never as an input: an input reading it would draw every option on
 // the page again whenever any obligation moved, each searching all of them.
 const groupThread = (host         )                =>
-  readObligations(host).all.find(
-    (item) =>
-      item.source.kind === "widget" && item.source.id === host.id && item.thread,
-  )?.thread ?? null;
+  (host.id && readObligations().byId.get(`widget:${host.id}`)?.thread) || null;
 
 const OptionMessage = UiSchema.TaggedEnum({ PressedReply: {} });
 

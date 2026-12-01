@@ -68,7 +68,10 @@ import type { OpenPrimary } from "../records/thread/destination.js";
 import type { PageMapCommands } from "../features/annotation-inventory.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ViewOutlets } from "../records/thread/thread-card.js";
-import type { ThreadPlacements } from "../records/thread/placement.js";
+import {
+  setThreadPlacedAt,
+  type ThreadPlacements,
+} from "../records/thread/placement.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { Anchor, ContentVersion } from "../../types/domain.js";
 import type { createVersionController } from "../features/version.js";
@@ -144,7 +147,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   activeActionAnchor: ThreadPresentationOptions["activeActionAnchor"];
   targetPickerOpen: () => boolean;
   anchorPlacement: ThreadPresentationOptions["anchorPlacement"] &
-    Pick<ThreadPlacements, "savedAt">;
+    Pick<ThreadPlacements, "savedAt" | "tracks">;
   anchorPaint: ThreadPresentationOptions["anchorPaint"] &
     Pick<MarginProjectionOptions, "marksFor">;
   anchorControls: ThreadPresentationOptions["anchorControls"];
@@ -420,6 +423,14 @@ function createApplication<Overlay extends MarginOverlay>(
     registerSurface: dependencies.registerReactSurface,
     actions: threadActions,
   };
+  setThreadPlacedAt(
+    dependencies.anchorPlacement.tracks
+      ? {
+          placedAt: dependencies.anchorPlacement.placedAt,
+          tracks: dependencies.anchorPlacement.tracks,
+        }
+      : null,
+  );
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

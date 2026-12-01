@@ -7,17 +7,17 @@
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
    a place has no name of its own. */
+import { signal } from "/vendor/signals-core.js";
 import {
   addressableLabel,
   ownNaming,
   titlingHeading,
 } from "../../readings/addressable-names.js";
 import { addressableWord } from "../../lib/element-word.js";
-import { sectionOf } from "../../readings/anchor-resolution.js";
+import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
-  elementById,
   generatedOver,
   headed,
   HEADING,
@@ -25,14 +25,16 @@ import {
   inPage,
   leafSurface,
   pageDocument,
+  pageReadingVersion,
+  settledAway,
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
+import { tick } from "../../state/version-signal.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { upFrom } from "../../lib/shadow-tree.js";
-import { threadState } from "./state.js";
+import { composedParentNode, upFrom } from "../../lib/shadow-tree.js";
+import { readThreads as readPageThreads } from "./state.js";
 import { threadAttention } from "./workflow.js";
 import { kept } from "../../state/kept.js";
-
 
 
 
@@ -96,6 +98,10 @@ import { kept } from "../../state/kept.js";
 
 
 
+const pagePlace = (place                            )                 =>
+  place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
+
+
 
 
 
@@ -104,10 +110,103 @@ import { kept } from "../../state/kept.js";
 export const threadPlace = (
   t                                                                  ,
   placedAt          ,
-) => {
-  const place = placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null);
-  return place?.isConnected && !leafSurface(place) ? place : null;
-};
+) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
+
+
+
+
+
+// The mounted application's incremental anchor-placement index, wired once on boot by
+// `host/application.js`. Regional readings (`readThreads(region)`, `readObligations(region)`)
+// consult it so every consumer shares one quote-indexed placement owner rather than
+// re-resolving quotes or falling back to raw `anchor.section`.
+let currentSource                               = null;
+const placedAtSource = signal(0);
+export function setThreadPlacedAt(source                              ) {
+  currentSource = source;
+  tick(placedAtSource);
+}
+
+/** Where a thread stands on the authored page: the incremental anchor-placement owner's
+ *  resolved element first, falling back to `resolveAnchor` (before the first placement
+ *  read or in standalone tests without a mounted app) and finally `sectionOf`, excluding
+ *  Leaf's own surfaces and settled-away suggestion slots. */
+export function resolveThreadPlace(
+  thread
+
+
+               ,
+)                 {
+  if (!thread?.anchor) return null;
+  placedAtSource.value;
+  if (currentSource) {
+    const placed = currentSource.placedAt(thread.id);
+    if (placed) return pagePlace(placed.place);
+    if (currentSource.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
+  }
+  return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
+}
+
+
+
+
+const NO_THREADS                    = Object.freeze([]);
+const NO_PLACES                               = new Map();
+const EMPTY_REGION_THREADS = Object.freeze({
+  threads: NO_THREADS,
+  places: NO_PLACES,
+});
+
+// Every placed thread filed once under each ancestor of its resolved element, keyed on
+// the thread collection, placement version, and authored page structure (`kept`), so
+// regional reads pay O(1) and refresh when a subtree holding a placed thread moves.
+const filedThreads = kept(() => {
+  pageReadingVersion();
+  const byRegion = new Map                                                           ();
+  for (const thread of readPageThreads().threads) {
+    const place = resolveThreadPlace(thread);
+    if (!place) continue;
+    for (let node              = place; node; node = composedParentNode(node)) {
+      let held = byRegion.get(node);
+      if (!held) {
+        held = { threads: [], places: new Map() };
+        byRegion.set(node, held);
+      }
+      held.threads.push(thread);
+      held.places.set(thread.id, place);
+    }
+  }
+  const frozen = new Map
+
+
+
+
+
+   ();
+  for (const [node, held] of byRegion)
+    frozen.set(
+      node,
+      Object.freeze({ threads: Object.freeze(held.threads), places: held.places }),
+    );
+  return frozen;
+});
+
+
+
+/** The page's threads, or those whose resolved anchor stands inside `region`, with each
+ *  thread's resolved element in `places`. */
+export function readThreads(
+  region       ,
+)                                                     {
+  const page = readPageThreads();
+  if (region === undefined) return page;
+  const held = filedThreads().get(region) ?? EMPTY_REGION_THREADS;
+  return {
+    phase: page.phase,
+    threads: held.threads,
+    places: held.places,
+  };
+}
 
 // A document's own outline: the page's, or a message's markup, which is outlined as the
 // page is. Read off the headings the author wrote rather than off <section> nesting,
@@ -235,7 +334,8 @@ export function partTrail(node         )            {
 // turns are said in; and the page's reading, since an anchor names an element of the
 // page.
 const gatherConversations = kept(() => {
-  const { collection, bySection } = threadState();
+  pageReadingVersion();
+  const { threads } = readPageThreads();
   const agent = agentName();
   const inside = new Map                        ();
   const headed = new Map                        ();
@@ -249,16 +349,14 @@ const gatherConversations = kept(() => {
         : these,
     );
   };
-  for (const [id, positions] of bySection) {
-    const element = elementById(id);
+  for (const thread of threads) {
+    if (thread.resolved) continue;
+    const element = resolveThreadPlace(thread);
     if (!element || !inPage(element)) continue;
-    const threads = positions.flatMap((at) => collection.threads[at] ?? []);
+    const attention = threadAttention(thread, agent);
     const these = {
-      threads: threads.length,
-      turn:
-        threads
-          .map((thread) => threadAttention(thread, agent))
-          .find((attention) => attention?.turn === "user") ?? null,
+      threads: 1,
+      turn: attention?.turn === "user" ? attention : null,
     };
     for (let at = element                  ; at; at = upFrom(at))
       add(inside, at, these);

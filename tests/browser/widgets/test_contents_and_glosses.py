@@ -1748,6 +1748,76 @@ def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serv
     ]
 
 
+def test_quoted_on_me_threads_mark_their_exact_subsection_in_contents(browser, serve):
+    """Both a broader-section quoted thread and a quote-only thread land under the
+    exact subsection holding their quoted paragraph in `lf-toc`, and stay on that
+    subsection when answered and downgraded from On Me to ordinary threads."""
+    quote = "The canary runs for twenty minutes before promotion."
+    source = leaf_page(
+        "quoted on me contents",
+        '<header><h1>Deploy guide</h1></header><aside id="rail"><div class="layout-track">'
+        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<section id="outer"><h2>Outer</h2><p>Overview text.</p>'
+        f'<section id="inner"><h3>Inner</h3><p>{quote}</p></section>'
+        "</section></div>",
+        layout="sidebar",
+    )
+    events = [
+        {
+            "id": "broad-quote-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "outer", "quote": quote},
+            "obligation": True,
+            "text": "Keep twenty minutes?",
+        },
+        {
+            "id": "quote-only-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"quote": quote},
+            "obligation": True,
+            "text": "Should promotion be automatic?",
+        },
+    ]
+    page = open_page(clocked(browser), serve(source, events=events))
+    resized(page, 1440, 900)
+    toc = page.locator("lf-toc")
+    inner = toc.locator("li", has_text="Inner")
+    expect(inner).to_have_attribute("data-lf-toc-mark", "on-me")
+    assert toc.evaluate(ROW_MARKS) == {"Inner": "on-me"}
+    assert preview_parts(toc.get_by_role("link", name="Inner"), route="focus") == [
+        "2 waiting on me"
+    ]
+
+    for parent, text in [
+        ("broad-quote-ask", "Twenty minutes is right."),
+        ("quote-only-ask", "Manual promotion."),
+    ]:
+        append_command(
+            serve.page_dir,
+            {
+                "id": f"{parent}-reply",
+                "kind": "reply",
+                "author": "user",
+                "parent": parent,
+                "revision": 1,
+                "text": text,
+            },
+        )
+    told(page)
+    expect(inner).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == {"Inner": "thread"}
+    page.keyboard.press("Escape")
+    assert preview_parts(toc.get_by_role("link", name="Inner"), route="focus") == [
+        "2 threads"
+    ]
+
+
 def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, serve):
     """The explanation is a glance, not a mouse-only tooltip: the phrase previews it to
     a resting pointer and to Tab, which reaches its Explain control, in the face every

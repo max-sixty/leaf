@@ -13,11 +13,13 @@
  * inside a widget's shadow tree stands where its host does.
  *
  * On Me is a higher level than threads. On Me items are the actionable On Me queue rows
- * that the outline's document holds (`readObligations(region).user`), each counted once
- * where its widget, anchored thread, or resend subject stands, matching the panel badge
- * and On Me walk. Remaining open anchored threads (those whose `attention?.next_actor` is
- * not `"user"`) count as threads; once an On Me thread is answered while staying open, it
- * leaves `onMe` and counts as a thread. A change counts
+ * that the outline's document holds (`readObligations(scope)`), each placed at the
+ * element the runtime already resolved in `places`, matching the panel badge and On Me
+ * walk (including quote-only and broader-section quoted threads). Remaining open
+ * anchored threads from `readThreads(scope)` (those whose `attention?.next_actor` is
+ * not `"user"`) count as threads at their resolved `places` element; once an On Me
+ * thread is answered while staying open, it leaves `onMe` and counts as a thread in the
+ * same section. A change counts
  * once in each section its blocks stand in, and a removal in the section it was taken from,
  * by where its gap stands: a paragraph taken from a section's end, whose gap stands
  * before the next section's heading, counts in the section that held it.
@@ -28,7 +30,6 @@
  * question in a different row from the map's.
  *
  * Each item costs a binary search over the rows, comparing positions in the document. */
-import { elementById } from "/runtime/widget-api.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 
 
@@ -53,12 +54,9 @@ import { under } from "/runtime/lib/shadow-tree.js";
 
 
 
-
-
-
 /** Each section's marks, by its heading (the start row's may be null), for those that
- *  hold any: from the page's threads (`readThreads().threads`), the obligations waiting
- *  on the user its document holds (`readObligations(scope).user`), and
+ *  hold any: from the document's threads (`readThreads(scope)`), the obligations waiting
+ *  on the user its document holds (`readObligations(scope)`), and
  *  the comparison's changes in it (`comparisonChanges(scope)`).
  * @param scope the document the outline covers
  * @param sections the outline's rows, the start row first */
@@ -104,32 +102,13 @@ export function sectionMarks(
     marks.set(row.heading, held);
   };
 
-  const threadAnchors = new Map                ();
-  for (const thread of threads) {
-    const section = thread.resolved ? null : thread.anchor?.section;
-    if (thread.id && section) threadAnchors.set(thread.id, section);
-    if (!section || thread.attention?.next_actor === "user") continue;
-    const element = elementById(section, scope);
+  for (const thread of threads.threads) {
+    if (thread.resolved || thread.attention?.next_actor === "user") continue;
+    const element = thread.id ? threads.places.get(thread.id) : null;
     if (element && under(element, scope)) count(rowFor(element), "threads");
   }
-  for (const item of onMe) {
-    const direct =
-      item.source.kind === "update"
-        ? item.source.subject?.kind === "widget" ||
-          item.source.subject?.kind === "element"
-          ? item.source.subject.id
-          : null
-        : item.source.kind === "widget" || item.source.kind === undefined
-          ? item.source.id
-          : null;
-    const mounted = direct ? elementById(direct, scope) : null;
-    const anchor = item.thread ? threadAnchors.get(item.thread) : null;
-    const element =
-      mounted && under(mounted, scope)
-        ? mounted
-        : anchor
-          ? elementById(anchor, scope)
-          : null;
+  for (const item of onMe.user) {
+    const element = item.id ? onMe.places.get(item.id) : null;
     if (element && under(element, scope)) count(rowFor(element), "onMe");
   }
   for (const change of changes) {

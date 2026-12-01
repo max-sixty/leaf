@@ -286,31 +286,23 @@ and its lane's next passing run closes it.
 
 ## Leave backlog and etc issues to the maintainer
 
-Open issues carry at most one queue label (`notes/TODO.md`, "Backlog"): issues
-with no queue label are active work for Tend, while `backlog` and `etc` issues
-are queued for the maintainer and local sessions. Tend ignores theme and kind
-labels.
+Open issues carry at most one queue label (`notes/TODO.md`, "Backlog"): none
+means active work for Tend; `backlog` and `etc` belong to the maintainer and
+local sessions. Theme and kind labels are informational.
 
-Skip `backlog` and `etc` issues in every autonomous workflow — `triage`,
-`notifications`, `weekly` (`idle-issues`), `nightly` (`Resolved issues` and
-`issues waiting on a person`), and `review-runs` benchmark checks: take no
-action, post nothing, and acknowledge any unread notification. Two paths still
-apply:
-
-- **Explicit `@leaf-agent` mention:** respond to the request as usual; ignore
-  comments that do not mention `@leaf-agent`.
-- **PR review:** check whether a change settles a `backlog` or `etc` issue and
-  link `Closes #N` or `Part of #N` (**Issues a change finishes**).
+Skip `backlog` and `etc` issues in every autonomous workflow (`triage`,
+`notifications`, `weekly`, `nightly`, and `review-runs`): take no action, post
+nothing, and acknowledge unread notifications. Respond only to an explicit
+`@leaf-agent` mention, and still check them in PR review (**Issues a change
+finishes**).
 
 ## Issues waiting on a person
 
-A person learns what waits on them from their list of assigned issues, as
-`notes/TODO.md`, "Backlog", says of the maintainer. So whenever a run stops work on
-an active issue because its next step is one only a person can take — a decision,
-a review, a go-ahead, or a local environment CI cannot reach — it assigns them in
-the same run, whichever workflow brought it to the issue; a later run unassigns
-them once they act. A comment that asks a person something without assigning them
-is missing from their list and leaves the issue looping in `tend-weekly`.
+Whenever a run stops work on an active issue because its next step needs a
+person — a decision, a review, a go-ahead, or a local environment CI cannot
+reach — assign them in the same run (`notes/TODO.md`, "Backlog"); a later run
+unassigns them once they act. Otherwise the ask misses their assigned list and
+loops in `tend-weekly`.
 
 ## Nightly: issues waiting on a person
 
@@ -319,9 +311,8 @@ So each nightly run reads every open issue Tend assigned to a person against mai
 Close each issue that a merged change has settled, with a comment naming the change:
 a change the person wrote or merged answered its question, or any change removed its
 cause. This authorizes the closing that `/tend-ci-runner:nightly`'s **Resolved
-issues** leaves to the repository's instructions, cause issues included. Leave
-`backlog` and `etc` issues alone (**Leave backlog and etc issues to the
-maintainer**).
+issues** leaves to the repository's instructions, cause issues included. Skip
+`backlog` and `etc` issues.
 
 ## Nightly: model and harness releases
 
@@ -454,9 +445,8 @@ stretches; an exponent compares sizes within one run, so a slow runner moves it 
 than the readings themselves. Where a cost grows, open an issue that names the reading, its
 values at each size, the runs compared, and the commits between the last run that read
 it at its earlier level and the first that read it higher. Where an open issue already
-tracks that cost, add only what it lacks, and leave `backlog` and `etc` issues
-alone (**Leave backlog and etc issues to the maintainer**). Say in the run
-summary which runs you compared, whether or not anything grew.
+tracks that cost, add only what it lacks, and skip `backlog` and `etc` issues.
+Say in the run summary which runs you compared, whether or not anything grew.
 
 ## Weekly: test tier budgets
 

@@ -85,11 +85,9 @@ export const threadPlace = (
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
-export const {
-  placedAt: placedThread,
-  savedAt: savedDraftPlace,
-  pendingAt: pendingPlacement,
-} = anchorPlacement;
+export const placedThread = anchorPlacement.placedAt;
+export const savedDraftPlace = anchorPlacement.savedAt;
+export const pendingPlacement = anchorPlacement.pendingAt;
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without

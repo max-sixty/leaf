@@ -8,6 +8,7 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
+import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
@@ -29,8 +30,8 @@ const neighbours = signal(NONE);
 // the first look, after a look that heard nothing and after a read that failed, so the
 // next look asks again.
 let asked                           ;
-// The read of `/api/pages` still out, if one is.
-let reading                         = null;
+// The cancel handle of the `/api/pages` read still out, if one is.
+let stopReading                      = null;
 
 /** Take in what a news look heard of the list: the reading it names, null for none
  *     live, or undefined for a look that heard nothing. Another reading than the one last
@@ -41,27 +42,49 @@ let reading                         = null;
 export function hearPages(heard                           ) {
   if (heard === asked) return;
   asked = heard;
-  reading?.abort();
-  reading = null;
+  if (stopReading) {
+    const cancel = stopReading;
+    stopReading = null;
+    cancel();
+  }
   if (heard === null) neighbours.value = NONE;
-  else if (heard !== undefined) void readPages();
-}
-
-async function readPages() {
-  const read = new AbortController();
-  reading = read;
-  try {
-    const response = await fetch(pageUrl("api/pages"), { signal: read.signal });
-    if (!response.ok) throw new Error(`pages returned HTTP ${response.status}`);
-    const pages                    = await response.json();
-    if (reading === read) neighbours.value = Object.freeze(pages);
-  } catch {
-    // A read ended for a newer reading leaves `asked` naming that one.
-    if (reading === read) asked = undefined;
-  } finally {
-    if (reading === read) reading = null;
+  else if (heard !== undefined) {
+    let done = false;
+    let stop                      = null;
+    stop = Effect.runCallback(readPages, {
+      onExit: (exit) => {
+        done = true;
+        if (stop !== null && stopReading === stop) stopReading = null;
+        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+          reportError(Cause.squash(exit.cause));
+      },
+    });
+    if (!done) stopReading = stop;
   }
 }
+
+// Interrupting the fiber aborts its fetch signal before JSON parsing or publication and
+// skips the failure handler, so a read superseded by a newer reading neither writes
+// stale rows nor clears `asked`.
+const readPages                      = Effect.gen(function* () {
+  const response = yield* Effect.tryPromise((signal) =>
+    fetch(pageUrl("api/pages"), { signal }),
+  );
+  if (!response.ok)
+    return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
+  const pages = yield* Effect.tryPromise(
+    () => response.json()                              ,
+  );
+  yield* Effect.try(() => {
+    neighbours.value = Object.freeze(pages);
+  });
+}).pipe(
+  Effect.catch(() =>
+    Effect.sync(() => {
+      asked = undefined;
+    }),
+  ),
+);
 
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list itself, so a paint drawing it follows neighbours as they come

@@ -86,11 +86,15 @@ defineWidget("lf-tally", Tally, {
     // The page's reading is read with no region yet too, so the reading that brings
     // the region draws the tally again.
     const ready = readObligations().phase === "ready" && Boolean(region);
-    const held = ready && region ? readObligations(region).all : [];
-    const count = tally(held);
+    const regional = ready && region ? readObligations(region) : null;
+    const held = regional?.all ?? [];
+    const user = regional?.user ?? [];
+    const count = tally(held, user);
     // The drawing's two rooms hold the widest words, one calling the agent "the
     // agent" and one by its name; a longer count widens them once.
-    const digits = "0".repeat(Math.max(2, String(held.length).length));
+    const digits = "0".repeat(
+      Math.max(2, String(Math.max(held.length, user.length)).length),
+    );
     const widest = {
       onUser: digits,
       onAgent: digits,
@@ -101,7 +105,7 @@ defineWidget("lf-tally", Tally, {
       region,
       next: element.hasAttribute("next"),
       ready,
-      done: Boolean(held.length && !count.open),
+      done: Boolean(held.length && !count.open && !count.onUser),
       generic: tallyWords(widest, "the agent"),
       named: tallyWords(widest, agentName()),
       words: ready ? tallyWords(count, agentName()) : "",

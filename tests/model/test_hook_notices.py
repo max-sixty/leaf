@@ -38,6 +38,7 @@ def _plan(page: Path, activity: dict) -> hook_transport.PagePlan:
         pending=[],
         batch=None,
         owed=[],
+        stalled_todos=[],
         acknowledged=[],
         watched=False,
         preview=False,

@@ -394,11 +394,17 @@ directly as in a terminal").
 - **One role, one face.** Two controls of one kind look the same, and a face used twice
   is a token or a shared rule ("Layouts, styles and controls", below, says how code
   keeps this).
-- **A mark's colour says one thing, the same on every surface.** A mark reads the
-  role for whose mark it is (`styles/tokens.css`, "Leaf's own marks"), never a hue, so
-  the user's turn, a thread, the agent's work, what is unread, what changed and what
-  is settled each look alike in the margin, the contents and the panel. Every surface
-  paints a thread's `unread` and `attention` from one value, so the leaf's dot,
+- **A mark's colour says one thing, the same on every surface, and On Me outranks
+  threads.** A mark reads the role for whose mark it is (`styles/tokens.css`, "Leaf's
+  own marks"), never a hue, so the user's turn (`--lf-ok` on margin badges, contents
+  marks, unread dots and panel/preview accents; side-list tab marks stay `--lf-muted`
+  per `#6152` and deck waiting pips stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
+  a thread or the agent's work (`--lf-accent`), what changed (`--lf-muted`) and what is
+  settled look consistent across surfaces. On Me is a higher level than threads: where a
+  surface marks or counts what waits on the user (contents, side-list tabs and parts,
+  tallies, decks, regional walks and unread dots), an open anchored thread waiting on
+  the user elevates to On Me, and On Me leads over ordinary threads. Every surface that
+  shows unread state paints `unread` and `attention` from one value, so the leaf's dot,
   Threads, the panel, a margin entry and the Page Map change together, and marking read
   never moves the user.
 

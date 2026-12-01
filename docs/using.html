@@ -8,7 +8,7 @@
     <title>Using a Leaf page</title>
     <meta
       name="description"
-      content="Working on a page an agent made: the floating panel, threads and comments, On Me, and the keys and touch routes."
+      content="Working on a page an agent made: the floating panel, On Me, threads and comments, and the keys and touch routes."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -73,8 +73,8 @@
           doing, by keyboard, pointer or touch.
         </p>
         <p id="using-scope">
-          This guide is for the person working on a page: the floating panel, threads,
-          On Me, and the keys and touch routes.
+          This guide is for the person working on a page: the floating panel, On Me,
+          threads, and the keys and touch routes.
           <a href="/how-it-works/">How it works</a> explains the mechanism behind it,
           and <a href="/extending/">Extending</a> covers writing pages and packages.
           Leaf is experimental software.
@@ -106,13 +106,14 @@
               decision markers, and thread cards. At rest the panel is one row: the
               comment field, which shows the agent's status while it is empty; and at
               its end the leaf, coloured by the agent's state, counting what waits on
-              the user, with a dot while a thread holds a reply they haven't read. The
-              leaf opens the On view above the row, whose tabs are a menu of the page's
-              other controls, On Me and Threads: on the menu while it holds an error the
-              user hasn't seen, else on On Me while anything waits on the user, else on
-              Threads while a thread has news, and otherwise on the menu. Pressing the
-              leaf again closes the view. A folded panel shows only the leaf in the
-              window's corner.
+              the user, with a dot while a thread holds a reply they haven't read (green
+              when an unread thread waits on them, blue otherwise). The leaf opens the
+              On view above the row, whose tabs are a menu of the page's other controls,
+              On Me and Threads: on the menu while it holds an error the user hasn't
+              seen or an active page mode, else on On Me while anything waits on the
+              user, else on Threads while a thread has news or a saved draft, and
+              otherwise on the menu. Pressing the leaf again closes the view. A folded
+              panel shows only the leaf in the window's corner.
             </p>
             <p id="chrome-lists">
               The On view shows one list at a time, under a tab named for its actor,
@@ -531,11 +532,11 @@
               <kbd>w</kbd> starts Draw mode, for drawing on the page.
             </p>
             <p id="panel-route">
-              The <strong>Threads</strong> tab of Leaf's On view, which the panel's On
-              Me mark opens, lists the threads above the panel's row. Select a thread to
-              open it: a thread about a passage opens in its card beside the passage,
-              and a thread about the whole page in the panel, where you read its
-              messages and reply in the panel's comment field. A card's
+              The <strong>Threads</strong> tab of Leaf's On view, which the leaf opens,
+              lists the threads above the panel's row. Select a thread to open it: a
+              thread about a passage opens in its card beside the passage, and a thread
+              about the whole page in the panel, where you read its messages and reply
+              in the panel's comment field. A card's
               <em>Open in panel</em> (<kbd>p</kbd>) moves its thread into the panel, and
               the threads you open after it, by <kbd>t</kbd>, Threads or a press on
               their words, open there too, until the panel's <em>Show on page</em>
@@ -640,8 +641,14 @@
                   <td>the message itself; the margin and Page Map entries</td>
                 </tr>
                 <tr id="reading-unread">
-                  <td>How many of the agent's messages the user has not read</td>
-                  <td>Threads, the margin, the Page Map</td>
+                  <td>
+                    Unread agent messages: a green dot when the thread waits on the
+                    user, blue otherwise, and an unread count on summary lists
+                  </td>
+                  <td>
+                    Dots on the leaf, Threads, the margin, and inside the thread; counts
+                    in Threads, the margin, and the Page Map
+                  </td>
                 </tr>
                 <tr id="reading-draft">
                   <td>An unsent reply or rewrite</td>
@@ -686,8 +693,8 @@
               Commenting somewhere else starts that place's own draft. Each draft stands
               in the margin as a grey entry beside its passage or its thread, and
               Threads lists them all under <strong>Drafts</strong>; a press on either
-              opens the draft in its box. While any wait and no thread has news, the On
-              Me mark wears a faint grey dot, and a press on it opens Threads. If a new
+              opens the draft in its box. While any wait and no thread has news, the
+              leaf wears a faint grey dot, and a press on it opens Threads. If a new
               version removes the content they were about, Resume writing (<kbd>g</kbd>
               <kbd>i</kbd>) opens them, unsent, in Comment on the page, after any words
               already there. The page's server keeps drafts, so they reach every tab and
@@ -732,19 +739,19 @@
                   </td>
                 </tr>
                 <tr>
+                  <td>Move through On Me, the items waiting on the user</td>
+                  <td>
+                    <kbd>m</kbd> advances through them; <kbd>Shift</kbd> +
+                    <kbd>m</kbd> goes back.
+                  </td>
+                </tr>
+                <tr>
                   <td>Move through threads and drafts</td>
                   <td>
                     <kbd>t</kbd> advances; <kbd>Shift</kbd> + <kbd>t</kbd> goes back.
                     Past either end, the walk comes round to the other. At a comment you
                     put away, its box opens with your words; <kbd>c</kbd> puts the caret
                     in them.
-                  </td>
-                </tr>
-                <tr>
-                  <td>Move through On Me, the items waiting on the user</td>
-                  <td>
-                    <kbd>m</kbd> advances through them; <kbd>Shift</kbd> +
-                    <kbd>m</kbd> goes back.
                   </td>
                 </tr>
                 <tr>

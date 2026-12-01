@@ -502,10 +502,10 @@ function conversations(place         )              {
     h.span
       .class("lf-place-foot")
       .children(
-        h.span.children(counted(about.threads, "thread")),
         about.turn
           ? h.span.class("lf-place-turn").children(...voicedNodes(h, about.turn.word))
           : null,
+        h.span.children(counted(about.threads, "thread")),
       );
 }
 

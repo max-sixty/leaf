@@ -18,9 +18,8 @@
  * nor a second focus predicate is needed. Contextual aliases and intrinsic bindings to
  * one original command share a face, with a reachable contextual alias preferred.
  *
- * Paint after the chrome's layout, so placement sees current fixed chrome. A corner
- * chip is an Effect UI component its seat draws (`BindingChip`, chip-seats.js), so a
- * chip that says a new digit is placed once its draw has committed, in the same task.
+ * Paint after the chrome's layout, so placement sees current fixed chrome. Each corner
+ * chip is drawn synchronously in place inside its seat (chip-seats.js).
  * The lent face is restored when its command leaves reach; stale source references
  * have already been rejected by the dispatcher.
  */
@@ -34,16 +33,14 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { reachingNow } from "../../dom/keyboard/control-keys.js";
 import {
-  KeySequence,
   keySequenceModel,
   neutralSteps,
+  paintKeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import { keyBadgePlacement } from "./key-badge-placement.js";
 import { chipSeats } from "./chip-seats.js";
-import { mountChrome } from "../effect-root.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross } from "../passages.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
 import { inlineStyle, keepsText } from "../../lib/keeps.js";
 import { repaint } from "../../dom/repaint.js";
 import { scrolling, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
@@ -56,21 +53,18 @@ export const commandHintLayer = Object.assign(document.createElement("div"), {
 commandHintLayer.setAttribute("aria-hidden", "true");
 // A corner chip: the binding's keys, as every key is drawn, which no listener hears,
 // since the layer is hidden from them and the control's `aria-keyshortcuts` says them.
-const BindingChip = Html.component({
-  name: "BindingChip",
-  props: Schema.Struct({ binding: Schema.String }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    KeySequence(h, keySequenceModel(neutralSteps([h.props.binding]))).class(
-      "lf-command-binding-badge",
-    ),
-});
 // A chip rides each scroll with its control and is seated again once the scroll settles.
-const seats = chipSeats(commandHintLayer, (seat) => mountChrome(BindingChip, seat));
+const seats = chipSeats(commandHintLayer, (seat, binding: string) => {
+  const existing = seat.firstElementChild;
+  const group =
+    existing instanceof HTMLElement ? existing : document.createElement("span");
+  if (group !== existing) seat.replaceChildren(group);
+  paintKeySequence(
+    group,
+    keySequenceModel(neutralSteps([binding])),
+    "lf-command-binding-badge",
+  );
+});
 
 type BindingBadge = Element;
 type LentFace = {
@@ -177,10 +171,6 @@ export function createCommandHints({
   let hasRoutes = false;
   // Whether the last paint ran while a scroll moved, and so wore every face.
   let paintedMoving = false;
-  // The pass whose chips' placement waits for their draw, and what each seat's chip was
-  // last drawn saying.
-  let placing: object | null = null;
-  const drawnBindings = new WeakMap<HTMLElement, string>();
   const wornBindingBadges = new Map<BindingBadge, LentFace>();
   // TODO(#5194): a Tab pays this hit test at every face the window shows. Leaving what
   // stands over a lent face to paint order would delete it: a thread card or a pin
@@ -251,7 +241,6 @@ export function createCommandHints({
   // changed (lib/keeps.js): a badge already worn keeps its face, and a chip
   // stands in the document plane, where the scroll carries it.
   function paint() {
-    placing = null;
     // Read afresh, since the painters before this one may have moved what is live, and
     // the frame's accessible shortcuts read the same (dom/keyboard/control-keys.js).
     const { available } = reachingNow({ fresh: true });
@@ -395,34 +384,18 @@ export function createCommandHints({
       if (corner) placed.push({ binding, presented, corner });
     }
     const chips: { seat: HTMLElement; owner: Element; corner: Box }[] = [];
-    // The draws of the chips whose seats stood and now say another digit.
-    const redrawn: Promise<void>[] = [];
     for (const { binding, presented, corner } of placed) {
       // During a scroll only existing seats update; new chips wait for placement
       // so they cannot flash at an unmeasured position.
       if (moving && !seats.seated(presented)) continue;
-      const spelled = spell(binding);
-      const { seat, drawn } = seats.draw(presented, { binding: spelled });
-      const was = drawnBindings.get(seat);
-      if (was !== undefined && was !== spelled) redrawn.push(drawn);
-      drawnBindings.set(seat, spelled);
+      const seat = seats.draw(presented, spell(binding));
       chips.push({ seat, owner: presented, corner });
     }
     // A scroll holds the seats; each chip's digit is current in its own, and a chip whose
-    // command left reach is hidden. At rest the chips are measured where they stand: at
-    // once where each is new or says what it said, as a seat's first draw stands as it
-    // mounts, and otherwise once the chip whose seat stood has drawn its new digit
-    // (chip-seats.js, `draw`), before the frame paints, a later pass's placement
-    // replacing this one's. Measuring at once keeps a keystroke from waiting on the
-    // writes of painters after this one, whose layout a later read would force.
+    // command left reach is hidden. At rest the chips are measured and seated at once,
+    // keeping a keystroke from waiting on painters after this one.
     if (moving) seats.keepOnly(new Set(chips.map(({ owner }) => owner)));
-    else if (!redrawn.length) placement.paint(seats, chips);
-    else {
-      const pass = (placing = {});
-      void Promise.all(redrawn).then(() => {
-        if (placing === pass) placement.paint(seats, chips);
-      });
-    }
+    else placement.paint(seats, chips);
   }
 
   // A scroll's first event repaints with every face worn; its end measures the faces
@@ -445,7 +418,6 @@ export function createCommandHints({
       stopScrollEnds();
     }
     paintedMoving = false;
-    placing = null;
     mounted = false;
     hasRoutes = false;
     restoreBindingBadges();

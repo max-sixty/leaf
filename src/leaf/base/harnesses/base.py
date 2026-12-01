@@ -241,7 +241,14 @@ class Harness:
         while its prompt hooks ran. False where the record can't tell."""
         return False
 
-    def nudge(self, page_dir: Path, quoted: Callable[[], str]) -> bool:
+    def nudge(
+        self,
+        page_dir: Path,
+        quoted: Callable[[], str],
+        *,
+        kind: str = "input",
+        on_failure: Callable[[int, str], None] | None = None,
+    ) -> bool:
         """Put this page's new input in front of the session, and say whether
         anything took it. `quoted` reads what the user said or chose in that input
         (`delivery.quoted_input`), which a harness reads only where it has a message

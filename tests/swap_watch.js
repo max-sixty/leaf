@@ -290,7 +290,10 @@
           // An arrival that leaves before a reading painted it was never in its place.
           if (arrived.size)
             for (const element of elementsOf(node)) arrived.delete(element);
-          if (flexRows.has(holder(record.target)))
+          // Only a box a reading measured can have given way. Asking which box held it
+          // would read style mid-task, so a native disclosure Leaf closes as it arrives,
+          // right after, would transition shut on a page that never drew it open.
+          if (sizes.has(node))
             departed.push({ node, parent: record.target, size: sizes.get(node) });
           else release(node);
         }

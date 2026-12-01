@@ -412,13 +412,14 @@ export function createQueueWalk({
   );
   const pageStops = kept(() => stopsAmong(inWalkOrder(readQueues().on_user)));
 
-  // The stops of a walk within `region`: the obligations waiting on the user it holds,
-  // in page order whatever On Me's grouping, as the region is read on the page.
+  // The stops of a walk within `region`: every On Me stop whose queue item `region`
+  // holds (`readObligations(region).user`), in page order whatever On Me's grouping, as
+  // the region is read on the page.
   /** @param {Element} region */
   function stopsWithin(region) {
-    const held = new Set(readObligations(region).all.map((item) => item.id));
-    return pageStops().filter(
-      (stop) => stop.kind === "obligation" && held.has(stop.id),
+    const held = new Set(readObligations(region).user.map((item) => item.id));
+    return stopsAmong(
+      inWalkOrder(readQueues().on_user.filter((item) => held.has(item.id))),
     );
   }
   /** @param {Element | null | undefined} region */
@@ -434,7 +435,7 @@ export function createQueueWalk({
   // it. `origin` names the user's place unless a walk supplies its own starting point;
   // only a current location can be on a stop, so a place they let go of or a reading in
   // the viewport starts a walk but selects no task to finish or count.
-  /** @param {readonly PlacedStop[]} list @param {Origin | null} origin */
+  /** @param {readonly PlacedStop[]} list @param {Origin | null} [origin] */
   function currentLocationStop(list, origin = currentLocationOrigin()) {
     if (origin?.kind !== "current-location") return null;
     const thread = drawnThreadId(threadIn(origin.node));
@@ -487,8 +488,12 @@ export function createQueueWalk({
   // records/current-target.js). Within a region, a place outside it enters at the end the step
   // faces. `enter` starts inside a selected tab's panel; `at` starts at a visible obligation
   // without stepping off it.
-  /** @param {readonly PlacedStop[]} list @param {Step} dir @param {Element | null} region @param {Origin} origin */
-  function step(list, dir, region, origin) {
+  /** @param {readonly PlacedStop[]} list @param {Step} dir @param {Element | null} region @param {Origin} origin @param {string | null} [stopKey] */
+  function step(list, dir, region, origin, stopKey = null) {
+    if (stopKey) {
+      const pinned = list.find((candidate) => candidate.key === stopKey) ?? null;
+      if (pinned) return { current: pinned, next: cycledRow(list, pinned, dir) };
+    }
     // Outside the region nothing the user is on is one of its stops, even where the
     // press sits inside the group around an obligation.
     if (region && !under(origin.place, region))
@@ -568,8 +573,8 @@ export function createQueueWalk({
     region && list.length < stopsOf(null).length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
-  /** @param {Step} dir @param {Element | null} [region] @param {Origin} [explicitOrigin] */
-  function walk(dir, region = null, explicitOrigin) {
+  /** @param {Step} dir @param {Element | null} [region] @param {Origin} [explicitOrigin] @param {string | null} [explicitStopKey] */
+  function walk(dir, region = null, explicitOrigin, explicitStopKey = null) {
     const list = stopsOf(region);
     if (!list.length) return Promise.resolve(false);
     return stepWalk({
@@ -582,7 +587,10 @@ export function createQueueWalk({
       // Standing in a stop is not being where its arrival puts the user, as on an
       // obligation's Done, or in the panel holding the stop's place, so even the only
       // stop is arrived at again rather than stayed on.
-      resolveSettled: (origin) => ({ ...step(list, dir, region, origin), stay: false }),
+      resolveSettled: (origin) => ({
+        ...step(list, dir, region, origin, explicitStopKey),
+        stay: false,
+      }),
       arrive: arriveAt,
       position: {
         noun: null,
@@ -677,14 +685,27 @@ export function createQueueWalk({
     );
   };
 
-  // The id of the obligation the user last went to, for a walk within a region pressed from
-  // outside it. Sequential navigation passes over what it crosses, so it keeps the obligation.
-  /** @type {string | null} */
+  // The stop (and page place) the user last went to, for a walk within a region pressed
+  // from outside it. Sequential navigation passes over what it crosses, so it keeps the
+  // stop across Tab to a tally's Next On Me button (for anchored threads and resends as
+  // well as widget obligations).
+  /** @type {{key: string | null, place: Element | null} | null} */
   let wentTo = null;
   onCurrentLocation((node, cause) => {
-    if (cause === "step") return;
-    const place = node && placeOf(node);
-    wentTo = (place && obligationHolding(readObligations().all, place)?.id) ?? null;
+    if (cause === "step" || !node) return;
+    const place = placeOf(node);
+    const stop = currentLocationStop(pageStops(), {
+      node,
+      place,
+      kind: "current-location",
+    });
+    if (stop) {
+      wentTo = { key: stop.key, place: stop.place };
+      return;
+    }
+    if (wentTo?.key && place && place === wentTo.place) return;
+    const held = place && obligationHolding(readObligations().all, place);
+    wentTo = held ? { key: null, place: obligationPlace(held).source } : null;
   });
 
   // The walk within a region that a widget's `NextOnMe` steps.
@@ -693,16 +714,34 @@ export function createQueueWalk({
     if (!(within instanceof Element))
       throw new TypeError("leaf: NextOnMe needs an element `within`");
     const here = walkOrigin();
-    const items = readObligations(within).all;
-    const kept = items.find((item) => item.id === wentTo);
     const toward = dir < 0 ? -1 : 1;
-    if (under(here.place, within)) return walk(toward, within, here);
-    if (kept)
-      return walk(toward, within, {
-        node: obligationPlace(kept).source,
-        place: obligationPlace(kept).source,
-        kind: "current-location",
-      });
+    if (
+      (here.kind === "current-location" || here.kind === "enter") &&
+      under(here.place, within)
+    )
+      return walk(toward, within, here);
+    const last = wentTo;
+    if (last) {
+      const list = stopsWithin(within);
+      const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
+      if (kept) {
+        const at = kept.place && under(kept.place, within) ? kept.place : within;
+        return walk(
+          toward,
+          within,
+          { node: at, place: at, kind: "current-location" },
+          kept.key,
+        );
+      }
+      if (last.place?.isConnected && under(last.place, within))
+        return walk(toward, within, {
+          node: last.place,
+          place: last.place,
+          kind: "current-location",
+        });
+    }
+    if (here.kind === "at" && under(here.place, within))
+      return walk(toward, within, here);
     // What the user sees of the region, where they are without being on any of its
     // obligations, so one on screen ahead of what they read there, else the one
     // holding it or the next waiting one, is the next.

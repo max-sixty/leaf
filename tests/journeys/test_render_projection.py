@@ -549,7 +549,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
 ):
     """A settlement is the layer's rendering of the log's decision, never a module
     obligation: the trial's module is the test wrapper's, which only defines the
-    element — a `LeafElement` with no `render()` of its own — and
+    element — a plain custom element with no `render()` of its own — and
     once its decision replays the holder wears
     data-lf-state, the retired slot is marked and hidden by the theme's one generic
     rule, and the quote anchored in it detaches instead of pointing at words the
@@ -664,12 +664,15 @@ def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(
         """\
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-trial", class extends LeafElement {
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-trial", class extends HTMLElement {
   #presented;
-  render() {
-    if (!this.state) return;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(value) {
+    if (!value) return;
     if (document.body.dataset.lfPresented === "1") {
       keeps(this, "data-lf-state", "shelve");
       return;

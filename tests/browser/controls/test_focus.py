@@ -7,7 +7,7 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_layout import PANEL_DIFF_MARKUP, serious_axe_violations
 from render_cases_widgets import SCROLLED, SCROLLING_DIAGRAM_PAGE
 from render_harness import (
@@ -27,7 +27,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     shown,
+    stamp_page,
     told,
+    wait_for_revision,
     write,
 )
 
@@ -919,11 +921,7 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
 
     Each case paints its own rows into its own pair of parents on one page. The cases
     without `moveBefore` delete it from the page, so they come last."""
-    cases = [
-        (native_move, renderer)
-        for native_move in (True, False)
-        for renderer in ("children", "lit")
-    ]
+    cases = [True, False]
     parents = "".join(
         f'<div id="rows-{index}"></div><div id="other-{index}"></div>'
         for index in range(len(cases))
@@ -932,12 +930,11 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
         browser,
         serve(leaf_page("Retained rows", f"<h1>Retained rows</h1>{parents}")),
     )
-    for index, (native_move, renderer) in enumerate(cases):
-        with subtests.test(native_move=native_move, renderer=renderer):
+    for index, native_move in enumerate(cases):
+        with subtests.test(native_move=native_move):
             page.evaluate(
-                """async ([index, nativeMove, renderer]) => {
+                """async ([index, nativeMove]) => {
               const {setChildren: orderChildren, move} = await window.__lfWidgetApi();
-              const {render, repeat} = await window.__lfVendorImport('lit.js');
               const rows = document.querySelector(`#rows-${index}`);
               if (!nativeMove) Element.prototype.moveBefore = undefined;
               const nodes = ['a', 'b', 'c'].map(id => {
@@ -947,9 +944,7 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                   <iframe title="${id}-${index}" srcdoc="<p>Retained frame</p>"></iframe>`;
                 return row;
               });
-              const paint = nodes => renderer === 'lit'
-                ? render(repeat(nodes, node => node.dataset.row, node => node), rows)
-                : orderChildren(rows, nodes);
+              const paint = nodes => orderChildren(rows, nodes);
               paint(nodes);
               const editor = rows.querySelector('[data-row=c] input');
               editor.addEventListener('blur', () => window.blurs++);
@@ -960,12 +955,11 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                 } else if (event.key === 'ArrowDown' && event.altKey) {
                   event.preventDefault();
                   const other = document.querySelector(`#other-${index}`);
-                  if (renderer === 'lit') render(nodes[2], other);
-                  else move(other, nodes[2], null);
+                  move(other, nodes[2], null);
                 }
               });
             }""",
-                [index, native_move, renderer],
+                [index, native_move],
             )
             editor = page.get_by_role("textbox", name=f"c-{index}", exact=True)
             editor.fill("unfinished words")
@@ -1117,3 +1111,37 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
     # The editor's empty document is one line, which the tree reads as a line break.
     assert values == ["\n"]
     assert after == before
+
+
+def test_a_field_a_revision_replaces_under_a_click_keeps_its_focus_shown(
+    browser, serve
+):
+    """A text field the user clicked into keeps its focus shown when a revision replaces
+    it before they type, though the placement that puts them back follows a press,
+    which lands on any other control unseen."""
+
+    def source(box):
+        return leaf_page(
+            "Field across a revision",
+            '<p id="intro">Name the release.</p>'
+            f'<{box}><input id="release-name" type="text"></{box}>',
+        )
+
+    page = open_page(browser, live_url(serve(source("p"))))
+    field = page.locator("#release-name")
+    field.click()
+    expect(field).to_be_focused()
+    revision = int(
+        page.locator('meta[name="lf-revision"][data-lf-runtime]').get_attribute(
+            "content"
+        )
+    )
+    page.evaluate(
+        "() => { document.getElementById('release-name').dataset.was = '1'; }"
+    )
+    stamp_page(serve.page_dir, source("div"), "Hold the field in a box")
+    wait_for_revision(page, revision + 1)
+    # The revision drew a new field, so the focus on it is the placement's.
+    assert field.evaluate("el => el.dataset.was === undefined")
+    expect(field).to_be_focused()
+    assert field.evaluate("el => el.matches(':focus-visible')")

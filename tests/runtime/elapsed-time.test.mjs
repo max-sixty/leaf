@@ -10,8 +10,7 @@ import {
   saidAt,
   tickClock,
 } from "../../browser/runtime/state/presence.js";
-import { noChange } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+import { effect } from "/vendor/signals-core.js";
 
 const before = (ms) => new Date(Date.now() - ms).toISOString();
 const MINUTE = 60 * 1000;
@@ -20,34 +19,42 @@ test("an element removed by another clock render stays disconnected", async () =
   let clock = 0;
   const calls = { first: 0, second: 0 };
   let second;
+  class ClockElement extends HTMLElement {
+    #stop = null;
+    connectedCallback() {
+      this.#stop ??= effect(() => {
+        if (!this.isConnected) return;
+        this.draw();
+      });
+    }
+    disconnectedCallback() {
+      this.#stop?.();
+      this.#stop = null;
+    }
+  }
   customElements.define(
     "leaf-first-clock",
-    class extends LeafElement {
-      render() {
+    class extends ClockElement {
+      draw() {
         calls.first += 1;
         clockValue(() => clock);
         if (calls.first > 1) second.remove();
-        return noChange;
       }
     },
   );
   customElements.define(
     "leaf-second-clock",
-    class extends LeafElement {
-      render() {
+    class extends ClockElement {
+      draw() {
         calls.second += 1;
         clockValue(() => clock);
-        return noChange;
       }
     },
   );
   const first = document.createElement("leaf-first-clock");
   second = document.createElement("leaf-second-clock");
   document.body.append(first, second);
-  const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve));
-    await first.updateComplete;
-  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
   try {
     await settle();
     for (let round = 0; round < 2; round += 1) {

@@ -88,7 +88,7 @@ function requestFrame() {
     p.paintStatusContext?.();
     p.syncLayout?.();
     if (shiftPage) p.pageShifted?.();
-    // Contextual entry hints read the destination after chrome layout. Lit fields
+    // Contextual entry hints read the destination after chrome layout. Fields
     // follow this reading; their committed controls invalidate the key projection.
     // The resting box shows the comment key this hint has just read.
     p.publishInputHint?.();

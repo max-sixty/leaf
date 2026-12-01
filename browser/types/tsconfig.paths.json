@@ -1,9 +1,6 @@
 {
   "compilerOptions": {
     "paths": {
-      "/vendor/lit.js": [
-        "./lit.d.ts"
-      ],
       "/vendor/signals-core.js": [
         "./signals-core.d.ts"
       ],

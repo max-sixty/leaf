@@ -29,7 +29,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatch, parsePatch } from "diff";
 import { build } from "./esbuild.mjs";
-import { bindToVendoredLit } from "./lit.mjs";
 import { patchTransitions } from "./webawesome/transition-patch.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
@@ -243,7 +242,7 @@ const bundles = {
     ],
   }),
 
-  // Effect and Effect UI, the component model a widget ported from Lit draws with
+  // Effect and Effect UI, the component model widgets and chrome draw with
   // (runtime/effect-widget.js; browser/AGENTS.md, "Renderers"). One module, so a page
   // runs one Effect runtime.
   // The `production` condition picks Effect UI's builds without its development
@@ -835,8 +834,8 @@ const bundles = {
   // Split chrome controls, the controls Leaf's widgets load with themselves (`views`)
   // and the catalogue a package's own module may import, sharing their dependency graph.
   // All three entry points register the same components once. The catalogue remains on
-  // demand; the shared chunks are core payload because chrome also reads them. Lit binds
-  // to the page's one copy (`build/lit.mjs`).
+  // demand; the shared chunks are core payload because chrome also reads them. Web
+  // Awesome bundles its own internal Lit within those shared chunks.
   webawesome: async () => ({
     out: `${packageVendor("default")}/webawesome.esm.js`,
     entryPoints: {
@@ -897,7 +896,6 @@ const bundles = {
     banner: {
       js: `/*! Web Awesome ${version("@awesome.me/webawesome")} — MIT — licenses: webawesome.LICENSES.txt */`,
     },
-    plugins: [await bindToVendoredLit()],
   }),
 };
 

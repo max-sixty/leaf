@@ -5,7 +5,7 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, such as for Lit's `unsafeHTML`;
+   A renderer returns an HTML string;
    `inlineMarkdownFragment` and `markdownFileFragment` return a fragment and
    `paintMarkdown` writes into an element. Each is safe for any source, since it shows a
    tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps raw HTML,

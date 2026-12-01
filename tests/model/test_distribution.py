@@ -35,7 +35,7 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     assert "/runtime/state/context.js" not in files
     assert any(path.startswith("/runtime/bundle-") for path in files)
     assert "/vendor/signals-core.js" not in files
-    assert "/vendor/lit.js" in files
+    assert "/vendor/effect-ui.js" in files
     # The kernel holds the kernel registry's facts as values, so it serves no copy.
     assert "/runtime/kernel-registry.json" not in files
 
@@ -44,13 +44,13 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     own = Resource(b"export const own = 1;\n", "application/javascript")
     files = runtime.resources(
         {
-            "/vendor/lit.js": own,
+            "/vendor/effect-ui.js": own,
             "/runtime/helper.js": own,
             "/runtime/records/media.js": own,
         },
         {},
     )
-    assert files["/vendor/lit.js"] is own
+    assert files["/vendor/effect-ui.js"] is own
     assert files["/runtime/helper.js"] is own
     assert files["/runtime/records/media.js"] is not own
     assert files["/leaf.js"].data == (kernel / "leaf.js").read_bytes()

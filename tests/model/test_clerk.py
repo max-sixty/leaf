@@ -750,7 +750,7 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     assert clerk_model.waking("s1") == []
     assert shown in _reads(claimed)
     assert (
-        f'Leaf changed "{old}" to "{new}" in {page}/index.html and published it.'
+        f'Leaf changed "{old}" to "{new}" in {page}/index.html and published it '
         in hook(capsys, "PostToolBatch")
     )
 

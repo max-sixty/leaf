@@ -43,19 +43,14 @@ def said_by_marks(scope):
     its own, so a locator can find a mark by its words. An element whose declaration
     adds nothing now (null), as a caption with no words, is no mark."""
     scope.evaluate(
-        """async (scope) => {
-          const {render} = await window.__lfVendorImport('lit.js');
+        """(scope) => {
           for (const mark of scope.querySelectorAll('*')) {
             if (typeof mark.lfPreview !== 'function') continue;
             const said = mark.lfPreview();
             if (!said) continue;
             const tip = [said.name, ...(said.detail ?? [])]
               .filter(Boolean)
-              .map((words) => {
-                const box = document.createElement('div');
-                render(words, box);
-                return box.textContent;
-              })
+              .map((words) => words instanceof Node ? words.textContent : String(words))
               .join('\\n');
             // Written only where it changed, as the page's write watch asks.
             if (mark.dataset.testTip !== tip) mark.dataset.testTip = tip;

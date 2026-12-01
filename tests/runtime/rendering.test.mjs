@@ -462,6 +462,20 @@ test("size subscriptions started during delivery wait for the next update and ca
   receiver.disconnect();
 });
 
+test("a size subscription a delivery's microtask starts waits for the next update", async () => {
+  // An owner's redraw runs in a microtask of the callback, and still inside the
+  // browser's delivery: a node it marks, which another module then observes, may stand
+  // at a depth the delivery has passed.
+  const target = {};
+  const receiver = sizeObserver(() => {});
+  const source = sizeObserver(() => queueMicrotask(() => receiver.observe(target)));
+  await update({ delivering: [source] });
+  assert.equal(receiver.observed.size, 0);
+  await update();
+  assert.equal(receiver.observed.has(target), true);
+  receiver.disconnect();
+});
+
 test("uncounted size subscriptions stay outside the settled reading", async () => {
   await update();
   const target = {};

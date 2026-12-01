@@ -576,7 +576,7 @@ what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
   the token describes a Layout rather than a box. Checks:
   `leaf-css/layout-style-isolation` and `architecture/layout-style-isolation` (ESLint).
 - **A control wears its role's face.** Code builds a control by its role, with
-  `offerAction` or `offeredAction`, and never names a face's classes, so two controls
+  `offerAction`, `pressAttributes` or `actionPress`, and never names a face's classes, so two controls
   of one kind can't look different (`runtime/lib/control-faces.js`, `ACTION_FACES`,
   lists the roles). Only the role's rules in `controls.css` draw a press's ink, ground,
   frame and lift; a difference between two presses of a role is a variant the role
@@ -698,31 +698,28 @@ visible change").
 
 ## Renderers
 
-Leaf is moving everything it draws to Effect UI, so that every view is written,
-tested and maintained one way, and Lit and `LeafElement` leave the tree. Every content
-widget, Leaf's bundled widgets and other authors' alike, is its declaration, plus an
-Effect UI component defined with `defineWidget` (`runtime/effect-widget.js`) if it
-draws anything. A widget that draws nothing, such as a group that only names what it holds,
-has no module: Leaf sets on its element what its declaration states, such as its role
-and name. So the package interface holds one way to write a widget, and a new widget
-is written that way. Leaf's own elements that draw no view but act on the author's
-nodes, as `lf-suggestion` marks its slots and offers margin entries, stay plain custom
-elements on the protocol `runtime/host/element-integration.ts` states, since `Margin`
-couldn't carry what they offer without growing the package interface
-(`widgets/lf-suggestion.js` says what). Leaf's chrome, the views the runtime draws
-itself, such as the floating panel and Threads, moves too, at the boundary of a whole
-surface, since each component keeps one renderer (below). A chrome surface has no element
-of its own. Its owner mounts one root into a runtime-owned node with `mountChrome`
-(`readings/effect-root.ts`; a widget's element mounts with `mountRoot`), gives it props,
-and hears what the user did from its events, as the Page Map does
-(`panel/page-map-dialog.ts`). The surface composes its parts as Effect UI child
-components rather than separate roots. Do not slice an individual control, label or
-fragment out of an unported Lit or imperative owner into its own `mountChrome` root to
-drop a Lit import sooner. Either port the enclosing surface top-down, or draw a small
-fragment with its owner's own renderer, Lit or plain DOM, until the surface ports. Until
-the move ends, a widget with a view may still be a `LeafElement`
-(`runtime/lib/leaf-element.js`), which draws with Lit, or a plain custom element, and
-the chrome still draws with Lit. Each module's header gives its contract.
+Leaf draws its views with Effect UI, so that every view is written, tested and
+maintained one way. Every content widget, Leaf's bundled widgets and other authors'
+alike, is its declaration, plus an Effect UI component defined with `defineWidget`
+(`runtime/effect-widget.js`) if it draws anything. A widget that draws nothing, such as
+a group that only names what it holds, has no module: Leaf sets on its element what its
+declaration states, such as its role and name. So the package interface holds one way
+to write a widget, and a new widget is written that way. Leaf's own elements that draw
+no view but act on the author's nodes, as `lf-suggestion` marks its slots and offers
+margin entries, stay plain custom elements on the protocol
+`runtime/host/element-integration.ts` states, since `Margin` couldn't carry what they
+offer without growing the package interface (`widgets/lf-suggestion.js` says what).
+Leaf's chrome, the views the runtime draws itself, such as the floating panel and
+Threads, draws with Effect UI at the boundary of a whole surface, since each component
+keeps one renderer (below). A chrome surface has no element of its own. Its owner
+mounts one root into a runtime-owned node with `mountChrome` (`readings/effect-root.ts`;
+a widget's element mounts with `mountRoot`), gives it props, and hears what the user
+did from its events, as the Page Map does (`panel/page-map-dialog.ts`). The surface
+composes its parts as Effect UI child components rather than separate roots. Do not
+slice an individual control, label or fragment out of an imperative owner into its own
+`mountChrome` root. Either port the enclosing surface top-down, or draw a small
+fragment with its owner's own plain DOM renderer until the surface ports. Each module's
+header gives its contract.
 
 Each port, the change that moves one view to Effect UI, is worth making because it
 brings Leaf closer to drawing everything one way, whatever else it makes easier. It
@@ -820,16 +817,12 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
   Leaf, and a native disclosure's fold to the browser. Where what a node says depends on
   the page, such as the agent's name a receipt says, the component's owner reads that
-  and passes it as a prop, as `inputs` does for a widget. Until the chrome has ported, a
-  writer Leaf shares with chrome that Lit still draws, such as a contributed control's
-  host attributes (`features/contribution-controls.js`), is the one exception, since
-  Lit's views call it too: it runs from a Mount on the node the view drew, which starts
-  before the draw commits (`beforeCommit`) where the writer must set attributes before
-  the same draw places focus. Page Map's `PresentRow` is such a Mount, and its view
-  draws the rest of each row from props. Once the last such chrome ports, the view draws
-  the attributes that writer derives from the entry, and a Mount keeps what needs the
-  node: its registration with Leaf, which gives the control its record and its keys,
-  and the pulse of its receipt.
+  and passes it as a prop, as `inputs` does for a widget. Where a writer must register
+  a node with Leaf, such as a contributed control's host registration
+  (`features/contribution-controls.js`), it runs from a Mount on the node the view
+  drew, starting before the draw commits (`beforeCommit`) where attributes must stand
+  before the same draw places focus. Page Map's `PresentRow` is such a Mount, and its
+  view draws the rest of each row from props.
 - A Subscription lasts while `subscriptions` returns it, and a Mount while the view
   issues it. So work that lasts while the Model is in some state, such as a hold on the
   page while a drag lasts, is issued only while that state holds, and its release ends
@@ -850,7 +843,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 
 Give each component's generated UI one renderer from first paint through live updates.
 When changing it, move its existing generated structure and changing bindings into
-that renderer together; a Lit or Effect UI child inside a manually updated view leaves
+that renderer together; an Effect UI child inside a manually updated view leaves
 two renderers to maintain. Keep imperative rendering of generated UI only for a
 requirement its renderer cannot meet, and record that requirement beside the
 implementation. The rendering APIs and retained-node operations are in

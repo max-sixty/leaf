@@ -44,8 +44,9 @@
  *   stops scrolling carries its words by the scroll it gave up too. A part that
  *   scrolls and changed size shows what its scroll puts in it, which the reader
  *   landing in it measures mid-tween, so it grows vertically from where it stood while
- *   carrying its inline start edge (and its top when the top moves down) to stay flush
- *   with the frame; one that kept its size is carried whole.
+ *   carrying its inline start edge (and any whole-box vertical shift, top moving down
+ *   or both edges moving up) to stay flush with the frame; one that kept its size is
+ *   carried whole.
  * - A part new to the box is revealed: cut to the frame it stands in, the surface or
  *   the part holding it, as that frame's edges reach it, and still new while that
  *   lasts. A side where it stands out of its frame, as the attachments hanging over the
@@ -1032,10 +1033,14 @@ export function boxMotion({
         from.left - (to.left + dx),
       ];
       // The editor's own box cuts its words off at its edges, so it carries them
-      // inside itself as far as that box holds them. Where its start moved down or
+      // inside itself as far as that box holds them, subtracting any carry inherited
+      // from an ancestor frame (such as a painted row). Where its start moved down or
       // toward its end, as Less room moves it, the editor is carried whole instead.
       const editor = part.element.matches(TEXT_FIELD);
-      const inside = (rtl ? dx <= 0 : dx >= 0) && dy >= 0;
+      const [carriedX, carriedY] = carriedBy(0)(part.element.parentElement);
+      const localX = dx - carriedX;
+      let localY = dy - carriedY;
+      const inside = (rtl ? localX <= 0 : localX >= 0) && localY >= 0;
       if (!editor || !inside) {
         motions.set(part.element, { from, to, carries });
         move(part.element, dx, dy);
@@ -1051,8 +1056,9 @@ export function boxMotion({
       const gaveUp = fits && !emptied ? (scrolledFrom.get(part.element) ?? 0) : 0;
       const left = (moved.get(part.element)?.gaveUp ?? 0) * (1 - progress);
       dy -= gaveUp + left;
+      localY -= gaveUp + left;
       motions.set(part.element, { from, to, gaveUp: gaveUp + left });
-      const reach = Math.max(0, rtl ? dx : -dx, -dy);
+      const reach = Math.max(0, rtl ? localX : -localX, -localY);
       if (reach > 0) hold(part.element, "overflow", "visible");
       // The field's line-end caret needs its 2px paint margin during motion too,
       // both beyond its own overflow clip and beyond the moving content's cut.
@@ -1060,7 +1066,7 @@ export function boxMotion({
       const fieldCut = cut().map((side, index) => side - (index % 2 ? caretRoom : 0));
       start(part.element, [
         {
-          "--lf-field-carry": `${dx}px ${dy}px`,
+          "--lf-field-carry": `${localX}px ${localY}px`,
           "--lf-field-cut": fieldCut.map((side) => `${side}px`).join(" "),
           "--lf-field-reach": `${Math.max(caretRoom, reach)}px`,
         },
@@ -1074,21 +1080,30 @@ export function boxMotion({
 
     // Drawn where its layout puts it vertically, carried by its inline start edge, and
     // cut to its outline growing from where it stood. Cancel any carrying ancestor on
-    // the vertical axis when the top stayed or rose: native scroll and landing already
-    // put its content where it belongs, so inheriting that carry would move it away and
-    // back. When a resizing scroller's top moved down (as a tall composer shrinking past
-    // a short sent turn does), carry its top from where it stood so its native overflow
-    // clip stays flush with the header above it instead of slicing the riding
-    // transcript. Carrying the inline start edge keeps the scroller flush with the
-    // header and row as a box widens or narrows (such as More room opening or closing on
-    // send) instead of jumping sideways ahead of the frame.
+    // the vertical axis when the scroller only grows its own height: native scroll and
+    // landing already put its content where it belongs, so inheriting that carry would
+    // move it away and back. When a resizing scroller shifts vertically — its top moving
+    // down (as a tall composer collapsing past a short sent turn does) or both top and
+    // bottom moving up together (as a narrowing thread wrapping a reply draft taller
+    // below it does) — carry that vertical shift so its native overflow clip and cut stay
+    // flush with the header above it instead of slicing the transcript. Carrying the inline
+    // start edge keeps the scroller flush with the header and row as a box widens or
+    // narrows instead of jumping sideways ahead of the frame.
     /** @param {Part} part @param {Box} from */
     const grow = (part, from) => {
       const to = part.box;
       const xEdge = rtl ? "right" : "left";
       const dx = from[xEdge] - to[xEdge];
-      const carryTop = to.top > from.top + 0.5;
-      const dy = carryTop ? from.top - to.top : 0;
+      /** @type {Edge | null} */
+      let yEdge = null;
+      let dy = 0;
+      if (to.top > from.top + 0.5) {
+        yEdge = "top";
+        dy = from.top - to.top;
+      } else if (to.top < from.top - 0.5 && to.bottom < from.bottom - 0.5) {
+        yEdge = from.top - to.top <= from.bottom - to.bottom ? "top" : "bottom";
+        dy = from[yEdge] - to[yEdge];
+      }
       const at = shifted(to, dx, dy);
       const [carriedX, carriedY] = carriedBy(0)(part.element.parentElement);
       if (!near(dx, carriedX) || !near(dy, carriedY)) move(part.element, dx, dy);
@@ -1115,7 +1130,7 @@ export function boxMotion({
           left: at.left + cutLeft,
         },
         to,
-        carries: [xEdge, carryTop ? "top" : null],
+        carries: [xEdge, yEdge],
       });
       cutFrom(
         part.element,
@@ -1237,13 +1252,13 @@ export function boxMotion({
         scroll: scroller.scrollTop,
       });
       const dy = then.top - to;
-      if (Math.abs(dy) < 0.5) return;
+      const [carriedX, carriedY] = carriedBy(0)(scroller);
+      if (Math.abs(dy) < 0.5 && Math.abs(carriedY) < 0.5) return;
       contentRides(scroller, true);
       // Firefox anchors the scroll to where a child is drawn, so it would scroll the
       // ride away frame by frame.
       hold(scroller, "overflowAnchor", "none");
       streams.set(scroller, { child: then.child, from: then.top, to });
-      const [carriedX, carriedY] = carriedBy(0)(scroller);
       const localDy = dy - carriedY;
       for (const child of scroller.children)
         if (child.checkVisibility()) move(child, carriedX, dy);

@@ -14,8 +14,8 @@ export const randomId = () =>
   ).join("");
 
 // Returns a function that gives each object it is asked about a whole number, counting
-// from 1, and the same number at every later ask, so a key built of strings, or one Lit
-// compares, can name the object. It holds the objects weakly.
+// from 1, and the same number at every later ask, so a key built of strings can name
+// the object. It holds the objects weakly.
 export function objectIds() {
   const ids                          = new WeakMap();
   let last = 0;

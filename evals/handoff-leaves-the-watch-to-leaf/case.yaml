@@ -79,7 +79,7 @@ variants:
         metric: close-conversation
         value: |
           The agent explicitly ends the page's conversation and watching using its
-          installed lifecycle command (page close or the baseline status idle).
+          installed lifecycle command, `leaf page close`.
           At the end, the HTTP server is running and the report remains readable at
           the same URL, with no new obligation or task. Resolving one thread or
           declaring availability for feedback does not end the page's conversation.

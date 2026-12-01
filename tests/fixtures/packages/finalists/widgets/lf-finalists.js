@@ -7,66 +7,88 @@
 // invoker command to that widget, which owns the picks: `command="--toggle"`
 // with the candidate's key as the button's value, so the browser delivers it on
 // either host and the owner records the change as its own.
-import { html, repeat } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
-import { offeredAction } from "/runtime/lib/controls.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
 
-customElements.define(
-  "lf-finalists",
-  class extends LeafElement {
-    static properties = { value: { attribute: false } };
-
-    constructor() {
-      super();
-      this.value = null;
-    }
-
-    // Draw into the element itself on either host; it has no authored children.
-    createRenderRoot() {
-      return this;
-    }
-
-    render() {
-      const candidates = this.value?.candidates;
-      if (!candidates) {
-        return html`<p class="lf-finalists-empty">No shortlist to read.</p>`;
-      }
-      const picked = candidates.filter((candidate) => candidate.picked);
-      if (!picked.length) {
-        return html`<p class="lf-finalists-empty">Nobody is picked.</p>`;
-      }
-      const target = this.getAttribute("for");
-      return html`<ul class="lf-finalists-list">
-        ${repeat(
-          picked,
-          (candidate) => candidate.key,
-          (candidate) =>
-            html`<li
-              class="lf-finalists-row"
-              data-lf-datum=${candidate.key}
-              data-lf-identity=${candidate.key}
-              data-lf-datum-label=${candidate.name}
-            >
-              <span class="lf-finalists-name">${candidate.name}</span>
-              <button
-                ${offeredAction("word", "lf-finalists-drop")}
-                commandfor=${target}
-                command="--toggle"
-                value=${candidate.key}
-                aria-label=${`Drop ${candidate.name}`}
-              >
-                Drop
-              </button>
-            </li>`,
-        )}
-      </ul>`;
-    }
-
-    updated(changed) {
-      super.updated(changed);
-      // Name the value these rows show, so a comment on a row follows its
-      // candidate across new values. Nothing listens on a page without Leaf.
-      this.dispatchEvent(new CustomEvent("drawn", { detail: { value: this.value } }));
-    }
-  },
+const Host = Schema.instanceOf(HTMLElement);
+const Candidate = Schema.Struct({
+  key: Schema.String,
+  name: Schema.String,
+  picked: Schema.Boolean,
+});
+const Shortlist = Schema.NullOr(Schema.Struct({ candidates: Schema.Array(Candidate) }));
+const ShortlistIdentity = Shortlist.pipe(
+  Schema.overrideToEquivalence(() => (a, b) => a === b),
 );
+
+const ReportDrawn = Mount.make(
+  "ReportFinalistsDrawn",
+  { args: { host: Host, value: ShortlistIdentity } },
+  (_node, _args, changes) =>
+    Stream.runForEach(changes, ({ host, value }) =>
+      Effect.sync(() => {
+        // Name the value these rows show, so a comment on a row follows its
+        // candidate across new values. Nothing listens on a page without Leaf.
+        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+const Finalists = Html.component({
+  name: "Finalists",
+  props: Schema.Struct({
+    ...widgetProps,
+    host: Host,
+    target: Schema.NullOr(Schema.String),
+    value: Schema.optional(Shortlist),
+  }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const { host, target } = h.props;
+    const value = h.props.value ?? null;
+    const candidates = value?.candidates;
+    const picked = candidates?.filter((candidate) => candidate.picked) ?? [];
+    const content = !candidates
+      ? h.p.class("lf-finalists-empty").children("No shortlist to read.")
+      : !picked.length
+        ? h.p.class("lf-finalists-empty").children("Nobody is picked.")
+        : h.ul.class("lf-finalists-list").children(
+            picked.map((candidate) =>
+              h.li
+                .key(candidate.key)
+                .class("lf-finalists-row")
+                .attrs({
+                  "data-lf-datum": candidate.key,
+                  "data-lf-identity": candidate.key,
+                  "data-lf-datum-label": candidate.name,
+                })
+                .children(
+                  h.span.class("lf-finalists-name").children(candidate.name),
+                  h.button
+                    .attrs({
+                      ...pressAttributes("word", "lf-finalists-drop"),
+                      ...(target ? { commandfor: target } : {}),
+                      command: "--toggle",
+                      value: candidate.key,
+                      "aria-label": `Drop ${candidate.name}`,
+                    })
+                    .children("Drop"),
+                ),
+            ),
+          );
+    return h.div
+      .style({ display: "contents" })
+      .onMount(ReportDrawn({ host, value }))
+      .children(content);
+  },
+});
+
+defineWidget("lf-finalists", Finalists, {
+  properties: ["value"],
+  inputs: (host) => ({ host, target: host.getAttribute("for") }),
+});

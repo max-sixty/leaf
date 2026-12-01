@@ -189,21 +189,24 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
         },
     }
     module = """
-import { nothing } from '/vendor/lit.js';
 import { setChildren } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-feed', class extends LeafElement {
-  static properties = { value: { attribute: false } };
-  render() {
-    setChildren(this, (this.value?.rows ?? []).map(row => {
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-feed', class extends HTMLElement {
+  #value;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+  }
+  get value() { return this.#value; }
+  set value(value) {
+    this.#value = value;
+    setChildren(this, (value?.rows ?? []).map(row => {
       const node = document.createElement('p');
       node.textContent = `${row.label} ${row.updated}`;
       node.dataset.lfDatum = `${row.id}-${row.updated}`;
       node.dataset.lfIdentity = row.id;
       return node;
     }));
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: this.value}}));
-    return nothing;
+    this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
   }
 });
 """
@@ -464,13 +467,14 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     }
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
-import { nothing } from '/vendor/lit.js';
 import { setChildren } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
+import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
 import { offer } from '/runtime/lib/controls.js';
-customElements.define('lf-derived', class extends LeafElement {
-  render() { return nothing; }
-  firstUpdated() {
+customElements.define('lf-derived', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     window.lfDerived = this;
     this.show([{key: 'api', value: 'Ready'}, {key: 'worker', value: 'Ready'}]);
   }
@@ -978,16 +982,19 @@ def test_data_consumers_clear_and_recover_across_contract_only_rebindings(
         }
 
     def module(tag):
-        return """import { nothing } from '/vendor/lit.js';
-        import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define(TAG, class extends LeafElement {
-  static properties = { value: { attribute: false } };
-  render() {
+        return """import { keepsText } from '/runtime/lib/keeps.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define(TAG, class extends HTMLElement {
+  #value;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+  }
+  get value() { return this.#value; }
+  set value(value) {
+    this.#value = value;
     window.dataDeliveries ??= [];
-    window.dataDeliveries.push({id: this.id, value: this.value});
-    const text = JSON.stringify(this.value ?? null);
-    if (this.textContent !== text) this.textContent = text;
-    return nothing;
+    window.dataDeliveries.push({id: this.id, value});
+    keepsText(this, JSON.stringify(value ?? null));
   }
 });""".replace("TAG", json.dumps(tag))
 
@@ -1092,18 +1099,34 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
     result = page.evaluate(
         """async () => {
           const api = await window.__lfWidgetApi();
-          const {LeafElement} = await window.__lfLibImport('leaf-element.js');
-          const {noChange} = await window.__lfVendorImport('lit.js');
+          const {effect} = await window.__lfVendorImport('signals-core.js');
+          const {failSoft} = await window.__lfLibImport('failure.js');
+          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
-          customElements.define('lf-projection-probe', class extends LeafElement {
-            render() {
-              this.work = undefined;
-              return this.paint?.() ?? noChange;
+          customElements.define('lf-projection-probe', class extends HTMLElement {
+            #stop = null;
+            connectedCallback() {
+              this.#stop = effect(() => {
+                this.work = undefined;
+                try {
+                  this.paint?.(this);
+                } catch (error) {
+                  failSoft(this, error);
+                  return;
+                }
+                if (this.work) {
+                  this.dispatchEvent(new PendingTaskEvent(
+                    Promise.resolve(this.work).then(
+                      () => undefined,
+                      (error) => failSoft(this, error),
+                    ),
+                  ));
+                }
+              });
             }
-            async getUpdateComplete() {
-              const result = await super.getUpdateComplete();
-              await this.work;
-              return result;
+            disconnectedCallback() {
+              this.#stop?.();
+              this.#stop = null;
             }
           });
           const owned = (id, paint) => {
@@ -1123,13 +1146,13 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
           const owners = [];
           for (const name of ['throwing', 'rejecting']) {
             failed[name] = 0;
-            const owner = owned(`failing-${name}`, () => {
+            const owner = owned(`failing-${name}`, (el) => {
               failed[name] += 1;
               api.readObligations();
               if (name === 'rejecting') {
-                owner.work = Promise.reject(new Error(`${name} paint failed`));
-                owner.work.catch(() => {});
-                return noChange;
+                el.work = Promise.reject(new Error(`${name} paint failed`));
+                el.work.catch(() => {});
+                return;
               }
               throw new Error(`${name} paint failed`);
             });
@@ -1140,11 +1163,10 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
           let paints = 0;
           let finish;
           const finished = new Promise((resolve) => { finish = resolve; });
-          const owner = owned('pending-paint', () => {
+          const owner = owned('pending-paint', (el) => {
             paints += 1;
             api.readObligations();
-            owner.work = finished;
-            return noChange;
+            el.work = finished;
           });
           owners.push(owner);
           await settle();
@@ -1178,13 +1200,14 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
     result = page.evaluate(
         """async () => {
           const api = await window.__lfWidgetApi();
-          const {LeafElement} = await window.__lfLibImport('leaf-element.js');
-          const {noChange} = await window.__lfVendorImport('lit.js');
+          const {once} = await window.__lfLibImport('once.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
-          customElements.define('lf-held-probe', class extends LeafElement {
-            render() {
+          customElements.define('lf-held-probe', class extends HTMLElement {
+            connectedCallback() {
+              if (once(this)) this.draw();
+            }
+            draw() {
               shown = held.hold(current);
-              return noChange;
             }
           });
           const owner = document.createElement('lf-held-probe');
@@ -1193,7 +1216,7 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
           owner.append(region);
           let current = 'first';
           let shown = null;
-          const refresh = () => { owner.requestUpdate(); owner.performUpdate(); };
+          const refresh = () => owner.draw();
           const held = new api.HeldReading(owner, () => [region], refresh);
           document.body.prepend(owner);
           await settle();
@@ -1223,29 +1246,23 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
     """
     page = open_page(browser, data_projection_page(serve))
     page.evaluate("""async () => {
-      const {nothing} = await window.__lfVendorImport('lit.js');
+      const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
+      const {failSoft} = await window.__lfLibImport('failure.js');
       const widget = document.querySelector('lf-feed');
       window.beforeDataVersion = document.body.dataset.lfDataVersion;
       window.mountDeliveries = 0;
-      // The drawing that follows each render, which `updateComplete` waits for.
-      const complete = widget.getUpdateComplete.bind(widget);
-      widget.getUpdateComplete = async () => {
-        const result = await complete();
-        await widget.work;
-        return result;
-      };
       const failing = (error) => {
         const work = Promise.reject(error);
         work.catch(() => {});
-        return work;
+        return work.then(() => undefined, (caught) => failSoft(widget, caught));
       };
       window.failing = failing;
-      widget.render = () => {
+      window.PendingTaskEvent = PendingTaskEvent;
+      widget.show = () => {
         mountDeliveries += 1;
-        widget.work = failing(new Error('mount projection failed'));
-        return nothing;
+        widget.dispatchEvent(new PendingTaskEvent(failing(new Error('mount projection failed'))));
       };
-      widget.requestUpdate();
+      widget.show();
     }""")
     for _ in range(2):
         nudge(serve.page_dir)
@@ -1253,18 +1270,16 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
 
     def deliver(value, failure):
         page.evaluate(
-            """async (failure) => {
-              const {nothing} = await window.__lfVendorImport('lit.js');
+            """(failure) => {
               const widget = document.querySelector('lf-feed');
               window.afterMountDataVersion ??= document.body.dataset.lfDataVersion;
               window.draws ??= {};
-              widget.render = () => {
+              widget.show = () => {
                 draws[failure] = (draws[failure] ?? 0) + 1;
                 const error = new Error(`${failure} projection failed`);
-                widget.work = undefined;
-                if (failure === 'update') widget.work = failing(error);
+                if (failure === 'update')
+                  widget.dispatchEvent(new PendingTaskEvent(failing(error)));
                 else throw error;
-                return nothing;
               };
             }""",
             failure,

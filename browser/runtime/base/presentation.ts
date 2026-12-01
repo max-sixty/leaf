@@ -185,8 +185,8 @@ export function createPresentationCoordinator({
 
 /** Presenters claim semantic completion synchronously and draw at the publication's
  * microtask checkpoint. Each owner names the DOM completion it reads in `after`;
- * native Lit `updateComplete` supplies an element's completion, while imperative
- * Lit renders commit synchronously. Registration and enqueue order confer nothing.
+ * an element's `updateComplete` supplies its completion, while imperative renders
+ * commit synchronously. Registration and enqueue order confer nothing.
  *
  * DOM completion is independent of semantic completion. A paint's asynchronous tail
  * can prepare content or hold a reading without blocking dependent DOM readers.
@@ -330,7 +330,7 @@ export function createPresentationSchedule(
       } catch (error) {
         painted = Promise.reject(error);
       }
-      // Imperative Lit rendering commits in this call. Its asynchronous tail is
+      // Imperative rendering commits in this call. Its asynchronous tail is
       // semantic preparation and never stands in for native DOM completion.
       dom.resolve();
       presentation.resolve(painted);

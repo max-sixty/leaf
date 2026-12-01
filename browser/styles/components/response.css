@@ -188,7 +188,6 @@ leaf-composition-field,
   overflow: hidden;
 }
 .lf-compose-field > leaf-text:not(.lf-fab-input) {
-  display: block;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -1004,7 +1003,7 @@ leaf-text.lf-fab-input {
   display: contents;
 }
 .lf-composer[data-lf-open] leaf-text.lf-fab-input {
-  display: block;
+  display: grid;
 }
 /* The target-only control and its open composer are the bar's two presentations.
    Both are local mechanical state; the stylesheet also reads them in widget seats.

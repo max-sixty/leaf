@@ -29,7 +29,7 @@
    notice and the settlement on its head line, which stands in the thread above its
    messages. The thread draws each of them there, so the panel's view and a card share
    one notice, one settlement and one reply box. Each head line holds the thread's
-   title, which its container draws (`viewHeading`, messages.js), and in both each
+   title, which its container draws (`viewHeadingNodes`, messages.js), and in both each
    message's head scrolls with its words. The user chose the card's title line over
    the name of the message in view pinned on the line of the card's presses, so the
    card and the panel draw a thread one way and the card keeps no code to pin names.
@@ -99,7 +99,6 @@
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
-import { Equal } from "/vendor/effect-ui.js";
 import { share } from "../../base/snapshot.js";
 
 import { turns, threadKey } from "../../state/thread/model.js";
@@ -619,11 +618,6 @@ const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
 // The box the view keeps the reply row in, where the row stands in the thread.
 const REPLY_BOX = ".lf-thread-reply-box";
 
-// A prop holding nodes, which compares as itself: Effect UI compares a prop that
-// changed reference by `Equal.equals`, which would walk the nodes' fields.
-const itself =                   (held          ) =>
-  held && Equal.byReferenceUnsafe(held);
-
 // A part standing apart while it has props: a view in its box, drawn with each, and
 // closed once it has none.
 function standApart   (
@@ -996,7 +990,7 @@ export class ThreadView {
     if (!this.#view) {
       this.#viewProps = {
         ...this.#emptyView(),
-        line: itself(inLine),
+        line: inLine,
         scrolls: Boolean(scroller),
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
@@ -1086,7 +1080,7 @@ export class ThreadView {
     this.#quote = quoteReading(model.source, this.#commands);
     this.#quoteEffect ??= this.#followQuote();
     this.#viewProps = {
-      line: itself(inLine),
+      line: inLine,
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: head ? null : (model.news ?? null),
@@ -1096,7 +1090,7 @@ export class ThreadView {
         inLine && this.#unreadSeat
           ? { left: (threadNamed(model.key)?.unread.length ?? 0) > 0 }
           : null,
-      reply: replyApart ? null : itself(this.#reply.node),
+      reply: replyApart ? null : this.#reply.node,
       gap: this.#continuity.place,
     };
     this.#transcript.present(model, {
@@ -1187,10 +1181,10 @@ export class ThreadView {
   // The props the view draws from (thread-view.js): what this view last set, and what
   // the transcript last gave it.
   #props()                  {
-    return Equal.byReferenceUnsafe({
+    return {
       ...(this.#viewProps ?? this.#emptyView()),
       transcript: this.#transcriptProps,
-    });
+    };
   }
 
   #emptyView() {

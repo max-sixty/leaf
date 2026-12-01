@@ -28,16 +28,17 @@
      `HtmlCommand.scrollIntoView` brings the node into view as Leaf's `scrollIntoView`
      does, within this document. Effect UI's own host does the rest. Leaf's `Html.Host`
      is merged after `BrowserHost.layer({ document })`, so it wins over Effect UI's.
-   - The scheduler its Commands and Subscriptions run on: microtasks of the task that
-     asked, so a Command a gesture issues runs before the browser's next frame (root
-     AGENTS.md, "Responsiveness"). Without one, Effect UI posts them through its
-     time-sliced HtmlScheduler, as later tasks.
+   - The scheduler its Subscriptions run on, and any Command Effect UI defers rather
+     than starting in the task that issued it, as it defers starts past the first
+     hundred in one task: microtasks of the task that asked, so they too run before the
+     browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
+     posts them through its time-sliced HtmlScheduler, as later tasks.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
-   focuses or reveals a node it drew with one. Its other Commands start on a later
-   microtask, often once that draw has committed and started its Mounts, so a Command
+   focuses or reveals a node it drew with one. Its other Commands start as soon as
+   that update is applied, before the draw commits and starts its Mounts, and a Command
    and those Mounts never count on each other having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
@@ -63,7 +64,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Exit,
   Html,
   Layer,
@@ -76,6 +76,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination, holdFocus } from "../dom/focus.js";
 import { leadChildren } from "../dom/dom-children.js";
+import { strictRef } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
 
@@ -141,7 +142,9 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
 ) =>
   Renderer.mount<string, Props, Model, Msg, Events, R, Html.Elements>(
     component,
-    props,
+    // Leaf's props are plain values, never an Effect that produces them, which
+    // `PropsInput` can't tell from a generic `Props`.
+    props as Component.PropsInput<Props>,
     container,
     {
       head: false,
@@ -272,7 +275,8 @@ export function mountChrome<Props, Model, Msg, Events>(
       return Promise.resolve();
     },
     send(message: Msg): Promise<void> {
-      root?.send(message);
+      if (!root) return Promise.resolve();
+      root.send(message);
       return keeper.drawn();
     },
     committed: keeper.committed,
@@ -316,9 +320,7 @@ export function markInputNodes(value: unknown): void {
  *  Effect UI compares args that differ by reference by their Schema's equivalence, and
  *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
  *  nodes in props with `Equal.byReferenceUnsafe` via `markInputNodes`. */
-export const SameNode = Schema.declare(isNode).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+export const SameNode = strictRef(isNode);
 const Nodes = Schema.Array(SameNode);
 const takeOut = (element: Element, nodes: readonly Node[]) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);

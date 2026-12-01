@@ -91,10 +91,13 @@ def _exercise_failed_thread_surface(browser, serve, failure, *, activation):
     }
     module = """
 import {setChildren} from '/runtime/widget-api.js';
-import {LeafElement} from '/runtime/lib/leaf-element.js';
+import {once} from '/runtime/lib/once.js';
+import {CONNECT} from '/runtime/lib/widget-events.js';
 const layout = () => new CustomEvent('lf-layout', {bubbles: true, composed: true});
-customElements.define('lf-test-surface', class extends LeafElement {
-  setup() {
+customElements.define('lf-test-surface', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     const datums = ['first', 'second'].map(key => {
       const row = document.createElement('section');
       const words = document.createElement('p');
@@ -357,25 +360,27 @@ def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
         "example": '<lf-test-card id="card-example">A card.</lf-test-card>',
     }
     module = """
-import {nothing} from '/vendor/lit.js';
-import {threadSurface} from '/runtime/widget-api.js';
-import {LeafElement} from '/runtime/lib/leaf-element.js';
+import {effect} from '/vendor/signals-core.js';
+import {threadSurface, whileConnected} from '/runtime/widget-api.js';
+import {once} from '/runtime/lib/once.js';
+import {CONNECT} from '/runtime/lib/widget-events.js';
 import {offer, offerAction} from '/runtime/lib/controls.js';
-customElements.define('lf-test-card', class extends LeafElement {
-  setup() {
+customElements.define('lf-test-card', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     this.threads = offer('div', 'lf-test-threads');
     this.comment = offerAction('symbol', 'lf-test-comment', undefined, {
       action: 'comment',
     });
     this.comment.addEventListener('click', () => threadSurface(this).open?.(this));
     this.append(this.threads, this.comment);
+    whileConnected(this, () => effect(() => {
+      this.comment.toggleAttribute('hidden', !threadSurface(this).open);
+    }));
   }
   threadOutlets(targets) {
     return targets.map(() => this.threads);
-  }
-  render() {
-    this.comment.toggleAttribute('hidden', !threadSurface(this).open);
-    return nothing;
   }
 });
 """
@@ -579,9 +584,12 @@ def test_widgets_claim_before_page_and_only_required_page_failures_fail_proof(
     }
     module = """
 import {setChildren} from '/runtime/widget-api.js';
-import {LeafElement} from '/runtime/lib/leaf-element.js';
-customElements.define('lf-test-seat', class extends LeafElement {
-  setup() {
+import {once} from '/runtime/lib/once.js';
+import {CONNECT} from '/runtime/lib/widget-events.js';
+customElements.define('lf-test-seat', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     const row = document.createElement('section');
     row.textContent = 'Source row';
     row.outlet = document.createElement('div');
@@ -734,9 +742,12 @@ def test_required_page_failure_retains_composer_seat_focus_and_caret(browser, se
     }
     module = """
 import {setChildren} from '/runtime/widget-api.js';
-import {LeafElement} from '/runtime/lib/leaf-element.js';
-customElements.define('lf-test-seat',class extends LeafElement{
-  setup(){
+import {once} from '/runtime/lib/once.js';
+import {CONNECT} from '/runtime/lib/widget-events.js';
+customElements.define('lf-test-seat',class extends HTMLElement{
+  connectedCallback(){
+    this.dispatchEvent(new Event(CONNECT,{bubbles:true,composed:true,cancelable:true}));
+    if(!once(this))return;
     this.style.cssText='display:block;height:360px;overflow:auto';
     const datums=['row'].map(key=>{
       const row=document.createElement('section');row.textContent='Source row';

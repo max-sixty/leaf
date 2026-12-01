@@ -219,7 +219,7 @@ export const threadName = (thread
 // the agent owes the thread work. A turn that ended, stalled or was never picked up
 // sends none. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeading`).
+// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
   thread
 

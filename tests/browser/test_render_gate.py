@@ -4192,18 +4192,18 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
     )
     module = widgets / "lf-callout.js"
     source = module.read_text()
-    runtime_import = 'import { LeafElement } from "/runtime/lib/leaf-element.js";'
+    runtime_import = 'import { CONNECT } from "/runtime/lib/widget-events.js";'
     assert source.count(runtime_import) == 1
     source = source.replace(
         runtime_import,
         runtime_import + '\nimport { label } from "./callout-label.js";',
     )
-    starter = "class extends LeafElement {},"
+    starter = "setup() {}"
     assert source.count(starter) == 1
     module.write_text(
         source.replace(
             starter,
-            "class extends LeafElement { setup() { this.dataset.helper = label; } },",
+            "setup() { this.dataset.helper = label; }",
         )
     )
 
@@ -4745,11 +4745,11 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
             )
         ),
     )
-    # Lit's html template creates HTML elements even when its result is rendered
-    # into an SVG parent; the svg template is what creates SVG elements.
-    page.locator("#drawing").evaluate("""async drawing => {
-      const {html, render} = await window.__lfVendorImport('lit.js');
-      render(html`<text>HTML template content</text>`, drawing.querySelector('g'));
+    # An HTML <text> element appended under an SVG <g> is not an SVG label.
+    page.locator("#drawing").evaluate("""drawing => {
+      const label = document.createElement('text');
+      label.textContent = 'HTML template content';
+      drawing.querySelector('g').append(label);
     }""")
     reading = render_checks_model.evaluate_probe(page, "shrunkLabelReading")
     assert reading["threshold_px"] == 10

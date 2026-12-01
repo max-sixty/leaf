@@ -1017,12 +1017,18 @@ def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serv
     expect(page.locator("#dd output")).to_have_text("two")
 
 
-GRIPPED = """import { html } from '/vendor/lit.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-gripped', class extends LeafElement {
- static shadow = true;
- render() {
-  return html`<button data-lf-carry="grip">Move</button><slot></slot>`;
+GRIPPED = """import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-gripped', class extends HTMLElement {
+ connectedCallback() {
+  if (once(this)) {
+   const root = this.attachShadow({mode: 'open'});
+   const button = document.createElement('button');
+   button.dataset.lfCarry = 'grip';
+   button.textContent = 'Move';
+   root.append(button, document.createElement('slot'));
+  }
+  this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
  }
 });"""
 

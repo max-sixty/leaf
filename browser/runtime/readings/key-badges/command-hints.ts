@@ -2,11 +2,10 @@
  * the one reading every control's keys come from (dom/keyboard/control-keys.js, `reachingNow`).
  *
  * A row or route opts in through `bindingBadge`: an Element lends a widget-positioned
- * face; null requests a runtime corner chip. A text box whose words cover the
- * placeholder that names the key entering it lends that key a face in its own corner
- * too (`coveredEntry`; annotations/composing/surface.js): the key is the dispatcher's,
- * and the box is where its press lands, which its command can't declare as a control
- * without the key dying wherever the box is gone. The widget owns placement, while this
+ * face; null requests a runtime corner chip; undefined (or a cell returning undefined)
+ * requests none. A row may name a gating `control` or a non-gating `target` (such as
+ * `comment.create`'s active reply box, whose words cover its placeholder). The widget owns
+ * placement, while this
  * presenter owns words and visibility; a control's accessible shortcuts are
  * dom/keyboard/control-keys.js's, from the same reading. A widget's CSS may still
  * withhold a face it lent: one it leaves no box (`display: none`, over the inline
@@ -26,6 +25,7 @@
 import {
   advertisesKeys,
   bindings,
+  commandElement,
   commandRoutes,
   routedCommand,
   spell,
@@ -99,17 +99,19 @@ function hintRoutes(available: ReturnType<typeof reachingNow>["available"]) {
         contribution.bindingBadge !== undefined
           ? contribution.bindingBadge
           : row.bindingBadge;
-      // Undefined asks for no face; explicit null asks for a chip.
+      // Undefined (or a cell returning undefined) asks for no face; explicit null asks
+      // for a chip.
       if (badge === undefined) continue;
-      const control = word(contribution.control ?? row.control);
+      const bindingBadge = word(badge);
+      if (bindingBadge === undefined) continue;
+      const control = commandElement(row, contribution);
       if (control == null) continue;
       const reference = routedCommand(contribution);
       const original = reference?.row ?? row;
       const id = reference?.id ?? contribution.id;
       if (!(control instanceof Element))
         throw new TypeError(`leaf: ${contribution.id} has no Element hint control`);
-      const bindingBadge = word(badge) ?? null;
-      if (bindingBadge != null && !(bindingBadge instanceof Element))
+      if (bindingBadge !== null && !(bindingBadge instanceof Element))
         throw new TypeError(`leaf: ${contribution.id} has no Element binding badge`);
       // The seat keeps the face out of flow, so filling it never resizes the control
       // it labels or any control holding it.
@@ -158,14 +160,8 @@ export const drawnKeys = (control: Element): string[] =>
 
 export function createCommandHints({
   presentedControl,
-  coveredEntry,
 }: {
   presentedControl: (control: Element) => Element;
-  coveredEntry: () => {
-    control: Element;
-    bindingBadge: Element;
-    binding: string;
-  } | null;
 }) {
   let mounted = false;
   let hasRoutes = false;
@@ -246,14 +242,7 @@ export function createCommandHints({
     const { available } = reachingNow({ fresh: true });
     // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
-    const visualRoutes: {
-      binding: string;
-      control: Element;
-      bindingBadge: BindingBadge | null;
-    }[] = advertisesKeys() ? hintRoutes(available) : [];
-    // A touch screen's dispatcher names no key, so no box wears one.
-    const entry = coveredEntry();
-    if (entry) visualRoutes.push(entry);
+    const visualRoutes = advertisesKeys() ? hintRoutes(available) : [];
     hasRoutes = visualRoutes.length > 0;
     if (!visualRoutes.length) {
       restoreBindingBadges();

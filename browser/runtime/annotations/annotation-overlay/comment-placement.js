@@ -1,4 +1,4 @@
-/* Where a comment's surfaces stand: the comment box the user types in
+/* Compiled from comment-placement.ts by build/typescript.mjs; edit that file. */ /* Where a comment's surfaces stand: the comment box the user types in
    (annotations/composing/surface.js) and the thread card the sent comment becomes
    (thread-preview.js). They are one comment at two moments, so one rule places
    both, and Send changes the surface without moving the place. What a reader sees
@@ -190,52 +190,121 @@ import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingGeometry, positioningScale } from "./floating.js";
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // One fresh mechanical reading for the editor and the card it becomes. Resolving the
 // durable subject or passage remains with the caller; both surfaces read its boxes here.
-/** @typedef {import("../../base/box.js").Box} Box */
-/** @typedef {Box & {width: number, height: number}} Extent */
-/** @typedef {Pick<Box, "left" | "right">} Columns */
-/** @typedef {import("@floating-ui/dom").Side} Side */
-/** @typedef {import("@floating-ui/dom").MiddlewareState} MiddlewareState */
-/** @typedef {import("@floating-ui/dom").ComputePositionReturn} Position */
-/** @typedef {readonly [number, number, number, number]} BoundaryKey */
-/** @typedef {DOMRectReadOnly & {holders: {top: Element | null, bottom: Element | null}}} Room */
-/** @typedef {Room & {across: (columns: Columns | null) => Room,
- * cut: (beside: boolean) => Box | null, scroller: Element, key: BoundaryKey}} Boundary */
-/** @import { CapturedPlacement } from "../../records/thread/destination.js" */
-/** @typedef {{box: Extent, placement: CapturedPlacement}} AdoptedFrame */
-/** @typedef {{top: number, height: number, under: number}} HeldBox */
-/** @typedef {{clear: Extent | null, extent?: Extent | null, room?: MarkRoom, row: number,
- * lastRow?: number, column?: number | null, direction?: Direction, margin?: Columns | null,
- * boundary: Boundary, fit: (room: {side: Side, width: number, height: number, room: DOMRectReadOnly,
- * stood: number, stationary: boolean,
- * scale: {x: number, y: number}}) => void,
- * keeps?: "top" | "foot" | "line", under?: (() => number) | null,
- * rises?: boolean}} PlacementRequest */
-/** @typedef {{reference: DOMRect,
- * placement: import("@floating-ui/dom").Placement,
- * middleware: import("@floating-ui/dom").Middleware[],
- * plane: (answer: Position) => "page" | "window" | Element}} PlacementOptions */
-/** @typedef {import("../../readings/mark-room.js").MarkRoom} MarkRoom */
-/** @typedef {{element: Element, clear: Extent, extent: Extent, room: MarkRoom}} Clearance */
-/** @typedef {{element: Element, contextNode: Node,
- * geometry: ReturnType<typeof floatingGeometry>, clear: Extent | null, extent: Extent, room: MarkRoom,
- * row: number, lastRow: number, column: number | null, direction: Direction,
- * margin: ReturnType<typeof marginSpot>, scroller: Element}} Attachment */
-/** @typedef {"ltr" | "rtl"} Direction */
-/** @typedef {{target: Element | null, point?: Element | null,
- * passage?: {range?: Range, contextNode?: Node | null, attachment?: Extent | null} | null,
- * boundary?: ReturnType<typeof commentBoundary> | null}} AttachmentRequest */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A surface making its room reads this alone (`makeRoom`).
-/** @param {Element} target @param {Element | null} [point] @returns {Clearance | null} */
-export function attachmentClearance(target, point = null) {
+export function attachmentClearance(
+  target         ,
+  point                 = null,
+)                   {
   if (!visibleTargetParts(target).length) return null;
   const clips = new Map();
   const shown = union(
     shownParts(target)
-      .map(/** @param {Element} part */ (part) => shownRect(part, clips))
+      .map((part         ) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
   const whole = shownExtent(target) ?? target.getBoundingClientRect();
@@ -247,16 +316,19 @@ export function attachmentClearance(target, point = null) {
     room: markRoom(target, whole, COMMENT_GAP),
   };
 }
-/** @overload @param {AttachmentRequest & {target: null}} options @returns {Attachment} */
-/** @overload @param {AttachmentRequest & {target: Element}} options @returns {(Attachment & {clear: Extent}) | null} */
-/** @overload @param {AttachmentRequest} options @returns {Attachment | null} */
-/** @param {AttachmentRequest} options @returns {Attachment | null} */
+
+
+
+
+
+
+
 export function commentAttachment({
   target,
   point = null,
   passage = null,
   boundary = null,
-}) {
+}                   )                    {
   // A detached draft keeps its original semantic coordinate and uses the existing
   // unanchored window posture. A window seat is geometry, never a replacement anchor.
   if (!target) {
@@ -289,8 +361,7 @@ export function commentAttachment({
   // their first line they start at.
   const words = passage?.contextNode;
   const holder = words?.nodeType === Node.TEXT_NODE ? words.parentElement : words;
-  /** @type {Direction} */
-  const direction =
+  const direction            =
     holder instanceof Element && getComputedStyle(holder).direction === "rtl"
       ? "rtl"
       : "ltr";
@@ -310,8 +381,7 @@ export function commentAttachment({
 
 // The clear box chooses the initial seat; quoted words carry that seat through
 // scrolling on every side, including under or over their stationary scrollport.
-/** @param {Attachment} place @param {DOMRectReadOnly} reference */
-export function commentReference(place, reference) {
+export function commentReference(place            , reference                 ) {
   return {
     contextElement: place.element,
     contextNode: place.contextNode,
@@ -324,14 +394,12 @@ export function commentReference(place, reference) {
 // the text's first line.
 export const COMMENT_GAP = 8;
 // The room no mark takes, round a surface with no subject.
-/** @type {MarkRoom} */
-const NO_ROOM = { left: 0, top: 0, right: 0, bottom: 0 };
+const NO_ROOM           = { left: 0, top: 0, right: 0, bottom: 0 };
 // The least room a surface stands in: a floor chosen to hold the comment box's words
 // and its controls over a few lines, which the room under the words must reach for a
 // touch screen to prefer it, and a reading region must show for a surface to stand in it.
 export const LEAST_HEIGHT = 96;
-/** @type {readonly ("x" | "y")[]} */
-const AXES = ["x", "y"];
+const AXES                         = ["x", "y"];
 
 // The room both surfaces stand in: the part of the window the page shows, within the
 // shown bounds of the region whose flow holds the surfaces' row (`flowOf` the box that
@@ -366,12 +434,15 @@ const AXES = ["x", "y"];
 // TODO: decide how threads and new comments should work on mobile (including software
 // keyboards); narrow screens already open threads in the floating panel, and mobile may
 // want to route all threads and comments there.
-/** @param {{scroller?: Element | undefined, at?: {x: number, y: number} | null}} [options] @returns {Boundary} */
-export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
-  /** @param {Partial<Box> & {holders?: import("../../dom/geometry.js").Holders}} within */
-  const room = (within) => {
-    /** @param {Columns | null} columns @returns {Room} */
-    const across = (columns) => {
+export function commentBoundary({
+  scroller = pageScroller,
+  at = null,
+}
+
+
+  = {})           {
+  const room = (within                                      ) => {
+    const across = (columns                )       => {
       const shown = shownWindow({
         within,
         gap: COMMENT_GAP,
@@ -406,8 +477,7 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
   const shownBlocks = at
     ? blocks.flatMap((block) => shownRect(block, new Map()) ?? [])
     : [];
-  /** @param {boolean} beside */
-  const cut = (beside) => {
+  const cut = (beside         ) => {
     const edges = inRegion
       ? {
           left: inRegion.bounds.left,
@@ -430,8 +500,7 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
   const shell = inRegion ? inRegion.room : room({ right: shellRight() });
   const whole = inRegion ? flow.getBoundingClientRect() : shell;
   const layout = layoutWindow();
-  /** @type {BoundaryKey} */
-  const key = inRegion
+  const key              = inRegion
     ? [whole.width, whole.height, layout.right, layout.bottom]
     : [whole.left, whole.top, whole.right, whole.bottom];
   return Object.assign(shell, {
@@ -444,8 +513,7 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
 // How many moves Leaf has started in the boxes whose scroll carries `element`, out
 // to the boundary's `scroller`: a walk can land its subject by scrolling a box inside
 // the boundary, as a long document's lines are.
-/** @param {Element} element @param {Element} scroller */
-function startsUnder(element, scroller) {
+function startsUnder(element         , scroller         ) {
   let count = 0;
   for (const box of scrollersOf(element)) {
     count += scrollStarts(box);
@@ -454,22 +522,19 @@ function startsUnder(element, scroller) {
   return count + scrollStarts(scroller);
 }
 
-/** @param {BoundaryKey} a @param {BoundaryKey} b */
-const sameBoundary = (a, b) =>
+const sameBoundary = (a             , b             ) =>
   Math.abs(a[0] - b[0]) <= 0.5 &&
   Math.abs(a[1] - b[1]) <= 0.5 &&
   Math.abs(a[2] - b[2]) <= 0.5 &&
   Math.abs(a[3] - b[3]) <= 0.5;
 
-/** @param {Side | null} side */
-const vertical = (side) => side === "top" || side === "bottom";
+const vertical = (side             ) => side === "top" || side === "bottom";
 
 // How far, in viewport pixels, scrolling `scroller` toward the end that brings room in
 // on `side` carries `element` before it first stops riding (dom/geometry.js, `carried`).
 // The browser scrolls in local CSS pixels, which the scroller's transformed axis
 // projects; an inverted axis reverses which local end brings room in on that side.
-/** @param {Side} side @param {Element} scroller @param {Element} element */
-function roomTravel(side, scroller, element) {
+function roomTravel(side      , scroller         , element         ) {
   const projection = scrollAxes(scroller).y.y;
   const way = (side === "top" ? -1 : 1) * Math.sign(projection);
   return Math.abs(carried(element, scroller, way * scroller.scrollHeight) * projection);
@@ -482,8 +547,14 @@ function roomTravel(side, scroller, element) {
 // side read where an earlier glide was headed opened `t`'s card, pressed as `m` set
 // off, on the other side of its passage, which the walk's landing then left out of
 // the window.
-/** @param {"top" | "bottom"} side @param {Extent} extent @param {MarkRoom} room @param {Boundary} boundary @param {Element} scroller @param {Element} element */
-function reachableRoom(side, extent, room, boundary, scroller, element) {
+function reachableRoom(
+  side                  ,
+  extent        ,
+  room          ,
+  boundary          ,
+  scroller         ,
+  element         ,
+) {
   const gap = subjectGap(room, side);
   const shown =
     side === "top"
@@ -515,8 +586,13 @@ function reachableRoom(side, extent, room, boundary, scroller, element) {
 // moves the subject meanwhile. The move carries `clear` only until its `element` first
 // stops riding it (dom/geometry.js, `carried`), so a subject in a sticky box the scroll can't
 // carry asks for no move.
-/** @param {"top" | "bottom"} side @param {() => Clearance | null | false} read @param {number} height @param {Boundary} boundary @param {Element} scroller */
-export function makeRoom(side, read, height, boundary, scroller) {
+export function makeRoom(
+  side                  ,
+  read                                ,
+  height        ,
+  boundary          ,
+  scroller         ,
+) {
   // The move left to make, read with the scroller where it stands.
   const further = () => {
     const near = read();
@@ -550,16 +626,21 @@ export function makeRoom(side, read, height, boundary, scroller) {
 }
 
 // Whether the room beside `clear` on `side` holds `width`, clear of its marks.
-/** @param {"left" | "right"} side
- * @param {{clear: Extent, room: MarkRoom, boundary: Boundary, width: number}} request */
-const besideFits = (side, { clear, room, boundary, width }) =>
+const besideFits = (
+  side                  ,
+  {
+    clear,
+    room,
+    boundary,
+    width,
+  }                                                                      ,
+) =>
   Math.ceil(
     (side === "right" ? boundary.right - clear.right : clear.left - boundary.left) -
       subjectGap(room, side),
   ) >= Math.ceil(width);
 
 // The side a comment's surface takes, as a Floating UI side.
-/** @param {{clear: Extent, extent: Extent, room: MarkRoom, boundary: Boundary, width: number, scroller: Element, element: Element, coarse: boolean}} reading @returns {Side} */
 export function commentSide({
   clear,
   extent,
@@ -569,7 +650,16 @@ export function commentSide({
   scroller,
   element,
   coarse,
-}) {
+}
+
+
+
+
+
+
+
+
+ )       {
   if (besideFits("right", { clear, room, boundary, width })) return "right";
   if (besideFits("left", { clear, room, boundary, width })) return "left";
   const below = reachableRoom("bottom", extent, room, boundary, scroller, element);
@@ -590,8 +680,7 @@ export function commentSide({
 // measure is the widest a box or card stands (`size-width`), and decides whether
 // clearing the margin row would sacrifice it. `commentPlacement` reads both, so the comment box and its sent
 // card share the same placement rule.
-/** @param {string} name */
-const rootLength = (name) =>
+const rootLength = (name        ) =>
   parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
 export const cardMinimum = () => rootLength("--lf-thread-card-min");
 export const cardMeasure = () => rootLength("--lf-thread-card");
@@ -604,9 +693,8 @@ const cardLine = () => rootLength("--lf-card-line");
 // reads at a glance at the least width; a taller one reads as a column, which the
 // measure's lines halve. The shape needs no constant, so it follows the card's width
 // and face (thread-preview.js records the choice).
-/** Whether any of `texts`, laid out at the width it stands at, stands taller than wide.
- * @param {Iterable<Element>} texts */
-export const standsTall = (texts) => {
+/** Whether any of `texts`, laid out at the width it stands at, stands taller than wide. */
+export const standsTall = (texts                   ) => {
   for (const text of texts) {
     const style = getComputedStyle(text);
     const height =
@@ -625,14 +713,13 @@ export const standsTall = (texts) => {
 // surface keeps from the edge of its room, so the mark's line and the surface's edge
 // have that gap between them too. It holds whether or not a mark shows, since one
 // comes and goes under the pointer and the surface stays where it stands.
-/** @param {MarkRoom} room @param {Side} side */
-export const subjectGap = (room, side) => room[side] + COMMENT_GAP;
+export const subjectGap = (room          , side      ) => room[side] + COMMENT_GAP;
 
 // The block edge a surface on `side` is attached by, which it keeps still as it grows
 // unless asked to keep another line (`keeps`): its foot above what it is about, its top
 // elsewhere.
-/** @param {Side} side @returns {"top" | "foot"} */
-export const attachedEdge = (side) => (side === "top" ? "foot" : "top");
+export const attachedEdge = (side      )                 =>
+  side === "top" ? "foot" : "top";
 
 /* One surface's placement: the side it holds and its inline attachment.
 
@@ -703,42 +790,33 @@ export const attachedEdge = (side) => (side === "top" ? "foot" : "top");
    subject as far from it as the measure has width to spare. Choosing the edge facing
    the subject over that design was an agent's call. */
 export function commentPlacement() {
-  /** @type {Side | null} */
-  let side = null;
-  /** @type {{unanchored: boolean, boundary: BoundaryKey, width: number} | null} */
-  let input = null;
-  /** @type {AdoptedFrame | null} */
-  let pending = null;
-  /** @type {number | null} */
-  let carriedInline = null;
-  /** @type {HeldBox | null} */
-  let initialHold = null;
+  let side              = null;
+  let input                                                                       =
+    null;
+  let pending                      = null;
+  let carriedInline                = null;
+  let initialHold                 = null;
   // Whether the user carried the surface to where it stands (surface-grip.js).
   let moved = false;
   // Where the rule last stood the surface: its top in client pixels from the
   // attachment line, its height, and how much of it stood under its own line.
-  /** @type {HeldBox | null} */
-  let held = null;
+  let held                 = null;
   // The tallest the surface, and what stands over its own line, have each stood since
   // the rule's line last moved, and that line.
-  /** @type {{whole: number, over: number, line: number} | null} */
-  let tallest = null;
+  let tallest                                                       = null;
   // How much of the surface stands under its own line, as the last request reads it
   // (`under`), which each landing records.
-  /** @type {(() => number) | null} */
-  let underLine = null;
+  let underLine                        = null;
   // The input that opened the surface, and how many moves Leaf had started in its
   // scroller when it opened or last made room, until that input's landing reopens it.
-  /** @type {{input: number, starts: number} | null} */
-  let opened = null;
+  let opened                                           = null;
   // Whether that landing has reopened the surface, and no placement has stood it
   // since.
   let reopened = false;
   // The inline edge the placement holds the surface by, chosen with its side and held
   // with it, so words carried across their place's middle by a sideways scroll never
   // swap it.
-  /** @type {"left" | "right" | null} */
-  let holds = null;
+  let holds                          = null;
   const forget = () => {
     side = null;
     holds = null;
@@ -753,11 +831,9 @@ export function commentPlacement() {
     tallest = null;
     underLine = null;
   };
-  /** @param {Side} side @param {typeof import("/vendor/floating-ui.esm.js")} ui
-   * @param {PlacementRequest} request @returns {PlacementOptions} */
   function options(
-    side,
-    ui,
+    side      ,
+    ui                                             ,
     {
       clear,
       extent = clear,
@@ -772,8 +848,8 @@ export function commentPlacement() {
       keeps = attachedEdge(side),
       under = null,
       rises = false,
-    },
-  ) {
+    }                  ,
+  )                   {
     underLine = under;
     const minimumWidth = cardMinimum();
     const across = vertical(side);
@@ -789,8 +865,7 @@ export function commentPlacement() {
     const from = column ?? (extent ?? clear).left;
     // Beside on the right, keep the margin row usable when the room past it
     // holds the whole message measure; otherwise give that space to the message.
-    /** @param {{x: number}} scale */
-    const past = (scale) =>
+    const past = (scale               ) =>
       side === "right" &&
       margin &&
       margin.right > clear.right + 0.5 &&
@@ -806,10 +881,9 @@ export function commentPlacement() {
     // Under or over, the compact editor and its sent card share one place, which
     // leaves the surface its whole width in client pixels at its positioning scale: the
     // measure, or the boundary's width where that is narrower.
-    /** @param {{x: number}} scale */
-    const span = (scale) => Math.min(cardMeasure() * scale.x, boundary.width);
-    /** @param {{x: number}} scale */
-    const inlineStart = (scale) =>
+    const span = (scale               ) =>
+      Math.min(cardMeasure() * scale.x, boundary.width);
+    const inlineStart = (scale               ) =>
       unanchored
         ? boundary.left
         : clamp(
@@ -825,8 +899,7 @@ export function commentPlacement() {
     // offset names; beside its subject, the edge facing it; under or over, the end of
     // its place nearer the quoted words or the element's right edge, and the left with
     // nothing to stand by.
-    /** @param {{x: number}} scale */
-    const holdsLeft = (scale) => {
+    const holdsLeft = (scale               ) => {
       if (carriedInline !== null) return holds !== "right";
       holds ??= !across
         ? side === "left"
@@ -844,8 +917,7 @@ export function commentPlacement() {
     }));
     // Client pixels per positioning-space pixel, the rule's line there, and beside, the
     // last line the surface may still stand level with.
-    /** @type {import("@floating-ui/dom").Middleware} */
-    const scaled = {
+    const scaled             = {
       name: "scaled",
       async fn(state) {
         const { rects } = state;
@@ -878,8 +950,8 @@ export function commentPlacement() {
         };
       },
     };
-    /** @param {Pick<MiddlewareState, "middlewareData">} state */
-    const measure = (state) => state.middlewareData.scaled;
+    const measure = (state                                         )             =>
+      state.middlewareData.scaled;
     // The room across the columns the surface stands in where the boundary lets it
     // stand, so chrome beside it takes none of its height (`commentBoundary`). The last
     // one read when the surface reads its answer (`plane`) is the room the answer stood
@@ -887,12 +959,10 @@ export function commentPlacement() {
     // (`position`), and that solve writes it again. We could consider, in future,
     // returning `shown` and `heldIn` in the answer's middleware data, so `plane` reads
     // the answer it is given and the order of the two solves stops mattering.
-    /** @type {Room} */
-    let shown = boundary;
+    let shown       = boundary;
     // The room from the edge the surface is held by to the boundary, in client pixels,
     // and no more than the boundary's width where that edge has scrolled past it.
-    /** @param {{x: number}} scale */
-    const lane = (scale) =>
+    const lane = (scale               ) =>
       Math.min(
         boundary.width,
         carriedInline !== null
@@ -910,8 +980,7 @@ export function commentPlacement() {
     // A surface may widen away from its held edge, to the measure or its lane where
     // that is narrower, without being placed again (`size-width`), so it stands clear
     // of chrome across every column it may widen into, as of the window's foot.
-    /** @param {MiddlewareState} state */
-    const overflow = (state) => {
+    const overflow = (state                 ) => {
       const { scale } = measure(state);
       const width = state.rects.floating.width * scale.x;
       const reach = Math.min(
@@ -934,16 +1003,14 @@ export function commentPlacement() {
     const spot = held ?? initialHold;
     // How much of a surface `height` tall stands under the line it keeps, where `own`
     // of it stands under its own line.
-    /** @param {number} height @param {number} own */
-    const underKept = (height, own) =>
+    const underKept = (height        , own        ) =>
       keeps === "top" ? height : keeps === "foot" ? 0 : own;
     // Where a solve stands a landed surface's top, in its positioning pixels from the
     // rule's line: where the line it keeps stays as far from the rule's as it landed,
     // with what stands under that line now under it. A solve for the size the surface
     // stood at is floating.js's, for where it would stand had it kept its size
     // (`position`): where it landed.
-    /** @param {MiddlewareState} state @param {HeldBox} spot */
-    const heldTop = (state, spot) => {
+    const heldTop = (state                 , spot         ) => {
       const { scale } = measure(state);
       if (state.middlewareData.stood) return spot.top / scale.y;
       const height = state.rects.floating.height * scale.y;
@@ -955,10 +1022,9 @@ export function commentPlacement() {
     // its foot. Where it keeps its own line, what grows over the line then grows it up
     // in that layout, and what grows under the line waits for the placement, which
     // lands before the frame paints.
-    const holding = (spot || carriedInline !== null || across) && {
+    const holding                     = (spot || carriedInline !== null || across) && {
       name: "hold",
-      /** @param {MiddlewareState} state */
-      fn(state) {
+      fn(state                 ) {
         // A carried inline offset holds the edge it names, whichever side the surface
         // stands on, so a field growing as it is typed in grows away from it. Under or
         // over, the surface stands at the end of its place it is held by, in every
@@ -975,8 +1041,7 @@ export function commentPlacement() {
           edge: spot && (keeps === "top" ? "top" : "bottom"),
           inline: edge,
         };
-        /** @type {Partial<import("@floating-ui/dom").Coords>} */
-        const position = {};
+        const position                  = {};
         if (carriedInline !== null)
           position.x =
             attachmentInline + carriedInline / scale.x - (edge === "right" ? width : 0);
@@ -1034,11 +1099,10 @@ export function commentPlacement() {
     // changing its attachment. Drop the preceding pass's shift data when size resets
     // the measurements; its permission to shift must not widen a held surface's
     // available height.
-    const sizing = spot
+    const sizing             = spot
       ? {
           ...size,
-          /** @param {MiddlewareState} state */
-          fn(state) {
+          fn(state                 ) {
             const { shift, ...middlewareData } = state.middlewareData;
             const foot = keeps !== "top";
             return size.fn({
@@ -1079,8 +1143,7 @@ export function commentPlacement() {
         crossAxis: true,
         limiter: {
           ...attachment,
-          /** @param {Parameters<typeof attachment.fn>[0]} state */
-          fn(state) {
+          fn(state                                     ) {
             if (unanchored) {
               heldIn = true;
               return { x: state.x, y: state.y };
@@ -1139,8 +1202,7 @@ export function commentPlacement() {
     capture() {
       return { side, boundary: input?.boundary ?? null, moved, holds };
     },
-    /** @param {AdoptedFrame} frame */
-    adopt(frame) {
+    adopt(frame              ) {
       forget();
       pending = frame;
     },
@@ -1148,7 +1210,6 @@ export function commentPlacement() {
     scrolled() {
       input = null;
     },
-    /** @param {{clear: Extent | null, extent?: Extent | null, room?: MarkRoom, boundary: Boundary, row?: number, column?: number | null, scroller: Element, element: Element, coarse: boolean}} request */
     choose({
       clear,
       extent = clear,
@@ -1159,7 +1220,17 @@ export function commentPlacement() {
       scroller,
       element,
       coarse,
-    }) {
+    }
+
+
+
+
+
+
+
+
+
+     ) {
       // No visible attachment puts the editor in the window. The authored subject
       // remains its semantic anchor; no rectangle here pretends to represent it.
       const unanchored = !clear;
@@ -1179,10 +1250,10 @@ export function commentPlacement() {
         // starts at that frame, then follows the card's attachment from this choice.
         // The card holds the edge the frame held, where it stood, the left one where
         // the user carried the frame.
-        ({ side, moved, holds } = frame.placement);
+        ({ side, moved, holds } = frame .placement);
         if (moved) holds = "left";
         carriedInline =
-          (holds === "right" ? frame.box.right : frame.box.left) -
+          (holds === "right" ? frame .box.right : frame .box.left) -
           (column ?? (clear ? extent.left : boundary.left));
         const line =
           column !== null
@@ -1192,8 +1263,8 @@ export function commentPlacement() {
               : side === "top"
                 ? (clear?.top ?? row)
                 : row;
-        const top = frame.box.top - line;
-        initialHold = { top, height: frame.box.height, under: 0 };
+        const top = frame .box.top - line;
+        initialHold = { top, height: frame .box.height, under: 0 };
       } else if (
         input &&
         (key.unanchored !== input.unanchored ||
@@ -1249,12 +1320,11 @@ export function commentPlacement() {
         options: options.bind(null, side),
       };
     },
-    /** @param {Position} answer */
-    landed({ x, y, middlewareData }) {
+    landed({ x, y, middlewareData }          ) {
       initialHold = null;
       reopened = false;
-      const { scale, attachmentInline, line } = middlewareData.scaled;
-      const { width } = middlewareData.held;
+      const { scale, attachmentInline, line }             = middlewareData.scaled;
+      const { width }                    = middlewareData.held;
       // A surface keeps the edge it is held by as far from its words as it landed, on
       // every side, so a sideways scroll carries it with them and a change of its room
       // moves its other edge, never the one it is held by.

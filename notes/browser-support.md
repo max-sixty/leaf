@@ -1641,9 +1641,8 @@ or not, with `true` or `plaintext-only`. On 2026-11-18, Playwright Firefox 159.0
 (Playwright 1.65.0) kept "abcd" after two Backspaces in such a host, and "ab" in the
 same host inside `body`; HeadlessChrome 158.0.8127.18 gave "ab" in both, and a
 `textarea` after `body` gave "ab" in both engines. A text field's box before
-CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) and the served row's field
-(`bootstrap.js`, `standRow`) are textareas for this, which edit the same way in
-every engine. CodeMirror deletes from the keyboard by its own commands, but
+CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) is a textarea for this,
+which edits the same way in every engine. CodeMirror deletes from the keyboard by its own commands, but
 `document.execCommand("delete")` on a selection in a loaded panel editor still
 returns false and deletes nothing in Firefox; standing the chrome inside `body`
 would cure both, at the cost of the isolation it has after `body`. Recheck by

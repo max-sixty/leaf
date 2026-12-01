@@ -28,12 +28,15 @@
  * can change without reloading.
  *
  * Composition defers a reload or a patch that would discard an active native editor
- * or change a selected passage/comment's complete authored anchor scope. Runtime
- * chrome stays outside the authored patch and follows its own editor continuation.
- * Unresolved delivery defers either install.
- * Ending composition releases its hold on the next heartbeat; Open latest, which the
- * floating panel's field offers at its end while it says the page is an older version,
- * and the leaf's menu's row for the latest, explicitly release that hold.
+ * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
+ * document reload also defers while the user is focused in a text input or composer, or
+ * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
+ * Runtime chrome stays outside the authored patch and follows its own editor
+ * continuation. Unresolved delivery defers either install.
+ * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
+ * deferred reload); Open latest, which the floating panel's field offers at its end
+ * while it says the page is an older version, and the leaf's menu's row for the latest,
+ * explicitly release that hold.
  *
  * Explicit historical travel carries reading position and the decision landmark,
  * without mechanical carry or obligation location. State application serializes
@@ -43,6 +46,7 @@
 import { batch, effect, signal } from "/vendor/signals-core.js";
 import { holdRendering } from "../base/rendering.js";
 import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
+import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 
 import { paintKeys, pruneScopedElements } from "../dom/keyboard/scopes.js";
@@ -475,6 +479,7 @@ export function createVersionController({
   // The revision a revision's reload lands at; a reload into another runtime lands this
   // one's.
   let reloadRevision                = null;
+  let cancelReloadWait                      = null;
 
   const continuity = createVersionContinuity({
     openThread,
@@ -733,8 +738,28 @@ export function createVersionController({
     if (!servedExecutable || target.executable !== servedExecutable)
       return {
         revision: target.revision,
-        activates: () => activates(),
-        install: reloadInto(target),
+        activates: () => {
+          const ready = activates() && (forceActivation || !isTyping());
+          if (
+            !ready &&
+            !forceActivation &&
+            isTyping() &&
+            runtime.currentRevision !== null &&
+            target.revision > runtime.currentRevision &&
+            !cancelReloadWait
+          ) {
+            cancelReloadWait = whenNotTyping(() => {
+              cancelReloadWait = null;
+              if (!runtime.showsActive) readAndApply();
+            });
+          }
+          return ready;
+        },
+        install: () => {
+          cancelReloadWait?.();
+          cancelReloadWait = null;
+          return reloadInto(target)();
+        },
       };
     let doc;
     let source;

@@ -1,10 +1,8 @@
 /* Compiled from field-controller.ts by build/typescript.mjs; edit that file. */ /* Field reading, editors, and field-end presses for the floating panel
    (`floating-panel.js`): owns the page comment editor, the thread reply outlet and
    options cache, empty-field readings (`fieldReading`), field-end press offers
-   (`pagePress`, `reopenPress`, `stanceClose`), held early-key words, selection-quote
-   pointer handoff, and the `pageComment` comment destination. */
-
-import { signal } from "/vendor/signals-core.js";
+   (`pagePress`, `reopenPress`, `stanceClose`), selection-quote pointer handoff, and
+   the `pageComment` comment destination. */
 import { hint } from "../annotations/composing/field-frame.js";
 import {
 
@@ -87,7 +85,7 @@ import {                  threadByKey, threadOf, threadTitle } from "./panel-rou
 
 // The page's field's name where no selection is offered, which the field the document
 // serves wears too (`panelProps(true)`, drawn by `FloatingPanelView`).
-export const PAGE_FIELD_NAME = "Comment on the page";
+const PAGE_FIELD_NAME = "Comment on the page";
 
 // The field's end at rest while On Me lists anything (`pageOffer`): the walk's route
 // `m` takes (queue-walk.js). No notice carries it, so it has no `stands`; `pageOffer`
@@ -151,9 +149,6 @@ function passingFacts(says                     ) {
 export function passing() {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING) });
 }
-
-export const heldText = (words           ) =>
-  words.map((part) => (typeof part === "string" ? part : part.key)).join("");
 
 const ABSENT                               = Object.freeze({
   says: "absent",
@@ -244,17 +239,6 @@ export function createFieldController({
   // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
   // Null while none stand.
   let selectedWords                       = null;
-
-  // What the keys the bootstrap holds while the page loads say, until the runtime takes
-  // them (bootstrap.js, `holdEarlyKeys`), or null while none are shown. They are the
-  // user's latest keys and say what became of them, so the field says them in place of
-  // whatever else it would but an error, which says why the page may not get ready, and
-  // offers no press at its end while they wait, where a key would only join them. The
-  // mode chip says them where an error or a draft takes the field's words, and the
-  // folded leaf's peek as it says a notice.
-  // Before the panel stands, the row the document served shows them (`panelProps(true)`,
-  // drawn by `FloatingPanelView`), which goes as the panel offers its field (`mount`).
-  const heldWords = signal                  (null);
 
   // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
   // words (field-readings.js, `still`), as the stance's words in the repaint frame say
@@ -418,7 +402,6 @@ export function createFieldController({
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
-    const held = heldWords.value;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING);
     const error = fieldError();
@@ -430,7 +413,6 @@ export function createFieldController({
         message: error.message,
         press: error.press?.stands() ? pressReading(error.press) : null,
       },
-      held: held && heldText(held),
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
         message: notice.message,
@@ -494,13 +476,6 @@ export function createFieldController({
     h                                          ,
     words       ,
   ) => statusNodes(h, words, observeFeedback);
-  const heldNodes                      = (h, held) => {
-    const nodes                                   = [];
-    for (const part of held)
-      if (typeof part === "string") nodes.push(...panelStatusNodes(h, leafSays(part)));
-      else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
-    return nodes;
-  };
   const standingNodes
 
 
@@ -537,19 +512,16 @@ export function createFieldController({
   // The empty words drawn as parts in the editor's light tree, in their speakers'
   // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
   // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree: held keys as
-  // chips, or the status, with where the user stands drawn apart before it, so the ink
-  // a status that asks wears stays the status's (floating-panel.css). The editor draws
-  // them from their data (`heldNodes`, `standingNodes`). Null, for no words, leaves the
-  // native placeholder.
+  // which reaches the native placeholder inside the editor's closed tree: the status,
+  // with where the user stands drawn apart before it, so the ink a status that asks
+  // wears stays the status's (floating-panel.css). The editor draws them from their
+  // data (`standingNodes`). Null, for no words, leaves the native placeholder.
   function fieldHint(
     key               ,
     input                ,
     drawn                     = null,
   )              {
     const { says, words, lead } = fieldReading(key, input, drawn);
-    const held = heldWords.value;
-    if (says === "held" && held) return hint(heldNodes, held);
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
@@ -784,7 +756,6 @@ export function createFieldController({
   });
 
   return {
-    heldWords,
     fieldReading,
     stanceHolds,
     errorsWaiting,

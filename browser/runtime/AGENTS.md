@@ -25,8 +25,8 @@ served or exported. It marks the interactive document, restores native reading s
 and reports startup failures. Content remains readable while modules load; controls
 activate through their owning widget lifecycle. A failure removes the interactive mark
 and names the reason in `data-lf-startup-error`.
-`bootstrap.js` runs in a served page only, stands the floating panel's row from
-the first paint, holds keys pressed before upgrade and shows a startup failure.
+`bootstrap.js` runs in a served page only, marks the live document, connects
+sandboxed samples and shows a startup failure.
 
 Of the runtime, content modules import only the paths the kernel registry's
 `$public-modules` lists. `module-authoring.md` says which to use, including for a
@@ -219,6 +219,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
 | Whether a control takes typed letters                                                                 | `dom/focus.js` `typesText`, `takesLetters`                                             |
+| Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
@@ -350,13 +351,10 @@ review, ask why that fact isn't generated.
 
 ## Startup and presentation
 
-Authored HTML paints at once, and the floating panel's row stands over it from the first
-paint: the panel's own first drawing, generated into the document
-(`build/panel-row.mjs`), which the panel takes over as it mounts. So mounting the runtime
-moves nothing. Prose, links and scrolling work
-while widgets upgrade; comments and drawing work from `data-lf-upgraded`.
-`../../skills/leaf/references/module-authoring.md`, "Startup and presentation", says how a module
-keeps work off the presentation path and how held keys replay.
+Authored HTML paints at once, and the floating panel mounts over it without moving the
+page. Prose, links and scrolling work while widgets upgrade; comments and drawing work
+from `data-lf-upgraded`. `../../skills/leaf/references/module-authoring.md`, "Startup
+and presentation", says how a module keeps work off the presentation path.
 
 `../leaf.js` boots in this order, each step relying on those before it:
 

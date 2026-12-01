@@ -4435,10 +4435,8 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     listeners as each key arrives; all of them use the same register.
     The aim latch is not a binding at all: holding ⌥ arms nothing and answers no
     press, it paints what
-    a click would take, and its keyup half has no place in a table of presses. The
-    prepaint bootstrap's hold answers no press either: it keeps keys pressed before the
-    page presents and hands them to the dispatcher's owner. The sample bootstrap's
-    other listener enters its browsing context on trusted input without answering a
+    a click would take, and its keyup half has no place in a table of presses. The sample
+    bootstrap's listener enters its browsing context on trusted input without answering a
     key; the same listener handles pointer input. base/document-inputs.js records inputs
     from the document's first script. base/field-keys.js stops a field's keys at the field
     once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
@@ -4468,7 +4466,7 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     assert by_file == {
         "controller.js": 4,
         "aim.js": 1,
-        "bootstrap.js": 2,
+        "bootstrap.js": 1,
         "document-inputs.js": 1,
         "focus.js": 2,
         "interaction-log.js": 1,

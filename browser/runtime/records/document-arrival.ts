@@ -49,7 +49,6 @@ type DocumentArrivalInput = {
 
 type DocumentArrival = {
   readonly handoffScope: HandoffScope;
-  readonly holdsKeysUntilSettled: boolean;
   readonly returnsRecordFocus: boolean;
   readonly thread: ThreadArrival;
   readonly opensSavedComposer: boolean;
@@ -121,7 +120,6 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
       : input.handoffPlacesUser
         ? "placed"
         : "document";
-  const holdsKeysUntilSettled = handoffScope === "placed";
   const returnsRecordFocus =
     handoffScope === "placed" ? !input.handoffHandedFocus : true;
   const thread: ThreadArrival =
@@ -153,7 +151,6 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
 
   return {
     handoffScope,
-    holdsKeysUntilSettled,
     returnsRecordFocus,
     thread,
     opensSavedComposer,

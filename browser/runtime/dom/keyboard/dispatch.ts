@@ -96,7 +96,6 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
-  placeHandedBack,
   scopeAvailable,
   live,
   routedCommand,
@@ -512,8 +511,7 @@ function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null
   }
   return null;
 }
-export const keyReady = (ev: KeyboardEvent) =>
-  placeHandedBack() && resolveKey(ev) !== INPUT_PENDING;
+export const keyReady = (ev: KeyboardEvent) => resolveKey(ev) !== INPUT_PENDING;
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and

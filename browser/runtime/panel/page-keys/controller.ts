@@ -1,6 +1,5 @@
 /* Browser input lifecycle. The dispatcher resolves declarations; this owner applies
-   page policy around a real input (transient modes), and
-   releases bootstrap's ordered keys as their declared input becomes available.
+   page policy around a real input (transient modes).
 
    Focus stays on a control the user has scrolled out of sight, but they are reading
    something else (readings/user-place.js, `focusPlace`), so a key they press there lets go of it
@@ -20,14 +19,10 @@
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
    they choose an option the user can't see. */
-import { dispatchKey, keyReady } from "../../dom/keyboard/dispatch.js";
+import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
-import { placeHandedBack, quickShortcuts } from "../../dom/keyboard/bindings.js";
-import {
-  claimsEsc,
-  paintKeys,
-  watchCommandAvailability,
-} from "../../dom/keyboard/scopes.js";
+import { quickShortcuts } from "../../dom/keyboard/bindings.js";
+import { claimsEsc, paintKeys } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
   letGo,
@@ -39,22 +34,8 @@ import {
 } from "../../dom/focus.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
-import { nextFrame } from "../../lib/frame-pass.js";
-import { pageUpgraded } from "../../base/page-paint.js";
-import { runtime } from "../../state/context.js";
-import { UPGRADE, PRESENTATION } from "../../readings/presentation.js";
 import { readLeavingKeys } from "../../base/field-keys.js";
 import { authoredScope } from "../../readings/passages.js";
-// A document the runtime gives up on before it upgrades, because it reloads or waits on
-// a server serving another layer, ends bootstrap's hold: nothing in it will run what
-// was held, so those keys are dropped and later ones reach the page as they come.
-export function letHeldKeysGo() {
-  const taking: DocumentEventMap["lf-held-keys"] = new CustomEvent("lf-held-keys", {
-    detail: { ready: () => false, keep: () => false },
-  });
-  document.dispatchEvent(taking);
-  taking.detail.release?.();
-}
 
 export function mountKeyboard({
   goToSequenceActive,
@@ -191,56 +172,6 @@ export function mountKeyboard({
     paintKeys();
     if (!quickShortcuts()) disarm();
   });
-  let pressingHeld = false;
-  // Upgrade opens commands about the shown document. A command needing private
-  // history keeps its key and every printed key behind it in the same queue until
-  // the saved reading. New ready keys otherwise pass straight through bootstrap.
-  // Until a reload's place is handed back, the run waits wherever focus is, even in a
-  // box the page opened before the hand-back put the user back in theirs, and the hold
-  // lets it go at any other input (bootstrap.js, `holdEarlyKeys`); the hand-back begins
-  // before the page upgrades (features/version-continuity.js, `installArrival`).
-  const takeHeldKeys = () => {
-    if (!pageUpgraded() || pressingHeld || !placeHandedBack()) return;
-    const taking: DocumentEventMap["lf-held-keys"] = new CustomEvent("lf-held-keys", {
-      detail: {
-        ready: keyReady,
-        keep: () => runtime.statePhase === "waiting",
-      },
-    });
-    document.dispatchEvent(taking);
-    const { keys, pressed, pause, release } = taking.detail;
-    // An empty or ended hold has nothing to hand over.
-    if (!keys) return;
-    pressingHeld = true;
-    const next = () => {
-      // With single-key commands off, a held key only ever types into a box; the
-      // release lets go of the rest.
-      const [key] = keys;
-      if (!key || (!quickShortcuts() && !typesText(focused()))) {
-        release();
-        pressingHeld = false;
-        return;
-      }
-      if (!typesText(focused()) && !keyReady(key)) {
-        pause();
-        pressingHeld = false;
-        return;
-      }
-      pressed();
-      // The hold prevented each key's own insertion, so one whose turn comes in a box
-      // an earlier key opened is typed into it here, as the browser would have.
-      if (key.key.length === 1 && typesText(focused()))
-        document.execCommand("insertText", false, key.key);
-      else press(key);
-      nextFrame(next);
-    };
-    nextFrame(next);
-  };
-  document.addEventListener(UPGRADE, takeHeldKeys, { once: true });
-  document.addEventListener(PRESENTATION, takeHeldKeys, { once: true });
-  // A declared initial input may arrive after presentation. Its owner already
-  // repaints availability through paintKeys; that same reading releases held keys.
-  watchCommandAvailability(takeHeldKeys);
   // Focus entering a box, or a control that claims Escape, disarms the sequence — a
   // digit typed in a box is text, and a chip left blooming would promise a cancel the
   // control would consume. The paint that answers the move is dom/repaint.js's. A chrome

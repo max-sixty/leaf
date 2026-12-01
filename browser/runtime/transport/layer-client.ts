@@ -13,10 +13,13 @@
    year, across leaf.page deploys that leave those bytes alone, with the headers of the
    release it cached it from. Only leaf.page's
    edge names a release (`worker/src/index.ts`), so another release means the edge has
-   moved on and has a newer document to give, and the page reloads at once. Whether a
+   moved on and has a newer document to give, and the page reloads once the user is not
+   typing. Whether a
    foreign layer or runtime reloads it is the document source's to answer, through the
    same probe startup recovery uses, because only a source that has moved on has a
-   different document to give and a page that reloads without one never stops. A
+   different document to give and a page that reloads without one never stops. Forced
+   delivery reloads defer while focus is in a text input or composer, or during IME
+   composition, and run once focus leaves (`dom/focus.js`, `whenNotTyping`). A
    page's record survives replacement of its serving process, including a website
    container, so process identity cannot invalidate the document. Do not let one
    delivery interpret another's state. A refused key is read here too, for every
@@ -43,6 +46,7 @@
    disposable log, not the page that embeds it. */
 
 import { defineOwn } from "../base/snapshot.js";
+import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { countTraffic } from "./traffic.js";
 import { recordInteraction } from "./interaction-log.js";
@@ -111,12 +115,17 @@ export function reloadDocument() {
   location.reload();
 }
 
+// A forced delivery reload (release, layer, or runtime change) defers while the user is
+// focused in a text input or composer, or composing with an IME, and triggers once focus
+// leaves (`dom/focus.js`, `whenNotTyping`). Foreign answers stay refused meanwhile.
 let layerReloading = false;
 function reloadNow(message: string) {
   if (layerReloading) return;
   layerReloading = true;
-  notice(message);
-  reloadDocument();
+  whenNotTyping(() => {
+    notice(message);
+    reloadDocument();
+  });
 }
 
 // Each foreign answer gets its own reading of the source, because the source may move

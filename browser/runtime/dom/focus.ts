@@ -1879,6 +1879,54 @@ const land = <T>(landing: () => T): T => {
 // Where a printed key becomes text in the box.
 export const typesText = inputs.typesText;
 
+// Whether the user is actively typing: focus stands in a text-entry control or an IME
+// composition is under way. Forced hard document reloads defer while this holds and run
+// once focus leaves text entry and composition ends (`whenNotTyping`).
+let composing = false;
+const typingEndReaders = new Set<() => unknown>();
+const notifyTypingEnded = () => {
+  if (!typingEndReaders.size || isTyping()) return;
+  for (const read of [...typingEndReaders]) {
+    typingEndReaders.delete(read);
+    try {
+      read();
+    } catch (error) {
+      reportError(error);
+    }
+  }
+};
+document.addEventListener(
+  "compositionstart",
+  () => {
+    composing = true;
+  },
+  true,
+);
+document.addEventListener(
+  "compositionend",
+  () => {
+    composing = false;
+    setTimeout(notifyTypingEnded);
+  },
+  true,
+);
+onCurrentLocation(() => {
+  if (typingEndReaders.size && !isTyping()) setTimeout(notifyTypingEnded);
+});
+export const isTyping = () => composing || typesText(focused());
+/** Run `callback` immediately when the user is not typing, or once focus leaves text
+ * entry and any IME composition ends. Returns a cancel function. */
+export const whenNotTyping = (callback: () => unknown) => {
+  if (!isTyping()) {
+    callback();
+    return () => {};
+  }
+  typingEndReaders.add(callback);
+  return () => {
+    typingEndReaders.delete(callback);
+  };
+};
+
 // Select options retain typeahead when an open custom list moves focus into an option.
 export const takesLetters = inputs.takesLetters;
 

@@ -9,10 +9,11 @@ page lays out. It also reads each `page check` the author ran, in order, for the
 same findings, so a run tells what the author wrote that failed to draw, whether a
 check it ran said so, and whether the page it left still fails.
 
-The assertion passes when the final render check reports no such failure. Its
-metadata carries every failure with the check that reported it and the tags each
-part of the page placed, so a run's failure rate per widget kind reads from
-`results.json` with no model in the loop.
+The assertion passes when the final render check actually ran every requested browser
+gate (including `render check`) and reported no such failure. Its metadata carries
+every failure with the check that reported it, the final check's browser record, and
+the tags each part of the page placed, so a run's failure rate per widget kind reads
+from `results.json` with no model in the loop.
 """
 
 import json
@@ -33,12 +34,21 @@ FAILED = {
     "gate-failed",
     "missing-upgrades",
     "never-upgraded",
+    "no-runtime",
     "not-ready",
     "page-exception",
     "page-report",
+    "reading-overran",
     "render-threw",
     "thread-not-drawn",
     "window-error",
+}
+# Findings saying the browser could not read the page (`findings.Finding.unread`),
+# which leave a requested gate unrun rather than passing it.
+UNREAD = {
+    "no-browser",
+    "probe-failed",
+    "server-stopped",
 }
 TAG = re.compile(r"<(lf-[a-z0-9-]+)")
 FAILED_WIDGET = re.compile(r"<(lf-[a-z0-9-]+)[^>]*> failed")
@@ -70,6 +80,50 @@ def failures(document: dict | None) -> list[dict]:
         and finding.get("code") in FAILED
         and (text := finding.get("text") or json.dumps(finding.get("values", {})))
     ]
+
+
+def _finding_notes(document: dict) -> list[str]:
+    notes = []
+    for finding in document.get("findings", []):
+        if not isinstance(finding, dict) or "code" not in finding:
+            continue
+        text = finding.get("text") or json.dumps(finding.get("values", {}))
+        notes.append(f"{finding['code']}: {text[:160]}")
+    return notes
+
+
+def unrun_browser(document: dict) -> str | None:
+    """Why the final render check gave no complete browser reading, or None when
+    every requested browser gate (including `render check`) actually ran."""
+    notes = _finding_notes(document)
+    browser = document.get("browser")
+    if not isinstance(browser, dict):
+        if notes:
+            detail = "; ".join(notes)
+        elif document.get("status", 0) != 0:
+            detail = f"status {document['status']}"
+        else:
+            detail = "no browser reading"
+        return f"unscored: render check did not run ({detail})"
+    asked = browser.get("asked")
+    ran = browser.get("ran")
+    if not isinstance(asked, list) or not isinstance(ran, list) or not asked:
+        detail = "; ".join(["no browser gates asked", *notes])
+        return f"unscored: render check did not run ({detail})"
+    missing = [gate for gate in asked if gate not in ran]
+    if "render check" not in asked:
+        missing.append("render check")
+    if missing:
+        detail = "; ".join([f"missed {', '.join(missing)}", *notes])
+        return f"unscored: browser gate did not run ({detail})"
+    unread = [
+        f"{finding['code']}: {(finding.get('text') or json.dumps(finding.get('values', {})))[:160]}"
+        for finding in document.get("findings", [])
+        if isinstance(finding, dict) and finding.get("code") in UNREAD
+    ]
+    if unread:
+        return f"unscored: browser gate did not run ({'; '.join(unread)})"
+    return None
 
 
 def placed(page: Path) -> dict:
@@ -110,16 +164,27 @@ def get_assert(output: str, context: dict) -> dict:
             }
         )
     final_failures = failures(final)
-    passed = not final_failures
+    unrun = None if final_failures else unrun_browser(final)
+    if final_failures:
+        passed = False
+        reason = "; ".join(f"{f['code']}: {f['text'][:160]}" for f in final_failures)
+    elif unrun is not None:
+        passed = False
+        reason = unrun
+    elif final.get("status", 0) != 0 and not final.get("findings"):
+        passed = False
+        reason = (
+            f"unscored: render check exited with status {final['status']}"
+            " and no findings"
+        )
+    else:
+        passed = True
+        reason = "every widget drew"
     drawn = placed(Path(metadata["work"]) / "page")
     return {
         "pass": passed,
         "score": float(passed),
-        "reason": (
-            "every widget drew"
-            if passed
-            else "; ".join(f"{f['code']}: {f['text'][:160]}" for f in final_failures)
-        ),
+        "reason": reason,
         "metadata": {
             "draw_failures": {
                 "final": final_failures,

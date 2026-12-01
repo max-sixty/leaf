@@ -1088,3 +1088,327 @@ def test_a_finished_page_reads_its_data_under_the_runs_state_home(tmp_path):
     assert "+new" in json.dumps(bound_sources(page, state)["patch"]["value"])
     with pytest.raises(RuntimeError, match="unknown package 'team-charts'"):
         bound_sources(page, tmp_path / "another-state")
+
+
+def test_draw_failures_requires_requested_browser_gates_to_run(tmp_path):
+    """`draw_failures` passes only when every requested browser gate (including
+    `render check`) actually ran with no widget or runtime failure."""
+    from leaf_dev import draw_failures
+
+    page = tmp_path / "page"
+    page.mkdir()
+    (page / "index.html").write_text("<main><lf-rating id='r'></lf-rating></main>")
+    (page / "events.jsonl").write_text("")
+
+    def grade(report: dict) -> dict:
+        context = {
+            "providerResponse": {
+                "metadata": {
+                    "check_output": {"render": json.dumps(report)},
+                    "check_log": [],
+                    "work": str(tmp_path),
+                }
+            }
+        }
+        return draw_failures.get_assert("", context)
+
+    # `no-browser`: requested gates did not run (`ran` is empty).
+    no_browser = grade(
+        {
+            "status": 1,
+            "findings": [
+                {
+                    "code": "no-browser",
+                    "severity": "advice",
+                    "text": "no browser launched: chromium not installed",
+                }
+            ],
+            "browser": {
+                "asked": ["page code", "render check"],
+                "ran": [],
+                "browser": None,
+            },
+        }
+    )
+    assert not no_browser["pass"], no_browser
+    assert "did not run" in no_browser["reason"]
+    assert "no-browser" in no_browser["reason"]
+    assert no_browser["metadata"]["draw_failures"]["final_browser"] == {
+        "asked": ["page code", "render check"],
+        "ran": [],
+        "browser": None,
+    }
+
+    # Missing a requested gate (`render check` absent from `ran`).
+    missed_gate = grade(
+        {
+            "status": 0,
+            "findings": [],
+            "browser": {
+                "asked": ["page code", "render check"],
+                "ran": ["page code"],
+                "browser": "chromium",
+            },
+        }
+    )
+    assert not missed_gate["pass"], missed_gate
+    assert "render check" in missed_gate["reason"]
+
+    # Source check refused before launching a browser (`browser` is None).
+    no_browser_reading = grade(
+        {
+            "status": 1,
+            "findings": [
+                {
+                    "code": "unknown-tag",
+                    "severity": "error",
+                    "text": "<lf-bogus> is not declared",
+                }
+            ],
+            "browser": None,
+        }
+    )
+    assert not no_browser_reading["pass"], no_browser_reading
+    assert "did not run" in no_browser_reading["reason"]
+    assert no_browser_reading["metadata"]["draw_failures"]["final_browser"] is None
+
+    # Every requested gate ran cleanly -> passes.
+    clean = grade(
+        {
+            "status": 0,
+            "findings": [],
+            "browser": {
+                "asked": ["page code", "render check"],
+                "ran": ["page code", "render check"],
+                "browser": "chromium",
+            },
+        }
+    )
+    assert clean["pass"], clean
+    assert clean["reason"] == "every widget drew"
+    assert clean["metadata"]["draw_failures"]["final_browser"]["ran"] == [
+        "page code",
+        "render check",
+    ]
+
+
+def test_widget_rating_grades_click_reload_and_undo(tmp_path, monkeypatch):
+    """`widget_rating` serves a disposable copy, operates `<lf-rating>` through
+    click admission, reload persistence, and Undo, and fails distinctly on broken
+    implementations without mutating the saved page."""
+    from leaf_dev import ROOT, widget_rating
+
+    registry = {
+        "lf-rating": {
+            "description": "Rate a design from 1 to 5.",
+            "attributes": {
+                "properties": {"rating": {"enum": ["1", "2", "3", "4", "5"]}},
+                "required": ["id"],
+            },
+            "content": "empty",
+            "verbs": {"rate": {"record": {"attr": "rating"}}},
+            "visual": {"prefixes": ["rate:"]},
+        },
+        "lf-margin-note": {
+            "description": "A short quiet note.",
+            "content": "markup",
+        },
+    }
+    valid_widget = """import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { RecordAction } from "/runtime/widget-services.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
+
+const VALUES = ["1", "2", "3", "4", "5"];
+const Message = UiSchema.TaggedEnum({ Rate: { value: Schema.String } });
+
+const Rating = Html.component({
+  name: "Rating",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () => ({}),
+  update: {
+    Rate: ($, { value }) =>
+      $.run(
+        RecordAction.make({
+          verb: "rate",
+          detail: { value },
+          says: `Rated ${value} of 5`,
+        }).pipe(Command.asNoop),
+      ),
+  },
+  view: (h) => {
+    const rate = h.props.state?.rate;
+    return h.div.class("ratings").children(
+      ...VALUES.map((value) =>
+        h.button
+          .attrs(pressAttributes("answer"))
+          .attr("data-lf-part", `rate:${value}`)
+          .attr("aria-pressed", String(rate?.value === value))
+          .attr("aria-disabled", String(!rate?.available))
+          .on("click", Message.Rate({ value }))
+          .children(value),
+      ),
+    );
+  },
+});
+
+defineWidget("lf-rating", Rating);
+"""
+    no_reload_widget = """import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { RecordAction } from "/runtime/widget-services.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
+
+const VALUES = ["1", "2", "3", "4", "5"];
+const Message = UiSchema.TaggedEnum({ Rate: { value: Schema.String } });
+
+const Rating = Html.component({
+  name: "Rating",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ picked: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ picked: "" }),
+  update: {
+    Rate: ($, { value }) =>
+      $.evolve({ picked: value }).run(
+        RecordAction.make({
+          verb: "rate",
+          detail: { value },
+        }).pipe(Command.asNoop),
+      ),
+  },
+  view: (h, model) =>
+    h.div.class("ratings").children(
+      ...VALUES.map((value) =>
+        h.button
+          .attrs(pressAttributes("answer"))
+          .attr("data-lf-part", `rate:${value}`)
+          .attr("aria-pressed", String(model.picked === value))
+          .on("click", Message.Rate({ value }))
+          .children(value),
+      ),
+    ),
+});
+
+defineWidget("lf-rating", Rating);
+"""
+    non_recording_widget = """import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
+
+const VALUES = ["1", "2", "3", "4", "5"];
+const Message = UiSchema.TaggedEnum({ Rate: { value: Schema.String } });
+
+const Rating = Html.component({
+  name: "Rating",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ picked: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ picked: "" }),
+  update: { Rate: ($, { value }) => $.evolve({ picked: value }) },
+  view: (h, model) =>
+    h.div.class("ratings").children(
+      ...VALUES.map((value) =>
+        h.button
+          .attrs(pressAttributes("answer"))
+          .attr("aria-pressed", String(model.picked === value))
+          .on("click", Message.Rate({ value }))
+          .children(value),
+      ),
+    ),
+});
+
+defineWidget("lf-rating", Rating);
+"""
+
+    def build_sample(name: str, widget_js: str) -> Path:
+        work = tmp_path / name
+        kit = work / "review-kit"
+        (kit / "widgets").mkdir(parents=True)
+        (kit / "registry.json").write_text(json.dumps(registry))
+        (kit / "widgets" / "lf-rating.js").write_text(widget_js)
+        page = work / "page"
+        state = work / "state"
+        init = subprocess.run(
+            [
+                str(ROOT / "bin/leaf"),
+                "page",
+                "init",
+                "--package",
+                "./review-kit",
+                str(page),
+            ],
+            cwd=work,
+            env=arms.environment(XDG_STATE_HOME=str(state)),
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert init.returncode == 0, init.stdout + init.stderr
+        (page / "index.html").write_text(
+            "<!doctype html><html><head><title>Caching review</title></head><body><main>"
+            '<h1 id="title">Caching designs</h1>'
+            '<section id="write-through"><h2 id="wt-h">Write-through</h2>'
+            '<lf-rating id="wt-rating"></lf-rating></section>'
+            '<section id="write-behind"><h2 id="wb-h">Write-behind</h2>'
+            '<lf-margin-note id="wb-note">May lose up to 500 ms.</lf-margin-note>'
+            '<lf-rating id="wb-rating"></lf-rating></section>'
+            "</main></body></html>"
+        )
+        return work
+
+    valid_work = build_sample("valid", valid_widget)
+    saved_before = {
+        path: path.read_bytes()
+        for path in (valid_work / "page").rglob("*")
+        if path.is_file()
+    }
+    valid_grade = widget_rating.get_assert(
+        "",
+        {
+            "providerResponse": {
+                "metadata": {"work": str(valid_work), "payload": str(ROOT)}
+            }
+        },
+    )
+    assert valid_grade["pass"], valid_grade
+    details = valid_grade["metadata"]["widget_rating"]
+    assert details["widget"] == "wt-rating"
+    assert details["rating"] == "4"
+    assert details["action"]["kind"] == "action"
+    assert details["undo"]["kind"] == "undo"
+    assert {
+        path: path.read_bytes()
+        for path in (valid_work / "page").rglob("*")
+        if path.is_file()
+    } == saved_before
+
+    no_reload_work = build_sample("no-reload", no_reload_widget)
+    no_reload_grade = widget_rating.get_assert(
+        "",
+        {
+            "providerResponse": {
+                "metadata": {"work": str(no_reload_work), "payload": str(ROOT)}
+            }
+        },
+    )
+    assert not no_reload_grade["pass"], no_reload_grade
+    assert "did not survive reload" in no_reload_grade["reason"]
+
+    broken_work = build_sample("broken", non_recording_widget)
+    monkeypatch.setattr(widget_rating, "EVENT_TIMEOUT_MS", 1500)
+    broken_grade = widget_rating.get_assert(
+        "",
+        {
+            "providerResponse": {
+                "metadata": {"work": str(broken_work), "payload": str(ROOT)}
+            }
+        },
+    )
+    assert not broken_grade["pass"], broken_grade
+    assert "posted no action event" in broken_grade["reason"]

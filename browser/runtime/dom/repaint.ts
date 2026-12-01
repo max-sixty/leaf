@@ -22,7 +22,11 @@
    answering that as a move would paint the fixed chrome, whose layout pass asks for
    the next placement. */
 
-import { onCurrentLocation, onFocusVisibility } from "./focus.js";
+import {
+  onCurrentLocation,
+  onDocumentKeyboardFocus,
+  onFocusVisibility,
+} from "./focus.js";
 import { nextRender } from "../lib/frame-pass.js";
 
 type Painters = Partial<
@@ -54,6 +58,7 @@ export function mountRepaint(slots: Painters) {
   painters = slots;
   onCurrentLocation(requestFrame);
   onFocusVisibility(requestFrame);
+  onDocumentKeyboardFocus(requestFrame);
   requestFrame();
 }
 

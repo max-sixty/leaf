@@ -579,7 +579,9 @@ export function createCompositionInputs({
       // What a press says at rest: its word and the keys that would make it now, or
       // nothing where none would (`enters`).
       const said = (reading          ) =>
-        reading.keys.length ? [reading.word, ...reading.keys].join(" ") : "";
+        advertisesKeys() && reading.keys.length
+          ? [reading.word, ...reading.keys].join(" ")
+          : "";
       const pressText = press ? said(press) : "";
       // The press as drawn, whose keys its owner reads at each ask, so the recheck
       // costs that reading alone rather than the box's words.

@@ -68,6 +68,7 @@ import { nextFrame } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
+import { documentHoldsKeys } from "../../dom/focus.js";
 import { announce, gesture, notice } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 
@@ -1193,7 +1194,9 @@ export function createHintSession                            ({
   }
 
   function paint() {
-    if (!armed) {
+    if (!armed || !documentHoldsKeys()) {
+      seating = null;
+      seatingDrawn = null;
       seats.clear();
       return;
     }

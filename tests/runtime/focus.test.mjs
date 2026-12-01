@@ -27,6 +27,7 @@ document.body.append(before);
 before.focus();
 const {
   closeLayer,
+  documentHoldsKeys,
   flushFocusPaint,
   focusDestination,
   focused,
@@ -34,6 +35,7 @@ const {
   holdFocus,
   layerLanding,
   onCurrentLocation,
+  onDocumentKeyboardFocus,
   onFocusVisibility,
   onPress,
   openLayer,
@@ -43,6 +45,7 @@ const {
   takesLetters,
   typesText,
 } = await import("/runtime/dom/focus.js");
+const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 
 const heard = [];
@@ -873,6 +876,66 @@ test("what an owner keeps of a press lasts until the press is over, and no longe
   assert.equal(pressing(), null);
   assert.deepEqual(overs, ["over", "over", "over", "over"]);
   stop();
+});
+
+test("documentHoldsKeys and advertisesKeys follow window focus and child frames", async () => {
+  const { first } = scene();
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const originalHasFocus = document.hasFocus;
+  let windowFocused = true;
+  document.hasFocus = () => windowFocused;
+  const changes = [];
+  const stop = onDocumentKeyboardFocus((held) => changes.push(held));
+  try {
+    focusDestination(first, "move");
+    assert.equal(documentHoldsKeys(), true);
+    assert.equal(advertisesKeys(), true);
+    changes.length = 0;
+
+    // Blurring the window withdraws keyboard focus and live key adverts.
+    windowFocused = false;
+    window.dispatchEvent(new window.Event("blur"));
+    assert.equal(documentHoldsKeys(), false);
+    assert.equal(advertisesKeys(), false);
+    assert.deepEqual(changes, [false]);
+
+    // Returning focus restores both.
+    windowFocused = true;
+    window.dispatchEvent(new window.Event("focus"));
+    assert.equal(documentHoldsKeys(), true);
+    assert.equal(advertisesKeys(), true);
+    assert.deepEqual(changes, [false, true]);
+
+    // Delayed `hasFocus()` drop after window blur still settles on the next task.
+    window.dispatchEvent(new window.Event("blur"));
+    windowFocused = false;
+    await settled();
+    assert.equal(documentHoldsKeys(), false);
+    assert.deepEqual(changes, [false, true, false]);
+
+    windowFocused = true;
+    window.dispatchEvent(new window.Event("focus"));
+    assert.equal(documentHoldsKeys(), true);
+    changes.length = 0;
+
+    // Entering a child frame withdraws this document's keyboard focus even while
+    // `document.hasFocus()` stays true for the ancestor document.
+    frame.focus();
+    assert.equal(documentHoldsKeys(), false);
+    assert.equal(advertisesKeys(), false);
+    assert.deepEqual(changes, [false]);
+
+    focusDestination(first, "move");
+    assert.equal(documentHoldsKeys(), true);
+    assert.equal(advertisesKeys(), true);
+    assert.deepEqual(changes, [false, true]);
+  } finally {
+    stop();
+    document.hasFocus = originalHasFocus;
+    window.dispatchEvent(new window.Event("focus"));
+    frame.remove();
+  }
 });
 
 test("landAtReading publishes null as a synchronous move and voids pending holds", async () => {

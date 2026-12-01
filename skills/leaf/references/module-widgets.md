@@ -284,7 +284,9 @@ element.dispatchEvent(hold);
   ("Drawing"). Leaf cancels the event where it will set `state`, at once or when the
   state and bound data arrive. On an element whose tag declares no verbs, `state` is
   empty and says its inputs are set. Leaf also gives the open shadow root of a widget
-  drawn with `shadow: true` the page's styles and comment support.
+  drawn with `shadow: true` the page's styles and comment support; pass `styles` (CSS
+  text, a `CSSStyleSheet`, or an array of either) alongside `shadow: true` to adopt
+  widget-owned rules once per tag before first paint.
 - **`lf-hold`.** A widget in which the user holds something, as through a drag, a
   keyboard grab or a scrub, dispatches an `lf-hold` event as the hold starts, from the
   Mount that follows the gesture, since no Command says one. It carries a promise the

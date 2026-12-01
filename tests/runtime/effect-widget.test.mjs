@@ -2341,3 +2341,46 @@ test("mountChrome.send before the first draw resolves without arming a focus hol
     elsewhere.remove();
   }
 });
+
+test("defineWidget styles adopts CSS text or CSSStyleSheets on shadow roots and rejects non-shadow widgets", () => {
+  const Plain = Html.component({
+    name: "StyledPlain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+  }).make({
+    init: () => ({}),
+    view: (h) => h.span.children("ok"),
+  });
+
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Plain, {
+        styles: ":host { display: block; }",
+      }),
+    /styles requires shadow: true/,
+  );
+
+  const stringTag = `lf-effect-${++tags}`;
+  defineWidget(stringTag, Plain, {
+    shadow: true,
+    styles: "@layer lf-base { :host { display: block; } }",
+  });
+  const first = document.createElement(stringTag);
+  const second = document.createElement(stringTag);
+  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
+  assert.equal(
+    first.shadowRoot?.adoptedStyleSheets[0],
+    second.shadowRoot?.adoptedStyleSheets[0],
+  );
+
+  const explicit = new CSSStyleSheet();
+  explicit.replaceSync(":host { color: inherit; }");
+  const listTag = `lf-effect-${++tags}`;
+  defineWidget(listTag, Plain, {
+    shadow: true,
+    styles: [explicit, "@layer lf-base { span { font-weight: 600; } }"],
+  });
+  const listed = document.createElement(listTag);
+  assert.equal(listed.shadowRoot?.adoptedStyleSheets.length, 2);
+  assert.equal(listed.shadowRoot?.adoptedStyleSheets[0], explicit);
+});

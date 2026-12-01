@@ -28,8 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or a sheet it adopts into the
-     root.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text,
+     a `CSSStyleSheet`, or an array of either), which `defineWidget` compiles once per
+     tag and adopts into each instance's shadow root before first paint.
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -334,11 +335,25 @@ type Inputs<Props> = Props extends unknown
   ? Omit<Props, "state"> & { state?: never }
   : never;
 
+// What a shadow widget may pass as `options.styles`: CSS text compiled once per tag, a
+// constructed `CSSStyleSheet`, or an array of either, adopted in order.
+type ShadowStyle = string | CSSStyleSheet;
+type ShadowStyles = ShadowStyle | readonly ShadowStyle[];
+
+const toSheets = (styles: ShadowStyles): readonly CSSStyleSheet[] =>
+  (Array.isArray(styles) ? styles : [styles]).map((entry) => {
+    if (typeof entry !== "string") return entry;
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(entry);
+    return sheet;
+  });
+
 // The options of a widget whose component takes `Props`, holds `Model` and hears `Msg`.
 // `inputs` may leave out optional props, such as the `properties`, which the page's
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
+  styles?: ShadowStyles;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -909,12 +924,13 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
-    Props,
-    Model,
-    Msg
-  >
+  ...[
+    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+  ]: Options<Props, Model, Msg>
 ) {
+  if (styles !== undefined && !shadow)
+    throw new TypeError("defineWidget: styles requires shadow: true");
+  const sheets = styles === undefined ? [] : toSheets(styles);
   type InputResult =
     | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
     | { readonly ok: false; readonly error: unknown };
@@ -1014,7 +1030,10 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) {
+        const root = this.attachShadow({ mode: "open" });
+        if (sheets.length) root.adoptedStyleSheets = [...sheets];
+      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document

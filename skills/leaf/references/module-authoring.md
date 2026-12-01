@@ -416,7 +416,9 @@ Declare `shadow` where the user should quote and comment on the words a widget's
 shadow root shows; a root attached any other way is opaque to comments.
 
 A widget drawn with `shadow: true` gets the page's shared stylesheet and comment
-support in its root (`module-widgets.md`, "`lf-connect`"). `shadow: true` says where
+support in its root (`module-widgets.md`, "`lf-connect`"). Pass `styles` (CSS text, a
+`CSSStyleSheet`, or an array of either) alongside `shadow: true` to adopt widget-owned
+rules once per tag before first paint. `shadow: true` says where
 the widget draws, and the tag's `shadow` says the user may quote what it draws, so a
 widget that wants both does both. The view draws a native `<slot>` for authored
 children, and `options.inputs` reads presentation inputs from the host and those

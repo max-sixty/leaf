@@ -341,7 +341,7 @@ const pressed = (key        ) => (press                         ) =>
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
-// it as Threads does (`threadHeading`).
+// it as Threads does (`threadHeadingNodes`).
 const rowFace = (h   , action        , heading                     ) => [
   h.span
     .class("lf-row-lead")

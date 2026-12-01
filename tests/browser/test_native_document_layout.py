@@ -8,7 +8,6 @@ from render_harness import (
     leaf_page,
     open_page,
     resized,
-    spine_sidebar,
     wait_until_ready,
 )
 
@@ -389,7 +388,6 @@ def test_a_sidebar_among_a_column_s_blocks_keeps_its_track_off_what_follows(
         "sidebar among a column's blocks",
         f'<div class="layout-sidebar"><aside><div class="layout-track" id="track">'
         f'{track}</div></aside>{body}</div><div id="after">{after}</div>',
-        head=spine_sidebar(".layout-sidebar") if held == "contents map" else "",
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1400, 600)

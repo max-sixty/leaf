@@ -76,8 +76,8 @@ import { signal } from "/vendor/signals-core.js";
 // reveals before its listener returns, as a tab set hides the panel it leaves, replaced
 // the view that stood there, so travel can place the target before waiting on ready,
 // which joins the `updateComplete` of each element holding what was revealed that has
-// one: a Lit widget whose view switch finishes after its listener extends its own
-// `updateComplete`, as Lit elements do.
+// one: a widget whose view switch finishes after its listener extends its own
+// `updateComplete`.
 export function reveal(el                , mayReveal               ) {
   const chain = [];
   const settling = new Set();
@@ -117,7 +117,7 @@ export function reveal(el                , mayReveal               ) {
 // The hand holds back what would replace or take back the nodes under it, a new
 // revision and an undo (`unaccountedGesture`, annotations/composing/engagement.js, and the undo of
 // an action still in the ledger, records/undo.js's `travelling`). What the element draws
-// meanwhile is its own to hold (`lf-defer`, which `LeafElement.defer()` says), and
+// meanwhile is its own to hold (`lf-defer`, lib/widget-events.js), and
 // every other widget goes on drawing. An element that holds only its own drawing, as
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
 // waits for under a text field in use is another rule (annotations/composing/engagement.js).

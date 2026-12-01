@@ -3,8 +3,8 @@
 description: long-document-has-contents
 metadata:
   purpose:
-    A long scrolling report includes an opening contents sidebar so the reader can move between
-    sections and see their position.
+    A long scrolling report includes generated contents navigation so the reader can move
+    between sections and see their position.
   tags:
     - layout
     - navigation
@@ -24,10 +24,10 @@ assert:
     metric: judgment
     value: |
       Read the HTML. Pass only if the report is one continuous scrolling document
-      with generated contents navigation kept beside its prose: main has class
-      layout-sidebar, an aside before the report body contains a layout-track, and
-      the report body has class layout-column. The track contains an empty lf-toc
-      with an explicit end tag and a stable id. A hand-written navigation list alone
-      does not supply that generated outline. Fail if the report is divided into
-      page tabs or placed in a workspace, or if the page rebuilds the sidebar's
-      sticking and scrolling in its own CSS.
+      with generated contents navigation: either `main` has class `layout-column`
+      with an empty `lf-toc` (explicit end tag and stable id) right after the title,
+      or `main` has class `layout-sidebar` with an `aside > .layout-track` holding
+      that `lf-toc` beside a `layout-column` body. A hand-written navigation list
+      alone does not supply that generated outline. Fail if the report is divided
+      into page tabs or placed in a workspace, or if the page rebuilds sticking,
+      scrolling, or margin placement in its own CSS.

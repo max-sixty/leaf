@@ -19,7 +19,6 @@ const pkgFile = file("packages/example/widgets/lf-example.js");
 test("press-role admits dressed presses and refuses undressed templates, DOM buttons, copy controls and Effect UI views", () => {
   const dressed = `
     { class M { #copyControl() { return copyControl("lf-x", { role: "symbol" }); } go() { this.#copyControl(); } } }
-    { html\`<button \${offeredAction("word", "lf-x")}>\`; }
     { offerActionElement(document.createElement("button"), "symbol"); }
     { copyControl("lf-x", { role: "symbol" }); }
     { copyControl("lf-x", { trigger: true }); }

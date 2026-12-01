@@ -567,6 +567,9 @@ def test_a_page_at_rest_is_read_across_a_widgets_own_root(
     )
     page = open_page(browser, url)
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
+    # The panel's leaf takes the agent's tone after the page upgrades, and settles
+    # into it over a finite transition of its own in the document's tree.
+    panel_settled(page, open=False)
 
     # The status dot pulses forever and is deliberately not the page moving, so the
     # control asks after a finite end rather than after an empty list.
@@ -886,22 +889,9 @@ def test_a_throwing_settlement_still_reaches_the_layers_terminal_state(
     trial_family(tmp_path)
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """\
-import { placesFailure } from "/runtime/lib/failure.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 customElements.define("lf-trial", class extends HTMLElement {
-  #box = null;
   connectedCallback() {
-    if (once(this)) {
-      placesFailure(this, (box) => {
-        if (this.#box?.parentNode === this && this.#box.textContent === box.textContent)
-          return true;
-        this.#box?.remove();
-        this.#box = box;
-        this.append(box);
-        return true;
-      });
-    }
     this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
   }
   set state(_state) { throw new Error("trial replay broke"); }

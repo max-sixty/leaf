@@ -1369,6 +1369,9 @@ def test_code_copy_reads_sources_before_positioning_many_controls(browser, serve
         assert restyled, "the chrome insertion must exercise style invalidation"
         return sum(restyled)
 
+    # The panel's leaf settling into the agent's tone restyles itself each frame, which
+    # the count would take for the chrome insertion's.
+    panel_settled(page, open=False)
     rendered(page)
     many = restyled_on_chrome_insertion()
     page.locator("main pre").evaluate_all(
@@ -3907,6 +3910,10 @@ def test_thread_travel_keeps_its_passage_above_the_bottom_reading_clearance(
         clear["scroll"], abs=1
     )
 
+    # On the page's only thread a press stays put, so the user puts its card away and
+    # the next press arrives at the thread anew.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
     covered = place_bottom(clear["clear"] / 2)
     assert covered["bottom"] <= covered["viewport"]
     assert covered["bottom"] > covered["viewport"] - covered["clear"]

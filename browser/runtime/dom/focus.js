@@ -242,16 +242,9 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
-  // Firefox otherwise inherits a pointer arrival's invisible focus through a
-  // keyboard route, including a composer return. Ask the platform to show that
-  // destination; pointer routes keep its own visibility heuristic.
-  const options = {
-    preventScroll: true,
-    ...(!pressLed() && { focusVisible: true }),
-  };
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
-    return placeOn(element, options, itself);
+    return placeOn(element, itself);
   });
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
@@ -262,15 +255,25 @@ export function focusDestination(
 // draws that takes them: where its content starts, past anything hidden or disabled.
 // With `itself`, the placement goes no further than `node`, for a caller that tries
 // another place where `node` takes no focus.
-function placeOn(node         , options              , itself = false)                 {
+//
+// Whether the node shows its focus follows the input that led here. Left to guess,
+// the platform carries over the visibility of the focus being left, so a keyboard
+// route after a press would land unseen in Firefox, as a composer return does, and a
+// press after a key would land ringed, as on the first reaction of a list a click
+// opens. A field that takes typing shows its focus however the user arrived, as the
+// platform's own rule has it.
+function placeOn(node         , itself = false)                 {
+  const options = {
+    preventScroll: true,
+    focusVisible: !pressLed() || typesText(node),
+  };
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
   if (landedOn(node)) return node;
   let landed                 = null;
   if (boxless(node) && !itself)
     eachRenderedElement(node, (child) => {
-      if (!landed && placeable(child) && hasNativeFocus(child))
-        landed = placeOn(child, options);
+      if (!landed && placeable(child) && hasNativeFocus(child)) landed = placeOn(child);
     });
   return landed;
 }
@@ -1972,16 +1975,27 @@ export function letGo(from                 = focused()) {
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
 let landingReading = false;
+// A landing names no current location, but it does name where the user reads: the block
+// Tab now starts from, or the body where none took focus. Readers of where the user reads,
+// rather than where they stand, hear it (readings/reading-regions.js, `actedAt`).
+const landingReaders                                = new Set();
+export const onLanding = (read                          ) => {
+  landingReaders.add(read);
+  return () => landingReaders.delete(read);
+};
 export function landAtReading(from                 = null) {
   const held = focused()                      ;
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.
+  let landedAt          = document.body;
   landingReading = true;
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) nativeFocusTarget(landed).blur();
-    else releaseFocus();
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block ;
+    } else releaseFocus();
     // A page an open modal holds inert takes no focus, so the landing above moved nothing.
     held?.blur();
   } finally {
@@ -1989,6 +2003,7 @@ export function landAtReading(from                 = null) {
   }
   placements += 1;
   lastLocation = null;
+  for (const read of landingReaders) read(landedAt);
   publish(null, "move");
 }
 

@@ -67,7 +67,7 @@ floating box an edge holds in does (`annotations/annotation-overlay/floating.js`
 that follows whether focus is in sight (`readings/user-place.js`, through `dom/geometry.js`
 `whenChanges`).
 
-Lit owns template bindings and skips unchanged values. For imperative writes outside
+Effect UI owns view bindings and skips unchanged values. For imperative writes outside
 those bindings, use `keeps` in `lib/keeps.js`, whose header says what a redundant
 write costs. Give each value one writer, since two owners that set it in turn rewrite
 it whenever either paints. Checks: `tests/write_watch.js`
@@ -199,6 +199,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                          |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
+| How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
 | The link that opens a message's thread on that message                                                | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `keepView`, `entryView`                                             |
@@ -388,8 +389,7 @@ across it, or the view's `committed` where other code started the draw. And a vi
 owner reads state through `readPart` selectors that return exactly what the view draws,
 and gives the view their answers as props, so it draws again only when an answer
 changes (`state/semantic-state.js`): a read in the view follows nothing, and a Mount
-that runs a writer which reads state runs it in a signals `effect`. A view still drawn
-with Lit keeps its synchronous `render` until it ports.
+that runs a writer which reads state runs it in a signals `effect`.
 
 Test what one module decides on its own under `tests/runtime/`
 (`pnpm run test:runtime`). A runtime or bundled widget module is TypeScript or

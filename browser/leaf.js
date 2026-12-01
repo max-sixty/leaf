@@ -1,7 +1,6 @@
 /* Leaf runtime boot and application composition root. */
-// Leaf's Lit loads in any document and inserts natively until the page installs its
-// mover (dom/dom-move.js); importing the mover's focus accounting first installs both
-// before any module the boot loads can render.
+// Install the mover's focus accounting first before any module the boot loads can
+// move elements.
 import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
@@ -19,6 +18,7 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
+import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
@@ -97,7 +97,7 @@ import { pointerAt } from "./runtime/base/pointer.js";
 import { createWritingResume } from "./runtime/records/drafts.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { anchorLabel } from "./runtime/records/thread/messages.js";
-import { createThreadAddress } from "./runtime/records/thread/address.js";
+import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
   landInThread,
@@ -864,19 +864,24 @@ async function boot() {
             ...(key.control && { control: key.control }),
           }),
   });
-  // The document's one arrival (records/history.js, `beginArrival`), whose intent every route
-  // it starts runs under, and which the handoff of a reload Leaf asked for joins
-  // (features/version.js, `installArrival`).
-  const restoration = offlineInteractive ? null : beginArrival();
+  // The document's one arrival (records/document-arrival.js; records/history.js,
+  // `beginArrival`), whose intent every route it starts runs under, and which the handoff
+  // of a reload Leaf asked for joins (features/version.js, `installArrival`).
+  const navigationKind = readNavigationKind();
+  const restoration = offlineInteractive ? null : beginArrival(navigationKind);
   // The address the document arrives at, read with its entry and before widgets add
   // their display fragment. Authored fragments take precedence, so a copied heading
   // still reaches its passage.
   const arrivalUrl = new URL(location.href);
   const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
-  const landFragment = version.aimArrival(arrivalIntent);
-  const { landArrival, savedView, restored } = restoration
-    ? version.installArrival(restoration)
-    : { landArrival: async () => {}, savedView: null, restored: false };
+  const { arrival, landFragment, landArrival } = version.installArrival({
+    offline: offlineInteractive,
+    navigation: navigationKind,
+    restoration,
+    url: arrivalUrl,
+    intent: arrivalIntent,
+    threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+  });
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
@@ -896,14 +901,7 @@ async function boot() {
     openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
   });
   threadAddress.followOpenThread();
-  // A reload, Leaf's own among them, or Back or Forward from another document,
-  // arrives at the entry's record, which returns the user where they left it
-  // (records/history.js, `arrive`); the handoff of a reload Leaf asked for adds only what the
-  // record doesn't hold (features/version.js). Only a visit the entry kept no record of travels
-  // to the thread its address names.
-  const threadArrive = restoration?.record
-    ? null
-    : threadAddress.arrive(arrivalUrl, arrivalIntent, { restored });
+  const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
   // The arrival holds its work until it has run (records/history.js, `run`).
   /** @param {() => PromiseLike<unknown>} work */
   const arriving = (work) => (restoration ? restoration.run(work) : work());
@@ -940,13 +938,12 @@ async function boot() {
     // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
     // interaction, after the landing's synchronous part, rather than after an editor
     // the landing waits for: awaited first, a margin map presented its authored spans.
-    const arrival = deferredArrival(
+    const pendingArrival = deferredArrival(
       restoration ? arrive(restoration, landArrival) : landArrival(async () => {}),
     );
     document.dispatchEvent(new Event(PRESENTATION));
-    await arrival;
-    const currentRevision = runtime.currentRevision;
-    if (savedView && currentRevision !== null && savedView.revision < currentRevision)
+    await pendingArrival;
+    if (arrival.showsUpdatedNotice(runtime.currentRevision))
       notice(`Updated to ${runtime.currentLabel}`, { background: true });
   }
 
@@ -996,13 +993,7 @@ async function boot() {
     // Restoring an editor requires a visible destination. Its placement certifies
     // drawn content, so it cannot be a prerequisite for revealing the page itself.
     const draftOpened =
-      !offlineInteractive &&
-      // A thread address takes the reader to its destination, and an entry's record
-      // back where they were, which opens the draft only where they were writing it.
-      // The saved draft remains available through Resume writing, without taking that
-      // arrival's focus.
-      !threadArrive &&
-      !restoration?.record &&
+      arrival.opensSavedComposer &&
       recoverComposer() &&
       responseSurface.openDraft(savedComposer);
     if (draftOpened) {

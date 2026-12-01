@@ -173,7 +173,7 @@ const PARTIAL = "data-lf-partial";
 // Motion past this many blocks would cost more than the eye can follow.
 const MOVING = 120;
 
-const isLeafElement = (node         ) => node.localName.startsWith("lf-");
+const isLeafTag = (node         ) => node.localName.startsWith("lf-");
 const rank = (heading         ) =>
   Number(
     (heading.matches(RANKED) ? heading : heading.querySelector(RANKED))?.localName[1] ??
@@ -387,7 +387,7 @@ class Reading {
       for (let at = node.parentElement; at && at !== this.scope; at = at.parentElement)
         if (
           at.matches(`${PICTURE}, ${STANDS}, ${DECORATIVE}`) ||
-          (isLeafElement(at) && !at.hasAttribute("data-lf-content")) ||
+          (isLeafTag(at) && !at.hasAttribute("data-lf-content")) ||
           (!all && this.#closed(at))
         )
           return false;
@@ -407,7 +407,7 @@ class Reading {
   // Whether the dial may lay out a child's children in its place: plain structure
   // that is no line of text and no block it keeps whole.
   #enters(child         ) {
-    return !isLeafElement(child) && !child.matches(WHOLE) && !isLine(child);
+    return !isLeafTag(child) && !child.matches(WHOLE) && !isLine(child);
   }
   // Whether Read shows `node` inside `child`: no closed disclosure between them.
   #open(node         , child         ) {

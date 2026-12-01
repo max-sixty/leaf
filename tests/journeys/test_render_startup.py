@@ -316,26 +316,14 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
         """async () => {
           const {clockValue} = await window.__lfWidgetApi();
           const {effect} = await window.__lfVendorImport('signals-core.js');
-          const {failSoft, placesFailure} = await window.__lfLibImport('failure.js');
-          const {once} = await window.__lfLibImport('once.js');
+          const {failSoft} = await window.__lfLibImport('failure.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.clockVersion = 0;
           for (const stage of ['read', 'paint', 'async']) {
             const tag = `lf-clock-${stage}`;
             customElements.define(tag, class extends HTMLElement {
               #stop = null;
-              #box = null;
               connectedCallback() {
-                if (once(this)) {
-                  placesFailure(this, (box) => {
-                    if (this.#box?.parentNode === this && this.#box.textContent === box.textContent)
-                      return true;
-                    this.#box?.remove();
-                    this.#box = box;
-                    this.append(box);
-                    return true;
-                  });
-                }
                 this.#stop = effect(() => {
                   try {
                     const version = clockValue(() => {

@@ -6146,7 +6146,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     top edge, words and more-room mark together in the frame the key lands with no
     tween, as a textarea's would (dom/box-motion.js, "Whose change it is"). Narrowing
     the page menu by typing in its search lands in one frame too. The more-room mark
-    fades in with the fourth line and out with it."""
+    fades in with the fourth line and hides at once when the offer ends."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6187,6 +6187,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
+    assert drawn["opacity"] == 0, drawn
     finish_held(page)
     rest = page.evaluate(BELOW_THE_EDGE)
     assert [rest["words"], rest["mark"]] == pytest.approx(
@@ -6208,6 +6209,72 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     assert not has_held_motion(page)
+    finish_held(page)
+
+
+def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
+    browser, serve
+):
+    """Opening More room over a draft shorter than its 6-line min-height keeps every
+    line inside the editor's clip and overflow box on frame 1, and sending from More
+    room hides the expand mark at once with no exit transition."""
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    for line in ("Line 2", "Line 3", "Line 4"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type(line)
+    settled(page)
+    hold_motion(page)
+    page.locator(".lf-fp-expand").click()
+    held_motion(page, ".lf-fp-ground")
+    frame = page.evaluate("""() => {
+      const host = document.querySelector('.lf-fp-field leaf-text');
+      const root = window.editorRoots.get(host);
+      const inner = root.querySelector('.lf-field');
+      const editor = root.querySelector('.cm-editor');
+      const lines = [...root.querySelectorAll('.cm-line')];
+      const lastLine = lines.at(-1).getBoundingClientRect();
+      const innerRect = inner.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(inner).overflowClipMargin) || 0;
+      const editorRect = editor.getBoundingClientRect();
+      const cut = /inset\\(([^)]*)\\)/.exec(getComputedStyle(editor).clipPath);
+      const insets = cut ? cut[1].trim().split(/\\s+/).map(parseFloat) : [0, 0, 0, 0];
+      const clipBottom = editorRect.bottom - (insets[2] ?? insets[0] ?? 0);
+      return {
+        lineCount: lines.length,
+        extra: host.getBoundingClientRect().height - host.naturalBlockSize,
+        lastLineBottom: lastLine.bottom,
+        overflowBottom: innerRect.bottom + margin,
+        clipBottom,
+      };
+    }""")
+    assert frame["lineCount"] == 4, frame
+    assert frame["extra"] > 10, frame
+    assert frame["lastLineBottom"] <= frame["overflowBottom"] + 0.5, frame
+    assert frame["lastLineBottom"] <= frame["clipBottom"] + 0.5, frame
+    finish_held(page)
+    before_send = page.evaluate("""() => {
+      const el = document.querySelector('.lf-fp-expand');
+      const style = getComputedStyle(el);
+      return {visibility: style.visibility, opacity: Number(style.opacity)};
+    }""")
+    assert before_send == {"visibility": "visible", "opacity": 1}, before_send
+    hold_motion(page)
+    field(page).click()
+    page.keyboard.press("Enter")
+    held_motion(page, ".lf-fp-ground")
+    mark = page.evaluate("""() => {
+      const el = document.querySelector('.lf-fp-expand');
+      const style = getComputedStyle(el);
+      return {
+        visibility: style.visibility,
+        opacity: Number(style.opacity),
+        transitions: el.getAnimations().filter(a => a instanceof CSSTransition).length,
+      };
+    }""")
+    assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
     finish_held(page)
 
 

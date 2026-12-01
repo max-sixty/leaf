@@ -28,7 +28,7 @@
      export draws the words too, or the clock time where the author wrote none
      (src/leaf/pages/static-export.js).
    - It follows the clock with one effect of its own and writes one text node. A
-     `LeafElement` would make each age a stage Leaf dresses and watches
+     mounted widget would make each age a stage Leaf dresses and watches
      (dom/shadow-stage.js), which a list of ages pays once for each.
    - That text stands straight in the shadow root. Leaf finds the element holding a
      letter there through the root's host (lib/shadow-tree.js, `holdingElement`), as

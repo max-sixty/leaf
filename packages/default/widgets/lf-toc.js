@@ -16,10 +16,10 @@
  * load the shared arrival pass runs after all widgets settle, so it can honor a
  * generated target that did not exist during HTML parsing.
  *
- * Its forms. The box its track gives it chooses the form (toc.css): in flow, or in a
- * track stacked above or below the body, a native disclosure; beside the body with room
- * for words, an open outline; in a document's sidebar narrowed to the map's spine, a
- * reading map. The disclosure's open state is the browser's, the reader's own choice,
+ * Its forms. The box it sits in chooses the form (toc.css): in flow when narrow or under
+ * touch, or in a sidebar track stacked above or below the body, a native disclosure;
+ * beside the body in a sidebar track with room for words, an open outline; in a reading
+ * column with room in its start gutter under a mouse, a fixed reading map. The disclosure's open state is the browser's, the reader's own choice,
  * as root AGENTS.md has open disclosures: the view writes `open` only as the
  * disclosure arrives, and the Model keeps no copy of the fold. It arrives as the reader
  * left it in this tab, else as the author's `open` says: each fold the reader makes,
@@ -282,7 +282,9 @@ class MapFit {
     const signal = this.#listening.signal;
     // Presentation replaces the startup reading in its own turn, so the map it shows
     // has the replayed page's geometry.
-    document.addEventListener("lf-presentation", () => this.#measure(), { signal });
+    document.addEventListener("lf-presentation", () => this.#measure(), {
+      signal,
+    });
     addEventListener("resize", this.#schedule, { signal });
   }
 
@@ -305,7 +307,10 @@ class MapFit {
     for (const node of new Set([args.main, this.#rows, ...args.destinations]))
       this.#sizes.observe(node);
     const signal = this.#following.signal;
-    args.main.addEventListener("toggle", this.#schedule, { capture: true, signal });
+    args.main.addEventListener("toggle", this.#schedule, {
+      capture: true,
+      signal,
+    });
     args.main.addEventListener("lf-layout", this.#schedule, { signal });
   }
 

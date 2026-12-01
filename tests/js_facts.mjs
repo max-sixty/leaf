@@ -303,7 +303,6 @@ function joined(parts, parents, seen) {
 // the `role` of a copy control's options.
 const DRESSERS = {
   offerAction: [0, 1],
-  offeredAction: [0, 1],
   offerActionElement: [1, 2],
   offerContentElement: [1, 2],
   roleElement: [1, 2],
@@ -353,8 +352,8 @@ function dressings() {
 // Lit's `?`, `.` and `@` prefixes dropped), from `className` and `dataset`
 // assignments, from `classList.add` and `toggle`, from `setAttribute`,
 // `toggleAttribute`, `keeps` and `keepsAttribute`, from the class an element
-// maker or a role's builder is handed (`el`, `offer`, `offerAction`,
-// `offeredAction`), and from an Effect UI element's `class`, `attr` and `attrs`. Only
+// maker or a role's builder is handed (`el`, `offer`, `offerAction`), and from an
+// Effect UI element's `class`, `attr` and `attrs`. Only
 // words `words` can read count: a name built from a dynamic part is unknown and left
 // out.
 function marks() {
@@ -392,8 +391,7 @@ function marks() {
       )
         for (const arg of method(node) === "toggle" ? args.slice(0, 1) : args)
           classes(arg, node.start);
-      if (["el", "offer", "offerAction", "offeredAction"].includes(name))
-        classes(args[1], node.start);
+      if (["el", "offer", "offerAction"].includes(name)) classes(args[1], node.start);
       // An Effect UI view's element: `h.div.class(...)`, `.attr(name, …)` and
       // `.attrs({name: …})`.
       if (method(node) === "class") for (const arg of args) classes(arg, node.start);

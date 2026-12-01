@@ -140,6 +140,7 @@ import {
 } from "/runtime/widget-api.js";
 import { SendDraft } from "/runtime/widget-services.js";
 import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -710,7 +711,7 @@ export const Draft = Html.component({
       if (!focused) return closed;
       return closed.run(
         $.model.submitted === null
-          ? HtmlCommand.focus(Mark.at("edit"), () => Component.noop)
+          ? HtmlCommand.focus(Mark.at("edit"), noop)
           : FocusDraft.make({ host: $.props.host }),
       );
     },

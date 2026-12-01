@@ -1,14 +1,14 @@
 /* Controls a module builds, marked so Leaf reads them as controls, and presses that
  * wear one of Leaf's control faces by their role (control-faces.js). DOM constructors
- * and Lit element directives write the same marks, so a template and retained DOM
- * build one control alike. Templates own content, attributes and handlers that these
+ * and attribute helpers write the same marks, so an Effect UI view and retained DOM
+ * build one control alike. Views own content, attributes and handlers that these
  * writers do not name. They load in any document; a host without Leaf simply does not
  * interpret the marks.
  *
  * A press the user activates, such as a button, is built by its role (`offerAction`,
- * `offeredAction`, `selectableOffer` with a face), so it wears the face Leaf draws for
- * that kind of press. `offer` marks a field, a box of controls, or a press whose look
- * the module draws itself.
+ * `pressAttributes`, `actionPress`, `selectableOffer` with a face), so it wears the
+ * face Leaf draws for that kind of press. `offer` marks a field, a box of controls, or
+ * a press whose look the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
  * its own words writes the same attributes itself (module-widgets.md, "Words it
@@ -25,7 +25,6 @@
  *   builds. The theme's one pressable rule reads its value, and printing drops every
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
-import { Directive, PartType, directive, nothing } from "/vendor/lit.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import {
@@ -151,9 +150,8 @@ const roleElement = (node, role, cls, label, pressable = false) => {
   return node;
 };
 // A worded press's marks as attributes, for a button a view builds itself, such as an
-// Effect UI component's (runtime/effect-widget.js): the template's `offeredAction` with the
-// words left to the view. A symbol or a mark draws its symbol, so a view builds it with
-// `actionPress`.
+// Effect UI component's (runtime/effect-widget.js), with the words left to the view. A
+// symbol or a mark draws its symbol, so a view builds it with `actionPress`.
 /** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
 export function pressAttributes(role, cls, label) {
   if (role === "symbol" || role === "mark")
@@ -251,42 +249,14 @@ export const selectableOffer = (role, cls, label, face) => {
   return node;
 };
 
-// A template's element part handed to an imperative writer: `${name(...args)}` calls
-// `write(element, ...args)` on every render, so a template and retained DOM share one
-// writer for the attributes it owns while Lit keeps the element's content and bindings.
-/** @template {unknown[]} A @param {string} name @param {(element: Element, ...args: A) => unknown} write */
-function elementDirective(name, write) {
-  return directive(
-    class extends Directive {
-      /** @param {import("/vendor/lit.js").PartInfo} part */
-      constructor(part) {
-        super(part);
-        if (part.type !== PartType.ELEMENT)
-          throw new TypeError(`${name} belongs in a template's element part`);
-      }
-      // The values the template passes, which `update` writes.
-      /** @param {A} _args */
-      render(..._args) {
-        return nothing;
-      }
-      /** @param {import("/vendor/lit.js").ElementPart} part @param {A} args */
-      update(part, args) {
-        write(part.element, ...args);
-        return nothing;
-      }
-    },
-  );
-}
-
 // A press that wears one of Leaf's control faces is built by its role, never by naming
-// the face's classes: `offerAction(role, className, label, {action})` and, in a
-// template, `<button ${offeredAction(role, className, label, {action})}></button>`,
-// where the template writes any role's words but a symbol's or a mark's.
-// `control-faces.js` lists the roles; `className` places the control and never restyles
-// its face. A symbol or mark names its `action` (icon-paths.js, `ACTIONS`), whose
-// symbol it shows and whose name it says as its accessible name and preview unless
-// `label` says more. Whether a page's own press is a word or a symbol stays its
-// author's call, so a page's "Done" may stay a word.
+// the face's classes: `offerAction(role, className, label, {action})`,
+// `pressAttributes(role, className, label)`, or `actionPress(h, role, className, label,
+// {action})`. `control-faces.js` lists the roles; `className` places the control and
+// never restyles its face. A symbol or mark names its `action` (icon-paths.js,
+// `ACTIONS`), whose symbol it shows and whose name it says as its accessible name and
+// preview unless `label` says more. Whether a page's own press is a word or a symbol
+// stays its author's call, so a page's "Done" may stay a word.
 /** @param {LeafActionRole} role @param {string | undefined} label @param {string | undefined} action */
 function actionFace(role, label, action) {
   if (role !== "symbol" && role !== "mark") {
@@ -331,7 +301,6 @@ export function offerActionElement(
   if (face.action !== undefined) drawAction(node, role, face.action);
   return node;
 }
-export const offeredAction = elementDirective("offeredAction", offerActionElement);
 
 // A role's symbol whose action follows its state, as Expand all turns to Collapse
 // all, takes its new symbol and name from its action:

@@ -2117,7 +2117,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         expect(tip).to_be_visible()
         # The flag names its count and each moment's words on a line of its own. The
         # lanes around it leave room above for its first line, so the rest is cut
-        # there, as any preview held to a room is (annotations/preview.js, `fit`), and says
+        # there, as any preview held to a room is (annotations/preview-placement.js, `fit`), and says
         # itself whole where the room allows.
         expect(tip.locator(".lf-preview-word")).to_be_visible()
         expect(tip.locator(".lf-preview-word, .lf-preview-detail")).to_have_text(

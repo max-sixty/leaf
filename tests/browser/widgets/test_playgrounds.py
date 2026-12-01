@@ -1993,7 +1993,9 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     # Hover opens after dwell with title and hidden Close button, clear of the rail.
     page.locator("#persist-close").hover()
     expect(open_card).to_have_count(1)
-    expect(open_card.locator(".lf-dialog-title")).to_have_text("Reset on panel close")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
     expect(open_card).to_contain_text("Returns to 540px on reopen.")
     expect(open_card.locator(".lf-playground-detail-close")).to_be_hidden()
     card_box = open_card.bounding_box()
@@ -2003,7 +2005,9 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     # Sweeping to a sibling swaps the open hover card cleanly.
     page.locator("#persist-sticky").hover()
     expect(open_card).to_have_count(1)
-    expect(open_card.locator(".lf-dialog-title")).to_have_text("Sticky for session")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Sticky for session"
+    )
 
     # Clicking text inside the card neither selects the radio nor dismisses the card.
     open_card.get_by_text("Remembers wide width until you press Fit.").click()
@@ -2022,7 +2026,9 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     page.clock.install()
     page.locator("#persist-close").hover()
     page.clock.run_for(400)
-    expect(open_card.locator(".lf-dialog-title")).to_have_text("Sticky for session")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Sticky for session"
+    )
 
     # Close button dismisses and returns focus to the trigger; re-pinning then clicking
     # the info button toggles closed.

@@ -132,10 +132,9 @@
  * Any `<label>` or `<legend>` in `<aside>` may hold an authored `[popover]` child with
  * rich detail (prose, diagrams, images, animations). Hovering opens the card beside the
  * rail after a short dwell (sweeping across siblings immediately), and an inline info
- * button pins it open with Leaf's shared dialog header (`.lf-dialog-head`) and Close
- * button (the user's pick). For `<label>`, the info button and popover sit beside the
- * label in a generated row so clicking inside the card never toggles the radio or
- * checkbox and no button sits inside `<label>`. */
+ * button pins it open with a title and Close button (the user's pick). For `<label>`,
+ * the info button and popover sit beside the label in a generated row so clicking inside
+ * the card never toggles the radio or checkbox and no button sits inside `<label>`. */
 import {
   Command,
   Component,
@@ -1237,7 +1236,7 @@ function detailTitle(owner: HTMLElement): string {
 /** Expansive detail popovers authored inside `<label>` or `<legend>` elements in
  *  `<aside>`. Hovering opens the card beside the rail after a short dwell (sweeping
  *  across siblings immediately); pressing its inline info button pins it open with
- *  Leaf's shared `.lf-dialog-head` title and Close button. */
+ *  a title and Close button. */
 const Details = Mount.make(
   "PlaygroundDetails",
   {
@@ -1347,11 +1346,11 @@ const Details = Mount.make(
             const hadAriaLabel = card.hasAttribute("aria-label");
 
             const head = document.createElement("div");
-            head.className = "lf-dialog-head lf-playground-detail-head";
+            head.className = "lf-playground-detail-head";
             head.setAttribute("data-lf-gen", "1");
             if (title) {
               const heading = document.createElement("div");
-              heading.className = "lf-dialog-title";
+              heading.className = "lf-playground-detail-title";
               heading.id = `${cardId}-title`;
               heading.textContent = title;
               head.append(heading);

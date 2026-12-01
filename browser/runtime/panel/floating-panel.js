@@ -314,7 +314,7 @@ import {
   itemOutcome,
   onList,
 } from "../state/queues.js";
-import { ago, clockTime, shortAgo } from "../state/presence.js";
+import { clockTime, shortAgo } from "../state/presence.js";
 import { userChoice } from "../state/storage.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -553,13 +553,11 @@ function passingFacts(says) {
     step: walk && answeringStep() ? walkWords(walk, says) : null,
   };
 }
-// Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
-// the panel's signal effect so clock ticks stay subscribed.
+// Timestamp props for `PanelAge` (`panel-helpers.ts`), whose `LiveAge` mount keeps the
+// relative words current on clock ticks without re-running the panel's full paint.
 /** @param {string} ts @param {{long?: boolean}} [options] @returns {import("./panel-helpers.js").AgeProps} */
-const ageProps = (ts, { long = false } = {}) => ({
-  datetime: ts,
-  text: long ? ago(ts) : shortAgo(ts),
-});
+const ageProps = (ts, { long = false } = {}) =>
+  long ? { datetime: ts, long: true } : { datetime: ts };
 // What a row whose face ends in a word and an age adds to its preview: the word and
 // the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
 // the face says only how long ago (browser/AGENTS.md, "A preview says what its target
@@ -755,7 +753,7 @@ export function createFloatingPanel({
   let heldBadges = { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 };
   /** @type {import("./panel-view.js").PanelCallbacks} */
   const panelCallbacks = {
-    declareView: (view) => declareView(view),
+    mountView: (view) => mountView(view),
     leafPreview: () => leafPreview(),
     onPagePreview: (inMessage) =>
       !inMessage && wouldChoose(false)
@@ -2666,9 +2664,6 @@ export function createFloatingPanel({
   // it now belongs (`threadsListing`, `draftsListing`).
   // The keys of the rows a notice's press lands on, while its paint draws them
   // (`showJoined`).
-  // The outlet the view's fit watches (`afterCommit`).
-  /** @type {HTMLElement | null} */
-  let fitted = null;
   function refit() {
     opening.room = null;
     opening.drawnRows = null;
@@ -2795,7 +2790,7 @@ export function createFloatingPanel({
   }
 
   // ---------- the leaf's menu ----------
-  // A page control as a MenuView row (`panel/menu-view.ts`): a copy shortcut becomes a
+  // A page control as a menuView row (`panel/menu-view.ts`): a copy shortcut becomes a
   // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
   // and whether pressing it opens a view over the menu.
   /** @param {ReturnType<typeof pageControls>[number]} entry
@@ -3398,9 +3393,7 @@ export function createFloatingPanel({
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",
         status: word,
-        resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
-          : null,
+        resolvedAge: resolvedTs ? { datetime: resolvedTs } : null,
       };
     };
     const open = rows
@@ -3670,32 +3663,30 @@ export function createFloatingPanel({
   // words move up with the field, as they do while the box has room. The user asked for
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
-  /** @type {Map<Element, () => void>} */
-  const viewRegions = new Map();
   let regionCount = 0;
-  function regionViews() {
-    for (const [view, stop] of viewRegions)
-      if (!view.isConnected) {
-        stop();
-        viewRegions.delete(view);
+  /** @param {HTMLElement} view */
+  function mountView(view) {
+    declareView(view);
+    const stopRegion = registerReadingRegion({
+      id: `floating-panel-view-${++regionCount}`,
+      host: view,
+      body: view,
+    });
+    const isThread = view.dataset.lfRoute === "thread";
+    const stopFoot = isThread ? keepFoot(view) : null;
+    const outlet = isThread ? view.querySelector(".lf-fp-outlet") : null;
+    if (isThread) {
+      fit.observe(view);
+      if (outlet) fit.observe(outlet);
+    }
+    return () => {
+      stopRegion();
+      stopFoot?.();
+      if (isThread) {
+        fit.unobserve(view);
+        if (outlet) fit.unobserve(outlet);
       }
-    for (const view of /** @type {NodeListOf<HTMLElement>} */ (
-      stage.querySelectorAll(".lf-fp-view")
-    ))
-      if (!viewRegions.has(view)) {
-        const stopRegion = registerReadingRegion({
-          id: `floating-panel-view-${++regionCount}`,
-          host: view,
-          body: view,
-        });
-        const stopFoot = view.hasAttribute("data-lf-thread-view")
-          ? keepFoot(view)
-          : null;
-        viewRegions.set(view, () => {
-          stopRegion();
-          stopFoot?.();
-        });
-      }
+    };
   }
   declareView(head);
   declareView(replyOutlet);
@@ -4082,7 +4073,7 @@ export function createFloatingPanel({
       }
     }
   }
-  // One item's props for `QueueView` (`panel/queue-view.ts`): On Me's card standing open
+  // One item's props for `queueView` (`panel/queue-view.ts`): On Me's card standing open
   // (`card`), else a line opened into its card while it is the open item. `says` names
   // what the group's heading already says of it, which the card leaves out where that is
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
@@ -4529,7 +4520,7 @@ export function createFloatingPanel({
 
   // ---------- All pages: the pages live on this machine ----------
   // Each page served on this machine now, this one first (`host/live-leaves.js`,
-  // `leavesRows`), drawn by `PagesList` (`panel/pages-list.ts`).
+  // `leavesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
   /** @returns {import("./pages-list.js").PagesListProps} */
   function pagesProps() {
     return { rows: leavesRows(runtime.state) };
@@ -4935,15 +4926,6 @@ export function createFloatingPanel({
     pendingHold = null;
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
     drawing.drawn = true;
-    regionViews();
-    const contents = viewContents();
-    const outlet = contents?.outlet ?? null;
-    if (outlet !== fitted) {
-      fit.disconnect();
-      if (contents)
-        for (const box of [contents.outlet, contents.view]) fit.observe(box);
-      fitted = outlet;
-    }
     const top = trail.value.at(-1) ?? null;
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the

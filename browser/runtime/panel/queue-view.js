@@ -3,10 +3,10 @@
    foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
    Summary mode.
 
-   One Effect UI component (`QueueView`) mounted directly inside `FloatingPanelView`
+   A stateless Effect UI view (`queueView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `floating-panel.js`'s signal effect (including pre-computed relative ages so clock
-   ticks stay subscribed and folded Done groups skip row derivation). Asked-message
+   in `floating-panel.js` (with folded Done groups skipping row derivation and timestamps
+   whose `<time>` nodes update independently via `PanelAge`'s `LiveAge` mount). Asked-message
    `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
    (`nominateAsked`) can mount `MessageAlone` roots into them without Effect UI clearing
    them on redraw.
@@ -241,21 +241,6 @@ export const QueueViewProps = Schema.Union([
 ]);
 
 
-const QueueViewMessage = UiSchema.TaggedEnum({
-  PressedPlanOnMe: {},
-  ToggledGroup: { key: Schema.String },
-  ToggledItem: { key: Schema.String },
-  PressedDiscuss: { threadKey: Schema.String },
-  PressedShow: { key: Schema.String },
-  PressedUndo: { key: Schema.String },
-  PressedChoice: {
-    key: Schema.String,
-    choiceKey: Schema.String,
-  },
-});
-
-
-
 export const QueueViewEvents = UiSchema.TaggedEnum({
   PressedPlanOnMe: {},
   ToggledGroup: { key: Schema.String },
@@ -270,10 +255,12 @@ export const QueueViewEvents = UiSchema.TaggedEnum({
 });
 
 
-const headingNodes = (
-  h   ,
+
+
+const headingNodes =      (
+  h             ,
   heading                  ,
-)                                 =>
+)                    =>
   heading.kind === "text"
     ? [heading.text]
     : threadHeadingNodes(h, {
@@ -282,7 +269,11 @@ const headingNodes = (
         titled: false,
       });
 
-const planStepView = (h   , step               )                               =>
+const planStepView =      (
+  h             ,
+  step               ,
+  onEvent           ,
+)                  =>
   h.li
     .key(step.key)
     .class("lf-fp-plan-step")
@@ -297,7 +288,7 @@ const planStepView = (h   , step               )                               =
       step.onUser
         ? h.button
             .attrs(pressAttributes("inline", "lf-fp-plan-tag"))
-            .on("click", QueueViewMessage.PressedPlanOnMe())
+            .on("click", onEvent(QueueViewEvents.PressedPlanOnMe()))
             .children("On Me")
         : step.runningAge
           ? PanelAge(h, step.runningAge, { face: "lf-fp-plan-time" })
@@ -312,11 +303,11 @@ const planStepView = (h   , step               )                               =
       step.steps.length
         ? h.ol
             .class("lf-fp-plan-steps")
-            .children(...step.steps.map((child) => planStepView(h, child)))
+            .children(...step.steps.map((child) => planStepView(h, child, onEvent)))
         : null,
     );
 
-const planCardView = (h   , goal               ) =>
+const planCardView =      (h             , goal               , onEvent           ) =>
   goal.item
     ? h.section
         .key(goal.key)
@@ -324,7 +315,7 @@ const planCardView = (h   , goal               ) =>
         .children(
           h.ol
             .class("lf-fp-plan-steps")
-            .children(...goal.steps.map((step) => planStepView(h, step))),
+            .children(...goal.steps.map((step) => planStepView(h, step, onEvent))),
         )
     : h.section
         .key(goal.key)
@@ -340,11 +331,11 @@ const planCardView = (h   , goal               ) =>
             ),
           h.ol
             .class("lf-fp-plan-steps")
-            .children(...goal.steps.map((step) => planStepView(h, step))),
+            .children(...goal.steps.map((step) => planStepView(h, step, onEvent))),
         );
 
-const workSummaryView = (h   , summary                  ) => {
-  const first                                 = summary.inHandCount
+const workSummaryView =      (h             , summary                  ) => {
+  const first                    = summary.inHandCount
     ? [
         ...voicedNodes(
           h,
@@ -398,19 +389,23 @@ const workSummaryView = (h   , summary                  ) => {
     );
 };
 
-const showButton = (h   , key        ) =>
+const showButton =      (h             , key        , onEvent           ) =>
   actionPress(h, "symbol", "lf-fp-show", undefined, { action: "show" })
     .key("show")
-    .on("click", QueueViewMessage.PressedShow({ key }));
+    .on("click", onEvent(QueueViewEvents.PressedShow({ key })));
 
-const discussButton = (h   , threadKey        ) =>
+const discussButton =      (h             , threadKey        , onEvent           ) =>
   h.button
     .key("discuss")
     .attrs(pressAttributes("word", "lf-fp-discuss"))
-    .on("click", QueueViewMessage.PressedDiscuss({ threadKey }))
+    .on("click", onEvent(QueueViewEvents.PressedDiscuss({ threadKey })))
     .children("Discuss");
 
-const answersNodes = (h   , item                )                                 => {
+const answersNodes =      (
+  h             ,
+  item                ,
+  onEvent           ,
+)                    => {
   const { answers } = item;
   if (answers.kind === "none") return [];
   if (answers.kind === "ending")
@@ -433,7 +428,7 @@ const answersNodes = (h   , item                )                               
         ? [
             actionPress(h, "symbol", "", undefined, { action: "undo" })
               .key("undo")
-              .on("click", QueueViewMessage.PressedUndo({ key: item.key })),
+              .on("click", onEvent(QueueViewEvents.PressedUndo({ key: item.key }))),
           ]
         : []),
       ...(answers.waitingThreadKey
@@ -443,9 +438,11 @@ const answersNodes = (h   , item                )                               
               .attrs(pressAttributes("word", "lf-fp-reply"))
               .on(
                 "click",
-                QueueViewMessage.PressedDiscuss({
-                  threadKey: answers.waitingThreadKey,
-                }),
+                onEvent(
+                  QueueViewEvents.PressedDiscuss({
+                    threadKey: answers.waitingThreadKey,
+                  }),
+                ),
               )
               .children("Reply"),
           ]
@@ -465,10 +462,12 @@ const answersNodes = (h   , item                )                               
           )
           .on(
             "click",
-            QueueViewMessage.PressedChoice({
-              key: obligationKey,
-              choiceKey: choice.key,
-            }),
+            onEvent(
+              QueueViewEvents.PressedChoice({
+                key: obligationKey,
+                choiceKey: choice.key,
+              }),
+            ),
           )
           .children(capitalized(choice.label));
       const told = Boolean(choice.description || choice.recommended);
@@ -479,10 +478,12 @@ const answersNodes = (h   , item                )                               
         .attr("aria-pressed", choice.chosen ? "true" : "false")
         .on(
           "click",
-          QueueViewMessage.PressedChoice({
-            key: obligationKey,
-            choiceKey: choice.key,
-          }),
+          onEvent(
+            QueueViewEvents.PressedChoice({
+              key: obligationKey,
+              choiceKey: choice.key,
+            }),
+          ),
         )
         .children(
           ...(told
@@ -508,19 +509,26 @@ const answersNodes = (h   , item                )                               
     h.button
       .key("reply")
       .attrs(pressAttributes("word", "lf-fp-reply"))
-      .on("click", QueueViewMessage.PressedDiscuss({ threadKey: answers.threadKey }))
+      .on(
+        "click",
+        onEvent(QueueViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
+      )
       .children("Reply"),
   ];
 };
 
-const queueItemView = (h   , item                ) => {
-  const answers = answersNodes(h, item);
+const queueItemView =      (
+  h             ,
+  item                ,
+  onEvent           ,
+) => {
+  const answers = answersNodes(h, item, onEvent);
   const discuss = item.discussThreadKey
-    ? discussButton(h, item.discussThreadKey)
+    ? discussButton(h, item.discussThreadKey, onEvent)
     : null;
-  const show = item.canShow ? showButton(h, item.key) : null;
+  const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
-    const parts                                 = [];
+    const parts                    = [];
     if (item.where)
       parts.push(
         h.p.key("place").class("lf-fp-on-place lf-rows-head").children(item.where),
@@ -646,7 +654,7 @@ const queueItemView = (h   , item                ) => {
           !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
         )
         .prop("lfPreview", linePreview)
-        .on("click", QueueViewMessage.ToggledItem({ key: item.key }))
+        .on("click", onEvent(QueueViewEvents.ToggledItem({ key: item.key })))
         .children(
           h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
           h.span
@@ -684,45 +692,29 @@ const queueItemView = (h   , item                ) => {
     );
 };
 
-export const QueueView = Html.component({
-  name: "QueueView",
-  props: QueueViewProps,
-  model: Schema.Struct({}),
-  message: QueueViewMessage,
-  events: QueueViewEvents,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedPlanOnMe: ($) => $.emit(QueueViewEvents.PressedPlanOnMe()),
-    ToggledGroup: ($, { key }) => $.emit(QueueViewEvents.ToggledGroup({ key })),
-    ToggledItem: ($, { key }) => $.emit(QueueViewEvents.ToggledItem({ key })),
-    PressedDiscuss: ($, { threadKey }) =>
-      $.emit(QueueViewEvents.PressedDiscuss({ threadKey })),
-    PressedShow: ($, { key }) => $.emit(QueueViewEvents.PressedShow({ key })),
-    PressedUndo: ($, { key }) => $.emit(QueueViewEvents.PressedUndo({ key })),
-    PressedChoice: ($, { key, choiceKey }) =>
-      $.emit(QueueViewEvents.PressedChoice({ key, choiceKey })),
-  },
-  view: (h) => {
-    if (h.props.kind === "summary") return workSummaryView(h, h.props.summary);
-    const { plans, empty, groups } = h.props;
-    return h.div
-      .key("queue")
-      .class("lf-fp-queue")
-      .children(
-        ...plans.map((goal) => planCardView(h, goal)),
-        ...(empty ? [h.p.key("empty").class("lf-rows-empty").children(empty)] : []),
-        h.div
-          .key("list")
-          .class("lf-fp-on-list lf-rows")
-          .children(
-            ...BandedGroups(
-              h,
-              groups,
-              (item) => queueItemView(h, item),
-              (key) => QueueViewMessage.ToggledGroup({ key }),
-            ),
+export const queueView =      (
+  h             ,
+  props                ,
+  onEvent           ,
+) => {
+  if (props.kind === "summary") return workSummaryView(h, props.summary);
+  const { plans, empty, groups } = props;
+  return h.div
+    .key("queue")
+    .class("lf-fp-queue")
+    .children(
+      ...plans.map((goal) => planCardView(h, goal, onEvent)),
+      ...(empty ? [h.p.key("empty").class("lf-rows-empty").children(empty)] : []),
+      h.div
+        .key("list")
+        .class("lf-fp-on-list lf-rows")
+        .children(
+          ...BandedGroups(
+            h,
+            groups,
+            (item) => queueItemView(h, item, onEvent),
+            (key) => onEvent(QueueViewEvents.ToggledGroup({ key })),
           ),
-      );
-  },
-});
+        ),
+    );
+};

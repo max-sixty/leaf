@@ -8,8 +8,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect } from "/vendor/effect-ui.js";
-import { VersionsList } from "/runtime/panel/versions-list.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import {
+  VersionsListEvents,
+  VersionsListProps,
+  versionsListView,
+} from "/runtime/panel/versions-list.js";
+
+const VersionsList = Html.component({
+  name: "VersionsListTestHost",
+  props: VersionsListProps,
+  model: Schema.Struct({}),
+  message: VersionsListEvents,
+  events: VersionsListEvents,
+}).make({
+  init: () => ({}),
+  update: ($, event) => $.emit(event),
+  view: (h) => versionsListView(h, h.props, (event) => event),
+});
 
 /** @param {number} version @param {object} [facts] */
 const row = (version, facts = {}) => ({

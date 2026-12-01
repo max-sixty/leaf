@@ -7,16 +7,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { MenuView } from "/runtime/panel/menu-view.js";
-import { PagesList } from "/runtime/panel/pages-list.js";
-import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
-import { QueueView } from "/runtime/panel/queue-view.js";
-import { ThreadsList } from "/runtime/panel/threads-list.js";
+import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";
+import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
+import { LiveAge, ObserveFeedback } from "/runtime/panel/panel-helpers.js";
+import {
+  QueueViewEvents,
+  QueueViewProps,
+  queueView,
+} from "/runtime/panel/queue-view.js";
+import {
+  ThreadsListEvents,
+  ThreadsListProps,
+  threadsListView,
+} from "/runtime/panel/threads-list.js";
 import { agePreview } from "/runtime/state/presence.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+
+const identity = (event) => event;
+const wrapView = (name, props, events, render) =>
+  Html.component({
+    name,
+    props,
+    model: Schema.Struct({}),
+    message: events,
+    events,
+  }).make({
+    init: () => ({}),
+    update: ($, event) => $.emit(event),
+    view: (h) => render(h, h.props, identity),
+  });
+
+const PagesList = Html.component({
+  name: "PagesListTestHost",
+  props: PagesListProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => pagesListView(h, h.props),
+});
+const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
+const ThreadsList = wrapView(
+  "ThreadsListTestHost",
+  ThreadsListProps,
+  ThreadsListEvents,
+  threadsListView,
+);
+const QueueView = wrapView(
+  "QueueViewTestHost",
+  QueueViewProps,
+  QueueViewEvents,
+  queueView,
+);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
@@ -326,7 +372,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     threadRow("t-3", {
       resolved: true,
       status: { text: "Resolved", voice: "leaf" },
-      resolvedAge: { datetime: "2026-11-30T17:00:00.000Z", text: "5m" },
+      resolvedAge: { datetime: "2026-11-30T17:00:00.000Z" },
     }),
   ];
 
@@ -373,7 +419,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     const time = s.get(Locator.tag("time"));
     assert.equal(time.attrs.datetime, "2026-11-30T17:00:00.000Z");
     assert.equal(time.props.lfPreview, agePreview);
-    assert.equal(Locator.textOf(time), "5m");
+    s.expectMount(LiveAge({ datetime: "2026-11-30T17:00:00.000Z", long: false }));
   });
 });
 
@@ -562,7 +608,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               mark: "activity",
               title: "Port QueueView",
               onUser: false,
-              runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
+              runningAge: { datetime: "2026-11-30T17:00:00.000Z" },
               runningText: "Running runtime tests",
               detail: null,
               steps: [],
@@ -614,7 +660,7 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
               end: {
                 kind: "words",
                 words: [{ text: "Working", voice: "leaf" }],
-                age: { datetime: "2026-11-30T17:01:00.000Z", text: "1m" },
+                age: { datetime: "2026-11-30T17:01:00.000Z" },
               },
               runningLine: { text: "Measuring threads 256", voice: "agent" },
               previewAt: "Mon, Nov 30, 9:01 AM PT",
@@ -624,6 +670,8 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       ],
     },
     (s) => {
+      s.expectMount(LiveAge({ datetime: "2026-11-30T17:00:00.000Z", long: false }));
+      s.expectMount(LiveAge({ datetime: "2026-11-30T17:01:00.000Z", long: false }));
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();
@@ -642,23 +690,23 @@ test("QueueView draws On <agent> plans, expandable work lines, and WorkSummary",
       kind: "summary",
       summary: {
         inHandCount: 2,
-        longest: { datetime: "2026-11-30T16:50:00.000Z", text: "15m" },
+        longest: { datetime: "2026-11-30T16:50:00.000Z" },
         owed: "1 up next",
         now: { text: "Running checks", voice: "agent" },
         progress: { done: 3, total: 5 },
         lastDone: {
           title: "Port MenuView",
-          ended: { datetime: "2026-11-30T16:00:00.000Z", text: "1h ago" },
+          ended: { datetime: "2026-11-30T16:00:00.000Z", long: true },
         },
       },
     },
     (s) => {
       s.expect(Locator.text("Working on 2, the longest for ")).toExist();
-      s.expect(Locator.text("15m")).toExist();
+      s.expectMount(LiveAge({ datetime: "2026-11-30T16:50:00.000Z", long: false }));
       s.expect(Locator.text("Running checks")).toExist();
       s.expect(Locator.text("Plan: 3 of 5 steps.")).toExist();
       s.expect(Locator.text("Port MenuView")).toExist();
-      s.expect(Locator.text("1h ago")).toExist();
+      s.expectMount(LiveAge({ datetime: "2026-11-30T16:00:00.000Z", long: true }));
     },
   );
 });

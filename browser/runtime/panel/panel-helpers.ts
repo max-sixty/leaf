@@ -1,6 +1,6 @@
 /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
-   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`, and
-   future On views):
+   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`,
+   `queue-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
@@ -8,17 +8,19 @@
    - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
-   - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
-     relative age text (computed inside the owner's signal effect so clock ticks stay
-     subscribed).
+   - `LiveAge` & `PanelAge`: draws a `<time>` element carrying `agePreview` whose
+     relative age text updates in its own signal effect as the page's clock ticks,
+     without re-running the floating panel's full paint.
    - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
      optional foldable disclosure headings (`.lf-fp-settled`). */
 import type { View } from "@effect/ui";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { effect } from "/vendor/signals-core.js";
 import { voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { agePreview } from "../state/presence.js";
+import { keepsText } from "../lib/keeps.js";
+import { agePreview, ago, shortAgo } from "../state/presence.js";
 
 export const SaidPart = Schema.Struct({
   text: Schema.String,
@@ -42,7 +44,7 @@ export type StatusWord = typeof StatusWord.Type;
 
 export const AgeProps = Schema.Struct({
   datetime: Schema.String,
-  text: Schema.String,
+  long: Schema.optional(Schema.Boolean),
 });
 export type AgeProps = typeof AgeProps.Type;
 
@@ -126,6 +128,37 @@ export const statusNodes = <Msg>(
   return nodes;
 };
 
+// Keeps a panel `<time>` element's relative age words current as the page's clock ticks,
+// scoped to the node itself so minute ticks do not trigger a full floating-panel paint.
+export const LiveAge = Mount.make(
+  "FloatingPanel.liveAge",
+  {
+    args: {
+      datetime: Schema.String,
+      long: Schema.Boolean,
+    },
+    beforeCommit: true,
+  },
+  (node: HTMLElement, _args, changes): Effect.Effect<typeof Component.noop> => {
+    let stop: (() => void) | null = null;
+    return Stream.runForEach(changes, ({ datetime, long }) =>
+      Effect.sync(() => {
+        stop?.();
+        stop = effect(() => {
+          keepsText(node, long ? ago(datetime) : shortAgo(datetime));
+        });
+      }),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          stop?.();
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
 /** An age the panel shows, which previews the clock time behind it as every age does
  *  (`state/presence.js`, `agePreview`): short in `.lf-fp-age` at a line's end, or in
  *  Leaf's voice inside a sentence Leaf says (`spoken`). */
@@ -137,8 +170,11 @@ export const PanelAge = <Msg>(
     spoken = false,
   }: { face?: string | null; spoken?: boolean } = {},
 ) => {
-  const base = h.time.attr("datetime", age.datetime).prop("lfPreview", agePreview);
-  const node = (!spoken && face ? base.class(face) : base).children(age.text);
+  const base = h.time
+    .attr("datetime", age.datetime)
+    .prop("lfPreview", agePreview)
+    .onMount(LiveAge({ datetime: age.datetime, long: Boolean(age.long) }));
+  const node = !spoken && face ? base.class(face) : base;
   return spoken ? h.span.attr("data-lf-voice", "leaf").children(node) : node;
 };
 

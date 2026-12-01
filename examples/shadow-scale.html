@@ -53,6 +53,9 @@
         color: var(--ws-ink);
         font-family: var(--ws-sans);
       }
+      shadow-workshop > button {
+        display: none;
+      }
       shadow-workshop button {
         border: 0;
         padding: 0;
@@ -415,9 +418,21 @@
       }
     </style>
     <script type="module">
-      import { whileInterfaceConnected } from "/runtime/widget-api.js";
-      import { once } from "/runtime/lib/once.js";
-      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+      import {
+        Command,
+        Component,
+        Effect,
+        Html,
+        Schema,
+        Stream,
+        Subscription,
+        UiSchema,
+      } from "/vendor/effect-ui.js";
+      import {
+        authoredChildren,
+        defineWidget,
+        Outlet,
+      } from "/runtime/effect-widget.js";
 
       // The app's current tokens (tokens.css), as layers.
       const L = (x, y, blur, spread, opacity) => ({ x, y, blur, spread, opacity });
@@ -432,6 +447,24 @@
           L(0, 26, 10, 0, 8),
         ],
       };
+      const LEVELS = [
+        ["resting", "Resting", "Stationary surfaces"],
+        ["raised", "Raised", "Interactive planes"],
+        ["overlay", "Overlay", "Transient surfaces"],
+      ];
+      const SLIDERS = [
+        ["x", "Horizontal", -20, 20],
+        ["y", "Height", 0, 40],
+        ["blur", "Blur", 0, 48],
+        ["spread", "Spread", -10, 10],
+        ["opacity", "Opacity", 0, 30],
+      ];
+      const MAX_LAYERS = 4;
+      // A scale's JSON with its keys in one order, so a value read back from the log
+      // compares equal to the preset it came from.
+      const KEYS = ["colour", "resting", "raised", "overlay"];
+      const canonical = (scale) =>
+        JSON.stringify(scale, [...KEYS, ...SLIDERS.map(([key]) => key)]);
       // Starting points, each a whole scale, so one press sets all three elevations.
       const PRESETS = [
         [
@@ -458,25 +491,7 @@
             ],
           },
         ],
-      ];
-      // A scale's JSON with its keys in one order, so a value read back from the log
-      // compares equal to the preset it came from.
-      const KEYS = ["colour", "resting", "raised", "overlay"];
-      const canonical = (scale) =>
-        JSON.stringify(scale, [...KEYS, ...SLIDERS.map(([key]) => key)]);
-      const LEVELS = [
-        ["resting", "Resting", "Stationary surfaces"],
-        ["raised", "Raised", "Interactive planes"],
-        ["overlay", "Overlay", "Transient surfaces"],
-      ];
-      const SLIDERS = [
-        ["x", "Horizontal", -20, 20],
-        ["y", "Height", 0, 40],
-        ["blur", "Blur", 0, 48],
-        ["spread", "Spread", -10, 10],
-        ["opacity", "Opacity", 0, 30],
-      ];
-      const MAX_LAYERS = 4;
+      ].map(([name, scale]) => ({ name, scale, canonical: canonical(scale) }));
 
       const rgb = (hex) =>
         [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
@@ -485,259 +500,316 @@
       const shadowCss = (layers, colour) =>
         layers.map((l) => layerCss(l, colour)).join(", ");
       const summary = (l) => `${l.x}px x · ${l.y}px y · ${l.blur}px blur`;
+      const instructionText = (scale) => {
+        const tokens = LEVELS.map(
+          ([key]) => `--shadow-${key}: ${shadowCss(scale[key], scale.colour)};`,
+        ).join("\n");
+        return `Set the shadow tokens in src/styles/tokens.css to:\n${tokens}\nThen show me the DecisionCard at all three elevations in light and dark.`;
+      };
 
-      function el(tag, className, text) {
-        const node = document.createElement(tag);
-        if (className) node.className = className;
-        if (text != null) node.textContent = text;
-        if (tag === "button") node.type = "button";
-        return node;
-      }
+      const Layer = Schema.Struct({
+        x: Schema.Number,
+        y: Schema.Number,
+        blur: Schema.Number,
+        spread: Schema.Number,
+        opacity: Schema.Number,
+      });
+      const Scale = Schema.Struct({
+        colour: Schema.String,
+        resting: Schema.Array(Layer),
+        raised: Schema.Array(Layer),
+        overlay: Schema.Array(Layer),
+      });
+      const LevelKey = Schema.Literals(["resting", "raised", "overlay"]);
+      const SliderKey = Schema.Literals(["x", "y", "blur", "spread", "opacity"]);
+      const ElementNode = Schema.declare((value) => value instanceof Element);
+      const Props = Schema.Struct({
+        host: ElementNode,
+        playground: Schema.NullOr(ElementNode),
+        actions: Schema.Array(ElementNode),
+        scale: Scale,
+        ready: Schema.Boolean,
+      });
 
-      function card() {
-        const article = el("article", "decision-card");
-        article.append(
-          el("span", "decision-card__eyebrow", "Decision"),
-          el("p", "decision-card__title", "A shared decision stays close to the work."),
+      const Msg = UiSchema.TaggedEnum({
+        SelectedLevel: { level: LevelKey },
+        SelectedLayer: { index: Schema.Number },
+        SelectedPreset: { name: Schema.String },
+        AddedLayer: {},
+        ChangedLayer: { key: SliderKey, value: Schema.Number },
+        ChangedColour: { colour: Schema.String },
+      });
+
+      const SetScale = Command.make(
+        "ShadowWorkshop.setScale",
+        { args: { playground: Schema.NullOr(ElementNode), scale: Scale } },
+        ({ playground, scale }) =>
+          Effect.sync(() => {
+            if (playground) playground.values = { scale };
+            return Component.noop;
+          }),
+      );
+
+      const syncInstruction = (playground, text) =>
+        Subscription.make("shadow-workshop-instruction", text, () =>
+          Stream.callback(() =>
+            Effect.sync(() => {
+              playground.instruction = text;
+            }),
+          ),
         );
-        const meta = el("div", "decision-card__meta");
-        meta.append(el("span"), el("span"));
-        article.append(meta);
-        return article;
-      }
 
-      customElements.define(
-        "shadow-workshop",
-        class extends HTMLElement {
-          #playground = null;
-          #instruction = null;
-          #level = "resting";
-          #layer = 0;
-          #cards = new Map();
-          #levelButtons = new Map();
-          #parts = {};
+      const cardView = (h, boxShadow) =>
+        h.article
+          .class("decision-card")
+          .style({ boxShadow })
+          .children(
+            h.span.class("decision-card__eyebrow").children("Decision"),
+            h.p
+              .class("decision-card__title")
+              .children("A shared decision stays close to the work."),
+            h.div.class("decision-card__meta").children(h.span, h.span),
+          );
 
-          connectedCallback() {
-            if (!once(this)) return;
-            this.#build();
-            whileInterfaceConnected(this, {
-              connect: (signal) => this.#connect(signal),
-            });
-          }
-
-          #build() {
-            const stage = el("div", "ws-stage");
-            const stageHead = el("div");
-            stageHead.append(
-              el("div", "ws-eyebrow", "Elevation"),
-              el("h3", "ws-title", "Shadow scale"),
+      const ShadowWorkshop = Html.component({
+        name: "ShadowWorkshop",
+        props: Props,
+        model: Schema.Struct({ level: LevelKey, layer: Schema.Number }),
+        message: Msg,
+      }).make({
+        init: () => ({ level: "resting", layer: 0 }),
+        subscriptions: ({ props }) => [
+          props.ready &&
+            props.playground &&
+            syncInstruction(props.playground, instructionText(props.scale)),
+        ],
+        update: {
+          SelectedLevel: ($, { level }) => $.evolve({ level, layer: 0 }),
+          SelectedLayer: ($, { index }) => $.evolve({ layer: index }),
+          SelectedPreset: ($, { name }) => {
+            const preset = PRESETS.find((item) => item.name === name);
+            if (!preset) return $;
+            return $.run(
+              SetScale.make({ playground: $.props.playground, scale: preset.scale }),
             );
-            const levels = el("div", "ws-stage-levels");
-            for (const [key, name, role] of LEVELS) {
-              const button = el("button", "ws-level");
-              button.setAttribute("aria-pressed", "false");
-              const c = card();
-              const words = el("span");
-              words.append(
-                el("span", "ws-level-name", name),
-                el("span", "ws-level-role", role),
-              );
-              button.append(c, words);
-              button.addEventListener("click", () => {
-                this.#level = key;
-                this.#layer = 0;
-                this.#paint();
-              });
-              this.#cards.set(key, c);
-              this.#levelButtons.set(key, button);
-              levels.append(button);
-            }
-            stage.append(stageHead, levels);
-
-            const inspector = el("div", "ws-inspector");
-            inspector.id = "shadow-inspector";
-            this.#parts.inspector = inspector;
-            const head = el("div", "ws-inspector-head");
-            const named = el("div");
-            this.#parts.role = el("div", "ws-eyebrow");
-            this.#parts.title = el("h3", "ws-title");
-            named.append(this.#parts.role, this.#parts.title);
-            // The playground's submission and Reset are the page's own buttons, written
-            // in its markup; the inspector's head holds them.
-            const actions = el("div", "ws-actions");
-            this.#parts.reset = this.querySelector(':scope > button[type="reset"]');
-            this.#parts.save = this.querySelector(':scope > button[type="submit"]');
-            actions.append(this.#parts.reset, this.#parts.save);
-            head.append(named, actions);
-
-            // A press sets the whole slice, which the playground records as one
-            // gesture, so Undo takes a preset back whole.
-            const presets = el("div", "ws-presets");
-            presets.setAttribute("role", "group");
-            presets.setAttribute("aria-labelledby", "ws-presets-label");
-            const presetsLabel = el("span", null, "Start from");
-            presetsLabel.id = "ws-presets-label";
-            presets.append(presetsLabel);
-            this.#parts.presets = PRESETS.map(([name, scale]) => {
-              const button = el("button", "ws-preset", name);
-              button.addEventListener("click", () => this.#setScale(scale));
-              presets.append(button);
-              return [button, canonical(scale)];
-            });
-
-            const row = el("div", "ws-row");
-            const count = el("b", null, "Shadow layers ");
-            this.#parts.count = el("span");
-            count.append(this.#parts.count);
-            this.#parts.add = el("button", "ws-add", "Add layer");
-            this.#parts.add.addEventListener("click", () => this.#addLayer());
-            row.append(count, this.#parts.add);
-
-            this.#parts.layers = el("div", "ws-layers");
-
-            const sliders = el("div", "ws-sliders");
-            this.#parts.sliders = new Map();
-            for (const [key, name, min, max] of SLIDERS) {
-              const label = el("label", "ws-slider");
-              const input = el("input");
-              input.type = "range";
-              input.min = String(min);
-              input.max = String(max);
-              input.step = "1";
-              const value = el("span", "ws-slider-value");
-              label.append(el("span", "ws-slider-name", name), value, input);
-              input.addEventListener("input", () =>
-                this.#setLayer(key, Number(input.value)),
-              );
-              this.#parts.sliders.set(key, { label, input, value, min, max });
-              sliders.append(label);
-            }
-
-            const colour = el("label", "ws-colour");
-            const swatch = el("span");
-            this.#parts.hex = el("span");
-            this.#parts.colour = el("input");
-            this.#parts.colour.type = "color";
-            this.#parts.colour.addEventListener("input", () =>
-              this.#setScale({
-                ...this.#scale(),
-                colour: this.#parts.colour.value,
-              }),
-            );
-            swatch.append(this.#parts.hex, this.#parts.colour);
-            colour.append(el("span", null, "Colour"), swatch);
-            sliders.append(colour);
-
-            inspector.append(head, presets, row, this.#parts.layers, sliders);
-            for (const box of [stage, inspector]) {
-              keeps(box, "data-lf-gen", "1");
-              box.toggleAttribute("data-lf-said", true);
-            }
-            this.append(stage, inspector);
-          }
-
-          // The playground's configuration holds the scale as one slice, which the
-          // inspector edits; each change draws the stage and the inspector again.
-          #connect(signal) {
-            const playground = (this.#playground = this.closest("lf-playground"));
-            this.#instruction = ({ scale }) => {
-              const tokens = LEVELS.map(
-                ([key]) => `--shadow-${key}: ${shadowCss(scale[key], scale.colour)};`,
-              ).join("\n");
-              return `Set the shadow tokens in src/styles/tokens.css to:\n${tokens}\nThen show me the DecisionCard at all three elevations in light and dark.`;
-            };
-            playground.addEventListener("change", () => this.#paint(), { signal });
-            playground.slices = {
-              scale: { default: DEFAULT_SCALE, editor: this.#parts.inspector.id },
-            };
-            this.#paint();
-          }
-
-          #scale() {
-            return this.#playground?.values?.scale;
-          }
-
-          #setScale(scale) {
-            this.#playground.values = { scale };
-          }
-
-          #setLayer(key, value) {
-            const s = this.#scale();
-            const layers = s[this.#level].map((l, i) =>
-              i === this.#layer ? { ...l, [key]: value } : l,
-            );
-            this.#setScale({ ...s, [this.#level]: layers });
-          }
-
-          #addLayer() {
-            const s = this.#scale();
-            const layers = s[this.#level];
-            if (layers.length >= MAX_LAYERS) return;
+          },
+          AddedLayer: ($) => {
+            const { scale } = $.props;
+            const { level } = $.model;
+            const layers = scale[level];
+            if (layers.length >= MAX_LAYERS) return $;
             const last = layers.at(-1);
             const next = { ...last, y: last.y * 2 || 2, blur: last.blur * 2 || 2 };
-            this.#layer = layers.length;
-            this.#setScale({ ...s, [this.#level]: [...layers, next] });
-          }
-
-          #paint() {
-            const s = this.#scale();
-            if (!s) return;
-            this.#playground.instruction = this.#instruction(this.#playground.values);
-            const chosen = canonical(s);
-            for (const [button, scale] of this.#parts.presets)
-              keeps(button, "aria-pressed", scale === chosen);
-            for (const [key, name, role] of LEVELS) {
-              this.#cards.get(key).style.boxShadow = shadowCss(s[key], s.colour);
-              keeps(this.#levelButtons.get(key), "aria-pressed", key === this.#level);
-              if (key === this.#level) {
-                keepsText(this.#parts.role, role);
-                keepsText(this.#parts.title, name);
-              }
-            }
-            const layers = s[this.#level];
-            this.#layer = Math.min(this.#layer, layers.length - 1);
-            keepsText(this.#parts.count, `${layers.length} of ${MAX_LAYERS}`);
-            this.#parts.add.toggleAttribute("disabled", layers.length >= MAX_LAYERS);
-
-            const list = this.#parts.layers;
-            while (list.children.length > layers.length) list.lastChild.remove();
-            layers.forEach((layer, i) => {
-              let row = list.children[i];
-              if (!row) {
-                row = el("button", "ws-layer");
-                const tile = el("span", "ws-layer-tile", String(i + 1));
-                const text = el("span", "ws-layer-text");
-                text.append(el("span", null, `Layer ${i + 1}`), el("span"));
-                row.append(tile, text);
-                row.tile = tile;
-                row.summary = text.lastChild;
-                row.addEventListener("click", () => {
-                  this.#layer = i;
-                  this.#paint();
-                });
-                list.append(row);
-              }
-              keeps(row, "aria-pressed", i === this.#layer);
-              row.tile.style.marginLeft = `${i * 6}px`;
-              row.tile.style.boxShadow = shadowCss([layer], s.colour);
-              keepsText(row.summary, summary(layer));
-            });
-
-            const current = layers[this.#layer];
-            for (const [key, part] of this.#parts.sliders) {
-              const v = current[key];
-              if (part.input.value !== String(v)) part.input.value = String(v);
-              const fill = ((v - part.min) / (part.max - part.min)) * 100;
-              if (part.label.style.getPropertyValue("--fill") !== `${fill}%`)
-                part.label.style.setProperty("--fill", `${fill}%`);
-              keepsText(part.value, String(v));
-            }
-            if (this.#parts.colour.value !== s.colour)
-              this.#parts.colour.value = s.colour;
-            keepsText(this.#parts.hex, s.colour);
-          }
+            return $.evolve({ layer: layers.length }).run(
+              SetScale.make({
+                playground: $.props.playground,
+                scale: { ...scale, [level]: [...layers, next] },
+              }),
+            );
+          },
+          ChangedLayer: ($, { key, value }) => {
+            const { scale } = $.props;
+            const { level } = $.model;
+            const layers = scale[level];
+            const active = Math.min($.model.layer, layers.length - 1);
+            const next = layers.map((layer, index) =>
+              index === active ? { ...layer, [key]: value } : layer,
+            );
+            return $.run(
+              SetScale.make({
+                playground: $.props.playground,
+                scale: { ...scale, [level]: next },
+              }),
+            );
+          },
+          ChangedColour: ($, { colour }) =>
+            $.run(
+              SetScale.make({
+                playground: $.props.playground,
+                scale: { ...$.props.scale, colour },
+              }),
+            ),
         },
-      );
+        view: (h, model) => {
+          const { host, actions, scale } = h.props;
+          const chosen = canonical(scale);
+          const [, currentName, currentRole] = LEVELS.find(
+            ([key]) => key === model.level,
+          );
+          const layers = scale[model.level];
+          const activeLayer = Math.min(model.layer, layers.length - 1);
+          const current = layers[activeLayer];
+          return h.div.style({ display: "contents" }).children(
+            h.div
+              .class("ws-stage")
+              .attr("data-lf-said", "")
+              .children(
+                h.div.children(
+                  h.div.class("ws-eyebrow").children("Elevation"),
+                  h.h3.class("ws-title").children("Shadow scale"),
+                ),
+                h.div.class("ws-stage-levels").children(
+                  ...LEVELS.map(([key, name, role]) =>
+                    h.button
+                      .key(key)
+                      .attr("type", "button")
+                      .class("ws-level")
+                      .attr("aria-pressed", String(key === model.level))
+                      .on("click", Msg.SelectedLevel({ level: key }))
+                      .children(
+                        cardView(h, shadowCss(scale[key], scale.colour)),
+                        h.span.children(
+                          h.span.class("ws-level-name").children(name),
+                          h.span.class("ws-level-role").children(role),
+                        ),
+                      ),
+                  ),
+                ),
+              ),
+            h.div
+              .attr("id", "shadow-inspector")
+              .class("ws-inspector")
+              .attr("data-lf-said", "")
+              .children(
+                h.div.class("ws-inspector-head").children(
+                  h.div.children(
+                    h.div.class("ws-eyebrow").children(currentRole),
+                    h.h3.class("ws-title").children(currentName),
+                  ),
+                  // The playground's submission and Reset are the page's own buttons,
+                  // written in its markup; the inspector's head holds them.
+                  h.div.class("ws-actions").onMount(Outlet({ host, nodes: actions })),
+                ),
+                // A press sets the whole slice, which the playground records as one
+                // gesture, so Undo takes a preset back whole.
+                h.div
+                  .class("ws-presets")
+                  .attr("role", "group")
+                  .attr("aria-labelledby", "ws-presets-label")
+                  .children(
+                    h.span.attr("id", "ws-presets-label").children("Start from"),
+                    ...PRESETS.map((preset) =>
+                      h.button
+                        .key(preset.name)
+                        .attr("type", "button")
+                        .class("ws-preset")
+                        .attr("aria-pressed", String(preset.canonical === chosen))
+                        .on("click", Msg.SelectedPreset({ name: preset.name }))
+                        .children(preset.name),
+                    ),
+                  ),
+                h.div.class("ws-row").children(
+                  h.b.children(
+                    "Shadow layers ",
+                    h.span.children(`${layers.length} of ${MAX_LAYERS}`),
+                  ),
+                  h.button
+                    .attr("type", "button")
+                    .class("ws-add")
+                    .disabled(layers.length >= MAX_LAYERS)
+                    .on("click", Msg.AddedLayer())
+                    .children("Add layer"),
+                ),
+                h.div.class("ws-layers").children(
+                  ...layers.map((layer, index) =>
+                    h.button
+                      .key(String(index))
+                      .attr("type", "button")
+                      .class("ws-layer")
+                      .attr("aria-pressed", String(index === activeLayer))
+                      .on("click", Msg.SelectedLayer({ index }))
+                      .children(
+                        h.span
+                          .class("ws-layer-tile")
+                          .style({
+                            marginLeft: `${index * 6}px`,
+                            boxShadow: shadowCss([layer], scale.colour),
+                          })
+                          .children(String(index + 1)),
+                        h.span
+                          .class("ws-layer-text")
+                          .children(
+                            h.span.children(`Layer ${index + 1}`),
+                            h.span.children(summary(layer)),
+                          ),
+                      ),
+                  ),
+                ),
+                h.div.class("ws-sliders").children(
+                  ...SLIDERS.map(([key, name, min, max]) => {
+                    const value = current[key];
+                    const fill = ((value - min) / (max - min)) * 100;
+                    return h.label
+                      .key(key)
+                      .class("ws-slider")
+                      .style({ "--fill": `${fill}%` })
+                      .children(
+                        h.span.class("ws-slider-name").children(name),
+                        h.span.class("ws-slider-value").children(String(value)),
+                        h.input
+                          .attr("type", "range")
+                          .attr("min", String(min))
+                          .attr("max", String(max))
+                          .attr("step", "1")
+                          .value(String(value))
+                          .on("input", ({ value: next }) =>
+                            Msg.ChangedLayer({ key, value: Number(next) }),
+                          ),
+                      );
+                  }),
+                  h.label.class("ws-colour").children(
+                    h.span.children("Colour"),
+                    h.span.children(
+                      h.span.children(scale.colour),
+                      h.input
+                        .attr("type", "color")
+                        .value(scale.colour)
+                        .on("input", ({ value }) =>
+                          Msg.ChangedColour({ colour: value }),
+                        ),
+                    ),
+                  ),
+                ),
+              ),
+          );
+        },
+      });
+
+      // The playground's configuration holds the scale as one slice, which the
+      // inspector edits; each change draws the stage and the inspector again.
+      defineWidget("shadow-workshop", ShadowWorkshop, {
+        inputs: (host, reread, signal) => {
+          const children = authoredChildren(host);
+          const reset = children.find(
+            (node) => node instanceof HTMLButtonElement && node.type === "reset",
+          );
+          const save = children.find(
+            (node) => node instanceof HTMLButtonElement && node.type === "submit",
+          );
+          const playground = host.closest("lf-playground");
+          if (playground) {
+            playground.addEventListener("change", reread, { signal });
+            document.addEventListener(
+              "lf-page-interface",
+              (event) => {
+                playground.slices = {
+                  scale: { default: DEFAULT_SCALE, editor: "shadow-inspector" },
+                };
+                event.detail.present(Promise.resolve().then(reread));
+              },
+              { signal },
+            );
+          }
+          const values = playground?.values;
+          return {
+            host,
+            playground,
+            actions: [reset, save].filter(Boolean),
+            scale: values?.scale ?? DEFAULT_SCALE,
+            ready: Boolean(values?.scale),
+          };
+        },
+      });
     </script>
   </head>
   <body>

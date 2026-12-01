@@ -1915,6 +1915,13 @@ export default [
     },
   },
   {
+    files: ["browser/runtime/**/*.{js,ts}"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      "architecture/motion-plays": "error",
+    },
+  },
+  {
     files: ["browser/**/*.{js,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -2280,6 +2287,7 @@ export default [
       "leaf-css/theme-colours": "error",
       "leaf-css/theme-radii": "error",
       "leaf-css/theme-motion": "error",
+      "leaf-css/reduced-motion-owner": "error",
       "leaf-css/page-layer-z-index": "error",
       "leaf-css/theme-lifts": "error",
       "leaf-css/interface-font": "error",

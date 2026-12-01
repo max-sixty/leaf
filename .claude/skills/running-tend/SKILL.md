@@ -41,6 +41,14 @@ not its defect. When a change adds core complexity whose code cost the maintaine
 not approved, leave the decision with the maintainer instead of approving. Their
 earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
+On another author's pull request, Tend is the independent review for modest
+package-interface additions. When one clears the bar, name what was added and why
+it passed in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
+otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
+self`), self-review is not independent: hold any modest or substantial
+package-interface addition for the maintainer with a `COMMENT`, assign the
+maintainer, and neither push a removal fix nor merge.
+
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
 deferral condition in **Fix the underlying issue**. A fix for a red test that moves

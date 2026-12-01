@@ -91,7 +91,6 @@ const ObligationsById = Schema.declare                 (
 const RecapEntry = Schema.Struct({
   name: Schema.String,
   href: Schema.NullOr(Schema.String),
-  ids: Schema.optional(Schema.Array(Schema.String)),
 });
 const CardReading = Schema.Struct({
   held: Held,
@@ -111,7 +110,6 @@ const Reading = Schema.NullOr(
 
 
 
-
 function readCard(card             )              {
   const { all, user } = readObligations(card);
   const { open, total } = tally(all, user);
@@ -127,7 +125,6 @@ function readCard(card             )              {
       ? {
           name: nameOf(card) || nameOf(user[0]),
           href: card.id ? `#${card.id}` : null,
-          ids: waitingIds,
         }
       : null;
   return {
@@ -145,8 +142,6 @@ const waitingIdsOf = (card                         )                    =>
   card ? (card.waitingIds ?? (card.waiting ? [card.waiting] : [])) : [];
 const sameIds = (a                   , b                   ) =>
   a.length === b.length && a.every((id, index) => id === b[index]);
-const cardKey = (card                         , index        ) =>
-  card?.id ? `id:${card.id}` : `idx:${index}`;
 function isAnswered(id        , card             , reading                      ) {
   if (reading.byId) {
     const record = reading.byId.get(id);
@@ -188,54 +183,13 @@ function cardSettled(
   if (card.held.some((item) => item.state !== "done")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
-function nextRecap(
-  seen                                      ,
-  cards                        ,
-  reading         ,
-)                                                         {
-  if (!reading) return { seen: { ...seen }, changed: false };
-  let next                                    = null;
-  reading.cards.forEach((card, index) => {
-    if (!card.recap || card.held.length) return;
-    const key = cardKey(cards[index], index);
-    const prev = seen[key];
-    const incoming = card.recap.ids ?? waitingIdsOf(card);
-    const ids = prev?.ids ? [...new Set([...prev.ids, ...incoming])] : [...incoming];
-    if (
-      prev &&
-      prev.name === card.recap.name &&
-      prev.href === card.recap.href &&
-      sameIds(prev.ids ?? [], ids)
-    )
-      return;
-    (next ??= { ...seen })[key] = { ...card.recap, ids };
-  });
-  return next ? { seen: next, changed: true } : { seen: { ...seen }, changed: false };
-}
 
-function recapWords(
-  entry            ,
-  card             ,
-  reading                      ,
-) {
-  const { held, waiting } = card;
+function recapWords({ held, waiting }             , agent        ) {
   if (waiting) return { words: "Still waiting", voice: "leaf" };
-  if (held.length) {
-    if (held.some((item) => item.state !== "done"))
-      return { words: `Waiting on ${reading.agent}`, voice: "leaf" };
-    const words = held.map(answerWords).filter(Boolean).join("; ");
-    return words ? { words } : { words: "Answered", voice: "leaf" };
-  }
-  const byId = reading.byId;
-  if (!byId) return { words: "Answered", voice: "leaf" };
-  const records = (entry.ids ?? [])
-    .map((id) => byId.get(id))
-    .filter((record)                                       => Boolean(record));
-  if (records.some((record) => record.next_actor === "agent"))
-    return { words: `Waiting on ${reading.agent}`, voice: "leaf" };
-  if (records.some((record) => record.state === "done" && record.answered))
-    return { words: "Answered", voice: "leaf" };
-  return null;
+  if (held.some((item) => item.state !== "done"))
+    return { words: `Waiting on ${agent}`, voice: "leaf" };
+  const words = held.map(answerWords).filter(Boolean).join("; ");
+  return words ? { words } : { words: "Answered", voice: "leaf" };
 }
 
 function after(open        , length        , reading         , stepping         ) {
@@ -767,7 +721,6 @@ const DeckModel = Schema.Struct({
   open: Index,
   defaulted: Schema.Boolean,
   waitedIds: Schema.Array(Schema.String),
-  seenRecap: Schema.Record(Schema.String, RecapEntry),
   answers: Schema.String,
   aim: Schema.Number,
   drag: Schema.NullOr(Gesture),
@@ -848,33 +801,25 @@ function requestMove(
 }
 
 function followReading($          , props       ) {
-  const { open, drag, defaulted, waitedIds, seenRecap, answers, move } = $.model;
+  const { open, drag, defaulted, waitedIds, answers, move } = $.model;
   const { reading, cards } = props;
   if (open === null || !reading || drag?.moving || (move && move.next !== open))
     return $;
   const current = reading.cards[open];
   if (!current) return $;
-  const recap = nextRecap(seenRecap, cards, reading);
   if (defaulted && !current.waiting) {
     const first = firstWaiting(reading);
-    if (first !== null)
-      return showCard($.evolve({ seenRecap: recap.seen }), first, "waiting", props);
+    if (first !== null) return showCard($, first, "waiting", props);
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove(
-      $.evolve({ seenRecap: recap.seen }),
-      after(open, cards.length, reading, false),
-      "right",
-      true,
-    );
+    return requestMove($, after(open, cards.length, reading, false), "right", true);
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
-  if (!defaulted && !waitingChanged && latest === answers && !recap.changed) return $;
+  if (!defaulted && !waitingChanged && latest === answers) return $;
   return $.evolve({
     defaulted: false,
     waitedIds: [...nextIds],
-    seenRecap: recap.seen,
     answers: latest,
     // A margin control can answer part of the card from outside the deck.
     aim: $.model.aim + Number(!!current.waiting && !!answers && answers !== latest),
@@ -907,7 +852,6 @@ export const Deck = Html.component({
       opening >= 0 ? opening : (firstWaiting(reading) ?? (cards.length ? 0 : null));
     return $.set({
       ...cardState(reading, open),
-      seenRecap: nextRecap({}, cards, reading).seen,
       open,
       defaulted: opening < 0 && !reading,
       aim: 0,
@@ -925,7 +869,7 @@ export const Deck = Html.component({
   },
   subscriptions: ({
     props: { reading, cards },
-    model: { open, defaulted, waitedIds, seenRecap, answers, drag, move },
+    model: { open, defaulted, waitedIds, answers, drag, move },
   }) => {
     if (open === null || !reading || drag?.moving || (move && move.next !== open))
       return [];
@@ -936,9 +880,7 @@ export const Deck = Html.component({
     const latest = answersOf(card.held);
     const settled = cardSettled(waitedIds, card, reading);
     const waitingChanged = nextIds !== waitedIds;
-    const recapChanged = nextRecap(seenRecap, cards, reading).changed;
-    if (!(defaulted || waitingChanged || latest !== answers || settled || recapChanged))
-      return [];
+    if (!(defaulted || waitingChanged || latest !== answers || settled)) return [];
     const next =
       defaulted && !waiting
         ? firstWaiting(reading)
@@ -956,7 +898,6 @@ export const Deck = Html.component({
           answers,
           latest,
           settled,
-          recapChanged,
           next,
         ],
         () => Stream.make(Msg.ReadingChanged()),
@@ -1140,7 +1081,6 @@ export const Deck = Html.component({
       open === null && reading
         ? reading.cards.flatMap((card, index) => {
             const first = card.held[0];
-            const key = cardKey(cards[index], index);
             const entry =
               card.recap ??
               (first
@@ -1148,16 +1088,15 @@ export const Deck = Html.component({
                     name: nameOf(first),
                     href: first.prompt.target ? `#${first.prompt.target}` : null,
                   }
-                : (model.seenRecap[key] ?? null));
+                : null);
             if (!entry) return [];
-            const status = recapWords(entry, card, reading);
-            if (!status) return [];
+            const { words, voice } = recapWords(card, reading.agent);
             return [
               h.li
-                .key(key)
+                .key(String(index))
                 .children(
                   h.a.attr("href", entry.href ?? undefined).children(entry.name),
-                  h.span.attr("data-lf-voice", status.voice).children(status.words),
+                  h.span.attr("data-lf-voice", voice).children(words),
                 ),
             ];
           })

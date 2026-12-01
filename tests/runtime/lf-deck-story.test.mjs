@@ -97,12 +97,12 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     assert.equal(s.model.open, 1);
   }));
 
-test("A prose-only card advances on reply, keeps only answered cards in recap, and an earlier answer never makes a later withdrawal advance", () => {
+test("A prose-only card advances on reply, and an earlier answer never makes a later withdrawal advance", () => {
   const proseWaiting = {
     held: [],
     waiting: "message:e1",
     waitingIds: ["message:e1"],
-    recap: { name: "Rollout window", href: "#c0", ids: ["message:e1"] },
+    recap: { name: "Rollout window", href: "#c0" },
     mark: "waiting",
   };
   const proseDone = { held: [], waitingIds: [], recap: null, mark: "" };
@@ -172,11 +172,6 @@ test("A prose-only card advances on reply, keeps only answered cards in recap, a
     s.send(Msg.ReadingChanged());
     const id = switchCard(s, 1, "right", true);
     s.send(Msg.FinishedMotion({ id }));
-    assert.deepEqual(s.model.seenRecap["id:c0"], {
-      name: "Rollout window",
-      href: "#c0",
-      ids: ["message:e1"],
-    });
 
     // Card 1 starts with widget:a and message:b waiting. Answering widget:a narrows
     // waitedIds to ["message:b"] without advancing.

@@ -219,7 +219,7 @@ sheet.replaceSync(`
      field gives it another colour, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
      (dev/leaf_dev/browser.py, \`screenshot\`). */
-  :host { display: block; cursor: text; caret-color: currentColor; }
+  :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and colour, caret colour included,
      and these are the only internal padding declarations before Markdown's explicit
@@ -232,7 +232,7 @@ sheet.replaceSync(`
      holds the empty line's place, as tall as the editor's line, and takes the focus
      that builds the editor; while the editor loads, it holds the words, wrapped as
      the editor wraps them. */
-  .lf-field-rest { box-sizing: border-box; width: 100%;
+  .lf-field-rest { box-sizing: border-box; width: 100%; align-self: start;
     min-height: 1lh; margin: 0; padding: 0; border: 0; outline: none;
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
@@ -1166,8 +1166,9 @@ class LeafText extends HTMLElement {
 
   get naturalBlockSize() {
     const host = getComputedStyle(this);
+    const content = this.#view ? this.#view.contentDOM : this.#rest;
     return (
-      parseFloat(getComputedStyle(this.#frame).blockSize) +
+      parseFloat(getComputedStyle(content).blockSize) +
       parseFloat(host.paddingBlockStart) +
       parseFloat(host.paddingBlockEnd) +
       parseFloat(host.borderBlockStartWidth) +

@@ -48,6 +48,7 @@ import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
+import { placedThread } from "../records/thread/placement.js";
 import type { Anchor } from "../../types/domain.js";
 import type { createAnchorPlacement } from "./anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
@@ -82,7 +83,7 @@ export function createAnchorControls({
   labelAnchor: typeof anchorLabel;
   invalidateThread: () => unknown;
   invalidatePageGeometry: () => unknown;
-  placement: Pick<ReturnType<typeof createAnchorPlacement>, "hearPlaced" | "placedAt">;
+  placement: Pick<ReturnType<typeof createAnchorPlacement>, "hearPlaced">;
   messageReferenceRoot: Element;
   draftQuote: Element;
 }) {
@@ -359,9 +360,7 @@ export function createAnchorControls({
     stopHearing = placement.hearPlaced(({ threads }) => {
       const moved = threads.some((id) => {
         const was = seated.get(id);
-        return (
-          was && !sameSeats(was.seats, seatsOf(was.thread, placement.placedAt(id)))
-        );
+        return was && !sameSeats(was.seats, seatsOf(was.thread, placedThread(id)));
       });
       if (moved) queueInvalidation();
     });

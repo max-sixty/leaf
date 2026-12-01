@@ -86,7 +86,7 @@ export type Placement = ResolvedTarget & {
   pointRow: string | null;
   pointWords: string | null;
 };
-type PendingPlacement = ReturnType<typeof resolveAnchor>;
+export type PendingPlacement = ReturnType<typeof resolveAnchor>;
 export type ThreadDraft = {
   open: boolean;
   anchor: Anchor | null;
@@ -113,21 +113,34 @@ export const threadPlace = (
 
 // The mounted application's incremental anchor-placement index, wired once on boot by
 // `host/application.js` (`records/` sits below `host/` in `runtimeLayers`, so it cannot
-// read `host/mounted.js` directly). Runtime readers (`placedThread`, `resolveThreadPlace`,
-// `readThreads(region)`, `readObligations(region)`) consult it so every consumer shares
-// one quote-indexed placement owner without threading `placedAt` callbacks through every layer.
-let currentPlacedAt: ThreadPlacements["placedAt"] | null = null;
-const placedAtSource = signal(0);
-export function setThreadPlacedAt(placedAt: ThreadPlacements["placedAt"] | null) {
-  currentPlacedAt = placedAt;
-  tick(placedAtSource);
+// read `host/mounted.js` directly). Runtime readers (`placedThread`, `savedDraftPlace`,
+// `pendingPlacement`, `resolveThreadPlace`, `readThreads(region)`,
+// `readObligations(region)`) consult it so every consumer shares one quote-indexed
+// placement owner without threading placement callbacks through every layer.
+let currentPlacements: Partial<ThreadPlacements> | null = null;
+const placementSource = signal(0);
+export function setThreadPlacements(placements: Partial<ThreadPlacements> | null) {
+  currentPlacements = placements;
+  tick(placementSource);
 }
 
 /** Where anchor placement puts `id` on the mounted page. Returns `undefined` when
  *  unmounted or unplaced. */
 export function placedThread(id: string | null | undefined): Placement | undefined {
-  placedAtSource.value;
-  return currentPlacedAt?.(id);
+  placementSource.value;
+  return currentPlacements?.placedAt?.(id);
+}
+
+/** Where anchor placement puts the saved comment draft `context` on the mounted page. */
+export function savedDraftPlace(context: string): Placement | undefined {
+  placementSource.value;
+  return currentPlacements?.savedAt?.(context);
+}
+
+/** Where anchor placement puts the composer's pending comment on the mounted page. */
+export function pendingPlacement(): PendingPlacement {
+  placementSource.value;
+  return currentPlacements?.pendingAt?.() ?? null;
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
@@ -141,8 +154,9 @@ export function resolveThreadPlace(
     | undefined,
 ): Element | null {
   if (!thread) return null;
-  placedAtSource.value;
-  if (currentPlacedAt) return threadPlace(thread, currentPlacedAt);
+  placementSource.value;
+  if (currentPlacements?.placedAt)
+    return threadPlace(thread, currentPlacements.placedAt);
   if (!thread.anchor) return null;
   return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
 }

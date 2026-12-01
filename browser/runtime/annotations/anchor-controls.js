@@ -48,6 +48,7 @@ import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
+import { placedThread } from "../records/thread/placement.js";
 
 
 
@@ -359,9 +360,7 @@ export function createAnchorControls({
     stopHearing = placement.hearPlaced(({ threads }) => {
       const moved = threads.some((id) => {
         const was = seated.get(id);
-        return (
-          was && !sameSeats(was.seats, seatsOf(was.thread, placement.placedAt(id)))
-        );
+        return was && !sameSeats(was.seats, seatsOf(was.thread, placedThread(id)));
       });
       if (moved) queueInvalidation();
     });

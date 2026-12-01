@@ -28,7 +28,11 @@ import {
   threadPassage,
   threadPreview,
 } from "../records/thread/messages.js";
-import { resolveThreadPlace } from "../records/thread/placement.js";
+import {
+  resolveThreadPlace,
+  savedDraftPlace,
+  threadPlace,
+} from "../records/thread/placement.js";
 import { readThreads } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
@@ -214,14 +218,18 @@ export function createThreadsController({
         kind: draftSends(draft),
         said: draftWords(draft),
         listed: draft,
-        place: thread ?? { id: "", anchor },
+        thread,
+        anchor,
       };
     });
     const listed = byRenderedOrder(
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
         : rows,
-      (row) => resolveThreadPlace(row.place),
+      (row) =>
+        row.thread
+          ? resolveThreadPlace(row.thread)
+          : threadPlace({ id: row.context, anchor: row.anchor }, savedDraftPlace),
     );
     const drawn = getOpening().drawnDrafts;
     return {

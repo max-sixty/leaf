@@ -880,7 +880,7 @@ def test_a_pin_by_a_sticky_header_takes_one_seat_at_every_scroll(
     request, serve, engine, nested
 ):
     """A pin's seat is read once against the target's room, so the document's scroll
-    never moves it (margin-layout.js: remeasuring after a scroll writes the same
+    never moves it (margin-carriers.js: remeasuring after a scroll writes the same
     insets). A sticky header inside the target is drawn wherever the scroll sticks it,
     so it is read at its own place in the target: read where it was drawn, a pass made
     while the header sticks far down the target leaves the seat by its top clear, and

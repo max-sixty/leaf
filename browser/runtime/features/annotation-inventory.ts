@@ -80,6 +80,7 @@ import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
+  savedDraftPlace,
   type Placement,
   type ThreadPlacements,
 } from "../records/thread/placement.js";
@@ -167,7 +168,7 @@ export const annotationSelection = (root: SemanticRoot) => ({
 export function createAnnotationInventory({
   readObligations,
   placedAt = placedThread,
-  savedAt,
+  savedAt = savedDraftPlace,
   openThread,
   goToObligation,
   scrollToElement,
@@ -175,7 +176,7 @@ export function createAnnotationInventory({
 }: {
   readObligations: typeof import("../records/obligations/place.js").readObligations;
   placedAt?: ThreadPlacements["placedAt"];
-  savedAt: ThreadPlacements["savedAt"];
+  savedAt?: ThreadPlacements["savedAt"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;
   scrollToElement: ScrollToElement;

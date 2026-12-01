@@ -9,6 +9,3 @@
 /browser/widgets/*.js
 /packages/*/widgets/*.js
 /browser/runtime/**/*.js
-
-# Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
-!/browser/runtime/panel/page-keys/go-to-sequence.js

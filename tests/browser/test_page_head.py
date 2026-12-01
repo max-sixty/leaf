@@ -1,7 +1,7 @@
 """A header the page fixes at the window's top. Leaf doesn't look for it: the page states
 its room as its targets' `scroll-margin-top` (page-layout.md), and a pin on the
 header's own words stands in the header, which stands still in the window
-(margin-layout.js, `stillBox`)."""
+(pin-seating.js, `stillBox`)."""
 
 import pytest
 from render_harness import leaf_page, margins_laid_out, open_page, resized

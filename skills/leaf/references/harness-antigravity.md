@@ -22,9 +22,12 @@ never exits, so you would see nothing it prints and could not end the turn.
 `references/serving-pages.md` covers the key, the address the server binds, and a URL the
 user cannot reach.
 
-In the Antigravity desktop app, Leaf's sidecar panel lists the session's live pages,
-On Me counts, and unread threads, with one-click Open and Copy actions. You can offer a
-link to open it: `[Leaf](sidecar://leaf/leaf/)`.
+In the Antigravity desktop app, Leaf's sidecar panel embeds the live page beside the
+conversation (with a tab strip when the conversation has more than one page, and a list
+of other live pages when it has none). When handing over a page in the desktop app,
+include `[Leaf](sidecar://leaf/leaf/)` alongside the page's keyed URL so the user gets
+a clickable pill in chat to open the panel. Omit the `sidecar://` link in `agy` CLI
+sessions, which have no sidecar panel.
 
 ## Delivery
 

@@ -22,7 +22,11 @@
    answering that as a move would paint the fixed chrome, whose layout pass asks for
    the next placement. */
 
-import { onCurrentLocation, onFocusVisibility } from "./focus.js";
+import {
+  onCurrentLocation,
+  onDocumentKeyboardFocus,
+  onFocusVisibility,
+} from "./focus.js";
 import { nextRender } from "../lib/frame-pass.js";
 
 type Painters = Partial<
@@ -54,6 +58,7 @@ export function mountRepaint(slots: Painters) {
   painters = slots;
   onCurrentLocation(requestFrame);
   onFocusVisibility(requestFrame);
+  onDocumentKeyboardFocus(requestFrame);
   requestFrame();
 }
 
@@ -83,7 +88,7 @@ function requestFrame() {
     p.paintStatusContext?.();
     p.syncLayout?.();
     if (shiftPage) p.pageShifted?.();
-    // Contextual entry hints read the destination after chrome layout. Lit fields
+    // Contextual entry hints read the destination after chrome layout. Fields
     // follow this reading; their committed controls invalidate the key projection.
     // The resting box shows the comment key this hint has just read.
     p.publishInputHint?.();

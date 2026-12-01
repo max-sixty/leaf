@@ -78,7 +78,6 @@ from typing import NamedTuple
 
 from leaf.base import standing
 from leaf.log.events import (
-    conversation_turns,
     exchange,
     is_answer,
     owed_turns,
@@ -528,8 +527,10 @@ def handed_over(
             newest_turn[thread_id] = max(
                 (
                     message["seq"]
-                    for message in conversation_turns(thread)
-                    if message["author"] == "agent" and not message.get("failure")
+                    for message in thread["turns"]
+                    if message["kind"] in ("comment", "reply")
+                    and message["author"] == "agent"
+                    and not message.get("failure")
                 ),
                 default=0,
             )
@@ -780,6 +781,7 @@ def handed_over(
     for reply in events:
         if (
             not is_answer(reply)
+            or reply.get("no_reply")
             or "todo" in reply
             or reply["id"] not in thread_of
             or f"update:{reply['responds']}" in records

@@ -51,18 +51,27 @@ from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
-import { html } from '/vendor/lit.js';
-import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-thread-reader', class extends LeafElement {
-  render() {
-    const collection = readThreads();
-    this.collection = collection;
-    this.sameReading = collection === readThreads();
-    this.topic = collection.threads[0] && nameOf(collection.threads[0]);
-    return html`<pre>${collection.threads.map(thread =>
-      thread.turns.map(message => message.body.text).join('\n')
-    ).join('\n')}</pre>`;
+import { effect } from '/vendor/signals-core.js';
+import { nameOf, readThreads, whileConnected } from '/runtime/widget-api.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-thread-reader', class extends HTMLElement {
+  #pre = null;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
+    this.#pre = document.createElement('pre');
+    this.append(this.#pre);
+    whileConnected(this, () => effect(() => {
+      const collection = readThreads();
+      this.collection = collection;
+      this.sameReading = collection === readThreads();
+      this.topic = collection.threads[0] && nameOf(collection.threads[0]);
+      keepsText(this.#pre, collection.threads.map(thread =>
+        thread.turns.map(message => message.body.text).join('\n')
+      ).join('\n'));
+    }));
   }
 });
 """
@@ -78,27 +87,44 @@ THREAD_READER_DECLARATION = {
 }
 
 THREAD_FILTER = r"""
-import { html, repeat } from '/vendor/lit.js';
+import { effect, signal } from '/vendor/signals-core.js';
 import { Effect } from '/vendor/effect-ui.js';
-import { nameOf, readThreads } from '/runtime/widget-api.js';
+import { nameOf, readThreads, setChildren, whileConnected } from '/runtime/widget-api.js';
 import { OpenThread, leafServices } from '/runtime/widget-services.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-thread-filter', class extends LeafElement {
-  static properties = { query: { state: true } };
-  setup() { this.query = this.getAttribute('filter') ?? ''; }
-  render() {
-    const collection = readThreads();
-    this.collection = collection;
-    this.sameReading = collection === readThreads();
-    this.updates = (this.updates ?? 0) + 1;
-    const shown = collection.threads.filter(thread =>
-      nameOf(thread).toLowerCase().includes(this.query.toLowerCase()));
-    return html`<input aria-label=${`Filter ${this.id}`} .value=${this.query}
-      @input=${event => { this.query = event.target.value; }}>
-      <ul>${repeat(shown, thread => thread.key, thread => html`<li><button
-        @click=${() => Effect.runFork(
+import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-thread-filter', class extends HTMLElement {
+  #query = signal('');
+  #list = null;
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
+    this.#query.value = this.getAttribute('filter') ?? '';
+    const input = document.createElement('input');
+    input.setAttribute('aria-label', `Filter ${this.id}`);
+    input.value = this.#query.value;
+    input.addEventListener('input', event => { this.#query.value = event.target.value; });
+    this.#list = document.createElement('ul');
+    this.append(input, this.#list);
+    whileConnected(this, () => effect(() => {
+      const collection = readThreads();
+      const query = this.#query.value;
+      this.collection = collection;
+      this.sameReading = collection === readThreads();
+      this.updates = (this.updates ?? 0) + 1;
+      const shown = collection.threads.filter(thread =>
+        nameOf(thread).toLowerCase().includes(query.toLowerCase()));
+      setChildren(this.#list, shown.map(thread => {
+        const li = document.createElement('li');
+        const button = document.createElement('button');
+        button.textContent = nameOf(thread);
+        button.addEventListener('click', () => Effect.runFork(
           OpenThread.make({thread: thread.key, part: 'thread'}).effect.pipe(
-            leafServices(this)))}>${nameOf(thread)}</button></li>`)}</ul>`;
+            leafServices(this))));
+        li.append(button);
+        return li;
+      }));
+    }));
   }
 });
 """
@@ -1202,16 +1228,19 @@ def arrived(page, thread_id):
 
 
 THREAD_ACTIONS = r"""
-import { noChange } from '/vendor/lit.js';
+import { effect } from '/vendor/signals-core.js';
 import { Effect } from '/vendor/effect-ui.js';
-import { readThreads } from '/runtime/widget-api.js';
+import { readThreads, whileConnected } from '/runtime/widget-api.js';
 import {
   ReactToMessage, ReplyInThread, ResolveThread, leafServices,
 } from '/runtime/widget-services.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
 import { keeps } from '/runtime/lib/keeps.js';
-customElements.define('lf-thread-actions', class extends LeafElement {
-  setup() {
+import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-thread-actions', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     this.innerHTML = '<input aria-label="Package reply"><button>Reply</button>' +
       '<button>Resolve</button><button>Reopen</button><button>React</button>';
     this.querySelectorAll('button').forEach(button => button.onclick = () => {
@@ -1227,12 +1256,11 @@ customElements.define('lf-thread-actions', class extends LeafElement {
       void Effect.runPromise(command.effect.pipe(leafServices(this))).then(
         delivery => keeps(this, 'data-delivery', delivery));
     });
-  }
-  render() {
-    this.thread = readThreads().threads[0];
-    keeps(this, 'data-lf-resolved', Boolean(this.thread?.resolved));
-    keeps(this, 'data-reacted', Boolean(this.thread?.msgs.find(msg => msg.author === 'agent')?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce));
-    return noChange;
+    whileConnected(this, () => effect(() => {
+      this.thread = readThreads().threads[0];
+      keeps(this, 'data-lf-resolved', Boolean(this.thread?.resolved));
+      keeps(this, 'data-reacted', Boolean(this.thread?.msgs.find(msg => msg.author === 'agent')?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce));
+    }));
   }
 });
 """

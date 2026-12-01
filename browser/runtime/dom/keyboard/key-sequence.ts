@@ -1,11 +1,7 @@
 /* This module owns how a binding is drawn: the steps a row's sequence or label breaks
  * into, which leading steps match presses the active interaction has accepted, and the
- * immutable key-sequence reading every keyboard surface draws its keys from. An Effect
- * UI view draws that reading with `KeySequence`, and a Lit view with
- * `keySequenceTemplate`, which goes once the last Lit view that draws keys has ported;
- * the two draw the same nodes. */
-import { html, nothing, repeat } from "/vendor/lit.js";
-
+ * immutable key-sequence reading every keyboard surface draws its keys from with
+ * `KeySequence`. */
 import { bindings, spell, word } from "./bindings.js";
 import type { Html } from "/vendor/effect-ui.js";
 import type { Command, CommandRoute } from "./bindings.js";
@@ -106,30 +102,3 @@ export const KeySequence = <M>(
         ),
       ),
     );
-
-export function keySequenceTemplate(
-  model: ReturnType<typeof keySequenceModel>,
-  { id = null, label = false }: { id?: string | null; label?: boolean } = {},
-) {
-  return html`<span
-    id=${id ?? nothing}
-    class=${`lf-binding-sequence${label ? " lf-key-label" : ""}`}
-    role="group"
-    aria-label=${model.label}
-    >${repeat(
-      model.steps,
-      (_step, index) => index,
-      (step) =>
-        step.keys.map(
-          (key, index) =>
-            html`<kbd
-              class="lf-key-badge"
-              data-lf-sequence-step-state=${step.state}
-              ?data-lf-key-or=${index > 0}
-              aria-hidden="true"
-              >${key}</kbd
-            >`,
-        ),
-    )}</span
-  >`;
-}

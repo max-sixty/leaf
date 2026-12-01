@@ -25,7 +25,7 @@ tag, but module state is lost.
 ## A page script
 
 A page script is ordinary JavaScript over the page's DOM: it queries elements, listens,
-draws with the DOM, Lit (every Lit name from `/vendor/lit.js`) or a canvas, animates
+draws with the DOM or a canvas, animates
 with CSS or the Web Animations API, and builds plain elements that page CSS styles. Leaf
 asks four things of it:
 

@@ -81,7 +81,6 @@ export const Tally = Html.component({
 });
 
 defineWidget("lf-tally", Tally, {
-  shadow: true,
   inputs: (element) => {
     const region = elementById(element.getAttribute("for"), element) ?? undefined;
     // The page's reading is read with no region yet too, so the reading that brings

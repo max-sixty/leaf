@@ -135,13 +135,11 @@ lf-tabs[data-lf-views] > lf-tab {
 }
 /* The shared line follows native layout, including an interrupted transition.
  * The controller states only which pointer choices travel; CSS owns their motion. */
-@media (prefers-reduced-motion: no-preference) {
-  .lf-tabstrip[data-lf-selection-travel] > .lf-tab-selection {
-    transition:
-      left var(--lf-motion-mark) var(--lf-motion-ease),
-      top var(--lf-motion-mark) var(--lf-motion-ease),
-      width var(--lf-motion-mark) var(--lf-motion-ease);
-  }
+.lf-tabstrip[data-lf-selection-travel] > .lf-tab-selection {
+  transition:
+    left var(--lf-motion-mark) var(--lf-motion-ease),
+    top var(--lf-motion-mark) var(--lf-motion-ease),
+    width var(--lf-motion-mark) var(--lf-motion-ease);
 }
 .lf-tabstrip .lf-tab-btn[aria-selected="true"] {
   color: var(--lf-ink);

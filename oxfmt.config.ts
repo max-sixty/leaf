@@ -22,7 +22,6 @@ export default {
     // (`build/styles.mjs`, `build/browser/build.mjs`, `build/browser/contract-types.mjs`).
     "browser/styles/vendor/",
     "browser/types/contract.d.ts",
-    "browser/types/lit.d.ts",
     // Compiler paths keep the browser build's generated JSON layout.
     "browser/types/tsconfig.paths.json",
     // The panel's served row keeps the bytes its generator draws (build/panel-row.mjs).

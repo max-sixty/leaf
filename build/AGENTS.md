@@ -32,5 +32,3 @@ After `pnpm install --frozen-lockfile`, a build reproduces the committed bytes, 
 diff after rebuilding means the lock, a build script or a registry input changed.
 
 `package.json` pins each package an entry imports, and the lock pins the rest.
-`litModule` in `browser/build.mjs` says why `lit-html` is held at 3.3.0 and when to
-lift it.

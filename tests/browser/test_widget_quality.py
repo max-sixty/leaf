@@ -23,13 +23,21 @@ def test_package_render_check_refuses_a_failed_async_paint(tmp_path, browser):
     package = tmp_path / "package"
     add_test_widget(package, "lf-async-panel", upgrade=True)
     (package / "widgets/lf-async-panel.js").write_text("""\
-import { html } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
-customElements.define("lf-async-panel", class extends LeafElement {
-  render() { return html`Instrument`; }
-  async getUpdateComplete() {
-    await super.getUpdateComplete();
-    throw new Error("The instrument paint failed");
+import { failSoft } from "/runtime/lib/failure.js";
+import { once } from "/runtime/lib/once.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-async-panel", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+    if (!once(this)) return;
+    this.textContent = "Instrument";
+    const work = Promise.resolve().then(() => {
+      throw new Error("The instrument paint failed");
+    });
+    this.dispatchEvent(new PendingTaskEvent(
+      work.then(() => undefined, (error) => failSoft(this, error)),
+    ));
   }
 });
 """)

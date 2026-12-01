@@ -25,6 +25,7 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
+    open_threads,
     panel_settled,
     panel_view,
     preview_parts,
@@ -628,6 +629,9 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
         "background": token_colour(page, "--lf-ok-wash"),
         "icon": token_colour(page, "--lf-ok-ink"),
     }, "the user's turn did not colour the Thread marker's icon and interior"
+    expect(marker.locator(".lf-unread-dot")).to_have_css(
+        "background-color", token_colour(page, "--lf-ok")
+    )
     assert with_agent["background"] != on_user["background"], with_agent
 
     # A reply returns the thread to the agent before pickup adds any workflow cue.
@@ -759,6 +763,188 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     assert _margin_entry_paint(marker) == answered, "the pin kept the user's turn"
     resized(page, 1440, 900)
     assert _margin_entry_paint(marker) == answered
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
+    browser, serve, scheme
+):
+    """Across the margin, Threads, the leaf and a thread's replies, an unread dot
+    wears the user's green (`--lf-ok`) when what is unread waits on the user, and the
+    accent blue (`--lf-accent`) for other unread replies; ephemeral progress wears none."""
+    source = leaf_page(
+        "Unread dot turns",
+        '<p id="asking">A paragraph with an On Me thread.</p>'
+        '<p id="fyi">A paragraph with a finished reply.</p>'
+        '<p id="working">A paragraph with only ephemeral progress.</p>',
+    )
+    long_body = "\n\n".join(
+        f"Paragraph {n}. " + ("Detail that keeps this reply taller than a card. " * 4)
+        for n in range(14)
+    )
+    events = [
+        {
+            "kind": "comment",
+            "id": "ask-root",
+            "author": "user",
+            "revision": 1,
+            "text": "Should we keep this?",
+            "anchor": {"section": "asking"},
+        },
+        {
+            "kind": "reply",
+            "id": "ask-reply",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": "ask-root",
+            "responds": "ask-root",
+            "obligation": True,
+            "text": "Keep or drop it?",
+        },
+        {
+            "kind": "reply",
+            "id": "ask-followup",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": "ask-root",
+            "text": "Follow-up detail without a second obligation.\n\n" + long_body,
+        },
+        {
+            "kind": "comment",
+            "id": "fyi-root",
+            "author": "user",
+            "revision": 1,
+            "text": "Note the fix.",
+            "anchor": {"section": "fyi"},
+        },
+        {
+            "kind": "reply",
+            "id": "fyi-reply",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": "fyi-root",
+            "responds": "fyi-root",
+            "text": "Noted.\n\n" + long_body,
+        },
+        {
+            "kind": "comment",
+            "id": "work-root",
+            "author": "user",
+            "revision": 1,
+            "text": "Check the logs.",
+            "anchor": {"section": "working"},
+        },
+        {
+            "kind": "reply",
+            "id": "work-step",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": "work-root",
+            "ephemeral": True,
+            "text": "Reading the logs.",
+        },
+    ]
+    page = open_page(
+        browser, live_url(serve(source, events=events)), color_scheme=scheme
+    )
+    resized(page, 1440, 900)
+    green = token_colour(page, "--lf-ok")
+    blue = token_colour(page, "--lf-accent")
+
+    asking_marker = page.locator('[data-lf-margin-for="asking"] > .lf-margin-marker')
+    fyi_marker = page.locator('[data-lf-margin-for="fyi"] > .lf-margin-marker')
+    working_marker = page.locator('[data-lf-margin-for="working"] > .lf-margin-marker')
+
+    # Margin entries in the rail: green for On Me, blue for FYI, none for ephemeral.
+    expect(asking_marker.locator(".lf-unread-dot")).to_have_css(
+        "background-color", green
+    )
+    expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
+    expect(working_marker.locator(".lf-unread-dot")).to_have_count(0)
+
+    # Folded leaf: green while an unread On Me thread exists.
+    leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
+    expect(leaf_dot).to_have_css("background-color", green)
+
+    # Threads list rows: green dot on the On Me row, blue on the FYI row, hidden on ephemeral.
+    open_threads(page)
+    expect(
+        page.locator('.lf-fp-thread[data-lf-key="ask-root"] .lf-unread-dot')
+    ).to_have_css("background-color", green)
+    expect(
+        page.locator('.lf-fp-thread[data-lf-key="fyi-root"] .lf-unread-dot')
+    ).to_have_css("background-color", blue)
+    expect(
+        page.locator('.lf-fp-thread[data-lf-key="work-root"]')
+    ).not_to_have_attribute("data-lf-unread", "")
+    page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+
+    # Replies inside cards (too tall to mark read on arrival): a non-obligation follow-up
+    # in an On Me thread still wears green, while a reply in a non-On-Me thread wears blue.
+    asking_marker.click()
+    ask_followup = page.locator(
+        '.lf-margin-preview .lf-msg[data-lf-event="ask-followup"]'
+    )
+    expect(ask_followup.locator(".lf-msg-new")).to_have_css("background-color", green)
+    page.locator(".lf-margin-preview-close").click()
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+
+    fyi_marker.click()
+    fyi_reply = page.locator('.lf-margin-preview .lf-msg[data-lf-event="fyi-reply"]')
+    expect(fyi_reply.locator(".lf-msg-new")).to_have_css("background-color", blue)
+    page.locator(".lf-margin-preview-close").click()
+    expect(page.locator(".lf-margin-preview")).to_be_hidden()
+
+    # Once the On Me thread's messages are read without answering it, its dot goes while
+    # its turn stays, and the leaf dot drops back to blue for the remaining FYI unread thread.
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "read",
+            "author": "user",
+            "messages": [
+                {"message": "ask-reply", "version": "ask-reply"},
+                {"message": "ask-followup", "version": "ask-followup"},
+            ],
+        },
+    )
+    told(page)
+    expect(asking_marker.locator(".lf-unread-dot")).to_have_count(0)
+    expect(asking_marker).to_have_attribute("data-lf-turn", "user")
+    expect(leaf_dot).to_have_css("background-color", blue)
+
+    # A second, unread non-On-Me thread on the same target as the already-read On Me
+    # thread leaves the margin entry's turn green while its unread dot stays blue,
+    # matching the leaf.
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "FYI note on the same paragraph.",
+            "anchor": {"section": "asking"},
+        },
+    )
+    told(page)
+    expect(asking_marker).to_have_attribute("data-lf-turn", "user")
+    expect(asking_marker.locator(".lf-unread-dot")).to_have_css(
+        "background-color", blue
+    )
+    expect(leaf_dot).to_have_css("background-color", blue)
+
+    # Pins keep the same dot colour when the window narrows.
+    resized(page, 390, 760)
+    expect(page.locator('[data-lf-margin-for="fyi"]')).to_have_attribute(
+        "data-lf-place", "pin"
+    )
+    expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
 
 
 def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):

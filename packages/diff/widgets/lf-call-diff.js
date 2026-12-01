@@ -49,7 +49,7 @@ import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 
 
 
@@ -201,47 +201,37 @@ const ReportDrawn = Mount.make(
 //   write (controls.js, `pressAttributes`), follows each root's fold, heard with
 //   `toggle`, and each commit, with no draw of the capture.
 // - The user on a row a capture moves into a folded root goes with it there: the mount
-//   hears each commit once its rows are patched, before defineWidget's hold puts the
-//   user back on the row by its key (effect-widget.js), and opens that root. It follows
-//   where the user is, except that a change removing or hiding their node leaves it on
-//   the node they lost.
+//   hears each capture as Effect UI patches the button, before the roots and before
+//   defineWidget's hold puts the user back on the row by its key (effect-widget.js),
+//   finds in the capture the root that will hold the user's row, and opens it. It
+//   follows where the user is, except that a change removing or hiding their node
+//   leaves it on the node they lost.
 const Folds = Mount.makeStream(
   "Folds",
   { args: { value: Schema.NullOr(Document) } },
-  (node             , _args, changes) =>
+  (button                   , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
+        const box = button.parentElement?.parentElement;
+        if (!box) return;
         const roots = () => [
-          ...node.querySelectorAll                    ("details.lf-call-group"),
+          ...box.querySelectorAll                    ("details.lf-call-group"),
         ];
-        const control = () =>
-          node.querySelector                   (":scope > .lf-call-tools > button");
         let face                = null;
-        let faced                 = null;
         let expanding = false;
         const paint = () => {
-          const button = control();
-          if (!button) return;
           const all = roots();
           const expand = all.some((root) => !root.open);
           expanding = expand;
           const word = all.length === 1 ? "root" : "roots";
           const label = `${expand ? "Expand" : "Collapse"} all ${all.length} call-tree ${word}`;
-          if (label === face && button === faced) return;
+          if (label === face) return;
           face = label;
-          faced = button;
           offerActionElement(button, "symbol", "lf-call-toggle", label, {
             action: expand ? "expand-all" : "collapse-all",
           });
         };
-        const press = (event       ) => {
-          const button = control();
-          if (
-            !button ||
-            !(event.target instanceof Node) ||
-            !button.contains(event.target)
-          )
-            return;
+        const press = () => {
           const all = roots();
           const open = all.some((root) => !root.open);
           for (const root of all) if (root.open !== open) root.open = open;
@@ -250,7 +240,7 @@ const Folds = Mount.makeStream(
         };
         let held                 = null;
         const stop = onCurrentLocation((at, cause) => {
-          if (cause !== "drop") held = at && node.contains(at) ? at : null;
+          if (cause !== "drop") held = at && box.contains(at) ? at : null;
         });
         // A root's fold can only turn the face to Expand all, and its opening only back
         // from it, so the toggles a bulk press sets off read nothing.
@@ -259,32 +249,40 @@ const Folds = Mount.makeStream(
           if (root.matches?.("details.lf-call-group") && root.open === expanding)
             paint();
         };
-        node.addEventListener("click", press);
-        node.addEventListener("toggle", toggled, true);
+        button.addEventListener("click", press);
+        box.addEventListener("toggle", toggled, true);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stop();
-            node.removeEventListener("click", press);
-            node.removeEventListener("toggle", toggled, true);
+            button.removeEventListener("click", press);
+            box.removeEventListener("toggle", toggled, true);
           }),
         );
         paint();
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, () =>
-            Effect.sync(() => {
-              // The folded root that now holds the row the commit took the user from.
-              const key = held?.isConnected
-                ? null
-                : held?.closest("[data-lf-datum]")?.getAttribute("data-lf-datum");
-              const root = key
-                ? node
-                    .querySelector(`[data-lf-datum="${CSS.escape(key)}"]`)
-                    ?.closest("details")
+          // Effect UI gives the button its args as it patches it, before the roots
+          // after it, and the hold puts the user back once the patch commits. So the
+          // root the capture moves the user's row into, which the new capture names,
+          // opens now, and the face counts the roots once they stand.
+          Stream.runForEach(changes, ({ value }) => {
+            const key =
+              held && box.contains(held)
+                ? held.closest("[data-lf-datum]")?.getAttribute("data-lf-datum")
                 : null;
-              if (root && !root.open) root.open = true;
-              paint();
-            }),
-          ),
+            const group =
+              key && value
+                ? recordsOf(value).groups.find(({ children }) =>
+                    children.some((record) => record.key === key),
+                  )
+                : undefined;
+            const root = group
+              ? box.querySelector                    (
+                  `details[data-lf-call-group="${CSS.escape(group.root.key)}"]`,
+                )
+              : null;
+            if (root && !root.open) root.open = true;
+            return Effect.andThen(afterCommit, Effect.sync(paint));
+          }),
         );
       }),
     ),
@@ -383,72 +381,71 @@ export const CallDiff = Html.component({
     const roots = records.groups.length;
     const rootsWord = roots === 1 ? "root" : "roots";
     return frame.children(
-      h.div
-        .style({ display: "contents" })
-        .onMount(
-          Folds({ value }).pipe(Mount.map((open) => CallDiffMessage.Folded({ open }))),
-        )
-        .children(
-          h.div
-            .key("tools")
-            .class("lf-call-tools")
-            .children(
-              // The counts are an account of the tree, not words the page holds, so
-              // `data-lf-gen` takes them out of the version diff and makes each its own
-              // passage cell, as `lf-diff` marks its own injected stat.
-              h.p
-                .class("lf-call-summary")
-                .attr("data-lf-gen", "1")
-                .children(
-                  `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
-                ),
-              // Its face and its press are `Folds`'.
-              h.button,
-            ),
-          h.div
-            .key("meta")
-            .class("lf-call-line")
-            .attrs(marks(records.meta))
-            .children(...words(records.meta)),
-          ...records.groups.flatMap(({ root, children }) => [
-            // Source navigation and disclosure are separate controls: a link nested in
-            // summary disappears from some accessibility readings. The summary stays the
-            // tight root datum, and its source control stands beside it rather than
-            // around the whole call tree.
-            h.div
-              .key(`location:${root.key}`)
-              .class("lf-call-root-location")
-              .attr("data-lf-status", root.status)
-              .children(locationLink(root)),
-            h.details
-              .key(`group:${root.key}`)
-              .class("lf-call-group")
-              .attr("data-lf-call-group", root.key)
-              .attr("data-lf-open-key", root.key)
-              // Every root opens as it arrives, and Leaf restores the fold the tab
-              // kept before it paints; no draw writes `open` again (`Folds`).
-              .attr("open", "")
+      h.div.style({ display: "contents" }).children(
+        h.div
+          .key("tools")
+          .class("lf-call-tools")
+          .children(
+            // The counts are an account of the tree, not words the page holds, so
+            // `data-lf-gen` takes them out of the version diff and makes each its own
+            // passage cell, as `lf-diff` marks its own injected stat.
+            h.p
+              .class("lf-call-summary")
+              .attr("data-lf-gen", "1")
               .children(
-                h.summary
-                  .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
-                  .attrs(marks(root))
-
-                  .children(...words(root, groupLabel([root, ...children]))),
-                h.div
-                  .class("lf-call-group-body lf-text-scroller")
-                  .attr("data-lf-scroll", "")
-                  .children(
-                    ...children.map((record) =>
-                      h.div
-                        .key(record.key)
-                        .class("lf-call-line")
-                        .attrs(marks(record))
-                        .children(...words(record)),
-                    ),
-                  ),
+                `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
               ),
-          ]),
-        ),
+            // Its face and its press are `Folds`'.
+            h.button.onMount(
+              Folds({ value }).pipe(
+                Mount.map((open) => CallDiffMessage.Folded({ open })),
+              ),
+            ),
+          ),
+        h.div
+          .key("meta")
+          .class("lf-call-line")
+          .attrs(marks(records.meta))
+          .children(...words(records.meta)),
+        ...records.groups.flatMap(({ root, children }) => [
+          // Source navigation and disclosure are separate controls: a link nested in
+          // summary disappears from some accessibility readings. The summary stays the
+          // tight root datum, and its source control stands beside it rather than
+          // around the whole call tree.
+          h.div
+            .key(`location:${root.key}`)
+            .class("lf-call-root-location")
+            .attr("data-lf-status", root.status)
+            .children(locationLink(root)),
+          h.details
+            .key(`group:${root.key}`)
+            .class("lf-call-group")
+            .attr("data-lf-call-group", root.key)
+            .attr("data-lf-open-key", root.key)
+            // Every root opens as it arrives, and Leaf restores the fold the tab
+            // kept before it paints; no draw writes `open` again (`Folds`).
+            .attr("open", "")
+            .children(
+              h.summary
+                .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
+                .attrs(marks(root))
+
+                .children(...words(root, groupLabel([root, ...children]))),
+              h.div
+                .class("lf-call-group-body lf-text-scroller")
+                .attr("data-lf-scroll", "")
+                .children(
+                  ...children.map((record) =>
+                    h.div
+                      .key(record.key)
+                      .class("lf-call-line")
+                      .attrs(marks(record))
+                      .children(...words(record)),
+                  ),
+                ),
+            ),
+        ]),
+      ),
     );
   },
 });

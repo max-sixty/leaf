@@ -67,6 +67,7 @@ from browser.test_render_outbox import undo_offered
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
+from leaf.log import events as event_folds_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
@@ -2014,12 +2015,10 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     expect(strip(quiet_first).locator(".lf-react:visible")).to_have_count(0)
 
     # The pointer offers the control only on the message it is over, without opening it.
+    # The offered control fades in, so its full opacity is the state it settles at.
     message(quiet_first).hover()
-    assert (
-        message(quiet_first)
-        .locator(".lf-react-trigger")
-        .evaluate("b => getComputedStyle(b).opacity")
-        == "1"
+    expect(message(quiet_first).locator(".lf-react-trigger")).to_have_css(
+        "opacity", "1"
     )
     assert (
         message(quiet_latest)
@@ -2120,6 +2119,8 @@ def test_a_message_reaction_trigger_meets_its_header_and_covers_no_words(
             message.hover()
         trigger = message.get_by_role("button", name="Add reaction", exact=True)
         expect(trigger).to_be_visible()
+        # An offered control fades in; read it once it stands whole.
+        expect(trigger).to_have_css("opacity", "1")
         reading = trigger.evaluate("""trigger => {
           const box = trigger.getBoundingClientRect();
           const message = trigger.closest('.lf-msg');
@@ -2328,9 +2329,12 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
 ):
     """Opening a picker changes its placement, not the paint saying a mark stands.
 
-    A reaction the user added rests on the accent tint inside an accent contour, apart
-    from an idle choice. Under the pointer or focus its tint deepens, as an idle
-    choice's chip rises, while the contour that says it stands stays.
+    A press that opens the list places focus on its first reaction without lighting it,
+    even where a key last moved the user, so an idle first choice looks like its idle
+    neighbours rather than one already given. A reaction the user added rests on its tint inside its contour, apart from
+    an idle choice, in the closed strip and the reopened list alike. Under the pointer
+    or keyboard focus its tint deepens, as an idle choice's chip rises, while the
+    contour that says it stands stays.
     """
     url = serve(
         leaf_page(
@@ -2377,25 +2381,34 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
         message = page.locator(f'lf-diff [data-lf-event="{reply}"]')
     strip = message.locator(".lf-react-strip")
     trigger = message.get_by_role("button", name="Add reaction", exact=True)
+    face = """node => {
+      const style = getComputedStyle(node);
+      return {fill: style.backgroundColor, ring: style.borderTopColor};
+    }"""
+    # The trigger stands ringed from the keyboard as it is pressed, a ring the platform
+    # would otherwise carry onto the reaction the press puts the user on.
+    page.keyboard.press("Shift")
+    trigger.focus()
+    assert trigger.evaluate("node => node.matches(':focus-visible')")
     trigger.click()
     selected = strip.locator('.lf-react[data-lf-emoji="👍"]')
     idle = strip.locator('.lf-react[data-lf-emoji="❌"]')
+    expect(selected).to_be_focused()
+    assert not selected.evaluate("node => node.matches(':focus-visible')")
+    page.mouse.move(0, 0)
+    assert selected.evaluate(face) == idle.evaluate(face)
     with sending(page, "the selected message reaction"):
         selected.click()
     told(page)
     expect(selected).to_have_attribute("aria-pressed", "true")
     page.mouse.move(0, 0)
-    face = """node => {
-      const style = getComputedStyle(node);
-      return {fill: style.backgroundColor, ring: style.borderTopColor};
-    }"""
     closed = selected.evaluate(face)
     trigger.click()
     expect(idle).to_be_visible()
     expect(idle).to_have_attribute("aria-pressed", "false")
     expect(selected).to_be_visible()
+    expect(selected).to_be_focused()
     page.mouse.move(0, 0)
-    selected.evaluate("node => node.blur()")
     assert selected.evaluate(face) == closed
     assert closed["fill"] != idle.evaluate(face)["fill"]
     assert closed["ring"] != idle.evaluate(face)["ring"]
@@ -2476,12 +2489,12 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     )
 
 
-def test_a_remote_resolve_disarms_the_open_reply_list_it_takes_away(browser, serve):
+def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
+    browser, serve
+):
     """A remote resolve waits behind the open view's notice, so the strip whose list is
-    open stays. A digit there means what the strip drew, and a resolved thread offers
-    no reaction, so it sends nothing; as the user's gesture in the thread it shows the
-    resolution, whose messages wear no strip. The detached list stops owning digits,
-    and the user stays on the thread they were in."""
+    open stays. Pressing a digit records that reaction, reveals the resolution, leaves
+    the thread resolved, and closes the list so a second digit sends nothing more."""
     url = serve(PANEL_PAGE)
     root, reply = _thread(serve.page_dir)
     page = open_page(browser, url)
@@ -2497,15 +2510,90 @@ def test_a_remote_resolve_disarms_the_open_reply_list_it_takes_away(browser, ser
     expect(news).to_have_text("1 new")
     expect_preview_words(news, "Resolved")
     expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
-    count = len(events_model.read_events(serve.page_dir))
-    page.keyboard.press("1")
+    count = len(
+        [e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"]
+    )
+    with sending(page, "the reaction on the remotely resolved thread"):
+        page.keyboard.press("1")
     expect(page.locator(".lf-react-palette:popover-open")).to_have_count(0)
     expect(view).to_be_visible()
+    expect(view.locator(".lf-page-thread")).to_have_attribute("data-lf-resolved", "")
+    expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     page.keyboard.press("1")
-    # Whatever the press sent, from its own task or a repaint it queued, has come back.
     rendered(page)
     round_trip(page)
-    assert len(events_model.read_events(serve.page_dir)) == count
+    events = events_model.read_events(serve.page_dir)
+    non_read = [e for e in events if e["kind"] != "read"]
+    assert len(non_read) == count + 1
+    assert (non_read[-1]["kind"], non_read[-1]["parent"]) == ("reply", reply)
+    assert non_read[-1].get("emoji")
+    assert event_folds_model.build_threads(events, {})[root]["resolved"] is not None
+
+
+def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
+    """Reactions stay visible and actionable on a resolved thread, by pointer and by
+    keyboard, and adding or withdrawing one leaves the thread resolved."""
+    url = serve(PANEL_PAGE)
+    root, reply = _thread(serve.page_dir)
+    liked = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "user",
+            "parent": reply,
+            "revision": 1,
+            "emoji": "👍",
+        },
+    )
+    thread_model.cmd_resolve(serve.page_dir, root)
+    page = open_page(browser, url)
+    expect_open_threads(page, 0)
+    view = open_panel_thread(page, root)
+    thread = view.locator(".lf-page-thread")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
+    strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
+    trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
+    expect(trigger).to_have_count(1)
+    # A reaction added before resolving stays visible on the resolved message, and
+    # pressing it takes it back without reopening the thread.
+    thumb = strip.locator('.lf-react[data-lf-emoji="👍"]')
+    expect(thumb).to_be_visible()
+    expect(thumb).to_have_attribute("aria-pressed", "true")
+    with sending(page, "taking back the pre-resolve reaction"):
+        thumb.click()
+    non_read = [
+        e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
+    ]
+    assert (non_read[-1]["kind"], non_read[-1]["undoes"]) == ("undo", liked["id"])
+    expect(thumb).to_have_attribute("aria-pressed", "false")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
+
+    # Adding a reaction through the header trigger keeps the thread resolved.
+    trigger.click()
+    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    with sending(page, "adding a reaction on the resolved thread"):
+        strip.locator('.lf-react[data-lf-emoji="👍"]').click()
+    events = events_model.read_events(serve.page_dir)
+    added = [e for e in events if e["kind"] != "read"][-1]
+    assert (added["kind"], added["parent"], added["emoji"]) == ("reply", reply, "👍")
+    expect(thumb).to_have_attribute("aria-pressed", "true")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
+    expect_open_threads(page, 0)
+    assert event_folds_model.build_threads(events, {})[root]["resolved"] is not None
+
+    # The `e` keyboard shortcut opens the latest agent reply's strip on a resolved thread.
+    view.focus()
+    page.keyboard.press("e")
+    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    with sending(page, "taking back the reaction by keyboard"):
+        page.keyboard.press("1")
+    undone = [
+        e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
+    ][-1]
+    assert (undone["kind"], undone["undoes"]) == ("undo", added["id"])
+    expect(thumb).to_have_attribute("aria-pressed", "false")
+    expect(thread).to_have_attribute("data-lf-resolved", "")
+    expect_open_threads(page, 0)
 
 
 def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(

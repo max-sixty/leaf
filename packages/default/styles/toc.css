@@ -202,7 +202,7 @@ lf-toc
   bottom: -1.5px;
   inset-inline-start: calc(-2px - var(--lf-sp-3) - var(--lf-toc-indent));
   width: 3px;
-  border-radius: 1.5px;
+  border-radius: 999px;
   background: var(--lf-muted);
 }
 :root:has(> .lf-chrome[data-lf-annotations-hidden])
@@ -250,11 +250,12 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * gutter (`width >= 880px`, giving at least 80px beside the 720px column) on a screen at
  * least 480px tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
  * retains the column's static start edge (including inside `<lf-part>` and `<lf-tab>`),
- * and the negative start margin shifts the 40px spine to `--lf-col-pad + --lf-focus-region-room`
+ * and the negative start margin shifts the 40px spine to `--lf-sp-4 + --lf-focus-region-room`
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.
- * `z-index: 10` paints its revealed labels above page widgets while staying below Leaf's
- * chrome (`--lf-z-page-paint`). */
+ * `z-index: 5` paints its revealed labels above page widgets while staying within the
+ * page-layer cap (`tests/model/test_theme_tokens.py`) and below Leaf's chrome
+ * (`--lf-z-page-paint`). */
 @media screen and (hover: hover) and (pointer: fine) and (min-height: 480px) {
   @container style(--lf-measure) and (not style(--lf-wide-page)) {
     @container (width >= 880px) and style(--lf-track-beside: 0) {
@@ -270,7 +271,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
           0;
         inline-size: 40px;
         height: var(--lf-toc-height);
-        z-index: 10;
+        z-index: 5;
       }
       /* The nav is the labels' measure, a short label to a line and a long one in two, and
      * the first and last labels extend past their markers into its padding. It takes no
@@ -400,7 +401,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         background: color-mix(in srgb, var(--lf-paper) 92%, transparent);
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.24s ease-out;
+        transition: opacity var(--lf-motion-fold) ease-out;
       }
       lf-toc .lf-toc-labels::before {
         content: "";
@@ -484,7 +485,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         inset-inline-start: calc(var(--lf-toc-spine-width) / 2 - 1.5px);
         width: 3px;
         height: calc(var(--lf-toc-reach, 0px) + 3px);
-        border-radius: 1.5px;
+        border-radius: 999px;
         background: var(--lf-muted);
       }
       lf-toc

@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_page,
     open_threads,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -151,7 +152,7 @@ def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser,
     def view(name):
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
 
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.keyboard.press("t")
     expect(view("near")).to_be_focused()
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
@@ -163,7 +164,7 @@ def test_a_narrow_window_puts_threads_in_the_panel_and_keeps_the_choice(browser,
 
     cards.get_by_role("button", name="Open in panel", exact=True).click()
     expect(view("near")).to_be_visible()
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     # Show on page left the user at the thread's place, so `t` arrives at it first.
@@ -185,7 +186,7 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
     the reply with it."""
     url, roots = threads_page(serve)
     page = open_page(browser, url)
-    resized(page, 700, 900)
+    resized(page, 600, 900)
     page.keyboard.press("t")
     view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots["near"]}"]')
     expect(view).to_be_focused()
@@ -395,3 +396,211 @@ def test_reopening_a_thread_on_the_element_read_moves_nothing(browser, serve):
     scroll_settled(page)
     page.wait_for_function("navigation.transition === null")
     assert page.evaluate("[scrollY, history.length]") == [top, entries + 1]
+
+
+def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_history(
+    browser, serve
+):
+    """On a narrow viewport where the only open anchored thread stands in the floating
+    panel, pressing `t` stays put: the panel view is neither torn down nor re-animated,
+    no duplicate history entry is pushed, and the panel still reports `1 of 1`."""
+    url = serve(
+        leaf_page(
+            "Single thread",
+            f"<h1>Single thread</h1>{FILLER}"
+            "<section id='only'><p>The single discussed passage.</p></section>"
+            f"{FILLER}",
+        )
+    )
+    root = panel_comment(
+        serve.page_dir,
+        "Only question?",
+        {"section": "only", "quote": "single discussed passage"},
+    )
+    page = open_page(browser, url)
+    resized(page, 600, 996)
+    view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    page.keyboard.press("t")
+    expect(view).to_be_focused()
+    scroll_settled(page)
+    page.wait_for_function("navigation.transition === null")
+
+    page.evaluate(
+        """() => {
+        window.__beforeView = document.querySelector(".lf-fp-view");
+        window.__beforeHistory = history.length;
+        window.__historyCalls = [];
+        window.__viewAnimations = [];
+        for (const fn of ["pushState", "replaceState"]) {
+          const orig = history[fn].bind(history);
+          history[fn] = (...args) => {
+            window.__historyCalls.push([fn, String(args[2] ?? "")]);
+            return orig(...args);
+          };
+        }
+        const origAnimate = Element.prototype.animate;
+        Element.prototype.animate = function(kf, opts) {
+          if (this.classList?.contains("lf-fp-view")) {
+            window.__viewAnimations.push(kf);
+          }
+          return origAnimate.call(this, kf, opts);
+        };
+      }"""
+    )
+
+    page.keyboard.press("t")
+    rendered(page)
+
+    expect(view).to_be_focused()
+    expect(page.locator(".lf-fp-field .lf-compose-placeholder-lead")).to_contain_text(
+        "1 of 1"
+    )
+    result = page.evaluate(
+        """() => ({
+        sameNode: document.querySelector(".lf-fp-view") === window.__beforeView,
+        historyDelta: history.length - window.__beforeHistory,
+        historyCalls: window.__historyCalls,
+        viewAnimations: window.__viewAnimations,
+      })"""
+    )
+    assert result["sameNode"] is True
+    assert result["historyDelta"] == 0
+    assert result["historyCalls"] == []
+    assert result["viewAnimations"] == []
+
+
+def test_t_on_narrow_viewport_switches_threads_directly_and_chains_rapid_presses(
+    browser, serve
+):
+    """On a narrow viewport where anchored threads fall back to the floating panel,
+    pressing `t` transitions directly to the next thread without closing the panel in
+    between, and two rapid `t` presses step across two threads instead of dropping a
+    press or bouncing back."""
+    url, roots = threads_page(serve)
+    page = open_page(browser, url)
+    resized(page, 600, 996)
+
+    def view(name):
+        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
+
+    page.keyboard.press("t")
+    expect(view("near")).to_be_focused()
+    scroll_settled(page)
+
+    page.evaluate(
+        """() => {
+        window.__replacedUrls = [];
+        const orig = history.replaceState.bind(history);
+        history.replaceState = (...args) => {
+          window.__replacedUrls.push(String(args[2] ?? ""));
+          return orig(...args);
+        };
+      }"""
+    )
+    page.keyboard.press("t")
+    expect(view("mid")).to_be_focused()
+    scroll_settled(page)
+    replaced = page.evaluate("window.__replacedUrls")
+    assert all("thread=" in entry for entry in replaced), (
+        f"panel closed to empty URL mid-transition: {replaced}"
+    )
+
+    page.keyboard.press("Shift+t")
+    expect(view("near")).to_be_focused()
+    scroll_settled(page)
+
+    # Two back-to-back presses without waiting for the first arrival to settle.
+    page.keyboard.press("t")
+    page.keyboard.press("t")
+    expect(view("far")).to_be_focused()
+
+
+def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):
+    """Rapid `t` presses across general threads advance through every press instead of
+    dropping steps, and pressing `Escape` then `t` returns to the general thread just
+    left rather than jumping back to the first."""
+    url = serve(leaf_page("General threads", f"<h1>General threads</h1>{FILLER}"))
+    roots = [
+        panel_comment(serve.page_dir, f"General question {i}?") for i in range(1, 4)
+    ]
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+
+    def view(index):
+        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[index]}"]')
+
+    page.keyboard.press("t")
+    expect(view(0)).to_be_focused()
+
+    # Rapid double-t from thread 1 advances directly to thread 3.
+    page.keyboard.press("t")
+    page.keyboard.press("t")
+    expect(view(2)).to_be_focused()
+
+    # Move to thread 2, close with Escape, then press t: returns to thread 2 even if
+    # scroll anchoring shifts scrollY from content inserted above the viewport.
+    page.evaluate("scrollTo({top: 600, behavior: 'instant'})")
+    scroll_settled(page)
+    page.keyboard.press("t")
+    expect(view(0)).to_be_focused()
+    page.keyboard.press("t")
+    expect(view(1)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(view(1)).to_have_count(0)
+    before_scroll = page.evaluate("scrollY")
+    page.evaluate(
+        """() => {
+        const p = document.createElement("p");
+        p.style.height = "60px";
+        p.textContent = "Inserted above viewport.";
+        document.querySelector("main").prepend(p);
+      }"""
+    )
+    rendered(page)
+    assert page.evaluate("scrollY") > before_scroll
+    page.keyboard.press("t")
+    expect(view(1)).to_be_focused()
+
+    # Peeking into the Threads list after Escape and pressing Escape out of it still
+    # preserves the parked thread so `t` resumes at thread 2 rather than thread 1.
+    page.keyboard.press("Escape")
+    expect(view(1)).to_have_count(0)
+    open_threads(page)
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
+    page.keyboard.press("t")
+    expect(view(1)).to_be_focused()
+
+
+def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
+    """On a narrow viewport where On Me's thread questions open in the floating panel,
+    pressing `m` twice rapidly steps through both presses onto the third thread instead
+    of dropping a step or bouncing back."""
+    url, roots = threads_page(serve)
+    for name in SECTIONS:
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Agent",
+                "parent": roots[name],
+                "responds": roots[name],
+                "revision": 1,
+                "text": f"Follow-up question on {name}?",
+                "obligation": True,
+            },
+        )
+    page = open_page(browser, url)
+    resized(page, 766, 996)
+
+    def view(name):
+        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
+
+    page.keyboard.press("m")
+    expect(view("near")).to_be_visible()
+    scroll_settled(page)
+
+    page.keyboard.press("m")
+    page.keyboard.press("m")
+    expect(view("far")).to_be_visible()

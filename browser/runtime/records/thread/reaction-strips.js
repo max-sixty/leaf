@@ -13,7 +13,6 @@
 import {
   Component,
   Effect,
-  Equivalence,
   Html,
   Mount,
   Option,
@@ -22,6 +21,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 
 
@@ -38,9 +38,7 @@ import { isHTML } from "../../lib/shadow-tree.js";
 
 // The controller's callbacks, compared as themselves (`Equivalence.strictEqual`).
 const Callback =                                          () =>
-  Schema.declare((value)             => typeof value === "function").pipe(
-    Schema.overrideToEquivalence(Equivalence.strictEqual),
-  );
+  strictRef   ((value)             => typeof value === "function");
 
 // The strip registers with the reaction controller once its draw has committed, with its
 // list and the trigger its message's head drew (`TriggerRef`, by the list's id), and

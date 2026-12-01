@@ -217,7 +217,7 @@
  * `data-lf-control-focus` while the control holds focus, and
  * `data-lf-control-focus-visible` while that focus is visible. The box's rules read
  * those marks rather than asking with `:has()` where focus is, which made every focus
- * move restyle the page in Chromium (`test_no_has_reads_where_focus_is`). It does not
+ * move restyle the page in Chromium (`leaf-css/no-has-focus`). It does not
  * inherit, so only the control that names a box has one. */
 @property --lf-focus-box {
   syntax: "*";
@@ -656,15 +656,6 @@ main {
 /* Registered so native layout and annotation placement read widths in pixels,
  * whatever unit a page uses. */
 @property --lf-rail {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-/* Read in pixels by the runtime (`windowHoldsRail`), while `--lf-col` itself stays
- * unregistered, so a page states its column in any unit and it resolves where the
- * Layout applies it. A column stated as a percentage has no window width of its own,
- * so the room falls back to 0px and cards open at every width. */
-@property --lf-rail-room {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;

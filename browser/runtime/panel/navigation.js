@@ -2,7 +2,7 @@
  * Alignment reads the browser's current selection/focus and the owning reading region;
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { cycledRow, savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
@@ -33,7 +33,7 @@ import {
 import { scrollChainOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
-  walkOrigin,
+  stepWalk,
   heldObligation,
   heldPagePlace,
   placeOf,
@@ -68,13 +68,8 @@ import {
   closestAcross,
 } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { announce, notice } from "../transport/notifications.js";
-import {
-  beginWalk,
-  listWalkPosition,
-  walkPositionLabel,
-} from "../records/walk-position.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
+import { notice } from "../transport/notifications.js";
+import { listWalkPosition } from "../records/walk-position.js";
 
 /** @typedef {import("../records/thread/placement.js").PlacedAt} PlacedAt
  * @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
@@ -154,6 +149,8 @@ async function arriveAtThread(id, { openPageThread }, intent) {
   return Boolean(await openPageThread(id, { part: "thread", intent }));
 }
 
+const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
+
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
 // opens its box beside its passage or element, holding its words, and stands the user
@@ -168,7 +165,9 @@ async function arriveAtThread(id, { openPageThread }, intent) {
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
 // every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar").
+// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
+// only stop, the walk stays and says `1 of 1`. A press while the last press is still
+// arriving steps on from that stop (`stepWalk`, records/current-target.js).
 /** @param {Step} dir @param {{destinations: ThreadDestinations, placedAt: PlacedAt, savedAt: PlacedAt, showDraft: ShowDraft}} dependencies */
 function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
   const stops = walkStops(placedAt, savedAt);
@@ -177,22 +176,6 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
     return;
   }
-  const origin = walkOrigin();
-  const current = currentStop(stops, origin);
-  const targetId =
-    !current &&
-    origin.kind !== "enter" &&
-    destinations.threadAtCurrentLocation(origin.node);
-  const atTarget = targetId && keys.includes(targetId) ? targetId : null;
-  const next = current
-    ? cycledRow(keys, current, dir)
-    : stepFrom(keys, origin, dir, placeOf, atTarget);
-  if (!next) return;
-  const arrival = drafts.has(next)
-    ? showDraft(next)
-    : arriveAtThread(next, destinations, retainUserIntent());
-  // The walk reads the current destination, so begin it once the arrival has moved
-  // focus, as the queue walk does; an arrival that failed registers nothing.
   const { noun, qualifier } = listNames(stops);
   /** @returns {import("../records/walk-position.js").WalkPosition | null} */
   const position = () => {
@@ -201,19 +184,40 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
       qualifier,
     });
   };
-  const ready = arrival.then((arrived) => {
-    if (!arrived) return;
-    // The comment's box the walk stood the user on goes, as the last thread's view does
-    // when the walk opens another (records/thread/destination.js).
-    if (current !== null && current !== next && drafts.has(current))
-      closeDraft(current);
-    announce(
-      beginWalk("thread", noun, position) ??
-        walkPositionLabel(noun, keys.indexOf(next) + 1, keys.length, qualifier),
-    );
+  return stepWalk({
+    walk: "thread",
+    keys: THREAD_WALK_KEYS,
+    dir,
+    stops: keys,
+    identity: (key) => key,
+    resolveSettled: (settled) => {
+      const current = currentStop(stops, settled);
+      const targetId =
+        !current &&
+        settled.kind !== "enter" &&
+        (settled.thread ?? destinations.threadAtCurrentLocation(settled.node));
+      const atTarget = targetId && keys.includes(targetId) ? targetId : null;
+      const next = current
+        ? cycledRow(keys, current, dir)
+        : stepFrom(keys, settled, dir, placeOf, atTarget);
+      return { current, next };
+    },
+    trackLeft: (key) => drafts.has(key),
+    arrive: (next) =>
+      drafts.has(next)
+        ? showDraft(next)
+        : arriveAtThread(next, destinations, retainUserIntent()),
+    position: {
+      noun,
+      read: position,
+      qualifier,
+    },
+    onLanded: (closeLeft) => {
+      // Every comment box stepped off or through goes, as the last thread's view does
+      // when the walk opens another (records/thread/destination.js).
+      for (const context of closeLeft) closeDraft(context);
+    },
   });
-  void ready.catch(() => {});
-  return ready;
 }
 
 // Put the comment the user is on against one edge of its list. This is
@@ -484,7 +488,7 @@ export function createNavigation({ threadDestinations, placedAt, savedAt, showDr
     touch: false,
     // A walk's letter names its category; Shift reverses it. The page's walks therefore
     // share one compact, repeatable grammar.
-    keys: ["t", "Shift+t"],
+    keys: THREAD_WALK_KEYS,
     routes: [
       {
         id: "thread.next",

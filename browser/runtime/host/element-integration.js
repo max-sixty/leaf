@@ -1,7 +1,7 @@
 /* Compiled from element-integration.ts by build/typescript.mjs; edit that file. */ /* Leaf's side of the protocol a widget has with its host. Every custom element whose
    tag declares `verbs` or `inputs` is driven the same way, from outside
-   (`hostDeclaredElements`), whether its class is a plain `HTMLElement` or a
-   `LeafElement` (lib/leaf-element.js), so its module needs none of Leaf's helpers.
+   (`hostDeclaredElements`), whether its class is a plain `HTMLElement` or an Effect UI
+   widget (`effect-widget.js`), so its module needs none of Leaf's helpers.
    While such an element stands in the document or a declared shadow stage, Leaf sets
    on it:
 

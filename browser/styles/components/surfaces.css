@@ -952,7 +952,7 @@ summary {
 }
 .lf-thread-working[data-lf-live] .lf-thread-working-words,
 .lf-thread-name-pending {
-  animation: lf-sheen 2s ease-in-out infinite alternate;
+  animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
 }
 /* A thread's name while its title is on its way (records/thread/messages.js, `threadHeading`):
    the working message's face, its sheen included, at the words' own weight rather
@@ -1085,7 +1085,7 @@ summary {
    `#fitAnswer`): a press at that foot, where the answer begins, standing on the box's
    ground, paper unless its surface names another, which fades in above it so what
    passes under reads as under a layer. New reply announces news waiting, an inline
-   press in the accent the unread dot wears (controls.css, `data-lf-news`), centred on
+   press in the accent ink (controls.css, `data-lf-news`), centred on
    it, as tall as a thread's other actions. */
 .lf-awaited {
   position: sticky;

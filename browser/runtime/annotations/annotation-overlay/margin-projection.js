@@ -4,7 +4,7 @@
    directory. This renderer selects clusters and controls from those readings; it does
    not gather Threads, the On lists, workflows or contributed actions. Shared contribution
    controls retain native entries across page and Thread seats. This renderer's
-   Lit view owns direct/disclosed child order; margin-layout.js owns rail/pin posture,
+   cluster view owns direct/disclosed child order; margin-layout.js owns rail/pin posture,
    lanes and packing. Page Map consumes the inventory independently of this renderer.
 
    Keyboard and pointer expansion share one state. Focus arrival through Tab unfolds a
@@ -29,30 +29,32 @@
    else an enclosing one's), never those of a target inside it: a thread on an obligation's
    options shows from the options, not from the obligation (`threadEntryAt`).
 
-   The card is a wide window's surface: it stands only on a window with room for the
-   rail (readings/content-layout.js, `windowHoldsRail`), whether or not this page's Layout stands
-   one there, and only while the user hasn't chosen the floating panel for threads
+   The card stands on windows wider than a phone's 640px breakpoint
+   (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
+   and only while the user hasn't chosen the floating panel for threads
    (records/thread/threads-in-panel.js), but for a route to the card itself, as Back to an entry
    the user read a card in is (records/thread/destination.js, `reader: "card"`). Where it can't
    stand no card opens (`showPreview`) and
    nothing accompanies a target, so under that choice an arrival opens no thread by
    itself, as on a phone; every route to a thread, a press on its marker included,
    opens it where a thread the page draws no view of opens (records/thread/destination.js): the
-   floating panel. On a window with no room for the rail, the panel holds a whole thread
+   floating panel. On a phone-width window, the panel holds a whole thread
    full-width from the window's foot, its passage quoted at its head and Show on page
-   taking the user to the passage itself. A card open as a narrowing window loses the
-   rail goes there too (`yieldPreview`), and a widening one gives the thread back to a
-   card under the cards choice (destination.js, `returnToPage`). The user chose this
-   over a card
-   placed for a narrow window, which stands under or over its words in from the window's
-   edge, over a strip of cut-off words and often over the passage itself, and needs
-   placement rules of its own. Its cost is that the panel covers most of a phone's
+   taking the user to the passage itself. A card open as a narrowing window crosses that
+   floor goes there too (`yieldPreview`), and a widening one gives the thread back to a
+   card under the cards choice (destination.js, `returnToPage`). The user chose keeping
+   cards down to 640px (so desktop sidecars and split windows keep submitted comments
+   beside their targets without jumping into the bottom panel) over requiring room for the
+   margin rail, while keeping the bottom panel at phone widths (`<= 640px`). Keeping cards
+   from 641px to 957px means a tall card placed above or below a full-width target can
+   shift back over its target's top border and pin when vertical room runs out. On a
+   phone, the panel's cost is that it covers most of the
    window, so the passage shows there only in the quote and in the strip above the
    panel, where a route that travels brings it (records/thread/destination.js), until Show on
    page.
 
-   Each frozen cluster model names controls by contribution and entry identity. The Lit view
-   retains their native nodes, so a state refresh cannot cancel a held pointer or move focus.
+   Each frozen cluster model names controls by contribution and entry identity. The cluster
+   view retains their native nodes, so a state refresh cannot cancel a held pointer or move focus.
    A print-media render is deferred until screen media returns because print removes the
    injected controls and cannot supply their geometry.
 
@@ -62,7 +64,7 @@
 
 import { createThreadPreview } from "./thread-preview.js";
 import { onPageModeEnter } from "../../dom/page-modes.js";
-import { windowHoldsRail } from "../../readings/content-layout.js";
+import { windowHoldsCard } from "../../readings/content-layout.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 
 import { signal } from "/vendor/signals-core.js";
@@ -85,7 +87,7 @@ import {
   contributionEntry,
   contributionEntryRecord,
   contributionEntrySource,
-  presentContributionEntry,
+  presentContributionReading,
   activateContributionControl as activateSharedContribution,
   syncContributionSelection,
 } from "../../features/contribution-controls.js";
@@ -107,6 +109,7 @@ import {
   readingBehavior,
   awaitingUser,
   unreadIn,
+  unreadOnUser,
   readingContext,
   spokenContext,
   clusterProjection,
@@ -1067,7 +1070,7 @@ export function createMarginProjection({
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
     node.lfEntry = entry;
-    presentContributionEntry(
+    presentContributionReading(
       node,
       contributionEntry({
         key: `reading:${choice?.key ?? "none"}`,
@@ -1087,6 +1090,7 @@ export function createMarginProjection({
         writesRelation: false,
         writesSeat,
         unread: unreadIn(items) > 0,
+        unreadOnUser: unreadOnUser(items),
         receipt: workflowReceipt(items),
         awaitsUser: awaitingUser(items),
         // A thread's entry previews its threads, as their passage marks do, as they
@@ -1243,13 +1247,13 @@ export function createMarginProjection({
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
   }
 
-  // Whether the window held the rail when the margin last rendered (`renderNow`).
+  // Whether the window held cards when the margin last rendered (`renderNow`).
   /** @type {boolean | null} */
-  let railRoom = null;
+  let cardRoom = null;
   /** @param {readonly Entry[]} inventory */
   function renderNow(inventory) {
     // Layout reads, so before this render's writes (browser/runtime/AGENTS.md).
-    const room = windowHoldsRail();
+    const room = windowHoldsCard();
     const agent = agentName();
     const selected = card.selection();
     // The target the card stands by, read before this render takes away a row it hung
@@ -1467,11 +1471,11 @@ export function createMarginProjection({
         }
       }
     }
-    // The room for the rail coming back gives the floating panel the threads its going
+    // The room for cards coming back gives the floating panel the threads its going
     // took (`yieldPreview`) back to cards (records/thread/destination.js, `returnToPage`), once
     // this render has drawn the entries they hang from.
-    if (room && railRoom === false) queueMicrotask(() => void returnToPage());
-    railRoom = room;
+    if (room && cardRoom === false) queueMicrotask(() => void returnToPage());
+    cardRoom = room;
     refreshHighlight();
     // The layout runs a pass where this render changed what a seat reads: a row registered
     // for another target, or a face drawn at another size (margin-layout.js,
@@ -1604,7 +1608,7 @@ export function createMarginProjection({
     threadItem = null,
     { origin = null, accompanies = false, forced = false, card: asked = false } = {},
   ) {
-    if (designModeActive() || !windowHoldsRail() || (threadsInPanel() && !asked))
+    if (designModeActive() || !windowHoldsCard() || (threadsInPanel() && !asked))
       return null;
     const previous = card.selection();
     const disclosed =
@@ -1632,7 +1636,7 @@ export function createMarginProjection({
   }
 
   // A press on a marker opens its card, or puts away the card it already shows. Where
-  // no card stands, as on a window with no room for the rail or once the user has chosen
+  // no card stands, as on a phone-width window or once the user has chosen
   // the panel for threads (header), the thread opens where every other route opens it
   // (records/thread/destination.js): the floating panel. Either
   // way the user lands where every opening puts them (records/thread/focus.js, `openingPart`).
@@ -1721,7 +1725,7 @@ export function createMarginProjection({
     const heldInside = currentLocationIn(preview) && !carryingThreadPlace(at);
     closeLayer(() => card.close(), heldInside && (() => land(button)));
   }
-  // A card a window narrowed past the room for the rail gives its thread to where every
+  // A card a window narrowed to phone width gives its thread to where every
   // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
   // the reply they are writing, the row itself with its caret and undo history
   // (records/thread/replies.js, `releaseReplies`), or the thread. A widened window gives it back

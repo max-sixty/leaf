@@ -1,7 +1,6 @@
 /* Leaf runtime boot and application composition root. */
-// Leaf's Lit loads in any document and inserts natively until the page installs its
-// mover (dom/dom-move.js); importing the mover's focus accounting first installs both
-// before any module the boot loads can render.
+// Install the mover's focus accounting first before any module the boot loads can
+// move elements.
 import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
@@ -522,7 +521,6 @@ async function boot() {
     threadPlace: (id) => app.threadDestinations.threadPlace(id),
     prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
-    announce,
   });
   createChangeWalk();
   const commandHints = createCommandHints({

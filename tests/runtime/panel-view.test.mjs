@@ -1,8 +1,8 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
-   panel/panel-view.ts) draws of the panel's state, how it hosts ported views
-   (`ErrorsList`, `VersionsList`) directly as Effect UI child components, how it adopts
-   retained editor, search and notice nodes, and what each interaction emits back to
-   `floating-panel.js`. */
+   panel/panel-view.ts) draws of the panel's state, how it hosts every view
+   (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`, `ThreadsList`, `QueueView`)
+   and `NewsNotice` directly as Effect UI child components, how it adopts retained editor
+   and search nodes, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
@@ -10,7 +10,10 @@ import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ErrorsList } from "/runtime/panel/errors-list.js";
+import { MenuView } from "/runtime/panel/menu-view.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
+import { QueueView } from "/runtime/panel/queue-view.js";
+import { ThreadsList } from "/runtime/panel/threads-list.js";
 import { VersionsList } from "/runtime/panel/versions-list.js";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -18,6 +21,7 @@ const baseProps = (overrides = {}) => ({
   initial: false,
   initialWords: [{ text: "Connecting…", voice: "leaf" }],
   pageFieldName: "Comment on the page",
+  resolved: false,
   head: null,
   joinedNotice: null,
   stage: null,
@@ -33,7 +37,7 @@ const baseProps = (overrides = {}) => ({
   modePreview: null,
   exit: null,
   leaf: { name: "Page menu · Idle", tone: "", expanded: false },
-  badges: { unseen: false, news: 0, kept: 0, onUser: 0 },
+  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,
   ...overrides,
@@ -55,23 +59,26 @@ test("initial drawing renders the served field, placeholder words, and dock row"
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("live drawing adopts editor, page search input, search controls, and joined notice", () => {
+test("live drawing adopts editor, page search input, search controls, and composes NewsNotice and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
   const pageSearch = Equal.byReferenceUnsafe(document.createElement("input"));
   const control = Equal.byReferenceUnsafe(document.createElement("button"));
-  const joined = Equal.byReferenceUnsafe(document.createElement("button"));
+  const openJoined = Equal.byReferenceUnsafe(() => null);
   scene(
     baseProps({
+      resolved: true,
       activeEditor: editor,
       searchMode: "page",
       pageSearchInput: pageSearch,
       searchControls: [control],
-      joinedNotice: joined,
+      joinedNotice: { text: "2 new", label: "2 new threads", open: openJoined },
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
     }),
     (s) => {
-      s.expectMount(Adopt({ nodes: [joined] }));
+      const opened = s.get(Locator.attr("class", "lf-fp-opened"));
+      assert.equal(opened.attrs["data-lf-resolved"], "");
+      s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
       s.expectMount(Adopt({ nodes: [editor] }));
       s.expectMount(Adopt({ nodes: [pageSearch] }));
       s.expectMount(Adopt({ nodes: [control] }));
@@ -124,7 +131,7 @@ test("hosts ErrorsList directly as a child component and forwards its events", (
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: 240, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: 240, declareView: null }));
       s.childEmit(ErrorsList, "errors:1", { _tag: "Pressed", id: 7 });
       s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Pressed", id: 7 } });
       s.childEmit(ErrorsList, "errors:1", { _tag: "Dismissed", id: 7 });
@@ -191,7 +198,7 @@ test("hosts VersionsList directly as a child component and forwards its events",
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
       s.childEmit(VersionsList, "versions:2", {
         _tag: "RequestedShow",
         version: 1,
@@ -211,7 +218,6 @@ test("hosts VersionsList directly as a child component and forwards its events",
   ));
 
 test("emits dock, tab, search, arrangement, and thread head events", () => {
-  const drawLit = Equal.byReferenceUnsafe(() => {});
   scene(
     baseProps({
       searchMode: "threads",
@@ -229,11 +235,19 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       },
       stage: {
         openingKey: "3",
-        route: "threads",
+        route: "queue",
         threadId: null,
         rises: false,
         room: null,
-        body: { kind: "lit", draw: drawLit },
+        body: {
+          kind: "queue",
+          props: {
+            kind: "list",
+            plans: [],
+            empty: "Nothing waiting on you.",
+            groups: [],
+          },
+        },
       },
       controls: {
         tabs: [
@@ -261,7 +275,11 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: drawLit }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
+      s.childEmit(QueueView, "queue:3", { _tag: "PressedPlanOnMe" });
+      s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
+      s.childEmit(QueueView, "queue:3", { _tag: "ToggledItem", key: "ob-1" });
+      s.emitted({ _tag: "QueueEvent", event: { _tag: "ToggledItem", key: "ob-1" } });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
@@ -272,12 +290,52 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       s.emitted({ _tag: "PressedTab", tab: "threads" });
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       s.emitted({ _tag: "PressedShowOnPage" });
+      s.click(HtmlLocator.role("button", { name: "Expand" }));
+      s.emitted({ _tag: "ToggledExpand" });
       s.type(Locator.attr("class", "lf-fp-search"), "beta");
       s.emitted({ _tag: "UpdatedQuery", value: "beta" });
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
       s.emitted({ _tag: "SelectedArrangement", value: "kind" });
     },
   );
+});
+
+test("expanded thread head and row expand controls both use the collapse icon", async () => {
+  const host = document.createElement("div");
+  const root = mountChrome(FloatingPanelView, host, { onEmit: () => {} });
+  try {
+    await root.draw(
+      baseProps({
+        expanded: true,
+        head: {
+          threadId: "t1",
+          backLabel: "Back to Threads",
+          title: "Discussion",
+          threadHeading: null,
+          quiet: false,
+          threadKey: "t1",
+          onPage: null,
+          showClose: true,
+          closeUnoffered: false,
+        },
+      }),
+    );
+    const headBtn = host.querySelector(".lf-fp-head-expand");
+    const rowBtn = host.querySelector(".lf-fp-row > .lf-fp-expand");
+    assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
+    assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      headBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      "collapse",
+    );
+    assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
+    assert.equal(
+      rowBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      "collapse",
+    );
+  } finally {
+    root.close();
+  }
 });
 
 test("mounted single root renders ErrorsList and VersionsList inline and preserves adopted editor", async () => {
@@ -378,4 +436,142 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
   } finally {
     root.close();
   }
+});
+
+test("hosts PagesList, MenuView, and ThreadsList directly and forwards their events", async () => {
+  scene(
+    baseProps({
+      stage: {
+        openingKey: "5",
+        route: "menu",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "menu",
+          props: { status: null, rows: [], searchQuery: null, observeFeedback: null },
+        },
+      },
+    }),
+    (s) => {
+      s.expectMount(PresentView({ room: null, declareView: null }));
+      s.childEmit(MenuView, "menu:5", { _tag: "PressedGroup", name: "navigate" });
+      s.emitted({
+        _tag: "MenuEvent",
+        event: { _tag: "PressedGroup", name: "navigate" },
+      });
+      s.childEmit(MenuView, "menu:5", { _tag: "Copied" });
+      s.emitted({ _tag: "MenuEvent", event: { _tag: "Copied" } });
+    },
+  );
+  scene(
+    baseProps({
+      stage: {
+        openingKey: "6",
+        route: "threads",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "threads",
+          props: {
+            drafts: [],
+            open: [],
+            openCount: 0,
+            resolved: [],
+            hasResolved: false,
+            resolvedCount: 0,
+            resolvedOpen: false,
+            searched: false,
+            phase: "ready",
+            callbacks: null,
+          },
+        },
+      },
+    }),
+    (s) => {
+      s.expectMount(PresentView({ room: null, declareView: null }));
+      s.childEmit(ThreadsList, "threads:6", { _tag: "PressedThread", key: "t-1" });
+      s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
+      s.childEmit(ThreadsList, "threads:6", { _tag: "ToggledGroup", key: "resolved" });
+      s.emitted({
+        _tag: "ThreadsEvent",
+        event: { _tag: "ToggledGroup", key: "resolved" },
+      });
+    },
+  );
+  // Mounted root renders PagesList and NewsNotice inline.
+  const host = document.createElement("div");
+  const root = mountChrome(FloatingPanelView, host);
+  try {
+    await root.draw(
+      baseProps({
+        resolved: true,
+        joinedNotice: {
+          text: "1 new",
+          label: "1 new thread",
+          open: Equal.byReferenceUnsafe(() => null),
+        },
+        stage: {
+          openingKey: "4",
+          route: "leaves",
+          threadId: null,
+          rises: false,
+          room: null,
+          body: {
+            kind: "leaves",
+            props: {
+              rows: [
+                {
+                  key: "self",
+                  self: true,
+                  href: null,
+                  title: "Current page",
+                  tone: "listening",
+                  parts: [{ text: "Ready", voice: "leaf" }],
+                  account: "Current page",
+                  rest: "",
+                },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
+    assert.equal(
+      host.querySelector(".lf-fp-joined .lf-thread-news")?.textContent,
+      "1 new",
+    );
+    assert.equal(
+      host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
+      "Current page",
+    );
+  } finally {
+    root.close();
+  }
+});
+
+test("leaf news dot wears data-lf-turn='user' only when unread news waits on the user", () => {
+  scene(
+    baseProps({
+      badges: { unseen: false, news: 1, newsOnUser: true, kept: 0, onUser: 1 },
+    }),
+    (s) => {
+      const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
+      assert.equal(dot.attrs["data-lf-shown"], "");
+      assert.equal(dot.attrs["data-lf-turn"], "user");
+      assert.equal(dot.attrs["data-lf-drafts"], undefined);
+    },
+  );
+  scene(
+    baseProps({
+      badges: { unseen: false, news: 1, newsOnUser: false, kept: 0, onUser: 1 },
+    }),
+    (s) => {
+      const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
+      assert.equal(dot.attrs["data-lf-shown"], "");
+      assert.equal(dot.attrs["data-lf-turn"], undefined);
+    },
+  );
 });

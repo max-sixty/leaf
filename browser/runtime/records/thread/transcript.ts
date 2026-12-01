@@ -90,7 +90,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Html,
   Mount,
   Option,
@@ -120,7 +119,8 @@ import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { clockTime, agePreview } from "../../state/presence.js";
-import { copyControl } from "../../transport/copy-control.js";
+import { PresentCopy, WaCopyButton } from "../../transport/copy-control.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { OPEN_MESSAGE_EDIT } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
@@ -238,17 +238,17 @@ const DrawingSchema = Schema.declare((value): value is Drawing => isObject(value
 const CommandsSchema = Schema.declare((value): value is ViewCommands =>
   isObject(value),
 );
-const HandleSchema = Schema.declare(
+const HandleSchema = strictRef<MessageHandle>(
   (value): value is MessageHandle => value instanceof MessageHandle,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const NodesSchema = Schema.declare((value): value is readonly Node[] =>
+);
+const NodesSchema = strictRef<readonly Node[]>((value): value is readonly Node[] =>
   Array.isArray(value),
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 // What read tracking observes (read.js), whose reading each Mount passes as it got it.
 type Observe = (body: Element, reading: never) => () => void;
-const ObserveSchema = Schema.declare(
+const ObserveSchema = strictRef<Observe>(
   (value): value is Observe => typeof value === "function",
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 
 const ThreadMessagesProps = Schema.Struct({
   drawing: DrawingSchema,
@@ -282,10 +282,6 @@ export type TranscriptProps = (typeof ThreadMessagesProps)["Type"];
 type H = Html.H<Msg>;
 
 const ToggleRef = Html.ref("ThreadMessages.fold", "button");
-const WaCopyButton = Html.customElement({
-  tag: "wa-copy-button",
-  properties: { value: Schema.String },
-});
 
 // ---------------------------------------------------------------------------
 // Mounts
@@ -457,43 +453,6 @@ const Words = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-// A message's Copy and Copy link, Leaf's copy control (transport/copy-control.js), which
-// its writer dresses as the control arrives, before the draw that made it commits, so
-// focus that draw places finds it standing. Copy copies the message's Markdown, which
-// the view sets as its value; Copy link reads the link at the press, since the page's
-// address changes while it shows (address.js, `messageLink`).
-const PresentCopy = Mount.make(
-  "ThreadMessages.copy",
-  { args: { link: Schema.NullOr(Schema.String) }, beforeCommit: true },
-  (copy: HTMLElementTagNameMap["wa-copy-button"], { link }) =>
-    Effect.sync(() => {
-      copyControl(
-        `lf-msg-control ${link === null ? "lf-msg-copy" : "lf-msg-link"}`,
-        {
-          role: "symbol",
-          ...(link === null
-            ? {
-                label: "Copy as Markdown",
-                success: "Message copied as Markdown",
-                error: "Message not copied · select its words to copy",
-              }
-            : {
-                action: "copy-link",
-                label: "Copy link to message",
-                success: "Link copied",
-                error: "Unable to copy link",
-              }),
-        },
-        copy,
-      );
-      if (link !== null)
-        copy.addEventListener("click", () => (copy.value = messageLink(link)), {
-          capture: true,
-        });
-      return Component.noop;
-    }),
-);
-
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
 // already drawn.
 const FaceArrival = Mount.make(
@@ -514,9 +473,7 @@ const Exposure = Mount.make(
   {
     args: {
       observe: ObserveSchema,
-      reading: Schema.declare(isObject).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      reading: strictRef(isObject),
     },
   },
   (node: HTMLElement, _args, changes) => {
@@ -633,14 +590,32 @@ function controlsView(h: H, row: MessageRow) {
         ? WaCopyButton(h)
             .key("link")
             .attr("tabindex", "-1")
-            .onMount(PresentCopy({ link: row.id }))
+            .onMount(
+              PresentCopy({
+                className: "lf-msg-control lf-msg-link",
+                action: "copy-link",
+                label: "Copy link to message",
+                success: "Link copied",
+                error: "Unable to copy link",
+                trigger: false,
+                beforeCopy: () => messageLink(row.id),
+              }),
+            )
         : null,
       row.markdown
         ? WaCopyButton(h)
             .key("copy")
             .attr("tabindex", "-1")
             .value(row.markdown)
-            .onMount(PresentCopy({ link: null }))
+            .onMount(
+              PresentCopy({
+                className: "lf-msg-control lf-msg-copy",
+                label: "Copy as Markdown",
+                success: "Message copied as Markdown",
+                error: "Message not copied · select its words to copy",
+                trigger: false,
+              }),
+            )
         : null,
     );
 }
@@ -697,6 +672,7 @@ function messageView(
       ? h.span
           .key("new")
           .class("lf-msg-new lf-unread-dot")
+          .attr("data-lf-turn", row.userTurn ? "user" : undefined)
           .children(h.span.class("lf-quiet").children("New"))
       : null,
     ...spaced([

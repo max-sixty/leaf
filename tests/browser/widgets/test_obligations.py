@@ -977,7 +977,7 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     page.keyboard.press("m")
     # Each option's badge in its own shadow root, and the add field's in the group's.
     selector = (
-        "#live-question :is(lf-option > [data-lf-form], .lf-another) "
+        "#live-question :is(lf-option > div > [data-lf-form], .lf-another) "
         "> .lf-key-badge[data-lf-binding-badge]"
     )
     item = page.locator(selector)

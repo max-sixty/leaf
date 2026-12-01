@@ -1673,14 +1673,13 @@ export function createResponseSurface({
   };
 
   // The target the box rests beside: the one `c` would open it on, while the user can see
-  // it. A finger is shown no keys, so it is shown no box waiting for one, and a frame
-  // holding focus, as a live sample does, has the keys itself.
+  // it. A finger, an unfocused document, or a frame holding focus (such as a live sample)
+  // is shown no keys, so it is shown no box waiting for one.
   const restingTarget = () => {
     if (
       fabAnchor.value ||
       !placement ||
       !advertisesKeys() ||
-      focused()?.localName === "iframe" ||
       pageSelection() ||
       openedChange()
     )

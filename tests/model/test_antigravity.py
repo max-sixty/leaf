@@ -194,10 +194,11 @@ def test_stop_allow_nudges_pending_input_after_closing_turn(
 
 
 def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tmp_path):
-    """A session records its own endpoint from env, or inherits the Desktop App
-    sidecar's `ANTIGRAVITY_APP_ENDPOINT` only when its language server PID matches.
-    A dead session never falls back to an unrelated App endpoint, and `nudge`
-    spawns `agentapi send-message` non-blocking (`Popen`)."""
+    """A session records its own endpoint from env, or resolves the Desktop App
+    sidecar's `ANTIGRAVITY_APP_ENDPOINT` live by matching its recorded lifetime
+    PID so rotated sidecar CSRF tokens take effect immediately. A dead or
+    unrelated session never falls back to the App endpoint, and `nudge` spawns
+    `agentapi send-message` non-blocking (`Popen`)."""
     fake_exe = tmp_path / "agy-bin"
     fake_exe.write_text("#!/bin/sh\nexit 0\n")
     fake_exe.chmod(0o755)
@@ -220,16 +221,39 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     )
     assert antigravity_model.antigravity_endpoint(sid_dead) is None
 
-    # Sandboxed Desktop App session (no ANTIGRAVITY_LS_ADDRESS in env) inherits
-    # the App endpoint when its language server PID matches.
+    # Sandboxed Desktop App session (no ANTIGRAVITY_LS_ADDRESS in env) resolves
+    # live from the App endpoint when its recorded lifetime PID matches, without
+    # copying the sidecar's rotating token into a per-session endpoint file.
     sid = "agy-mcp-conv"
     monkeypatch.delenv("ANTIGRAVITY_LS_ADDRESS", raising=False)
+    sessions_model.ensure_session(sid, {"pid": os.getpid()})
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
     harness.record_endpoint(os.getpid())
+    assert (
+        antigravity_model.ANTIGRAVITY_ENDPOINT.read(
+            state_model.session_file(sid, "antigravity")
+        )
+        is None
+    )
     ep = antigravity_model.antigravity_endpoint(sid)
     assert ep is not None
     assert ep["address"] == "127.0.0.1:58802"
     assert ep["token"] == "fresh-tok"
+
+    # When the sidecar restarts and rotates its CSRF token for the same LS PID,
+    # existing MCP sessions immediately pick up the new token on lookup and nudge.
+    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
+        state_model.state_home() / "antigravity-app.json",
+        {
+            "address": "127.0.0.1:58802",
+            "token": "rotated-tok",
+            "pid": os.getpid(),
+            "exe": str(fake_exe),
+        },
+    )
+    ep_rotated = antigravity_model.antigravity_endpoint(sid)
+    assert ep_rotated is not None
+    assert ep_rotated["token"] == "rotated-tok"
 
     # CLI (`agy acp`) sets ANTIGRAVITY_LS_ADDRESS with an empty CSRF token (`""`);
     # record_endpoint must persist it rather than dropping the endpoint.
@@ -267,7 +291,7 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
     assert "“Please review”" in cmd[6]
     assert kwargs["start_new_session"] is True
     assert kwargs["env"]["ANTIGRAVITY_LS_ADDRESS"] == "127.0.0.1:58802"
-    assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "fresh-tok"
+    assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "rotated-tok"
 
 
 def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):

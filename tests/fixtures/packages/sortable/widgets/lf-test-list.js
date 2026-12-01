@@ -1,33 +1,71 @@
 // A list the user reorders, which is its own position container: a pointer drag or
 // Alt+ArrowUp/Down on the focused entry records `move` with the list's own id as the
-// destination, and render() places the entries in the recorded order.
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+// destination, and state sets place the entries in the recorded order.
 import { rankAt } from "/runtime/lib/rank.js";
 import { move } from "/runtime/widget-api.js";
+import { once } from "/runtime/lib/once.js";
+import {
+  COMMANDS,
+  CONNECT,
+  DeferEvent,
+  sendGesture,
+} from "/runtime/lib/widget-events.js";
 
 const ENTRY = "lf-test-entry";
 
 customElements.define(
   "lf-test-list",
-  class extends LeafElement {
-    setup() {
-      this.addEventListener("pointerdown", (event) => this.#press(event));
-      this.lfCommands = {
-        title: "In a list",
-        rows: [
-          {
-            id: "list.up",
-            keys: ["Alt+ArrowUp"],
-            title: "move entry up",
-            run: () => this.#step(-1),
-          },
-          {
-            id: "list.down",
-            keys: ["Alt+ArrowDown"],
-            title: "move entry down",
-            run: () => this.#step(1),
-          },
-        ],
+  class extends HTMLElement {
+    #state;
+    #hold = null;
+
+    get state() {
+      return this.#state;
+    }
+    set state(value) {
+      this.#state = value;
+      if (this.isConnected && !this.#hold) this.#draw();
+    }
+
+    connectedCallback() {
+      if (once(this)) {
+        this.addEventListener("pointerdown", (event) => this.#press(event));
+        this.lfCommands = {
+          title: "In a list",
+          rows: [
+            {
+              id: "list.up",
+              keys: ["Alt+ArrowUp"],
+              title: "move entry up",
+              run: () => this.#step(-1),
+            },
+            {
+              id: "list.down",
+              keys: ["Alt+ArrowDown"],
+              title: "move entry down",
+              run: () => this.#step(1),
+            },
+          ],
+        };
+        this.dispatchEvent(
+          new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
+        );
+      }
+      this.dispatchEvent(
+        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+      );
+      if (this.#state && !this.#hold) this.#draw();
+    }
+
+    defer() {
+      if (this.#hold) throw new Error("Widget presentation is already deferred");
+      const hold = (this.#hold = Promise.withResolvers());
+      this.dispatchEvent(new DeferEvent(hold.promise));
+      return () => {
+        if (this.#hold !== hold) return;
+        this.#hold = null;
+        hold.resolve();
+        if (this.isConnected && this.#state) this.#draw();
       };
     }
 
@@ -35,8 +73,9 @@ customElements.define(
       return [...this.children].filter((el) => el.matches(ENTRY));
     }
 
-    render() {
-      const recorded = this.state.move.value[this.id] ?? [];
+    #draw() {
+      if (!this.#state) return;
+      const recorded = this.#state.move.value[this.id] ?? [];
       const entries = this.#entries;
       const want = recorded
         .map((id) => entries.find((el) => el.id === id))
@@ -54,10 +93,13 @@ customElements.define(
 
     #commit(entry) {
       const index = this.#entries.indexOf(entry);
-      this.record("move", {
-        unit: entry.id,
-        value: this.id,
-        rank: rankAt(this.state.move, this.id, index, entry.id),
+      sendGesture(this, "lf-action", {
+        verb: "move",
+        detail: {
+          unit: entry.id,
+          value: this.id,
+          rank: rankAt(this.#state.move, this.id, index, entry.id),
+        },
       });
     }
 

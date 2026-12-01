@@ -4,9 +4,7 @@
 //
 //   node tests/js_facts.mjs keydown FILE...   `name:line` of every keydown listener
 //   node tests/js_facts.mjs exports FILE...   {file: {names, default}} per module
-//   node tests/js_facts.mjs queries FILE...   {file: [selector]} handed to DOM queries
 //   node tests/js_facts.mjs literals FILE...  {file: {constants, calls}} literal values
-//   node tests/js_facts.mjs presses FILE...   {file: [press]} each press and its dressing
 //   node tests/js_facts.mjs dressings FILE... {file: [dressing]} each role's classes
 //   node tests/js_facts.mjs marks FILE...     {file: [mark]} classes and data attributes written
 //
@@ -117,23 +115,6 @@ function exports() {
   return JSON.stringify(read);
 }
 
-const QUERIES = new Set(["querySelector", "querySelectorAll", "closest", "matches"]);
-
-// The selector each DOM query is handed as a literal or template.
-function queries() {
-  const read = {};
-  for (const file of files) {
-    const selectors = [];
-    walk(tree(file), (node) => {
-      if (!QUERIES.has(method(node))) return;
-      const selector = text(node.arguments[0]);
-      if (selector !== null) selectors.push(selector);
-    });
-    read[file] = selectors;
-  }
-  return JSON.stringify(read);
-}
-
 // Each module's string constants, top-level `const NAME = "…"` and the members of a
 // top-level object literal (`NAME.key`, `Object.freeze` included), and the arguments
 // of each method call whose first is a string, by method name: each argument's
@@ -173,20 +154,6 @@ function literals() {
   }
   return JSON.stringify(read);
 }
-
-// The builders that give an element a role's face (control-faces.js, `ACTION_FACES`), and
-// the calls that make an element of the tag they are handed first.
-// `roleElement` is lib/controls.js's own writer behind them, and `actionClass` the
-// role's face a pure template writes into its `class` (control-faces.js).
-const ROLE_BUILDERS = new Set([
-  "offerAction",
-  "offeredAction",
-  "offerActionElement",
-  "offerContentElement",
-  "roleElement",
-  "actionClass",
-]);
-const MAKERS = new Set(["offer", "el", "createElement"]);
 
 const callee = (node) =>
   node?.type !== "CallExpression"
@@ -331,171 +298,11 @@ function joined(parts, parents, seen) {
   });
 }
 
-// Whether a role's builder dresses what `node` hands an element.
-function dressing(node) {
-  let role = false;
-  walk(node, (n) => {
-    if (ROLE_BUILDERS.has(callee(n))) role = true;
-  });
-  return role;
-}
-
-// Whether a made button only carries a request's argument: it is the `source` of a
-// `new CommandEvent(…)`, alone or as `Object.assign`'s target, and so never stands in
-// the page (package-data.md, "Asking another widget to act").
-function carriesRequest(made, parents) {
-  const assigned = parents.get(made);
-  const value =
-    assigned && method(assigned) === "assign" && assigned.arguments[0] === made
-      ? assigned
-      : made;
-  const property = parents.get(value);
-  const event = parents.get(parents.get(property));
-  return (
-    property?.type === "Property" &&
-    property.key?.name === "source" &&
-    event?.type === "NewExpression" &&
-    event.callee.name === "CommandEvent"
-  );
-}
-
-// Every press a module builds: `{line, site, kind, built}`, where `built` says how a
-// role's builder dresses it, or is null.
-//
-// - "template": a `<button>`, or an element whose `role` is "button", in a template
-//   literal or an HTML string, read with parse5's tokenizer so quoting holds, each
-//   `${…}` standing in as a marker. A role dresses it from an expression in its element
-//   part or its class: "role in its tag" when a builder is called there.
-// - "made": a "button" made by `offer`, `el` or `createElement`, other than one that
-//   only carries a request (`carriesRequest`); "role as it is made" when it is made as
-//   the element of `offerActionElement` or `offerContentElement`, or the variable that
-//   holds it, and only it, is later handed to one.
-// - "selectable": a selectable button, `selectableOffer("button", …)` or the marks a view
-//   that builds its own sets, `selectableAttributes("button", …)`; "role as it is made"
-//   when it names its face (the offer's fourth argument, the marks' third). A selectable
-//   offer of another
-//   role, such as a tab, chooses rather than presses, as a native choice does, and is
-//   no press.
-// - "copy control": a `copyControl(…)`, "role in its options" when they name a role,
-//   "trigger in its options" when they hand it a trigger, a press read on its own.
-// - "scripted role": an element a module makes, bound in scope, and gives the role
-//   "button" with `setAttribute`, `keeps` or `keepsAttribute`. An element the code was
-//   handed, as a margin entry's host writer is, can't be followed and isn't read.
-// Where a selectable button's builder takes the face it names.
-const SELECTABLE_FACE = new Map([
-  ["selectableOffer", 3],
-  ["selectableAttributes", 2],
-]);
-function presses() {
-  const read = {};
-  for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    const program = tree(file);
-    const parents = new Map();
-    const dressed = [];
-    const rebinding = [];
-    walk(program, (node, _loops, parent) => {
-      parents.set(node, parent);
-      if (ROLE_BUILDERS.has(callee(node)) && node.arguments[0]?.type === "Identifier")
-        dressed.push(node);
-      if (node.type === "AssignmentExpression" && node.left.type === "Identifier")
-        rebinding.push(node);
-    });
-    // A binding holds one element only when it is never given another: a `const`, or
-    // a `let` or `var` no assignment names. Dressing through any other could dress an
-    // element the name held before or after the one being read.
-    const holdsOne = (binding) =>
-      parents.get(binding)?.kind === "const" ||
-      !rebinding.some((a) => declaration(a.left.name, a, parents) === binding);
-    const found = [];
-    const press = (start, end, kind, built) =>
-      found.push({
-        line: source.slice(0, start).split("\n").length,
-        site: source.slice(start, Math.min(end, start + 100)).replace(/\s+/g, " "),
-        kind,
-        built: built || null,
-      });
-    // The role builders' calls handed the variable a made element is bound to.
-    const dressedLater = (binding) =>
-      !binding || !holdsOne(binding)
-        ? []
-        : dressed.filter(
-            (call) => declaration(call.arguments[0].name, call, parents) === binding,
-          );
-    const bindingOf = (made) => {
-      const parent = parents.get(made);
-      if (parent?.type === "VariableDeclarator" && parent.init === made) return parent;
-      if (parent?.type === "AssignmentExpression" && parent.left.type === "Identifier")
-        return declaration(parent.left.name, parent, parents);
-      return null;
-    };
-    walk(program, (node) => {
-      if (
-        node.type === "TemplateLiteral" ||
-        (node.type === "Literal" && typeof node.value === "string")
-      )
-        templatePresses(node, parents, press);
-      const name = callee(node);
-      const args = node.arguments ?? [];
-      if (
-        MAKERS.has(name) &&
-        words(args[0], parents).includes("button") &&
-        !carriesRequest(node, parents)
-      ) {
-        const parent = parents.get(node);
-        const binding = bindingOf(node);
-        const later = dressedLater(binding);
-        const asMade =
-          (ROLE_BUILDERS.has(callee(parent)) && parent.arguments[0] === node) ||
-          later.length > 0;
-        press(node.start, node.end, "made", asMade && "role as it is made");
-      }
-      const faceAt = SELECTABLE_FACE.get(name);
-      if (faceAt && words(args[0], parents).includes("button"))
-        press(
-          node.start,
-          node.end,
-          "selectable",
-          words(args[faceAt], parents).length > 0 && "role as it is made",
-        );
-      if (name === "copyControl" && node.callee.type === "Identifier") {
-        const option = (name) => args[1]?.properties?.find((p) => p.key?.name === name);
-        const role = option("role") && words(option("role").value, parents).length;
-        press(
-          node.start,
-          node.end,
-          "copy control",
-          role ? "role in its options" : option("trigger") && "trigger in its options",
-        );
-      }
-      const receiver =
-        name === "setAttribute" &&
-        text(args[0]) === "role" &&
-        text(args[1]) === "button"
-          ? node.callee.object
-          : ["keeps", "keepsAttribute"].includes(name) &&
-              text(args[1]) === "role" &&
-              text(args[2]) === "button"
-            ? args[0]
-            : null;
-      const binding =
-        receiver?.type === "Identifier"
-          ? declaration(receiver.name, receiver, parents)
-          : null;
-      const made = binding?.init;
-      if (MAKERS.has(callee(made))) press(node.start, node.end, "scripted role", null);
-    });
-    read[file] = found;
-  }
-  return JSON.stringify(read);
-}
-
 // Where each builder finds the role it dresses an element in and the classes it writes
 // beside the role's face: an argument's position, or a selectable offer's face, or
 // the `role` of a copy control's options.
 const DRESSERS = {
   offerAction: [0, 1],
-  offeredAction: [0, 1],
   offerActionElement: [1, 2],
   offerContentElement: [1, 2],
   roleElement: [1, 2],
@@ -539,71 +346,14 @@ function dressings() {
   return JSON.stringify(read);
 }
 
-// The presses a template literal or an HTML string holds (`presses`, "template").
-function templatePresses(node, parents, press) {
-  const expressions = node.expressions ?? [];
-  // Where each run of the markup starts in the markup and in the module's source. The
-  // markup is the text Lit receives, escapes cooked, so an escape before a tag in its
-  // run moves the tag's site by the characters the escape saves.
-  const runs = [];
-  let markup = "";
-  if (node.type === "Literal") {
-    runs.push([0, node.start + 1]);
-    markup = node.value;
-  } else
-    node.quasis.forEach((quasi, i) => {
-      runs.push([markup.length, quasi.start]);
-      markup +=
-        (quasi.value.cooked ?? quasi.value.raw) +
-        (i < expressions.length ? `lfexpr${i}z` : "");
-    });
-  if (!/<[a-z]/i.test(markup)) return;
-  const inSource = (offset) => {
-    const [start, from] = runs.findLast(([at]) => at <= offset);
-    return from + offset - start;
-  };
-  const marked = (value) =>
-    [...value.matchAll(/lfexpr(\d+)z/g)].map((match) => expressions[match[1]]);
-  // The whole words of an attribute's value, its text joined with the expressions its
-  // markers stand for.
-  const valueWords = (value) =>
-    joined(
-      value.split(/(lfexpr\d+z)/).map((piece, i) => (i % 2 ? marked(piece)[0] : piece)),
-      parents,
-      new Set(),
-    );
-  const onStartTag = ({ tagName, attrs, location }) => {
-    const role = attrs.find((attr) => attr.name === "role");
-    // The element part: an expression standing in the tag as an attribute name.
-    const parts = attrs.flatMap((attr) => marked(attr.name));
-    const asButton = valueWords(role?.value ?? "").includes("button");
-    if (tagName !== "button" && !asButton) return;
-    const classValue = attrs.find((attr) => attr.name === "class")?.value ?? "";
-    // A pure template writes a role's face into its class (`actionClass`).
-    const facedClass = marked(classValue).some((part) => dressing(part));
-    press(
-      inSource(location.startOffset),
-      inSource(location.endOffset - 1) + 1,
-      "template",
-      (parts.some((part) => dressing(part)) || facedClass) && "role in its tag",
-    );
-  };
-  // The tokenizer calls a handler for every kind of token; only start tags matter.
-  const handler = new Proxy(
-    { onStartTag },
-    { get: (own, name) => own[name] ?? (() => {}) },
-  );
-  new Tokenizer({ sourceCodeLocationInfo: true }, handler).write(markup, true);
-}
-
 // Every class and data attribute a module writes on an element it builds or holds:
 // `{file: [{line, kind, name}]}`, `kind` being "class" or "attribute". Read from
 // templates and HTML strings (a start tag's `class` words and `data-` attributes,
 // Lit's `?`, `.` and `@` prefixes dropped), from `className` and `dataset`
 // assignments, from `classList.add` and `toggle`, from `setAttribute`,
 // `toggleAttribute`, `keeps` and `keepsAttribute`, from the class an element
-// maker or a role's builder is handed (`el`, `offer`, `offerAction`,
-// `offeredAction`), and from an Effect UI element's `class`, `attr` and `attrs`. Only
+// maker or a role's builder is handed (`el`, `offer`, `offerAction`), and from an
+// Effect UI element's `class`, `attr` and `attrs`. Only
 // words `words` can read count: a name built from a dynamic part is unknown and left
 // out.
 function marks() {
@@ -641,8 +391,7 @@ function marks() {
       )
         for (const arg of method(node) === "toggle" ? args.slice(0, 1) : args)
           classes(arg, node.start);
-      if (["el", "offer", "offerAction", "offeredAction"].includes(name))
-        classes(args[1], node.start);
+      if (["el", "offer", "offerAction"].includes(name)) classes(args[1], node.start);
       // An Effect UI view's element: `h.div.class(...)`, `.attr(name, …)` and
       // `.attrs({name: …})`.
       if (method(node) === "class") for (const arg of args) classes(arg, node.start);
@@ -736,9 +485,7 @@ function templateMarks(node, parents, add) {
 const commands = {
   keydown,
   exports,
-  queries,
   literals,
-  presses,
   dressings,
   marks,
 };

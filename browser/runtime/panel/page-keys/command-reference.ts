@@ -117,6 +117,8 @@ import {
   searchFieldMarks,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
+import { noop, strictRef } from "../../lib/effect-helpers.js";
+import { WaInput } from "../../lib/wa-controls.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import {
   ELEMENTS,
@@ -729,7 +731,7 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
 // ---------------------------------------------------------------------------
 
 // The catalog an opening captured, which no one decodes, compared as itself.
-const CatalogSchema = Schema.declare<ReferenceCatalog>(
+const CatalogSchema = strictRef<ReferenceCatalog>(
   (value): value is ReferenceCatalog => typeof value === "object" && value !== null,
 );
 
@@ -782,15 +784,12 @@ const SearchRef = Html.ref("CommandReference.search", "wa-input");
 const CloseRef = Html.ref("CommandReference.close", "button");
 const ResultsRef = Html.ref("CommandReference.results", "div");
 const RowRef = Html.ref("CommandReference.row", "button");
-const WaInput = Html.customElement({ tag: "wa-input" });
 
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
   placeholder: "Find a key or action…",
 });
-
-const noop = () => Component.noop;
 
 // The search: Leaf's search field (`asSearchField`), whose words reach the Model as the
 // user types. Its typing is the native editor's `input`, which carries no `detail`, the
@@ -1053,7 +1052,7 @@ export const CommandReference = Html.component({
       WaInput(h)
         .ref(SearchRef)
         .attrs(SEARCH.attributes)
-        .prop("value", model.query)
+        .value(model.query)
         .onMount(WireSearch({ selected: shown.selectedCommandId })),
       h.div
         .class("lf-command-reference-meta")

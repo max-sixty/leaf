@@ -148,11 +148,14 @@ def test_thread_body_initial_state_comes_from_source_before_upgrade(
             },
             "layer_widgets": {
                 f"{tag}.js": """
-import { LeafElement } from '/runtime/lib/leaf-element.js';
+import { once } from '/runtime/lib/once.js';
 import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
 import { keepsText } from '/runtime/lib/keeps.js';
-customElements.define('lf-delayed-body', class extends LeafElement {
-  setup() {
+customElements.define('lf-delayed-body', class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+    if (!once(this)) return;
     this.dispatchEvent(new PendingTaskEvent(
       new Promise(resolve => requestAnimationFrame(() => {
         this.querySelector('pre').textContent = 'Presentation-only rewrite.';
@@ -160,7 +163,7 @@ customElements.define('lf-delayed-body', class extends LeafElement {
       })),
     ));
   }
-  render() { keepsText(this.querySelector('pre'), this.state.edit.value); }
+  set state(state) { keepsText(this.querySelector('pre'), state.edit.value); }
 });
 """
             },

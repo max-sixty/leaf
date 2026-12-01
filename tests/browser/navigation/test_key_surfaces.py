@@ -3,6 +3,7 @@ the panel says: every key a surface names is one that works, every key the runti
 binds is named somewhere, news keeps its order, and a page at rest repaints nothing."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import append_carried_log_record
@@ -22,7 +23,7 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position
 from browser.threads import open_panel_thread
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -288,6 +289,172 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     reply.focus()
     expect(reply).not_to_have_attribute("placeholder", re.compile(r" c$"))
     expect(badge).to_have_count(0)
+
+
+def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
+    browser, serve
+):
+    """When focus leaves a Leaf document (such as clicking into another pane beside an
+    embedded page), live key hints disappear because those keys no longer reach the page,
+    without shifting layout or reshuffling menu groups, and return when focus comes back."""
+    leaf_url = serve_obligations(serve, anchored=[("refill-now", "camera says so")])
+    origin = f"{urlsplit(leaf_url).scheme}://{urlsplit(leaf_url).netloc}"
+    page = browser.new_page(viewport={"width": 1600, "height": 900})
+    page.route(
+        f"{origin}/__two_pane__",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body=f"""<!doctype html>
+<html>
+<head>
+<style>
+  html {{ margin: 0; height: 100%; }}
+  body {{ margin: 0; height: 100%; width: 100%; display: flex; }}
+  #left {{ width: 280px; flex: none; padding: 16px; }}
+  #right {{ flex: 1; min-width: 0; border: 0; height: 100%; }}
+</style>
+</head>
+<body>
+  <div id="left"><input id="chat" placeholder="Chat" autofocus></div>
+  <iframe id="right" src="{leaf_url}"></iframe>
+</body>
+</html>""",
+        ),
+    )
+    page.goto(f"{origin}/__two_pane__")
+    chat = page.locator("#chat")
+    frame = page.frame_locator("#right")
+    leaf = page.locator("#right").element_handle().content_frame()
+    wait_until_ready(leaf)
+
+    # Focus starts outside the embedded Leaf document: no live key hints show.
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
+
+    # Focusing the Leaf document restores `Next On Me [m]`, card `Reply… [c]`, and option digits.
+    frame.locator("h1").click()
+    leaf.wait_for_function("() => document.hasFocus()")
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("m")
+
+    page.keyboard.press("t")
+    card = frame.locator(".lf-margin-preview").first
+    expect(card).to_be_visible()
+    expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).to_have_text("c")
+    before = leaf.evaluate(
+        """() => {
+          const panel = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
+          const reply = document.querySelector('.lf-margin-preview leaf-text').getBoundingClientRect();
+          return [panel.top, panel.height, card.top, card.height, reply.top, reply.height];
+        }"""
+    )
+
+    # Blurring into the left pane removes `Next On Me [m]` and card `[c]` with zero shift.
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
+    expect(card.locator("leaf-text")).to_have_attribute("placeholder", "Reply…")
+    after = leaf.evaluate(
+        """() => {
+          const panel = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
+          const reply = document.querySelector('.lf-margin-preview leaf-text').getBoundingClientRect();
+          return [panel.top, panel.height, card.top, card.height, reply.top, reply.height];
+        }"""
+    )
+    assert after == before, f"blur shifted geometry: {before} -> {after}"
+
+    # Caret inside a reply box hides send/newline keys on blur and restores them on focus.
+    card.locator("leaf-text").click()
+    expect(card.locator(".lf-compose-placeholder > .lf-key-badge")).to_be_visible()
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(card.locator(".lf-key-badge:visible")).to_have_count(0)
+
+    # Option binding badges hide on blur and return on focus.
+    frame.locator("h1").click()
+    page.keyboard.press("m")
+    option_badges = frame.locator(
+        "#live-question lf-option .lf-key-badge[data-lf-binding-badge]"
+    )
+    expect(option_badges.first).to_be_visible()
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(option_badges).to_have_count(0)
+    frame.locator("#live-question .lf-pick").first.click()
+    leaf.wait_for_function("() => document.hasFocus()")
+    expect(option_badges.first).to_be_visible()
+
+    # Armed Go-to disarms on blur.
+    frame.locator("h1").click()
+    page.keyboard.press("g")
+    expect(frame.locator(".lf-go-to-hints .lf-key-hint").first).to_be_visible()
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(frame.locator(".lf-go-to-hints .lf-key-hint")).to_have_count(0)
+
+    # Target picker (`s`) stays open across blur while hiding its hint chips and `Close [esc]`,
+    # and restores both when focus returns.
+    frame.locator("h1").click()
+    page.keyboard.press("s")
+    expect(frame.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("esc")
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(frame.locator(".lf-target-picker-hint")).to_have_count(0)
+    expect(frame.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
+    frame.locator(".lf-fp-mode").click()
+    leaf.wait_for_function("() => document.hasFocus()")
+    expect(frame.locator(".lf-target-picker-hint").first).to_be_visible()
+    expect(frame.locator(".lf-fp-field .lf-compose-press kbd")).to_have_text("esc")
+    page.keyboard.press("Escape")
+    expect(frame.locator(".lf-target-picker-hint")).to_have_count(0)
+
+    # Open panel thread reply box keeps its "Reply…" prompt on blur without `[c]`,
+    # and restores `[c]` when focus returns.
+    thread_id = leaf.evaluate(
+        "async () => (await window.__lfWidgetApi()).readThreads().threads[0].id"
+    )
+    open_panel_thread(leaf, thread_id)
+    page.keyboard.press("Escape")
+    panel_reply = frame.locator('.lf-fp-field leaf-text[name="reply"]')
+    expect(panel_reply).to_have_attribute("placeholder", re.compile(r"Reply… c$"))
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(panel_reply).to_have_attribute("placeholder", "Reply…")
+    expect(frame.locator(".lf-fp-field .lf-key-badge:visible")).to_have_count(0)
+    frame.locator(PANEL_THREAD).click()
+    leaf.wait_for_function("() => document.hasFocus()")
+    expect(panel_reply).to_have_attribute("placeholder", re.compile(r"Reply… c$"))
+    page.keyboard.press("Escape")
+
+    # Hovering a control while blurred shows its preview without key chips.
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    leaf_btn = frame.locator(".lf-fp-leaf")
+    leaf_btn.hover()
+    preview = frame.locator("#lf-preview:popover-open")
+    expect(preview).to_be_visible()
+    expect(preview.locator("kbd.lf-key-badge")).to_have_count(0)
+
+    # Menu shortcuts hide on blur without reshuffling rows between groups.
+    leaf_btn.click()
+    frame.locator(".lf-fp-tab").first.click()
+    menu = frame.locator(".lf-fp-view")
+    expect(menu.locator("kbd.lf-key-badge").first).to_be_visible()
+    focused_rows = menu.locator("[data-lf-row]").evaluate_all(
+        "rows => rows.map(row => row.getAttribute('data-lf-row'))"
+    )
+    chat.click()
+    leaf.wait_for_function("() => !document.hasFocus()")
+    expect(menu.locator("kbd.lf-key-badge")).to_have_count(0)
+    blurred_rows = menu.locator("[data-lf-row]").evaluate_all(
+        "rows => rows.map(row => row.getAttribute('data-lf-row'))"
+    )
+    assert blurred_rows == focused_rows
 
 
 def test_a_page_at_rest_repaints_the_panel_only_when_the_state_moves(browser, serve):

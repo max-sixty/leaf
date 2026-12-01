@@ -32,6 +32,7 @@ import {
   controlNavigationKeys,
   letGo,
   onCurrentLocation,
+  onDocumentKeyboardFocus,
   takesLetters,
   typesText,
   focused,
@@ -257,5 +258,8 @@ export function mountKeyboard({
     if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
       setGoToSequence(false);
     }
+  });
+  onDocumentKeyboardFocus((held) => {
+    if (!held && goToSequenceActive()) setGoToSequence(false);
   });
 }

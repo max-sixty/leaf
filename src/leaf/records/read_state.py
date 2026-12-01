@@ -54,9 +54,14 @@ def user_message_content(event: dict) -> bool:
 
     Failure replies are content too: they tell the user why a response failed,
     even though they are not substantive answers, and so is an agent's emoji.
+    Quiet `--no-reply` settlements carry no content for the user to read.
     Unadmitted stream placeholders are not content versions in the page log.
     """
-    return event["kind"] in kinds_declaring("message") and event["author"] == "agent"
+    return (
+        event["kind"] in kinds_declaring("message")
+        and event["author"] == "agent"
+        and not event.get("no_reply")
+    )
 
 
 def content_version(message: dict) -> str:

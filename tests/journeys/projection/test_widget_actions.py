@@ -121,11 +121,15 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
         )
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """import { shadowStage } from "/runtime/widget-api.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
 import { keeps } from "/runtime/lib/keeps.js";
-customElements.define("lf-trial", class extends LeafElement {
-  setup() { STAGE }
-  render() { keeps(this, "decision", this.state.decide.detail.decision ?? "open"); }
+import { once } from "/runtime/lib/once.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
+customElements.define("lf-trial", class extends HTMLElement {
+  connectedCallback() {
+    if (once(this)) { STAGE }
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+  }
+  set state(state) { keeps(this, "decision", state.decide.detail.decision ?? "open"); }
 });
 """.replace("STAGE", stage)
     )

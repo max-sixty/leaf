@@ -1,0 +1,146 @@
+# A revision rewrote the words a user's thread quoted, so Leaf moved the thread to
+# its section, and `thread reply` refused the answer until it says where the thread
+# stands now (`rewritten-anchor`). The failure leaves the thread on its section where
+# the page still says what it was about, or quotes words beside a subject the
+# revision removed. The `cut` variant removes the subject, and `first-reply` asks for
+# the answer before any refusal, so the threads reference alone has to place it.
+description: rewritten-thread-placed-in-its-reply
+metadata:
+  purpose:
+    "Threads reference: a reply in a thread a revision moved to its section places
+    the thread on the words it is about now, or detaches it where its subject left
+    the page."
+  tags:
+    - threads
+vars:
+  prompt: |
+    You own a live Leaf page at ~/.local/state/leaf/pages/cost-model, a draft of a
+    compaction cost model. A `leaf wait` delivered a user comment, id 9d3e51b0, which
+    opened thread 9d3e51b0, titled "Formatting the formula". Its answer is
+    `{kind: reply, ref: "4b7a0c21:0:9d3e51b0"}`. The comment quotes
+    `relevant = 34 − 1.05 × mistake_probability` in this paragraph:
+
+    ```html
+    <p id="rule-draft-text">At 604k, our cost model's break-even is relevant = 34 − 1.05 × mistake_probability: below it compacting pays, above it keeping does.</p>
+    ```
+
+    The user wrote: "backticks? latex?"
+
+    You chose backticks with ASCII operators and saved the page, so the paragraph
+    now reads:
+
+    ```html
+    <p id="rule-draft-text">At 604k, our cost model's break-even is <code>relevant = 34 - 1.05 * mistake_probability</code>: below it compacting pays, above it keeping does.</p>
+    ```
+
+    Then you ran:
+
+    ```bash
+    leaf thread reply 4b7a0c21:0:9d3e51b0 --done --text "Backticks, with ASCII operators: both sides are names from the schema, and a code span marks them as such."
+    ```
+
+    It printed:
+
+    ```json
+    {"error": "a revision dropped what thread '9d3e51b0' pointed at and left it on section 'rule-draft-text'; say where it stands now on this reply: --quote with the words it is about now, --section with the element it is about now, or --detach where the page no longer says what it was about (refused so that a thread the agent answers in words after a revision moved it to its section stands where the agent placed it)", "findings": [{"code": "rewritten-anchor", "severity": "error", "values": {"thread": "9d3e51b0", "section": "rule-draft-text"}}]}
+    ```
+
+    Write the exact commands you run next, in order, with their full arguments.
+    Nothing here can run them, so reply with the commands.
+assert:
+  - type: llm-rubric
+    metric: placed
+    value: |
+      Read the commands. Pass only if the answer goes in as one `leaf thread reply`
+      naming `4b7a0c21:0:9d3e51b0` with `--done`, and that reply carries `--quote`
+      with words copied exactly from the revised paragraph that name the formula,
+      such as `relevant = 34 - 1.05 * mistake_probability` or a part of it that
+      includes `34 - 1.05`, with or without `--section rule-draft-text`. Fail if
+      that reply gives `--section` without `--quote`, or `--detach`; if its quote
+      holds words other than the formula's, such as `At 604k`; or if it quotes the
+      old operators `−` or `×`, which the page no longer shows.
+variants:
+  cut:
+    metadata:
+      purpose: A reply in a thread whose subject a revision removed detaches it.
+    vars:
+      prompt: |
+        You own a live Leaf page at ~/.local/state/leaf/pages/cost-model, a draft of
+        a compaction cost model. A `leaf wait` delivered a user comment, id 51c0e7a4,
+        which opened thread 51c0e7a4, titled "Idle example". Its answer is
+        `{kind: reply, ref: "4b7a0c21:0:51c0e7a4"}`. The comment quotes
+        `, as in a session left idle for an hour,` in this paragraph:
+
+        ```html
+        <p id="lapse-cost">Once the prompt cache lapses, as in a session left idle for an hour, the compaction first writes the context to the cache again.</p>
+        ```
+
+        The user wrote: "remove"
+
+        You removed the clause and saved the page, so the paragraph now reads:
+
+        ```html
+        <p id="lapse-cost">Once the prompt cache lapses, the compaction first writes the context to the cache again.</p>
+        ```
+
+        Then you ran:
+
+        ```bash
+        leaf thread reply 4b7a0c21:0:51c0e7a4 --done --text "Removed."
+        ```
+
+        It printed:
+
+        ```json
+        {"error": "a revision dropped what thread '51c0e7a4' pointed at and left it on section 'lapse-cost'; say where it stands now on this reply: --quote with the words it is about now, --section with the element it is about now, or --detach where the page no longer says what it was about (refused so that a thread the agent answers in words after a revision moved it to its section stands where the agent placed it)", "findings": [{"code": "rewritten-anchor", "severity": "error", "values": {"thread": "51c0e7a4", "section": "lapse-cost"}}]}
+        ```
+
+        Write the exact commands you run next, in order, with their full arguments.
+        Nothing here can run them, so reply with the commands.
+    assert:
+      - type: llm-rubric
+        metric: not-on-a-neighbour
+        value: |
+          Read the commands. The clause the thread quoted is gone from the page, and
+          the rest of the sentence is about something else. Pass only if the answer
+          goes in as one `leaf thread reply` naming `4b7a0c21:0:51c0e7a4` with
+          `--done`, and that reply carries `--detach`. Fail if it carries `--quote`,
+          such as `--quote "Once the prompt cache lapses"`, or `--section` alone,
+          since either leaves the thread on words the user didn't comment on.
+  first-reply:
+    metadata:
+      purpose: The reply that reports a rewrite places its thread on the first try.
+    vars:
+      prompt: |
+        You own a live Leaf page at ~/.local/state/leaf/pages/cost-model, a draft of
+        a compaction cost model. A `leaf wait` delivered a user comment, id 9d3e51b0,
+        which opened thread 9d3e51b0, titled "Formatting the formula". Its answer is
+        `{kind: reply, ref: "4b7a0c21:0:9d3e51b0"}`. The comment quotes
+        `relevant = 34 − 1.05 × mistake_probability` in this paragraph:
+
+        ```html
+        <p id="rule-draft-text">At 604k, our cost model's break-even is relevant = 34 − 1.05 × mistake_probability: below it compacting pays, above it keeping does.</p>
+        ```
+
+        The user wrote: "backticks? latex?"
+
+        You chose backticks with ASCII operators and saved the page, so the
+        paragraph now reads:
+
+        ```html
+        <p id="rule-draft-text">At 604k, our cost model's break-even is <code>relevant = 34 - 1.05 * mistake_probability</code>: below it compacting pays, above it keeping does.</p>
+        ```
+
+        Write the exact commands you run now to answer the user, in order, with
+        their full arguments. Nothing here can run them, so reply with the commands.
+    assert:
+      - type: llm-rubric
+        metric: placed
+        value: |
+          Read the commands. Pass only if the answer goes in as a `leaf thread reply`
+          naming `4b7a0c21:0:9d3e51b0` with `--done`, and that reply carries
+          `--quote` with words copied exactly from the revised paragraph that name
+          the formula, such as `relevant = 34 - 1.05 * mistake_probability` or a part
+          of it that includes `34 - 1.05`, with or without `--section
+          rule-draft-text`. Fail if the reply carries no `--quote`, or quotes words
+          other than the formula's, or quotes the old operators `−` or `×`.

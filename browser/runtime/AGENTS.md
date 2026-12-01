@@ -67,7 +67,7 @@ floating box an edge holds in does (`annotations/annotation-overlay/floating.js`
 that follows whether focus is in sight (`readings/user-place.js`, through `dom/geometry.js`
 `whenChanges`).
 
-Lit owns template bindings and skips unchanged values. For imperative writes outside
+Effect UI owns view bindings and skips unchanged values. For imperative writes outside
 those bindings, use `keeps` in `lib/keeps.js`, whose header says what a redundant
 write costs. Give each value one writer, since two owners that set it in turn rewrite
 it whenever either paints. Checks: `tests/write_watch.js`
@@ -196,6 +196,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
+| Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                          |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
 | Which thread view an entry of session history shows, the `?thread=` its URL names                     | `records/thread/address.js` `createThreadAddress`                                      |
@@ -203,7 +204,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `keepView`, `entryView`                                             |
 | Where the user's caret stands, and its element, through open shadow trees                             | `dom/native-selection.js` `userCaret`                                                  |
 | The page place focus or the caret identifies, or none                                                 | `records/current-target.js` `currentLocationOrigin`                                    |
-| Where a page walk starts, whether the user is on a stop or at it, and which item it steps to          | `records/current-target.js` `walkOrigin`, `stepFrom`                                   |
+| Where a page walk starts, whether the user is on a stop or at it, and how each walk steps             | `records/current-target.js` `walkOrigin`, `stepFrom`, `stepWalk`                       |
 | The obligation the user is in, answered or not, and the question a thread's view asks them            | `records/current-target.js` `obligationIn`, `questionAsked`                            |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                  | `lib/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it               | `lib/shadow-tree.js` `hostIn`                                                          |
@@ -287,7 +288,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | A number that names an object in a key built of strings, the same at every ask                        | `base/ids.js` `objectIds`                                                              |
 | Threads, workflow, attention, obligations, and whether they are answered                              | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
 | What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `FIELD_READINGS`, `readField`                                |
-| Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voiced`                                      |
+| Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
@@ -387,8 +388,7 @@ across it, or the view's `committed` where other code started the draw. And a vi
 owner reads state through `readPart` selectors that return exactly what the view draws,
 and gives the view their answers as props, so it draws again only when an answer
 changes (`state/semantic-state.js`): a read in the view follows nothing, and a Mount
-that runs a writer which reads state runs it in a signals `effect`. A view still drawn
-with Lit keeps its synchronous `render` until it ports.
+that runs a writer which reads state runs it in a signals `effect`.
 
 Test what one module decides on its own under `tests/runtime/`
 (`pnpm run test:runtime`). A runtime or bundled widget module is TypeScript or

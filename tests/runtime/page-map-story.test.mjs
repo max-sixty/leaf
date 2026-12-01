@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
-import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import { PageMap } from "/runtime/panel/page-map-dialog.js";
+import { settleHtmlCommands } from "./story-commands.mjs";
 
 const item = (key) => ({ kind: "item", key });
 const status = (key) => ({ kind: "control", key, record: { behavior: "status" } });
@@ -24,17 +25,6 @@ const story = (steps) =>
     );
   }).pipe(Effect.scoped, Effect.runSync);
 
-// Each pending Command as its name and the ref it names, which it then settles.
-const settled = (s) => {
-  const named = s.pending.map(({ command }) => [command.name, command.args.ref.key]);
-  for (const [name] of named)
-    s.resolve(
-      name === "HtmlCommand.focus" ? HtmlCommand.Focus : HtmlCommand.ScrollIntoView,
-      { found: true },
-    );
-  return named;
-};
-
 const opened = (fields) => ({
   _tag: "Opened",
   fresh: true,
@@ -48,15 +38,17 @@ test("a fresh opening empties the search and puts a keyboard there, a finger on 
   story((s) => {
     s.send({ _tag: "Searched", query: "plan" }).send(opened());
     assert.deepEqual(s.model, { query: "" });
-    assert.deepEqual(settled(s), [["HtmlCommand.focus", "PageMap.search"]]);
+    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
     s.send(opened({ coarse: true }));
-    assert.deepEqual(settled(s), [["HtmlCommand.focus", "PageMap.row[ask]"]]);
+    assert.deepEqual(settleHtmlCommands(s), [
+      ["HtmlCommand.focus", "PageMap.row[ask]"],
+    ]);
   }));
 
 test("an opening on an entry brings its group into view and puts the user on its row", () =>
   story((s) => {
     s.send(opened({ group: "plan", row: "thread" }));
-    assert.deepEqual(settled(s), [
+    assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.scrollIntoView", "PageMap.group[plan]"],
       ["HtmlCommand.focus", "PageMap.row[thread]"],
     ]);
@@ -65,7 +57,7 @@ test("an opening on an entry brings its group into view and puts the user on its
 test("Down in the search puts the user on the row it names", () =>
   story((s) => {
     s.send({ _tag: "SteppedIntoRows", key: "thread" });
-    assert.deepEqual(settled(s), [
+    assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "PageMap.row[thread]"],
       ["HtmlCommand.scrollIntoView", "PageMap.row[thread]"],
     ]);

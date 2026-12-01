@@ -55,14 +55,15 @@ export function setChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
   setChildLists([[parent, nodes]]);
 }
 
-// Whether `parent`'s children are `nodes`, in order, and nothing else.
-const standsAs = (parent: Node & ParentNode, nodes: readonly Node[]) => {
+// Whether `parent`'s leading children are `nodes`, in order (`exact` also requires
+// nothing after them).
+const leadsAs = (parent: Node & ParentNode, nodes: readonly Node[], exact = false) => {
   let child = parent.firstChild;
   for (const node of nodes) {
     if (child !== node) return false;
     child = child.nextSibling;
   }
-  return child === null;
+  return !exact || child === null;
 };
 
 // `setChildren` for several `[parent, nodes]` lists at once, where a node can change
@@ -80,7 +81,7 @@ export function setChildLists(
   lists: readonly (readonly [Node & ParentNode, Iterable<Node>])[],
 ) {
   const placed = lists.map(([parent, nodes]) => [parent, [...nodes]] as const);
-  if (placed.every(([parent, nodes]) => standsAs(parent, nodes))) return;
+  if (placed.every(([parent, nodes]) => leadsAs(parent, nodes, true))) return;
   const restore = holdSelection(
     (function* () {
       for (const [, nodes] of placed) yield* nodes;
@@ -96,9 +97,11 @@ export function setChildLists(
 
 // Make `nodes` `parent`'s first children, in order, ahead of whatever else stands
 // there, without moving a node already in place, as an Effect UI view adopts nodes it
-// holds beside what it draws (readings/effect-root.ts, `adoptNodes`).
+// holds beside what it draws (readings/effect-root.ts, `adoptNodes`). Leading children
+// that already stand as given are left alone, the selection unread (`setChildLists`).
 export function leadChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {
   const list = [...nodes];
+  if (leadsAs(parent, list)) return;
   const restore = holdSelection(list);
   order(parent, list);
   restore?.();

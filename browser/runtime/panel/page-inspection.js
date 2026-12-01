@@ -43,6 +43,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
+import { noop } from "../lib/effect-helpers.js";
 import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
 import { PresentCopy, WaCopyButton } from "../transport/copy-control.js";
@@ -197,8 +198,6 @@ const ReportRef = Html.ref("PageInspection.report", "pre");
 // The whole report's id, which the head's copy copies from.
 const REPORT = "lf-inspection-report";
 
-const noop = () => Component.noop;
-
 // Selecting the report's text, for a user whose clipboard refused it: the report comes
 // into view, its disclosure opened, with focus on it.
 export const SelectReport = Command.make("SelectReport", {}, () =>
@@ -277,7 +276,7 @@ const CopyableText = (
       h.div.class("lf-copyable-head").children(
         h.span.children(label),
         WaCopyButton(h)
-          .prop("value", value)
+          .value(value)
           .onMount(
             PresentCopy({
               label: `Copy ${label}`,
@@ -582,7 +581,7 @@ export const PageInspectionNoDeps = Html.component({
         // It copies the report the dialog draws, which stands once the source is read.
         WaCopyButton(h)
           .attr("from", REPORT)
-          .prop("disabled", loading)
+          .disabled(loading)
           .on("wa-copy", PageInspectionMessage.CopiedReport())
           .on("wa-error", PageInspectionMessage.FailedCopyingReport())
           .onMount(

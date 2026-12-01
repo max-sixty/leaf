@@ -3,11 +3,12 @@
    settled threads folded under Resolved, with an empty line and a loading/offline
    footer where the inventory has not yet arrived.
 
-   One Effect UI component (`ThreadsList`). Its props carry the already-held row sets
+   A stateless Effect UI view (`threadsListView`) rendered directly inside
+   `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `floating-panel.js` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages so clock ticks remain tracked by the panel's
    signal effect. Each draft and thread row renders through `h.lazy` with primitive
-   fields and a stable `callbacks` reference so repainting one row leaves untouched rows
+   fields and stable callback references so repainting one row leaves untouched rows
    unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 
@@ -68,14 +69,6 @@ export const ThreadsListProps = Schema.Struct({
 });
 
 
-const ThreadsListMessage = UiSchema.TaggedEnum({
-  PressedDraft: { context: Schema.String },
-  PressedThread: { key: Schema.String },
-  ToggledGroup: { key: Schema.String },
-});
-
-
-
 export const ThreadsListEvents = UiSchema.TaggedEnum({
   PressedDraft: { context: Schema.String },
   PressedThread: { key: Schema.String },
@@ -83,8 +76,8 @@ export const ThreadsListEvents = UiSchema.TaggedEnum({
 });
 
 
-const DraftRowView = (
-  h   ,
+const DraftRowView =      (
+  h             ,
   key        ,
   context        ,
   said        ,
@@ -92,6 +85,7 @@ const DraftRowView = (
   gone         ,
   kind        ,
   callbacks                             ,
+  onEvent                                   ,
 ) =>
   h.button
     .key(key)
@@ -104,7 +98,7 @@ const DraftRowView = (
         ? () => callbacks.previewDraft?.(context, about) ?? null
         : null,
     )
-    .on("click", ThreadsListMessage.PressedDraft({ context }))
+    .on("click", onEvent(ThreadsListEvents.PressedDraft({ context })))
     .children(
       h.span.class("lf-row-lead"),
       h.span
@@ -119,8 +113,8 @@ const DraftRowView = (
       h.span.class("lf-row-end").children(kind),
     );
 
-const ThreadRowView = (
-  h   ,
+const ThreadRowView =      (
+  h             ,
   key        ,
   pending         ,
   name        ,
@@ -132,6 +126,7 @@ const ThreadRowView = (
   resolvedAt               ,
   resolvedAgo               ,
   callbacks                             ,
+  onEvent                                   ,
 ) =>
   h.button
     .key(key)
@@ -146,7 +141,7 @@ const ThreadRowView = (
         ? (route              ) => callbacks.previewThread?.(key, route) ?? null
         : null,
     )
-    .on("click", ThreadsListMessage.PressedThread({ key }))
+    .on("click", onEvent(ThreadsListEvents.PressedThread({ key })))
     .children(
       h.span.class("lf-row-lead").children(
         h.span
@@ -170,112 +165,102 @@ const ThreadRowView = (
         ),
     );
 
-export const ThreadsList = Html.component({
-  name: "ThreadsList",
-  props: ThreadsListProps,
-  model: Schema.Struct({}),
-  message: ThreadsListMessage,
-  events: ThreadsListEvents,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedDraft: ($, { context }) =>
-      $.emit(ThreadsListEvents.PressedDraft({ context })),
-    PressedThread: ($, { key }) => $.emit(ThreadsListEvents.PressedThread({ key })),
-    ToggledGroup: ($, { key }) => $.emit(ThreadsListEvents.ToggledGroup({ key })),
-  },
-  view: (h) => {
-    const {
-      drafts,
-      open,
-      openCount,
-      resolved,
-      hasResolved,
-      resolvedCount,
-      resolvedOpen,
-      searched,
-      phase,
-      callbacks,
-    } = h.props;
-    const inventoried = phase === "ready";
-    const threadGroups = [
-      ...(open.length > 0
-        ? [
-            {
-              key: "open",
-              title: searched ? "Matches" : "Open",
-              items: open,
-              count: openCount,
-            },
-          ]
-        : []),
-      ...(hasResolved
-        ? [
-            {
-              key: "resolved",
-              title: "Resolved",
-              items: resolved,
-              count: resolvedCount,
-              folds: true,
-              open: resolvedOpen,
-            },
-          ]
-        : []),
-    ];
-    return h.div.class("lf-fp-list lf-rows").children(
-      ...BandedGroups(
-        h,
-        drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-        (draft) =>
-          h.lazy(
-            DraftRowView,
-            draft.key,
-            draft.context,
-            draft.said,
-            draft.about,
-            draft.gone,
-            draft.kind,
-            callbacks,
+export const threadsListView =      (
+  h             ,
+  {
+    drafts,
+    open,
+    openCount,
+    resolved,
+    hasResolved,
+    resolvedCount,
+    resolvedOpen,
+    searched,
+    phase,
+    callbacks,
+  }                  ,
+  onEvent                                   ,
+) => {
+  const inventoried = phase === "ready";
+  const threadGroups = [
+    ...(open.length > 0
+      ? [
+          {
+            key: "open",
+            title: searched ? "Matches" : "Open",
+            items: open,
+            count: openCount,
+          },
+        ]
+      : []),
+    ...(hasResolved
+      ? [
+          {
+            key: "resolved",
+            title: "Resolved",
+            items: resolved,
+            count: resolvedCount,
+            folds: true,
+            open: resolvedOpen,
+          },
+        ]
+      : []),
+  ];
+  return h.div.class("lf-fp-list lf-rows").children(
+    ...BandedGroups(
+      h,
+      drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
+      (draft) =>
+        h.lazy(
+          DraftRowView,
+          draft.key,
+          draft.context,
+          draft.said,
+          draft.about,
+          draft.gone,
+          draft.kind,
+          callbacks,
+          onEvent,
+        ),
+    ),
+    open.length || (searched && drafts.length) || !inventoried
+      ? null
+      : h.p
+          .key("empty")
+          .class("lf-rows-empty")
+          .children(
+            searched
+              ? "Nothing matches."
+              : `${NO_OPEN_THREADS}. Comment below to start one.`,
           ),
-      ),
-      open.length || (searched && drafts.length) || !inventoried
-        ? null
-        : h.p
-            .key("empty")
-            .class("lf-rows-empty")
-            .children(
-              searched
-                ? "Nothing matches."
-                : `${NO_OPEN_THREADS}. Comment below to start one.`,
-            ),
-      ...BandedGroups(
-        h,
-        threadGroups,
-        (row) =>
-          h.lazy(
-            ThreadRowView,
-            row.key,
-            row.heading.pending,
-            row.heading.name,
-            row.unread,
-            row.resolved,
-            row.userTurn,
-            row.status?.text ?? null,
-            row.status?.voice ?? null,
-            row.resolvedAge?.datetime ?? null,
-            row.resolvedAge?.text ?? null,
-            callbacks,
+    ...BandedGroups(
+      h,
+      threadGroups,
+      (row) =>
+        h.lazy(
+          ThreadRowView,
+          row.key,
+          row.heading.pending,
+          row.heading.name,
+          row.unread,
+          row.resolved,
+          row.userTurn,
+          row.status?.text ?? null,
+          row.status?.voice ?? null,
+          row.resolvedAge?.datetime ?? null,
+          row.resolvedAge?.text ?? null,
+          callbacks,
+          onEvent,
+        ),
+      (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+    ),
+    inventoried
+      ? null
+      : h.p
+          .key("phase")
+          .class("lf-rows-empty")
+          .children(
+            phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
           ),
-        (key) => ThreadsListMessage.ToggledGroup({ key }),
-      ),
-      inventoried
-        ? null
-        : h.p
-            .key("phase")
-            .class("lf-rows-empty")
-            .children(
-              phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
-            ),
-    );
-  },
-});
+  );
+};

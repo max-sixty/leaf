@@ -3,7 +3,6 @@ import test from "node:test";
 
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
 const { mountRepaint, repaint } = await import("/runtime/dom/repaint.js");
-const { announceRoom, watchRoom } = await import("/runtime/dom/geometry.js");
 const { createPageGeometry } = await import("/runtime/panel/page-geometry.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
 
@@ -41,67 +40,6 @@ test("mountRepaint([]) cancels an already-queued frame", async () => {
   mountRepaint([]);
   await frame();
   assert.equal(ran, 0);
-});
-
-test("watchRoom multiplexes subscribers, keeps duplicate references distinct, and honors re-entrant stop", () => {
-  let resizeAdds = 0;
-  let resizeRemoves = 0;
-  const origAdd = window.addEventListener.bind(window);
-  const origRemove = window.removeEventListener.bind(window);
-  window.addEventListener = (type, listener, options) => {
-    if (type === "resize") resizeAdds++;
-    return origAdd(type, listener, options);
-  };
-  window.removeEventListener = (type, listener, options) => {
-    if (type === "resize") resizeRemoves++;
-    return origRemove(type, listener, options);
-  };
-
-  try {
-    let shared = 0;
-    const onRoom = () => shared++;
-    const stopA = watchRoom(onRoom);
-    const stopB = watchRoom(onRoom);
-    assert.equal(resizeAdds, 1, "multiple watchers share one window resize listener");
-
-    announceRoom();
-    assert.equal(shared, 2);
-
-    // Stopping one registration of the same function leaves the second active.
-    stopA();
-    stopA();
-    announceRoom();
-    assert.equal(shared, 3);
-    assert.equal(resizeRemoves, 0);
-
-    // A watcher unsubscribing another mid-notification prevents the stopped one from running.
-    let stopped = 0;
-    let stopLater = () => {};
-    const stopEarly = watchRoom(() => stopLater());
-    stopLater = watchRoom(() => stopped++);
-    announceRoom();
-    assert.equal(stopped, 0);
-
-    stopEarly();
-    stopLater();
-    stopB();
-    assert.equal(resizeRemoves, 1, "last unsubscribe removes the shared listener");
-
-    // Re-subscribing after teardown attaches fresh listeners cleanly.
-    let afterTeardown = 0;
-    const stopFresh = watchRoom(() => afterTeardown++);
-    try {
-      assert.equal(resizeAdds, 2);
-      announceRoom();
-      assert.equal(afterTeardown, 1);
-    } finally {
-      stopFresh();
-    }
-    assert.equal(resizeRemoves, 2);
-  } finally {
-    window.addEventListener = origAdd;
-    window.removeEventListener = origRemove;
-  }
 });
 
 test("createPageGeometry coalesces floating chrome refresh on resize and honors syncReactLayout", async (t) => {

@@ -1339,45 +1339,26 @@ export function frameView(frame: HTMLIFrameElement, within: Box) {
 const ROOM_MOVED = "lf-room-moved";
 export const announceRoom = (target: EventTarget = document) =>
   target.dispatchEvent(new Event(ROOM_MOVED, { bubbles: true, composed: true }));
-const roomWatchers = new Set<{ callback: () => void }>();
-let stopRoomListeners: (() => void) | null = null;
-const notifyRoomWatchers = () => {
-  for (const entry of [...roomWatchers]) {
-    if (roomWatchers.has(entry)) entry.callback();
-  }
-};
 export function watchRoom(callback: () => void) {
-  const entry = { callback };
-  roomWatchers.add(entry);
-  if (!stopRoomListeners) {
-    const viewport = visualViewport;
-    const listening: [EventTarget, string, boolean?][] = [
-      [window, "resize"],
-      [viewport, "scroll"],
-      [viewport, "resize"],
-      [document, ROOM_MOVED, true],
-    ];
-    for (const [target, type, capture] of listening)
-      target.addEventListener(type, notifyRoomWatchers, capture);
-    const stops = [
-      watchScrolls(notifyRoomWatchers),
-      watchLayerChanges(notifyRoomWatchers),
-      () => {
-        for (const [target, type, capture] of listening)
-          target.removeEventListener(type, notifyRoomWatchers, capture);
-      },
-    ];
-    stopRoomListeners = () => {
-      for (const stop of stops) stop();
-    };
-  }
+  const viewport = visualViewport;
+  const listening: [EventTarget, string, boolean?][] = [
+    [window, "resize"],
+    [viewport, "scroll"],
+    [viewport, "resize"],
+    [document, ROOM_MOVED, true],
+  ];
+  for (const [target, type, capture] of listening)
+    target.addEventListener(type, callback, capture);
+  const stops = [
+    watchScrolls(callback),
+    watchLayerChanges(callback),
+    () => {
+      for (const [target, type, capture] of listening)
+        target.removeEventListener(type, callback, capture);
+    },
+  ];
   return () => {
-    if (!roomWatchers.delete(entry)) return;
-    if (!roomWatchers.size && stopRoomListeners) {
-      const stop = stopRoomListeners;
-      stopRoomListeners = null;
-      stop();
-    }
+    for (const stop of stops) stop();
   };
 }
 // Where, in the window's coordinates, a change of size at `item` would move what the

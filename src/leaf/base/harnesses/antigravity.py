@@ -15,7 +15,7 @@ from leaf.base.harnesses.base import (
     EnvironmentHarness,
 )
 from leaf.base.machine import ancestry, pid_alive
-from leaf.base.page_memory import Slot
+from leaf.base.page_memory import Slot, once
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
 from leaf.base.state import (
@@ -349,7 +349,9 @@ def antigravity_agentapi_command(endpoint: dict) -> list[str] | None:
 
 def antigravity_conversation(session_id: str) -> dict | None:
     """Read `session_id` from `product.v1.ConversationService/GetConversation`,
-    cached for `REGISTRY_READ_S`. Returns None on `agy` CLI (404) or network error."""
+    cached per `REGISTRY_READ_S` bucket across all sessions in the process.
+    Returns None on `agy` CLI (unimplemented 404), missing conversation, or
+    network error."""
     endpoint = antigravity_endpoint(session_id)
     if endpoint is None:
         return None
@@ -357,8 +359,10 @@ def antigravity_conversation(session_id: str) -> dict | None:
     if key in _antigravity_no_conversation_service:
         return None
     bucket = time.monotonic() // REGISTRY_READ_S
-    return _antigravity_conversations.get(
-        (session_id, key, endpoint["token"], bucket),
+    entries = _antigravity_conversations.get(bucket, dict)
+    return once(
+        entries,
+        (session_id, key, endpoint["token"]),
         lambda: _fetch_antigravity_conversation(session_id, endpoint),
     )
 
@@ -387,10 +391,20 @@ def _fetch_antigravity_conversation(session_id: str, endpoint: dict) -> dict | N
             parsed = json.loads(response.read().decode("utf-8"))
             return parsed if isinstance(parsed, dict) else None
     except urllib.error.HTTPError as error:
-        if error.code == 404:
-            if len(_antigravity_no_conversation_service) >= 64:
-                _antigravity_no_conversation_service.clear()
-            _antigravity_no_conversation_service.add((address, endpoint["pid"]))
+        with error:
+            if error.code == 404:
+                # Connect maps both UNIMPLEMENTED (`agy` CLI) and per-conversation
+                # NOT_FOUND (`{"code": "not_found", ...}` on Desktop App) to HTTP 404.
+                # Only cache the LS address as lacking ConversationService when the
+                # procedure itself is missing, never when a single conversation is.
+                try:
+                    body = json.loads(error.read().decode("utf-8", errors="replace"))
+                except (OSError, ValueError):
+                    body = None
+                if not (isinstance(body, dict) and body.get("code") == "not_found"):
+                    if len(_antigravity_no_conversation_service) >= 64:
+                        _antigravity_no_conversation_service.clear()
+                    _antigravity_no_conversation_service.add((address, endpoint["pid"]))
         return None
     except (OSError, ValueError):
         return None

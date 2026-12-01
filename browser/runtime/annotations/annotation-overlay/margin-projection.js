@@ -87,7 +87,7 @@ import {
   contributionEntry,
   contributionEntryRecord,
   contributionEntrySource,
-  presentContributionEntry,
+  presentContributionReading,
   activateContributionControl as activateSharedContribution,
   syncContributionSelection,
 } from "../../features/contribution-controls.js";
@@ -109,6 +109,7 @@ import {
   readingBehavior,
   awaitingUser,
   unreadIn,
+  unreadOnUser,
   readingContext,
   spokenContext,
   clusterProjection,
@@ -1069,7 +1070,7 @@ export function createMarginProjection({
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
     node.lfEntry = entry;
-    presentContributionEntry(
+    presentContributionReading(
       node,
       contributionEntry({
         key: `reading:${choice?.key ?? "none"}`,
@@ -1089,6 +1090,7 @@ export function createMarginProjection({
         writesRelation: false,
         writesSeat,
         unread: unreadIn(items) > 0,
+        unreadOnUser: unreadOnUser(items),
         receipt: workflowReceipt(items),
         awaitsUser: awaitingUser(items),
         // A thread's entry previews its threads, as their passage marks do, as they

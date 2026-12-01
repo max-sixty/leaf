@@ -769,10 +769,11 @@
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's, where they are and what waits on
      them: focus, the location ring, the aim, the contents' current section, a thread in
-     their turn, what is On me and its count, with --lf-ok-ink for words and --lf-ok-wash
-     for a ground. Blue (--lf-accent) is the agent's and what is going on: a thread's
-     marker, the agent at work on the leaf, the bar beside a block and a plan's progress,
-     and the unread dot. Ink records what changed or is settled: what changed since the
+     their turn, an unread dot on what waits on them, and what is On me with its count,
+     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is
+     the agent's and what is going on: a thread's marker, the agent at work on the
+     leaf, the bar beside a block and a plan's progress, and an unread dot for other
+     agent news. Ink records what changed or is settled: what changed since the
      version compared wears --lf-muted, and what the user chose or finished --lf-ink-2,
      with --lf-ink words on a --lf-chip ground. Trouble wears --lf-warn and --lf-danger.
      So where the user stands beside where the agent works, the two read as two

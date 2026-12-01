@@ -382,6 +382,8 @@ export function syncContributionSelection(
 // the agent already says so through pickup and work.
 function syncContributionTurn(control         , awaitsUser         ) {
   keeps(control, "data-lf-turn", awaitsUser ? "user" : null);
+  const dot = faces.get(control)?.dot;
+  if (dot) keeps(dot, "data-lf-turn", awaitsUser ? "user" : null);
 }
 
 export function presentContributionHost(
@@ -494,7 +496,12 @@ export function presentContributionReceipts(
 
 
 const faces = new WeakMap               ();
-function paintFace(control             , record       , unread         ) {
+function paintFace(
+  control             ,
+  record       ,
+  unread         ,
+  unreadOnUser         ,
+) {
   let face = faces.get(control);
   if (!face) {
     const badges = el("span", "lf-badges");
@@ -535,6 +542,7 @@ function paintFace(control             , record       , unread         ) {
   const counted = record.count > 1;
   if (counted) keepsText(face.count, record.count);
   const { badges, dot, count } = face;
+  keeps(dot, "data-lf-turn", unreadOnUser ? "user" : null);
   setChildren(badges, [...(unread ? [dot] : []), ...(counted ? [count] : [])]);
   if (unread || counted) move(control, badges, mark.nextSibling);
   else badges.remove();
@@ -552,10 +560,11 @@ function paintFace(control             , record       , unread         ) {
 // control retires, a widget through a public call. Like `selected`,
 // each receipt (`presentContributionReceipts`), `receipt` and `awaitsUser`, is painted
 // where the options carry it, and otherwise left as the seat last painted it.
-export function presentContributionEntry(
+function presentFace(
   control             ,
   offered                             ,
   options
+
 
 
 
@@ -568,15 +577,50 @@ export function presentContributionEntry(
   if (Object.hasOwn(options, "receipt"))
     syncContributionAgentWorkflow(control, options.receipt);
   if (Object.hasOwn(options, "awaitsUser"))
-    syncContributionTurn(control, Boolean(options.awaitsUser));
+    keeps(control, "data-lf-turn", options.awaitsUser ? "user" : null);
   // Its label is its preview, which a resting pointer, the keyboard and a finger
   // holding it read (`entryPreview`), unless its projection says what it opens more
   // fully, as a thread's entry previews its threads.
   control.classList.toggle("lf-margin-entry", true);
   control.lfPreview = options.preview ?? entryPreview;
-  paintFace(control, record, Boolean(options.unread));
+  paintFace(
+    control,
+    record,
+    Boolean(options.unread),
+    options.unreadOnUser ?? control.getAttribute("data-lf-turn") === "user",
+  );
   paintAgentDescription(control);
   return control;
+}
+
+export function presentContributionEntry(
+  control             ,
+  offered                             ,
+  options
+
+
+
+
+    = {},
+) {
+  return presentFace(control, offered, options);
+}
+
+// Runtime-internal reading presenter: lets a multi-thread margin entry state whether
+// its unread dot represents an On Me thread independently of whether another, already-read
+// thread on the same target waits on the user.
+export function presentContributionReading(
+  control             ,
+  offered                             ,
+  options
+
+
+
+
+
+    = {},
+) {
+  return presentFace(control, offered, options);
 }
 
 export function trackContributionControl(

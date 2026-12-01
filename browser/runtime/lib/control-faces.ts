@@ -36,7 +36,7 @@
    - `inline`: a press read as part of the line of words it stands in, such as a
      thread's held news, drawn as words in the accent at the
      line's size with no frame. One that announces news waiting says so with
-     `data-lf-news` and keeps the accent the unread dot wears, and one whose words say
+     `data-lf-news` and keeps the accent ink, and one whose words say
      a warning with `data-lf-tone="warn"` takes the warning's ink. One standing among
      quieter words (`data-lf-hint`) wears their face: a passing notice's Undo among a
      box's empty words at the floating panel field's end, as the word and key that

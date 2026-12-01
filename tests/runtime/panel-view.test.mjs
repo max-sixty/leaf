@@ -37,7 +37,7 @@ const baseProps = (overrides = {}) => ({
   modePreview: null,
   exit: null,
   leaf: { name: "Page menu · Idle", tone: "", expanded: false },
-  badges: { unseen: false, news: 0, kept: 0, onUser: 0 },
+  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   callbacks: null,
   ...overrides,
@@ -550,4 +550,28 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
   } finally {
     root.close();
   }
+});
+
+test("leaf news dot wears data-lf-turn='user' only when unread news waits on the user", () => {
+  scene(
+    baseProps({
+      badges: { unseen: false, news: 1, newsOnUser: true, kept: 0, onUser: 1 },
+    }),
+    (s) => {
+      const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
+      assert.equal(dot.attrs["data-lf-shown"], "");
+      assert.equal(dot.attrs["data-lf-turn"], "user");
+      assert.equal(dot.attrs["data-lf-drafts"], undefined);
+    },
+  );
+  scene(
+    baseProps({
+      badges: { unseen: false, news: 1, newsOnUser: false, kept: 0, onUser: 1 },
+    }),
+    (s) => {
+      const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
+      assert.equal(dot.attrs["data-lf-shown"], "");
+      assert.equal(dot.attrs["data-lf-turn"], undefined);
+    },
+  );
 });

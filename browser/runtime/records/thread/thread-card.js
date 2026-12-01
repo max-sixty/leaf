@@ -480,6 +480,7 @@ export function threadReading(
           commands.authoredRank ?? (surface === "margin" ? HOLDS.margin : HOLDS.page),
         workflows: message.workflows,
         leaves: leaves(message),
+        userTurn: attention?.turn === "user",
       }),
     );
   return Object.freeze({

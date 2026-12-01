@@ -464,8 +464,8 @@ const said = (news                      ) => {
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
  *  one whose words reflow with its row. It is an inline press that
- *  announces news waiting (`data-lf-news`, controls.css), in the accent the unread dot
- *  wears. It says one count of all
+ *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
+ *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
  *  voice user saying the words they see reaches it; its preview says each fact, "1 new
  *  reply · 1 new message", and a screen reader hears that as its description while it

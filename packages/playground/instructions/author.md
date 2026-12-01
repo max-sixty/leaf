@@ -75,6 +75,12 @@ starting content. When candidates appear side by side, align their names, notes 
 drawings in rows, so each candidate's name starts level with the others' however many
 lines it wraps to. Each drawing keeps its own height.
 
+Keep controls still as the user operates them. When one shared preview resizes as the
+user switches candidates or cases, place its controls in the `<aside>` or above the
+preview rather than below it, hold the preview's frame to a fixed height for its tallest
+state, and keep any status line above it to one non-wrapping line (or place it below the
+frame).
+
 ## Decision fidelity
 
 Start from the real artifact. Wrap the existing component, document or generated output
@@ -125,7 +131,10 @@ one per line; in the preview, lay them out yourself.
 Radios keep every option's label visible. A `select` saves space when scanning current
 settings across many items, at the cost of opening a menu to read the other labels.
 Choose the control within the comparison composed under “Placement and space”; presets,
-Reset and the submitted values work the same.
+Reset and the submitted values work the same. When an option or fieldset in `<aside>`
+needs more explanation than its label—such as a diagram, animation or trade-off—put a
+standard `<div popover>` directly inside its `<label>` or `<legend>`. Leaf opens it
+beside the rail on hover and adds a quiet info button to pin it open.
 
 Keep the configuration the user is choosing apart from the cases used to inspect it.
 Controls and presets describe what to build. Give preview cases and inspection settings
@@ -135,13 +144,21 @@ keeps the configuration, applying a preset keeps the case, and every candidate s
 the same case. When editing the data is itself the task, the data belongs in the
 configuration.
 
-Offer presets when combinations of several parameters make useful starting points for
-further tuning. Choose each preset's values together so they produce a consistent appearance on every
-surface they change, rather than optimizing each control separately. A preset sets every
-field its look depends on, since a field it leaves out keeps the user's last value.
-Before handoff, look at each preset in both themes on every surface it changes, and
-rework or drop any you would not ship.
-Name a preset for its outcome: `Status strip`, not `Preset 2`.
+Factor the decision to keep cardinality low. Mutually exclusive whole designs belong in
+the candidate radios, with secondary choices (icons, labels, field sizing) settled as
+coherent defaults on each candidate rather than split into extra controls. Put a
+parameter in `<aside>` only when it is an independent axis the user needs to decide
+alongside the candidate, applies to every candidate, and visibly changes the preview. If
+the user didn't ask to tune a parameter and a sensible default would do, drop the
+control even if it could be wired to every candidate.
+
+Offer presets when combinations of several independent parameters make useful starting
+points for further tuning; skip presets that only mirror candidate names. Choose each
+preset's values together so they produce a consistent appearance on every surface they
+change, rather than optimizing each control separately. A preset sets every field its
+look depends on, since a field it leaves out keeps the user's last value. Before handoff,
+look at each preset in both themes on every surface it changes, and rework or drop any
+you would not ship. Name a preset for its outcome: `Compact`, not `Preset 2`.
 
 In this comparison, the `format` radios name which candidate to build. Each candidate
 holds its own radio, and pressing the noninteractive body of the box that holds that

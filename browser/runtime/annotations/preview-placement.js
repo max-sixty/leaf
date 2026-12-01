@@ -376,7 +376,7 @@ export function anchorOf(record            , reading         )                {
       },
     };
   }
-  const el = declared?.isConnected ? declared : holder;
+  const el = !reading.surface && declared?.isConnected ? declared : holder;
   const source = boxed(el);
   if (!source) return null;
   return { source, box: shownBox(el), subject: el };

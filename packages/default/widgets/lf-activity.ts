@@ -47,7 +47,9 @@ import {
   Html,
   HtmlSubscription,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   Subscription,
@@ -257,23 +259,29 @@ function reading(model: ActivityModel, props: ActivityProps) {
   return { rows, news, label };
 }
 
+const ListRef = Html.ref("Activity.list", "ol");
+const EmptyRef = Html.ref("Activity.empty", "p");
+
 // While newer rows are pending, wait until drawing them would leave the reader's
 // place alone. The result admits whatever history is current at that point.
 const HoldRows = Mount.makeStream(
   "HoldActivityRows",
   { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (node: HTMLElement, { host }, changes) =>
+  (_node: HTMLElement, { host }, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const regions = [
+          Option.getOrNull(yield* refs.lookup(ListRef)),
+          Option.getOrNull(yield* refs.lookup(EmptyRef)),
+        ].filter((el) => el !== null);
         const wakes = yield* Queue.sliding<undefined>(1);
         const held: HeldReading<readonly ActivityRow[]> = yield* Effect.acquireRelease(
           Effect.sync(
             () =>
               new HeldReading<readonly ActivityRow[]>(
                 host,
-                () => [
-                  ...node.querySelectorAll(".lf-activity-list, .lf-activity-empty"),
-                ],
+                () => regions,
                 () => Queue.offerUnsafe(wakes, undefined),
               ),
           ),
@@ -398,6 +406,7 @@ export const Activity = Html.component({
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),
       h.ol
+        .ref(ListRef)
         .class("lf-activity-list")
         .attr("data-lf-scroll", "")
         .attr("data-lf-gen", "1")
@@ -438,6 +447,7 @@ export const Activity = Html.component({
           ),
         ),
       h.p
+        .ref(EmptyRef)
         .class("lf-activity-empty")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden || rows.length > 0 ? "" : undefined)

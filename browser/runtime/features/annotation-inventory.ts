@@ -63,7 +63,10 @@ import {
 import { agentSays, leafSays } from "../base/voice.js";
 import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { obligationPlace } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  readObligations as readPageObligations,
+} from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -80,6 +83,7 @@ import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
+  savedDraftPlace,
   type Placement,
   type ThreadPlacements,
 } from "../records/thread/placement.js";
@@ -165,17 +169,17 @@ export const annotationSelection = (root: SemanticRoot) => ({
 });
 
 export function createAnnotationInventory({
-  readObligations,
+  readObligations = readPageObligations,
   placedAt = placedThread,
-  savedAt,
+  savedAt = savedDraftPlace,
   openThread,
   goToObligation,
   scrollToElement,
   resumeDraft,
 }: {
-  readObligations: typeof import("../records/obligations/place.js").readObligations;
+  readObligations?: typeof readPageObligations;
   placedAt?: ThreadPlacements["placedAt"];
-  savedAt: ThreadPlacements["savedAt"];
+  savedAt?: ThreadPlacements["savedAt"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;
   scrollToElement: ScrollToElement;

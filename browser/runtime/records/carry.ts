@@ -28,8 +28,9 @@
  * (`controlState`, `putControlState`): contenteditable markup and file-input values
  * carry none.
  * Modules restore their own stored state, such as tabs and drafts, through their own
- * lifecycles. `features/version.js` owns when capture and restoration run for each install,
- * and which records a reload's arrival restores (`installArrival`).
+ * lifecycles. `features/version.js` and `features/version-continuity.js` own when capture
+ * and restoration run for each install, and which records a reload's arrival restores
+ * (`installArrival`).
  *
  * Focus is named by identity a reload keeps (`focusKey`), which history's record of an
  * entry uses too (history.js): a page element by the id and tag above, or by its
@@ -275,7 +276,7 @@ export function captureCarry(root: ParentNode, authored: ParentNode) {
 // What records carry of the document itself, the state of its controls, which a Back
 // within one document keeps too, without where the user was in it, focus, caret and
 // scroll offsets, which belong to the entry the records were read on
-// (features/version.js, `installArrival`).
+// (features/version-continuity.js, `installArrival`).
 export const documentState = (
   records: readonly CarryRecord[] | null | undefined,
 ): CarryRecord[] =>

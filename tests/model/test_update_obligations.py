@@ -31,7 +31,7 @@ def _owed_answers(page_dir, reading):
     """The answers `reading` (`blocking_obligations` or `turn_obligations`) holds the
     agent to, by input and operation, with the delivery's reference left off."""
     work = read_work(page_dir, events_model.read_events(page_dir))
-    state = {**work.presence, "activity": work.activity}
+    state = work.activity_state()
     return [
         (
             item["input"],

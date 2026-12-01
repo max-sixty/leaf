@@ -127,7 +127,16 @@
  *
  * The narrow layout places the controls above the stage, and their height is the
  * landing inset for its content and any sticky toolbar, which the controls' outlet
- * measures. */
+ * measures.
+ *
+ * Any `<label>` or `<legend>` in `<aside>` may hold an authored `[popover]` child with
+ * rich detail (prose, diagrams, images, animations). Each item declares the card as its
+ * `lfPreview` `surface` standing at `<aside>`, so Leaf's preview runtime owns dwell,
+ * sibling sweeps, linger onto the card, touch hold, keyboard focus, and Escape-first.
+ * Pressing the inline info button pins the card open as an auto popover with a title and
+ * Close button. For `<label>`, the info button and popover sit beside the label in a
+ * generated row so clicking inside the card never toggles the radio or checkbox and no
+ * button sits inside `<label>`. */
 import {
   Command,
   Component,
@@ -148,12 +157,15 @@ import {
   Outlet,
   widgetProps,
   type DrawnRow,
+  type WidgetState,
 } from "/runtime/effect-widget.js";
 import { RecordAction, TakeBack } from "/runtime/widget-services.js";
 import {
   aimedAt,
   copyControl,
   focusDestination,
+  move,
+  named,
   onCurrentLocation,
   onPress,
   says,
@@ -463,25 +475,16 @@ function fieldOf(name: string, controls: HTMLElement[]): Field {
 // ---------- reading Leaf's state ----------
 
 /** A verb's reading off `state`, in the shape module-state.md gives. */
-function verbOf(state: unknown, verb: string) {
-  if (!isRecord(state)) return null;
-  const reading = state[verb];
-  if (!isRecord(reading)) return null;
-  const detail = isRecord(reading.detail) ? reading.detail : {};
-  return {
-    inForce: Boolean(reading.action),
-    detail,
-    available: reading.available === true,
-    unavailable: typeof reading.unavailable === "string" ? reading.unavailable : null,
-    undoable: reading.undoable === true,
-  };
+function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
+  const reading = state?.[verb];
+  return reading && "action" in reading ? reading : null;
 }
 
 // The settings the tune in force records, or null where the controls hold the authored
 // defaults.
-function tuneValues(state: unknown) {
+function tuneValues(state: WidgetState | undefined) {
   const tune = verbOf(state, "tune");
-  return tune?.inForce && isRecord(tune.detail.values) ? tune.detail.values : null;
+  return tune?.action && isRecord(tune.detail.values) ? tune.detail.values : null;
 }
 
 // ---------- the component ----------
@@ -629,8 +632,7 @@ function restore(model: Model, props: Props): Model {
 // records the whole configuration, the values awaiting a slice included.
 function commit(props: Props, model: Model) {
   const stop = Command.interrupt(Pause);
-  if (!verbOf(props.state, "tune")?.available)
-    return { unsent: model.unsent, commands: [stop] };
+  if (!props.state?.tune?.available) return { unsent: model.unsent, commands: [stop] };
   const values = { ...model.pending, ...model.values };
   const recorded = tuneValues(props.state) ?? model.defaults;
   if (same(values, recorded)) return { unsent: [], commands: [stop] };
@@ -652,7 +654,7 @@ function commit(props: Props, model: Model) {
 // neither the choice nor any control does, such as a field an earlier revision had.
 function isChosen(props: Props, model: Model, instruction: string) {
   const choice = verbOf(props.state, "choose");
-  if (!choice?.inForce || !isRecord(choice.detail.values)) return false;
+  if (!choice?.action || !isRecord(choice.detail.values)) return false;
   const recorded = choice.detail.values;
   const waiting = Object.entries(model.pending).filter(([name]) =>
     Object.hasOwn(recorded, name),
@@ -919,7 +921,7 @@ function boxOf(
     let up = box.parentElement;
     up &&
     up !== host &&
-    !up.matches("fieldset, aside") &&
+    !up.matches("fieldset, aside, .lf-playground-detail-row") &&
     group.every((other) => other === radio || !up?.contains(other));
     up = up.parentElement
   )
@@ -1202,6 +1204,247 @@ const Copy = Mount.make(
     }),
 );
 
+/** The option or group heading for a detail popover, skipping `<select>` option lists
+ *  and `[popover]` children. */
+function detailTitle(owner: HTMLElement): string {
+  if (!owner.querySelector("select")) return named(owner).trim();
+  const parts: string[] = [];
+  for (const child of owner.childNodes) {
+    if (
+      child instanceof HTMLElement &&
+      (child.localName === "select" || child.hasAttribute("popover"))
+    )
+      continue;
+    const text = child instanceof Element ? named(child) : (child.textContent ?? "");
+    const trimmed = text.trim();
+    if (trimmed) parts.push(trimmed);
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** Expansive detail popovers authored inside `<label>` or `<legend>` elements in
+ *  `<aside>`. Leaf's preview runtime (`lfPreview` `surface`) owns hover, focus, touch
+ *  hold, sibling sweeps across `<aside>`, linger, and Escape; pressing the inline info
+ *  button pins the card open with a title and Close button. */
+const Details = Mount.make(
+  "PlaygroundDetails",
+  {
+    args: {
+      host: Control,
+      asides: Schema.Array(Control),
+    },
+  },
+  (_node: HTMLElement, args, changes) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const { host, asides } = args;
+          const controller = new AbortController();
+          const { signal } = controller;
+          const restore: (() => void)[] = [];
+          type Item = {
+            card: HTMLElement;
+            anchor: HTMLElement;
+            hoverTarget: HTMLElement;
+            trigger: HTMLButtonElement;
+          };
+          let pinned: Item | null = null;
+
+          const clearPinned = (item: Item) => {
+            keeps(item.anchor, "data-lf-detail-anchor", null);
+            keeps(item.card, "data-lf-pinned", null);
+            keeps(item.trigger, "aria-expanded", false);
+            if (pinned === item) pinned = null;
+          };
+
+          const unpin = (item: Item) => {
+            const returnFocus =
+              pinned === item &&
+              document.activeElement instanceof Node &&
+              item.card.contains(document.activeElement);
+            clearPinned(item);
+            if (item.card.matches(":popover-open")) item.card.hidePopover();
+            if (returnFocus) focusDestination(item.trigger, "return");
+          };
+
+          const pin = (item: Item) => {
+            if (pinned && pinned !== item) unpin(pinned);
+            pinned = item;
+            // End any standing preview on this item so its `popover` attribute returns
+            // from `hint` to its authored `auto` mode before opening pinned.
+            for (const node of new Set([item.trigger, item.hoverTarget]))
+              node.dispatchEvent(
+                new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+              );
+            keeps(item.card, "data-lf-pinned", "true");
+            keeps(item.trigger, "aria-expanded", true);
+            if (!item.card.matches(":popover-open"))
+              item.card.showPopover({ source: item.trigger });
+          };
+
+          let detailIndex = 0;
+          for (const aside of asides) {
+            for (const owner of aside.querySelectorAll<HTMLElement>(
+              "label:has(> [popover]), legend:has(> [popover])",
+            )) {
+              const card = owner.querySelector<HTMLElement>(":scope > [popover]");
+              if (!card || card.hasAttribute("data-lf-gen")) continue;
+              const isLabel = owner.localName === "label";
+              const title = detailTitle(owner);
+              const index = ++detailIndex;
+              const hadId = card.hasAttribute("id");
+              const cardId = hadId ? card.id : `${host.id}-detail-${index}`;
+              if (!hadId) card.id = cardId;
+
+              const hadRole = card.hasAttribute("role");
+              if (!hadRole) card.setAttribute("role", "dialog");
+              const hadLabelledBy = card.hasAttribute("aria-labelledby");
+              const hadAriaLabel = card.hasAttribute("aria-label");
+
+              const head = document.createElement("div");
+              head.className = "lf-playground-detail-head";
+              head.setAttribute("data-lf-gen", "1");
+              if (title) {
+                const heading = document.createElement("div");
+                heading.className = "lf-playground-detail-title";
+                heading.id = `${cardId}-title`;
+                heading.textContent = title;
+                head.append(heading);
+                if (!hadLabelledBy && !hadAriaLabel)
+                  card.setAttribute("aria-labelledby", heading.id);
+              }
+              const closeBtn = offerAction(
+                "symbol",
+                "lf-playground-detail-close",
+                undefined,
+                { action: "close" },
+              );
+              head.append(closeBtn);
+              card.prepend(head);
+
+              const hadDetailClass = card.classList.contains("lf-playground-detail");
+              const hadPopoverClass = card.classList.contains("lf-popover");
+              card.classList.add("lf-playground-detail", "lf-popover");
+
+              const trigger = offerAction(
+                "symbol",
+                "lf-playground-detail-trigger",
+                title ? `Details: ${title}` : "Details",
+                { action: "details" },
+              );
+              trigger.setAttribute("data-lf-disc", "");
+              trigger.setAttribute("aria-controls", cardId);
+              trigger.setAttribute("aria-expanded", "false");
+
+              let anchor: HTMLElement = owner;
+              let hoverTarget: HTMLElement = owner;
+              if (isLabel && owner.parentNode) {
+                const parent = owner.parentNode;
+                const row = document.createElement("div");
+                row.className = "lf-playground-detail-row";
+                move(parent, row, owner);
+                move(row, owner);
+                row.append(trigger);
+                move(row, card);
+                anchor = row;
+                hoverTarget = row;
+                restore.push(() => {
+                  move(owner, card);
+                  if (row.parentNode) {
+                    move(row.parentNode, owner, row);
+                    row.remove();
+                  }
+                });
+              } else {
+                // Insert before `card` so Tab from the pinned trigger enters the dialog.
+                move(owner, trigger, card);
+                restore.push(() => {
+                  trigger.remove();
+                });
+              }
+
+              const item: Item = { card, anchor, hoverTarget, trigger };
+              const preview = () => (pinned ? false : { at: aside, surface: card });
+              Reflect.set(hoverTarget, "lfPreview", preview);
+              Reflect.set(trigger, "lfPreview", preview);
+              restore.push(() => {
+                Reflect.deleteProperty(hoverTarget, "lfPreview");
+                Reflect.deleteProperty(trigger, "lfPreview");
+                if (card.matches(":popover-open")) card.hidePopover();
+                keeps(anchor, "data-lf-detail-anchor", null);
+                keeps(card, "data-lf-pinned", null);
+                head.remove();
+                if (!hadDetailClass) card.classList.remove("lf-playground-detail");
+                if (!hadPopoverClass) card.classList.remove("lf-popover");
+                if (!hadId) keeps(card, "id", null);
+                if (!hadRole) keeps(card, "role", null);
+                if (!hadLabelledBy) keeps(card, "aria-labelledby", null);
+              });
+
+              closeBtn.addEventListener("click", () => unpin(item), { signal });
+
+              card.addEventListener(
+                "beforetoggle",
+                (event) => {
+                  const open = (event as ToggleEvent).newState === "open";
+                  if (open) keeps(anchor, "data-lf-detail-anchor", "1");
+                  else if (pinned !== item)
+                    keeps(anchor, "data-lf-detail-anchor", null);
+                },
+                { signal },
+              );
+              card.addEventListener(
+                "toggle",
+                () => {
+                  if (!card.matches(":popover-open")) {
+                    keeps(anchor, "data-lf-detail-anchor", null);
+                    if (pinned === item) clearPinned(item);
+                  }
+                },
+                { signal },
+              );
+
+              // Track whether this card was already pinned before native light-dismiss
+              // runs on pointerdown, so clicking `ⓘ` while hovering pins instead of closing.
+              let pinnedOnPointerDown = false;
+              trigger.addEventListener(
+                "pointerdown",
+                (event) => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  pinnedOnPointerDown =
+                    pinned === item && card.matches(":popover-open");
+                },
+                { signal },
+              );
+              trigger.addEventListener(
+                "click",
+                (event) => {
+                  event.stopPropagation();
+                  const alreadyPinned =
+                    event.detail > 0
+                      ? pinnedOnPointerDown
+                      : pinned === item && card.matches(":popover-open");
+                  pinnedOnPointerDown = false;
+                  if (alreadyPinned) unpin(item);
+                  else pin(item);
+                },
+                { signal },
+              );
+            }
+          }
+
+          return () => {
+            controller.abort();
+            for (const fn of restore.reverse()) fn();
+          };
+        }),
+        (release) => Effect.sync(release),
+      );
+      yield* Stream.runDrain(changes);
+      return Component.noop;
+    }),
+);
+
 // The keys' controls, under the view's own node.
 const ACTIONS =
   ":scope > .lf-playground-rail > .lf-playground-instruction-region > .lf-playground-actions";
@@ -1263,7 +1506,7 @@ export const Playground = Html.component({
     ReadTune: ($) => {
       const next = restore($.model, $.props);
       const step = $.set(next);
-      return next.unsent.length && verbOf($.props.state, "tune")?.available
+      return next.unsent.length && $.props.state?.tune?.available
         ? step.run(Pause.make())
         : step;
     },
@@ -1379,7 +1622,7 @@ export const Playground = Html.component({
       "PlaygroundTune",
       [
         configurationJSON(tuneValues(props.state)),
-        Boolean(verbOf(props.state, "tune")?.available),
+        Boolean(props.state?.tune?.available),
       ],
       () => Stream.make(Message.ReadTune()),
     ),
@@ -1431,13 +1674,14 @@ export const Playground = Html.component({
     });
     if (!interactive) return h.span.attr("hidden", "").onMount(show);
     const pageActions = pageSubmit !== null;
+    const presetsLabelId = `${host.id}-presets-label`;
     const presetsBar = !presets.length
       ? null
       : (asides.length ? h.header : h.div)
           .class("lf-playground-presets")
           .attrs({
             role: "group",
-            "aria-label": "Starting points",
+            "aria-labelledby": presetsLabelId,
             "data-lf-scroll": asides.length ? undefined : "controls",
           })
           .onMount(
@@ -1451,11 +1695,20 @@ export const Playground = Html.component({
               })),
             }),
           )
-          // The presets stand in the bar's flex row through an outlet that draws no box.
+          // A small-caps label names the band as presets, and the buttons stand in a
+          // flex row beneath it through an outlet that draws no box.
           .children(
-            h.span
-              .class("lf-playground-presets-outlet")
-              .onMount(Outlet({ nodes: presets.map(({ node }) => node) })),
+            h.p
+              .class("lf-playground-presets-label lf-label")
+              .attr("id", presetsLabelId)
+              .children("Presets"),
+            h.div
+              .class("lf-playground-presets-list")
+              .children(
+                h.span
+                  .class("lf-playground-presets-outlet")
+                  .onMount(Outlet({ nodes: presets.map(({ node }) => node) })),
+              ),
           );
     const controlsPane = h.div
       .class("lf-playground-controls-region")
@@ -1578,6 +1831,9 @@ export const Playground = Html.component({
       )
       .onMount(Keys<Msg>({ scope: { title: "In a playground", rows } }))
       .children(
+        asides.length
+          ? h.span.attr("hidden", "").onMount(Details({ host, asides }))
+          : null,
         !asides.length && presets.length ? controlsPane : null,
         h.div
           .class("lf-playground-preview-region")

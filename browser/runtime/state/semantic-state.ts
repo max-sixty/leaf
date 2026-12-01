@@ -62,7 +62,7 @@ const documentCommits: Map<string, () => readonly PromiseLike<unknown>[]> = new 
 // host/widget-controller.js).
 // An imperative render commits in its call;
 // what the thread pass decides later, where it places and seats each thread, reaches
-// the margin as readings its paint follows (annotations/anchor-placement.js `placedAt`,
+// the margin as readings its paint follows (records/thread/anchor-placement.js `placedAt`,
 // records/thread/surfaces.js `claimed`), not as DOM it waits for. An obligation's control is a
 // widget, so one a seat mounts after this commit presents the whole document once
 // its first sets are drawn (host/widget-controller.js, `widgetMounted`), and obligations

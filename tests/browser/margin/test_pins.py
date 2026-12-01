@@ -1026,13 +1026,13 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
           const ranges = Range.prototype.getClientRects;
           Range.prototype.getClientRects = function (...args) {
             if (this.startContainer.parentElement?.closest('[hidden="until-found"]') &&
-                new Error().stack.includes('margin-layout')) hiddenCoverReads.push('text');
+                /(margin-layout|pin-seating)/.test(new Error().stack)) hiddenCoverReads.push('text');
             return ranges.apply(this, args);
           };
           const rect = Element.prototype.getBoundingClientRect;
           Element.prototype.getBoundingClientRect = function (...args) {
             if (this.hasAttribute('data-cover-probe') &&
-                new Error().stack.includes('margin-layout')) hiddenCoverReads.push('rect');
+                /(margin-layout|pin-seating)/.test(new Error().stack)) hiddenCoverReads.push('rect');
             return rect.apply(this, args);
           };
         })()""",

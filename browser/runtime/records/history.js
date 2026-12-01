@@ -72,7 +72,7 @@
  * its caret where the control has one; the record's return leaves focus there and
  * returns only the selection (`returnTo`). A draft's box stays the record's: its return
  * reopens the box and puts the user in it, and the handoff's restore, which runs after,
- * moves the caret to where the handoff has it (features/version.js, `restoreEditingContinuity`).
+ * moves the caret to where the handoff has it (features/version-continuity.js, `restoreEditingContinuity`).
  * The two aren't one rule because that restore declines once another tab has rewritten
  * the draft, while the record's return, which doesn't check the draft, still puts the
  * user in the box, with the caret where the record had it. The record's thread opens where the user stands, moving
@@ -190,12 +190,12 @@ import {
   pageDocument,
   pageWords,
   passageIn,
-  pointAt,
   readingHolding,
   runReading,
   segmentsIn,
   spanIn,
 } from "../readings/passages.js";
+import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./drafts.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -379,7 +379,7 @@ const unnamed =                          (part   , open                   )    =
 // block's words for a caret or a run of spaces (readings/anchor-resolution.js, `anchorForRange`),
 // found again by its words in whatever revision draws them; and each of its ends, anchor
 // end first, as how far it stands from that passage's start in the reading of the page
-// that holds it (readings/passages.js, `spanIn`, `pointAt`). The quote alone can't hold the ends:
+// that holds it (readings/passages.js, `spanIn`; readings/segment-text.js, `pointAt`). The quote alone can't hold the ends:
 // it trims the spaces at its edges and holds no caret, so a caret before a space came
 // back after it. Words selected in Leaf's own interface are no passage of the page.
 function readSelection()                           {
@@ -473,7 +473,7 @@ function readingIndex(reading             , node      , offset        ) {
 // handoff puts focus back on a control of the page's own itself (`returnsFocus`
 // false), focus and its caret are the handoff's, so the return leaves focus where the
 // handoff put it and returns the selection only where no caret is the selection
-// (features/version.js, `installArrival`).
+// (features/version-continuity.js, `installArrival`).
 async function returnTo(
   record             ,
   intent                                     ,
@@ -725,10 +725,10 @@ let draftReturn
 // handoff of a reload Leaf asked for writes the record it owes, rather than a reading
 // of the page it is still putting back (`owes`, `readRecord`), the step that leaves the
 // entry among them, and the document hands on the handoff such a reload brought as it
-// came (features/version.js, `installArrival`). It settles once every piece of work it runs has
+// came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
 // a navigation finds it to abort until the last has run, and keys held for it wait
-// until then (`settled`, features/version.js `installArrival`).
+// until then (`settled`, features/version-continuity.js `installArrival`).
 let restoring                     = null;
 function beginRestoration(
   record                    ,
@@ -792,7 +792,7 @@ export function beginArrival(navigation                 = readNavigationKind()) 
 export const pendingRestoration = () => restoring;
 
 // The document's arrival run as one operation: `land`, the handoff's own landing
-// (features/version.js, `installArrival`), returning to the record where it calls for it
+// (features/version-continuity.js, `installArrival`), returning to the record where it calls for it
 // (`returnToRecord`), then settled.
 export const arrive = (
   restoration             ,

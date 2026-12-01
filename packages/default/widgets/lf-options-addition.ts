@@ -16,6 +16,7 @@ import {
   wireInput,
 } from "/runtime/widget-api.js";
 import { RecordAction } from "/runtime/widget-services.js";
+import type { WidgetState } from "/runtime/effect-widget.js";
 import { offer } from "/runtime/lib/controls.js";
 import {
   inlineMarkdownFragment,
@@ -40,11 +41,7 @@ type RecordActionFn = (args: {
 }) => Effect.Effect<"admitted" | "refused" | "unrecorded">;
 
 const available = (host: Element, verb: string) =>
-  Boolean(
-    (host as { state?: Record<string, { available?: unknown } | undefined> }).state?.[
-      verb
-    ]?.available,
-  );
+  Boolean((host as { state?: WidgetState }).state?.[verb]?.available);
 
 class OptionAddition {
   host: HTMLElement;

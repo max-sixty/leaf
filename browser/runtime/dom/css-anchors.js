@@ -26,6 +26,11 @@
  * toolbar's presses. The comment box and the thread card stay over them (floating.js),
  * since they are where the user is writing.
  *
+ * The maintainer approved the user-visible sticky-header clipping behavior
+ * (`headerLevels`, `cutFrames`) that passes margin rows and Copy under sticky headers
+ * and footers. That approval covers the user-visible outcome, not the implementation; a
+ * simpler design that preserves the same behavior can replace this code.
+ *
  * Rejected: a layer a scroll-driven animation translates, which Chrome can paint a frame
  * before or after the content it carries, so a pin can land off its mark; and a script that measures and places the box again after each scroll,
  * which paints a frame behind it. One browser gap is answered where every inset is
@@ -35,7 +40,7 @@
  * scroll's layout pixels, not the smaller or larger distance the words move on screen
  * (Firefox bug 2055371, which its own transform support still has). So the margin
  * measures and places the rows that scroll carried again at that box's `scrollend`
- * (`scrollMisplacesAnchors`, margin-layout.js), and they stand on their words a frame
+ * (`scrollMisplacesAnchors`, margin-carriers.js), and they stand on their words a frame
  * after it ends. While the scroll runs, the margin's once-a-frame reading of it finds a
  * row whose words have left it and places it again (`subjectMoved`), which in Firefox,
  * whose anchors `anchorBox` measures without their transforms, keeps the row a few

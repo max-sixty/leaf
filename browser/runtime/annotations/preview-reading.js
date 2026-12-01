@@ -66,19 +66,28 @@
    Escape that lets go of the thread; and reading a control off `data-lf-offer` alone, a
    press marker, which left out Leaf's own ranges and selects, since they wear an empty
    one. */
+import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { controlKeys } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { typesText } from "../dom/focus.js";
 import { declarationFor } from "../state/registry.js";
 import { labelWords } from "../lib/words.js";
-import { isElement, labelledBy, overIn, renderedParent } from "../lib/shadow-tree.js";
+import {
+  isElement,
+  isHTML,
+  labelledBy,
+  overIn,
+  renderedParent,
+  under,
+} from "../lib/shadow-tree.js";
 import { actionClass } from "../lib/control-faces.js";
 import { PRESSABLE, titleOf } from "../dom/widget-elements.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { clippedContents, drawsText, placeHolder } from "../dom/geometry.js";
 import { hasArea } from "../dom/rect.js";
 import { linkPreview } from "./place-preview.js";
+
 
 
 
@@ -380,6 +389,7 @@ export const mayPreview = (node         ) =>
 function lines(
   declared                ,
   own                                                                 ,
+  exclude          ,
 )                 {
   const keys = advertisesKeys()
     ? [
@@ -402,7 +412,15 @@ function lines(
     if (line && !(typeof line === "string" && said.includes(line))) said.push(line);
   const [name = null, ...detail] = said;
   const list = declared?.list?.items.length ? declared.list : null;
-  if (!name && !keys.length && !list) return null;
+  const surface =
+    isHTML(declared?.surface) &&
+    declared.surface !== exclude &&
+    declared.surface.hasAttribute("popover") &&
+    declared.surface.isConnected &&
+    nativeModalAdmits(declared.surface)
+      ? declared.surface
+      : null;
+  if (!name && !keys.length && !list && !surface) return null;
   return {
     name,
     keys,
@@ -410,6 +428,7 @@ function lines(
     at: declared?.at ?? null,
     about: declared?.about ?? null,
     excerpt: Boolean(declared?.excerpt),
+    surface,
     list,
     restates: false,
     declared,
@@ -422,14 +441,18 @@ function lines(
 // all its face leaves unsaid, and the keys that press it; a declaration and a `title`
 // add their lines under them. Its `aria-description` is a screen reader's, which often
 // names what its face shows, as a diff row's names its path, so a preview leaves it out.
-function readingOf(node         , route       )                         {
+function readingOf(
+  node         ,
+  route       ,
+  exclude         ,
+)                         {
   if (node.getAttribute("aria-expanded") === "true" || node.matches(PROXY)) return null;
   // A link into the page declares the place it opens, as its own declaration would.
   const declared = declaration(node, route) ?? linkPreview(node);
   if (declared === false) return false;
   const title = titleOf(node);
   if (!(node.matches(CONTROL) && !typesText(node)))
-    return beyondFace(lines(declared ?? null, { title }), () => faceOf(node));
+    return beyondFace(lines(declared ?? null, { title }, exclude), () => faceOf(node));
   // A control holding more than a face, as a card a link wraps, is content that says
   // what it holds, so only a name its markup gives can preview over it.
   const face = controlFace(node);
@@ -447,7 +470,7 @@ function readingOf(node         , route       )                         {
   const titled =
     title && !` ${wordsOf(name)} `.includes(` ${wordsOf(title)} `) ? title : null;
   if (!declared && !unsaid && !keys.length && !titled) return null;
-  const reading = lines(declared ?? null, { name, keys, title: titled });
+  const reading = lines(declared ?? null, { name, keys, title: titled }, exclude);
   // Made of the control's own name and keys alone, it says what a screen reader already
   // hears from them.
   if (reading) reading.restates = !declared && !titled;
@@ -465,7 +488,7 @@ function readingOf(node         , route       )                         {
 // is then where the rest is read. A reading standing by a part of its target (`at`), as a
 // chart's point, is about that part, so the face's other words don't speak for it.
 function beyondFace(reading                , read                   )                 {
-  if (!reading || reading.at || reading.list) return reading;
+  if (!reading || reading.at || reading.list || reading.surface) return reading;
   const face = read();
   if (!face) return reading;
   const chips = `\n${face.chips.join("\n")}\n`;
@@ -482,10 +505,11 @@ function beyondFace(reading                , read                   )           
 export function candidate(
   path                       ,
   exclude         ,
+  surface                 = null,
 )                 {
   for (const node of path) {
     if (!isElement(node)) continue;
-    if (node === exclude) return null;
+    if (node === exclude || (surface && under(node, surface))) return null;
     if (mayPreview(node)) return node;
   }
   return null;
@@ -509,11 +533,13 @@ function readOutward(
   node         ,
   route       ,
   exclude         ,
+  surface                ,
 )                                               {
+  if (surface && under(node, surface)) return null;
   for (let at = node                  ; at; at = renderedParent(at)) {
-    if (at === exclude) return null;
+    if (at === exclude || at === surface) return null;
     if (!mayPreview(at)) continue;
-    const reading = readingOf(at, route);
+    const reading = readingOf(at, route, exclude);
     if (reading === false) return null;
     if (reading) return { target: at, reading };
   }
@@ -526,9 +552,12 @@ export function readFrom(
   route       ,
   read             ,
   exclude         ,
+  surface                 = null,
 )                                                               {
   if (!(from instanceof Range)) {
-    const outward = from.isConnected ? readOutward(from, route, exclude) : null;
+    const outward = from.isConnected
+      ? readOutward(from, route, exclude, surface)
+      : null;
     return outward && { ...outward, holder: outward.target };
   }
   const holder = placeHolder(from);
@@ -538,6 +567,6 @@ export function readFrom(
   } catch (error) {
     reportError(error);
   }
-  const reading = declared ? lines(declared, {}) : null;
+  const reading = declared ? lines(declared, {}, exclude) : null;
   return holder && reading ? { target: from, holder, reading } : null;
 }

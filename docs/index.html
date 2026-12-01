@@ -4,7 +4,7 @@
     <title>leaf · generative UI for agents</title>
     <meta
       name="description"
-      content="Generative UI for Claude Code and Codex. Review plans, make decisions, and follow live work in a page your agent can revise."
+      content="Generative UI for Claude Code, Codex, and Antigravity. Review plans, make decisions, and follow live work in a page your agent can revise."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -189,12 +189,19 @@
             ><code class="language-bash">codex plugin marketplace add max-sixty/leaf
 codex plugin add leaf@leaf</code></pre>
           </div>
+          <div>
+            <h3>Antigravity</h3>
+            <pre
+              id="antigravity-install"
+            ><code class="language-bash">agy plugin install https://github.com/max-sixty/leaf</code></pre>
+          </div>
         </div>
         <p id="first-invocation">
           The browser runtime is ready to use; neither Leaf nor custom packages need a
           browser build or an npm command. Then ask your agent: “Use Leaf to write a
           plan for these changes” or “Use Leaf to make a dashboard showing the release
-          steps.”
+          steps.” See <a href="/how-it-works/#harnesses">harness support</a> for what
+          each harness provides.
         </p>
       </section>
 

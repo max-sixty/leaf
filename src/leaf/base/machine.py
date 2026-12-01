@@ -187,8 +187,8 @@ def caller_exited() -> Callable[[], bool]:
     """Whether the process that ran this one has exited: a reading taken now and
     repeated by calling the result.
 
-    The caller is this process's parent, or, where Leaf runs under the `uv run`
-    that `bin/leaf` execs, that uv's parent. uv waits on the command it runs, so
+    The caller is this process's parent, or, where Leaf runs under `uv run`,
+    that uv's parent. uv waits on the command it runs, so
     it outlives a caller that dies, and this process's own parent never changes.
 
     The reading watches parent pids rather than the caller's pid. A process's

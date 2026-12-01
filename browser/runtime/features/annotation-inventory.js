@@ -63,7 +63,10 @@ import {
 import { agentSays, leafSays } from "../base/voice.js";
 import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { obligationPlace } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  readObligations as readPageObligations,
+} from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -74,6 +77,7 @@ import {
   toggleChangeCard,
 } from "./version.js";
 import { inChrome } from "../base/ui-marks.js";
+import { scrollToElement } from "./anchor-travel.js";
 
 
 
@@ -84,7 +88,6 @@ import {
 
 
 } from "../records/thread/placement.js";
-
 
 
 
@@ -108,7 +111,6 @@ const inProgress = readPart(
       ),
     ),
 );
-
 
 
 
@@ -166,15 +168,13 @@ export const annotationSelection = (root              ) => ({
 });
 
 export function createAnnotationInventory({
-  readObligations,
+  readObligations = readPageObligations,
   placedAt = placedThread,
   savedAt = savedDraftPlace,
   openThread,
   goToObligation,
-  scrollToElement,
   resumeDraft,
 }
-
 
 
 
@@ -781,8 +781,7 @@ export function createAnnotationInventory({
         }),
         workflowReceipt: receipt,
         ...(face.context ? { context: face.context } : {}),
-        activate: () =>
-          revealTarget(target, `${face.word.text}: ${account}`, scrollToElement),
+        activate: () => revealTarget(target, `${face.word.text}: ${account}`),
       });
     }
 
@@ -809,7 +808,6 @@ export function createAnnotationInventory({
           revealTarget(
             target,
             `${face.label}: ${addressableLabel(target) || addressableWord(target)}`,
-            scrollToElement,
           ),
       });
     }
@@ -856,11 +854,7 @@ export function createAnnotationInventory({
         change,
         activate: () => {
           const said = toggleChangeCard(change);
-          revealTarget(
-            target,
-            said ? `${account} · ${said}` : account,
-            scrollToElement,
-          );
+          revealTarget(target, said ? `${account} · ${said}` : account);
         },
       });
     });
@@ -903,7 +897,7 @@ export function createAnnotationInventory({
         context: line
           ? [leafSays(`Checked in ${ago(line.ts)} · `), agentSays(title)]
           : null,
-        activate: () => revealTarget(target, account, scrollToElement),
+        activate: () => revealTarget(target, account),
       });
     }
 
@@ -1001,11 +995,7 @@ export function createAnnotationInventory({
     return entries;
   }
 
-  function revealTarget(
-    target                ,
-    account        ,
-    scrollToElement                 ,
-  ) {
+  function revealTarget(target                , account        ) {
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
     // The account goes to the bottom notice rather than to the live region alone:

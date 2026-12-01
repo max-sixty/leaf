@@ -130,6 +130,7 @@ import {
   currentLocationIn,
 } from "../../dom/focus.js";
 import { focusByKey, focusKey } from "../../records/carry.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 
 import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
@@ -231,7 +232,6 @@ export function createMarginProjection({
   pageMapDialogContains,
   renderMarginThread,
   marksFor,
-  scrollToElement,
   openInPanel,
 }
 
@@ -273,7 +273,6 @@ export function createMarginProjection({
   const card = createThreadPreview({
     inventory,
     renderMarginThread,
-    scrollToElement,
     openPageThread,
     openInPanel,
     onClose: closedPreview,

@@ -244,13 +244,14 @@ def start_holds(start: dict, present: dict, *, ended: datetime | None) -> bool:
 def in_hand(obligation: dict, state: dict) -> bool:
     """Whether a start of the claimant's session holds this update now
     (`start_holds`, `tasks.take_in_hand`): one covering it (`workflows.handed_over`,
-    `started_by`), written since its pickup.
+    `started_by`), written since its pickup, against `state["turn_ended"]`
+    (`WorkState.turn.ended`).
 
     Read from the covering starts rather than the update's own standing, which follows
     the one input a start names: a thread's one reply answers every input it holds,
     so a start on an earlier input there covers the newest that carries the answer."""
     delivered = obligation["delivery_seq"] or obligation["seq"]
-    ended = _moment(state["turn_closed"])
+    ended = state["turn_ended"]
     return any(
         start["session"] == state["claim_session"]
         and start["seq"] >= delivered

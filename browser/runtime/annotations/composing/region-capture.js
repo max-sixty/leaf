@@ -25,7 +25,6 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 export function createRegionCapture({
   refreshCrosshair,
-  parent,
   visibleTargets,
   openComposerWithMedia,
 }
@@ -140,7 +139,6 @@ export function createRegionCapture({
         const { createRegionSelector } = await import("./region-selector.js");
         if (cancelled || !intent()) return;
         selector = createRegionSelector({
-          parent,
           visibleTargets,
           openComposerWithMedia,
         });

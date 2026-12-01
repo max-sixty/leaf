@@ -19,9 +19,6 @@ import "/runtime/records/thread/landing.js";
 applicationState.setPhase("ready");
 const { wireInput } = createCompositionInputs({
   inputHint: () => null,
-  uploadMedia: () => {
-    throw new Error("No upload in this test");
-  },
 });
 
 // A reading whose undo list holds `attempts`, newest first, each the user's to take

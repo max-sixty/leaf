@@ -21,10 +21,8 @@ const obligation = (id) => ({
 const inventoryOf = (user = []) =>
   createAnnotationInventory({
     readObligations: () => ({ all: user, user }),
-    placedAt: () => null,
     openThread() {},
     goToObligation() {},
-    scrollToElement() {},
   });
 
 const entryFor = (entries, id) => entries.find((entry) => entry.targetId === id);
@@ -123,7 +121,6 @@ test("a quoted passage is keyed once while its target's words are unchanged", ()
     placedAt: () => placement,
     openThread() {},
     goToObligation() {},
-    scrollToElement() {},
   });
   const { matches } = Element.prototype;
   let asked = 0;
@@ -217,7 +214,6 @@ test("a part's thread is at its picture where focus there stands on the part", (
     }),
     openThread() {},
     goToObligation() {},
-    scrollToElement() {},
   });
   try {
     assert.deepEqual(inventory.threadIdsAt(plot), ["whole"]);
@@ -326,7 +322,6 @@ test("each part of a picture threads are about stands its own entry, named and m
         : placed(anchors[id]),
     openThread() {},
     goToObligation() {},
-    scrollToElement() {},
   });
   try {
     const entries = inventory.collect();
@@ -367,12 +362,10 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   saveDraft(context, "Why here?", { anchor });
   const inventory = createAnnotationInventory({
     readObligations: () => ({ all: [], user: [] }),
-    placedAt: () => null,
     savedAt: (/** @type {string} */ saved) =>
       saved === context ? placed(anchor) : null,
     openThread() {},
     goToObligation() {},
-    scrollToElement() {},
   });
   try {
     const [entry] = inventory.collect();

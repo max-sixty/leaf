@@ -28,8 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or a sheet it adopts into the
-     root.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text
+     compiled once per tag and adopted into each instance's shadow root before first
+     paint).
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -309,22 +310,30 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit } from "./lib/effect-helpers.js";
+import { afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices, type LeafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
+import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
+export type { WidgetState };
+
+const isWidgetState = (value: unknown): value is WidgetState =>
+  value !== null && typeof value === "object";
+
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
-export const widgetProps = { state: Schema.optional(Schema.Unknown) };
+export const widgetProps = {
+  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+};
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (readings/effect-root.ts).
@@ -341,6 +350,7 @@ type Inputs<Props> = Props extends unknown
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
+  styles?: string;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -929,12 +939,17 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
-    Props,
-    Model,
-    Msg
-  >
+  ...[
+    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+  ]: Options<Props, Model, Msg>
 ) {
+  if (styles !== undefined && !shadow)
+    throw new TypeError("defineWidget: styles requires shadow: true");
+  let sheet: CSSStyleSheet | undefined;
+  if (styles !== undefined) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(styles);
+  }
   type InputResult =
     | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
     | { readonly ok: false; readonly error: unknown };
@@ -1015,7 +1030,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           },
         });
     }
-    #state: unknown = undefined;
+    #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended: Model | undefined = undefined;
@@ -1034,7 +1049,10 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) {
+        const root = this.attachShadow({ mode: "open" });
+        if (sheet) root.adoptedStyleSheets = [sheet];
+      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1074,7 +1092,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     get state() {
       return this.#state;
     }
-    set state(value) {
+    set state(value: WidgetState | undefined) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       const phase = this.#phase;

@@ -40,10 +40,11 @@ which `getElementById` misses, and names nothing inside a member a decision has 
 (`retired-when`, `package-data.md`).
 
 Leaf's floating panel, its dialogs and the margin's rows stand inside an element of
-class `lf-chrome`, and so does a widget in a reply the panel shows. The library's
-[`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js) answers whether a node
-stands inside such an element across shadow boundaries. A widget that acts on the
-document around it, as a contents list does, reads it with
+class `lf-chrome`, and so does a widget in a reply the panel shows. To test whether a
+node stands inside Leaf's chrome across shadow boundaries without reading chrome
+internals, call `closestAcross(node, ".lf-chrome")` from the library's
+[`shadow-tree.js`](../../../browser/runtime/lib/shadow-tree.js). A widget that acts on
+the document around it, as a contents list does, reads it with
 `node.closest("[data-lf-views] > *, main")`: the view member holding the node
 (`views`, `module-authoring.md`), whose holder Leaf marks `data-lf-views`, else the
 `main` holding it, else null.

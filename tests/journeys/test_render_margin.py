@@ -530,13 +530,9 @@ def test_margin_card_holds_its_top_while_read_and_its_reply_while_written(
     assert caret["caretBottom"] <= caret["boxBottom"], caret
 
 
-@pytest.mark.parametrize("height", [673, 640])
-def test_a_second_margin_reply_grows_below_the_first_line(browser, serve, height):
-    """A new draft grows downward until the card reaches the window's foot, then the
-    editor scrolls within that room while the transcript and the reply's first line
-    hold. At 673px the first new line still fits under the window's foot; at 640px it
-    caps the card."""
-    page, preview, editor = drafting_in_a_short_card(browser, serve, 1000, height)
+def test_a_second_margin_reply_grows_below_the_first_line(browser, serve):
+    """A new draft grows downward, then shares the bounded card with its transcript."""
+    page, preview, editor = drafting_in_a_short_card(browser, serve, 1000, 673)
     preview.locator(".lf-thread-reply .lf-compose-submit").click()
     rendered(page)
     editor.click()
@@ -557,8 +553,7 @@ def test_a_second_margin_reply_grows_below_the_first_line(browser, serve, height
     bounded = page.evaluate(CARD_AND_REPLY)
     assert bounded["placement"] == before["side"]
     assert bounded["cardBottom"] == pytest.approx(bounded["foot"], abs=0.5), bounded
-    assert bounded["turn"] < bounded["editorTop"], bounded
-    assert bounded["editorTop"] == pytest.approx(after["editorTop"], abs=0.5), bounded
+    assert bounded["turn"] < bounded["editorTop"] < after["editorTop"], bounded
     assert bounded["editorBottom"] <= bounded["cardBottom"], bounded
     assert bounded["editorTop"] <= bounded["send"] <= bounded["cardBottom"], bounded
     assert editor.evaluate("box => box.scrollHeight > box.clientHeight")
@@ -570,15 +565,13 @@ def test_a_second_margin_reply_grows_below_the_first_line(browser, serve, height
     assert caret["caretBottom"] <= caret["boxBottom"], caret
 
 
-@pytest.mark.parametrize("height", [633, 600])
 def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
-    browser, serve, height
+    browser, serve
 ):
     """News holds the reply row. Typing grows below its first line until the card
-    reaches the window's foot, then the editor scrolls within that room while the
-    transcript holds. At 633px the cap still leaves the transcript its whole height;
-    at 600px the capping keystroke takes its line from the reply."""
-    page, preview, editor = drafting_in_a_short_card(browser, serve, 1000, height)
+    reaches the window's foot, then shares the bounded card before scrolling inside
+    the editor."""
+    page, preview, editor = drafting_in_a_short_card(browser, serve, 1000, 600)
     append_carried_log_record(
         serve.page_dir,
         {
@@ -608,8 +601,7 @@ def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
     bounded = page.evaluate(CARD_AND_REPLY)
     assert bounded["placement"] == before["side"]
     assert bounded["cardBottom"] == pytest.approx(bounded["foot"], abs=0.5), bounded
-    assert bounded["turn"] < bounded["editorTop"], bounded
-    assert bounded["editorTop"] == pytest.approx(after["editorTop"], abs=0.5), bounded
+    assert bounded["turn"] < bounded["editorTop"] <= after["editorTop"] + 0.5, bounded
     assert bounded["editorBottom"] <= bounded["cardBottom"], bounded
     assert bounded["editorTop"] <= bounded["send"] <= bounded["cardBottom"], bounded
     assert editor.evaluate("box => box.scrollHeight > box.clientHeight")

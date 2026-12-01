@@ -55,8 +55,20 @@ def test_resident_flat_claim_updates_preserve_session_discovery(page_dir):
     assert canonical.is_file() and not canonical.is_symlink()
     assert prior_locator.is_symlink()
     with PageTransaction(page) as transaction:
-        transaction.note_messaged("idle-turn-ending")
-    assert claim_records("prior")[0]["messaged_ending"] == "idle-turn-ending"
+        transaction.update_wake(
+            lambda _cur: {
+                "ending": "idle-turn-ending",
+                "state": "nudged",
+                "attempts": 0,
+                "retry_at": None,
+            }
+        )
+    assert claim_records("prior")[0]["wake"] == {
+        "ending": "idle-turn-ending",
+        "state": "nudged",
+        "attempts": 0,
+        "retry_at": None,
+    }
     assert prior_locator.is_symlink()
     record_claim(page, id="successor")
     # A delayed old alias is only a locator, never successor ownership in prior.

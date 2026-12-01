@@ -101,7 +101,7 @@
    opens where a route to it opens it.
 
    Taking back what the user wrote puts it to draft rather than discarding it, since no
-   redo brings it back (`writtenIn`; records/drafts.js, `giveBackWords`): a comment's words, and
+   redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a comment's words, and
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
    reply box, and a rewrite's to the message's rewrite, and Resume writing goes to them.
    A comment whose thread goes with it brings the words of that thread's reply box
@@ -113,7 +113,7 @@
    comment does (`keepRefusedWords`), which carried it under whatever was sent from
    that box next.
 
-   A box's Discard or Escape throws its changed words away (records/drafts.js, `discardDraft`),
+   A box's Discard or Escape throws its changed words away (records/draft-delivery.js, `discardDraft`),
    a gesture of the user's that never reaches the log, so this page keeps it, the
    latest only, until the document reloads (`keepDiscard`). ⌘Z takes it back while it
    is the user's newest gesture: while every other gesture the page can take back was
@@ -148,6 +148,7 @@ import { placeBox, placeHolder } from "../dom/geometry.js";
 import { seenLanded } from "../readings/scroll-containers.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
+import { threadDestination } from "./thread/placement.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
 import {
   drawnThreadId,
@@ -163,13 +164,12 @@ import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
   commentDraft,
-  giveBackWords,
-  keepDiscardsWith,
   PAGE_DRAFT,
   replyContext,
   rewriteContext,
   threadDraft,
 } from "./drafts.js";
+import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -177,7 +177,8 @@ import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
 import { signal } from "/vendor/signals-core.js";
 import type { CompleteUnion, EventMap, ServedGesture } from "../../types/contract.js";
-import type { Discarded, DraftRoute } from "./drafts.js";
+import type { Discarded } from "./draft-delivery.js";
+import type { DraftRoute } from "./draft-editors.js";
 import type { createThreadDestinations } from "./thread/destination.js";
 import type { Anchor, Event, Message } from "../../types/domain.js";
 import type { createCommandDispatch, UndoCandidate } from "./pending/dispatch.js";
@@ -396,7 +397,6 @@ export function createUndo({
   stateApplying,
   unaccountedGesture,
   openThread,
-  threadPlace,
   arrive,
   resumeDraft,
 }: {
@@ -404,7 +404,6 @@ export function createUndo({
   stateApplying: () => boolean;
   unaccountedGesture: () => boolean;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  threadPlace: (id: string) => Element | Range | null;
   arrive: Arrive;
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;
 }) {
@@ -562,7 +561,9 @@ export function createUndo({
   ];
   const inView = (place: UndoPlace) =>
     [
-      ...(place.thread ? [threadPlace(place.thread), ...drawingsOf(place.thread)] : []),
+      ...(place.thread
+        ? [threadDestination(place.thread), ...drawingsOf(place.thread)]
+        : []),
       ...place.nodes,
     ].some(seen);
 
@@ -675,7 +676,7 @@ export function createUndo({
     return answer;
   }
   // Take a discard back: its words go back to their draft as a withdrawn message's do
-  // (records/drafts.js, `giveBackWords`), and the user is put in their box where Resume writing
+  // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing
   // opens it, which is tinted once they stand in it. The box is the discard's place, so
   // the route travels where it stood out of view, as for any undo.
   async function takeDiscard(held: Discard) {

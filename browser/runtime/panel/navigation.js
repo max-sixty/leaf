@@ -1,8 +1,13 @@
-/* Reading movement: walks, scrolling, and aligning the current item without travel.
+/* Compiled from navigation.ts by build/typescript.mjs; edit that file. */ /* Reading movement: walks, scrolling, and aligning the current item without travel.
  * Alignment reads the browser's current selection/focus and the owning reading region;
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
-import { cycledRow, savedReadingSettled } from "../dom/keyboard/bindings.js";
+import {
+  cycledRow,
+  savedReadingSettled,
+
+
+} from "../dom/keyboard/bindings.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
@@ -17,7 +22,13 @@ import {
   scrollLimit,
   stopGlide,
 } from "../dom/scrolling.js";
-import { landingBand, layoutWindow, shownBox, shownRect } from "../dom/geometry.js";
+import {
+  landingBand,
+  layoutWindow,
+  shownBox,
+  shownRect,
+
+} from "../dom/geometry.js";
 import { hasArea, intersect } from "../dom/rect.js";
 import {
   chooseReadingRegion,
@@ -38,6 +49,7 @@ import {
   heldPagePlace,
   placeOf,
   stepFrom,
+
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
 import {
@@ -45,6 +57,7 @@ import {
   draftAnchor,
   draftsReading,
   standsOnDraft,
+
 } from "../records/drafts.js";
 import { pageSelection } from "../annotations/composing/capture.js";
 import { blockAt, inPage, layoutBox } from "../readings/passages.js";
@@ -73,13 +86,21 @@ import {
 } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { notice } from "../transport/notifications.js";
-import { listWalkPosition } from "../records/walk-position.js";
+import { listWalkPosition,                   } from "../records/walk-position.js";
 
-/** @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
- * @typedef {ReturnType<typeof import("../records/drafts.js").createWritingResume>["showDraft"]} ShowDraft
- * @typedef {import("../dom/keyboard/bindings.js").Step} Step
- * @typedef {{keys: string[], placeOf: (key: string) => Element | null, drafts: Map<string, import("../../types/domain.js").Anchor>}} Stops
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The walk's stops, in the page's order (records/thread/placement.js, `threadPlace`): each
 // thread that stands open or holds the user's unsent words, by its id, and each comment
@@ -90,14 +111,10 @@ import { listWalkPosition } from "../records/walk-position.js";
 // after every placed stop, as a general thread does. Read from the models rather than
 // from any surface that draws them, so every route into the walk steps through the
 // same list.
-/** @returns {Stops} */
-function walkStops() {
-  /** @type {Map<string, Element | null>} */
-  const places = new Map();
-  /** @type {Stops["drafts"]} */
-  const drafts = new Map();
-  /** @type {Set<string>} */
-  const drafted = new Set();
+function walkStops()        {
+  const places = new Map                        ();
+  const drafts                  = new Map();
+  const drafted = new Set        ();
   for (const draft of draftsReading()) {
     const anchor = draftAnchor(draft);
     const thread = anchor ? null : threadNamed(draft.name);
@@ -109,8 +126,7 @@ function walkStops() {
       places.set(thread.id, resolveThreadPlace(thread));
   for (const [context, anchor] of drafts)
     places.set(context, threadPlace({ id: context, anchor }, savedDraftPlace));
-  /** @param {string} key */
-  const placeOf = (key) => places.get(key) ?? null;
+  const placeOf = (key        ) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
 }
 
@@ -119,8 +135,7 @@ function walkStops() {
 // thread, not on it (records/current-target.js, `walkOrigin`). A comment's is the one whose
 // box the user stands on (records/drafts.js, `standsOnDraft`), as the walk's arrival leaves
 // them; in its editor, a walk key is a letter of the comment.
-/** @param {Stops} stops @param {import("../records/current-target.js").WalkOrigin | null} origin */
-function currentStop({ keys, drafts }, origin) {
+function currentStop({ keys, drafts }       , origin                   ) {
   for (const context of drafts.keys()) if (standsOnDraft(context)) return context;
   if (origin?.kind !== "current-location") return null;
   const id = drawnThreadId(threadIn(origin.node));
@@ -130,8 +145,7 @@ function currentStop({ keys, drafts }, origin) {
 // What a position names its list: by its stops' noun where they are all of one kind,
 // "Thread 2 of 5" or "Draft 1 of 2", and by both kinds where it holds threads and
 // drafts, "2 of 5 threads and drafts" (records/walk-position.js, `beginWalk`).
-/** @param {Stops} stops */
-const listNames = ({ keys, drafts }) =>
+const listNames = ({ keys, drafts }       ) =>
   !drafts.size
     ? { noun: "Thread", qualifier: "" }
     : drafts.size === keys.length
@@ -146,9 +160,11 @@ const listNames = ({ keys, drafts }) =>
 // It answers whether the user arrived, once the thread stands open. `intent` is the
 // press's, retained before any wait the caller made: newer input cancels the arrival,
 // and the walk then says nothing about a thread the user is not at.
-/** @param {string} id @param {Pick<ThreadDestinations, "openPageThread">} destinations
- * @param {ReturnType<typeof retainUserIntent>} intent */
-async function arriveAtThread(id, { openPageThread }, intent) {
+async function arriveAtThread(
+  id        ,
+  { openPageThread }                                            ,
+  intent                                     ,
+) {
   return Boolean(await openPageThread(id, { part: "thread", intent }));
 }
 
@@ -171,8 +187,16 @@ const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
 // be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). On the
 // only stop, the walk stays and says `1 of 1`. A press while the last press is still
 // arriving steps on from that stop (`stepWalk`, records/current-target.js).
-/** @param {Step} dir @param {{destinations: ThreadDestinations, showDraft: ShowDraft}} dependencies */
-function stepThread(dir, { destinations, showDraft }) {
+function stepThread(
+  dir      ,
+  {
+    destinations,
+    showDraft,
+  }
+
+
+   ,
+) {
   const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
@@ -180,8 +204,7 @@ function stepThread(dir, { destinations, showDraft }) {
     return;
   }
   const { noun, qualifier } = listNames(stops);
-  /** @returns {import("../records/walk-position.js").WalkPosition | null} */
-  const position = () => {
+  const position = ()                      => {
     const now = walkStops();
     return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
@@ -228,8 +251,7 @@ function stepThread(dir, { destinations, showDraft }) {
 // moves only the thread scroller and keeps the card's focus. Native scroll placement
 // reads the list's declared scroll-padding, its focus-ring room, from the same authority
 // the t/T walk uses.
-/** @param {Element | null} thread @param {ScrollLogicalPosition} edge */
-export function placeThreadEdge(thread, edge) {
+export function placeThreadEdge(thread                , edge                       ) {
   scrollIntoView(thread, { behavior: scrollBehavior(), block: edge });
 }
 
@@ -294,16 +316,14 @@ export function placeThreadEdge(thread, edge) {
 // The step a press would take is a reading of its own (`readingStepAt`), so Go-to can
 // show where `g g` and `g G` go before the user presses them; the press takes the step
 // that reading finds.
-/** @param {Element} box @param {import("../dom/geometry.js").ClipCache} clips */
-const readingStep = (box, clips) => {
+const readingStep = (box         , clips           ) => {
   const shown = shownRect(box, clips);
   const band = shown && landingBand(box);
   if (!shown || !band) return null;
   const { top, bottom } = intersect(shown, band, { y: true });
   return bottom > top ? { box, shown, height: bottom - top } : null;
 };
-/** @param {ReturnType<typeof userReadingRegion>} region */
-const stepStart = (region) => {
+const stepStart = (region                                      ) => {
   const at = focused();
   if (region && under(at, region.host) && !under(at, region.body)) {
     const containing = scrollersOf(at).next().value;
@@ -318,24 +338,20 @@ const stepStart = (region) => {
   return effectiveScroller(region);
 };
 // Whether a box has room the way a step goes, from where it is headed.
-/** @param {Element} box @param {number} amount */
-const takesStep = (box, amount) => {
+const takesStep = (box         , amount        ) => {
   const goal = scrollGoal(box);
   return amount > 0 ? !atScrollEnd(box, goal) : goal > 0;
 };
 // The area of the box an element shows as (`shownBox`, the box `shownRect` clips) within
 // `view`, in whole pixels as the ranking counts it, or 0 where none of it is there.
-/** @param {Element} element @param {import("../base/box.js").Box} view */
-const areaWithin = (element, view) => {
+const areaWithin = (element         , view     ) => {
   const within = intersect(shownBox(element), view);
   return hasArea(within)
     ? Math.round(within.right - within.left) * Math.round(within.bottom - within.top)
     : 0;
 };
-/** @param {number} amount */
-const regionForStep = (amount) => {
-  /** @type {ReturnType<typeof userReadingRegion>} */
-  let most;
+const regionForStep = (amount        ) => {
+  let most                                      ;
   let mostArea = 0;
   let mostRange = 0;
   const view = layoutWindow();
@@ -372,8 +388,7 @@ const mainFits = () => {
   return top >= view.top - SCROLL_SLACK && bottom <= view.bottom + SCROLL_SLACK;
 };
 // Where a step starts, and the region it chooses on the way, if any.
-/** @param {number} amount */
-const stepOrigin = (amount) => {
+const stepOrigin = (amount        ) => {
   const named = userReadingRegion();
   const chosen = chosenReadingRegion();
   if (named && named.id !== chosen?.id) return { from: stepStart(named), choose: null };
@@ -385,23 +400,24 @@ const stepOrigin = (amount) => {
     choose: region && !chosen ? region : null,
   };
 };
-/** @param {number} amount @param {"page" | "pixel"} unit */
-const stepReading = (amount, unit) => {
+const stepReading = (amount        , unit                  ) => {
   const { from, choose } = stepOrigin(amount);
   if (choose) chooseReadingRegion(choose);
   stepAlong(from, amount, unit);
 };
 // The step a press of `amount` would take now: the box it moves and what the window
 // shows of that box (`shown`), or null where it would move nothing.
-/** @param {number} amount */
-export const readingStepAt = (amount) =>
+export const readingStepAt = (amount        ) =>
   chainStep(stepOrigin(amount).from, amount) || null;
 // The step walks the chain from `from` to the first box that shows and can take it, and
 // answers that box's reading step. A box that contains its overscroll, or one an open
 // modal leaves outside, ends the walk with false, as does a box `waits` takes up; a
 // chain spent without either answers null.
-/** @param {Element} from @param {number} amount @param {(box: Element) => boolean} [waits] */
-function chainStep(from, amount, waits = () => false) {
+function chainStep(
+  from         ,
+  amount        ,
+  waits                            = () => false,
+) {
   const clips = new Map();
   for (const box of scrollChainOf(from)) {
     if (!nativeModalAdmits(box) || waits(box)) return false;
@@ -415,8 +431,7 @@ function chainStep(from, amount, waits = () => false) {
 // sample's chain runs on past its document into the containing page, as the wheel's
 // does, so a chain spent passes the step on, and the containing page's navigation takes
 // it up from the frame; outside a sample the notice goes nowhere.
-/** @param {Element} from @param {number} amount @param {"page" | "pixel"} unit */
-function stepAlong(from, amount, unit) {
+function stepAlong(from         , amount        , unit                  ) {
   const step = chainStep(from, amount, (box) =>
     afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
   );
@@ -428,8 +443,13 @@ function stepAlong(from, amount, unit) {
   else if (step === null) sampleNotice({ type: "step", detail: { amount, unit } });
 }
 
-/** @param {{threadDestinations: ThreadDestinations, showDraft: ShowDraft}} dependencies */
-export function createNavigation({ threadDestinations, showDraft }) {
+export function createNavigation({
+  threadDestinations,
+  showDraft,
+}
+
+
+ ) {
   const currentItem = () => {
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
@@ -439,8 +459,8 @@ export function createNavigation({ threadDestinations, showDraft }) {
     const thread = closestAcross(at, THREAD);
     if (thread) return thread;
     const region = readingRegionFor(at) ?? userReadingRegion();
-    /** @param {Node | null | undefined} node */
-    const inReading = (node) => !region || under(node ?? null, region.body);
+    const inReading = (node                         ) =>
+      !region || under(node ?? null, region.body);
     const place = placeOf(at);
     const focusedItem = blockAt(place) ?? place;
     if (
@@ -459,7 +479,6 @@ export function createNavigation({ threadDestinations, showDraft }) {
   };
   // Like page scrolling, alignment stays offered at the edge of its useful range.
   // Resolve the current reading only when invoked, not on every controls repaint.
-  /** @satisfies {import("../dom/keyboard/bindings.js").Command} */
   const alignTop = {
     id: "reading.align.top",
     keys: ["z"],
@@ -478,7 +497,7 @@ export function createNavigation({ threadDestinations, showDraft }) {
         sideways: false,
       });
     },
-  };
+  }                  ;
   const move = stepReading;
 
   // Travel's own page keys.
@@ -571,8 +590,10 @@ export function createNavigation({ threadDestinations, showDraft }) {
 
   // The queue walk's way onto one thread it names by id: the t/T walk's own arrival,
   // whatever list the thread is in.
-  /** @param {string} id @param {string | null} message @returns {Promise<boolean>} */
-  const arriveAtThreadById = (id, message = null) =>
+  const arriveAtThreadById = (
+    id        ,
+    message                = null,
+  )                   =>
     message
       ? threadDestinations
           .openPageThread(message, { part: "message", intent: retainUserIntent() })

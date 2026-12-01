@@ -1,4 +1,4 @@
-/* What the page says between notices about where the keyboard has the user: the Go-to
+/* Compiled from status-context.ts by build/typescript.mjs; edit that file. */ /* What the page says between notices about where the keyboard has the user: the Go-to
  * filter's word while a `g` sequence holds one, a walk's position ("1 of 3 threads")
  * after a list walk, and what the stance the user is in says, its `says` or else its
  * title ("Draw"; dom/keyboard/dispatch.js, `innermostStance`).
@@ -13,23 +13,20 @@
 import { signal } from "/vendor/signals-core.js";
 import { setNoticeContext } from "../../transport/notifications.js";
 import { walkPosition } from "../../records/walk-position.js";
-import { word } from "../../dom/keyboard/bindings.js";
+import { word,            } from "../../dom/keyboard/bindings.js";
 import { innermostStance } from "../../dom/keyboard/dispatch.js";
 
-/** @typedef {NonNullable<ReturnType<typeof walkPosition>>} Walk
- * @typedef {{goTo: string | null, walk: Walk | null, stance: string | null}} StatusContext
- */
-/** @type {StatusContext} */
-const EMPTY = Object.freeze({ goTo: null, walk: null, stance: null });
-const context = signal(EMPTY);
+
+
+
+const EMPTY                = Object.freeze({ goTo: null, walk: null, stance: null });
+const context = signal               (EMPTY);
 export const statusContextReading = () => context.value;
-/** What a stance says of itself: its `says`, or else its title.
- * @param {import("../../dom/keyboard/bindings.js").Scope | null | undefined} scope */
-export const stanceWords = (scope) =>
+/** What a stance says of itself: its `says`, or else its title. */
+export const stanceWords = (scope                          ) =>
   (scope ? word(scope.says ?? scope.title) : null) ?? null;
 
-/** @param {StatusContext} a @param {StatusContext} b */
-const same = (a, b) =>
+const same = (a               , b               ) =>
   a.goTo === b.goTo &&
   a.stance === b.stance &&
   a.walk?.kind === b.walk?.kind &&
@@ -37,11 +34,10 @@ const same = (a, b) =>
   a.walk?.target === b.walk?.target;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
-/** @param {() => string | null} goToStatus */
-export function paintStatusContext(goToStatus) {
+export function paintStatusContext(goToStatus                     ) {
   const position = walkPosition();
   const goTo = goToStatus();
-  const next = Object.freeze({
+  const next                = Object.freeze({
     goTo,
     walk: position ? Object.freeze(position) : null,
     stance: stanceWords(innermostStance()?.scope),

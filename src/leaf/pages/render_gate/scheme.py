@@ -26,12 +26,11 @@ def stand_in_other_leaves(target) -> None:
 
     A page may frame another live Leaf page (validation.md, "Delivery policy"),
     whose faults are its own check's. The gate's browser holds no key for that page,
-    and its server refuses the gate's origin as a framer, so the frame would report
-    a refusal the framing page's author can't fix by editing it. Only a child
-    frame's navigation stands in: a script, stylesheet, image or fetch the page
-    loads from that server is one of the page's own dependencies and reaches the
-    server as it would. A frame of any other address, a mistyped port included,
-    loads and fails as it would."""
+    so the frame would report a refusal the framing page's author can't fix by
+    editing it. Only a child frame's navigation stands in: a script, stylesheet,
+    image or fetch the page loads from that server is one of the page's own
+    dependencies and reaches the server as it would. A frame of any other address,
+    a mistyped port included, loads and fails as it would."""
     origins = sorted(
         {
             page_origin(service["host"], service["port"])

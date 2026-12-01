@@ -1838,11 +1838,14 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         # And the outer group's own marks are unaffected by the group standing inside one of
         # its options: the mark on #out-drill is the outer question's, not the inner one's.
         assert (
-            page.locator("#out-drill > [data-lf-form] > .lf-pick").evaluate(corner)
+            page.locator("#out-drill > div > [data-lf-form] > .lf-pick").evaluate(
+                corner
+            )
             < 0.5
         )
         assert (
-            page.locator("#out-keys > [data-lf-form] > .lf-pick").evaluate(corner) < 0.5
+            page.locator("#out-keys > div > [data-lf-form] > .lf-pick").evaluate(corner)
+            < 0.5
         )
 
     with subtests.test("a nested obligation's commands belong only to it"):
@@ -1857,12 +1860,14 @@ def test_a_nested_obligation_keeps_its_own_arity_and_commands(browser, serve, su
         page.keyboard.press("m")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
-            "#outer > lf-option > [data-lf-form] > .lf-key-badge"
+            "#outer > lf-option > div > [data-lf-form] > .lf-key-badge"
         )
         expect(outer_hints).to_have_text(["1", "2"])
         expect(outer_hints.first).to_be_visible()
         expect(
-            page.locator("#inner > lf-option > [data-lf-form] > .lf-key-badge").first
+            page.locator(
+                "#inner > lf-option > div > [data-lf-form] > .lf-key-badge"
+            ).first
         ).to_be_hidden()
         page.keyboard.press("2")
         expect(page.locator("#out-keys")).to_have_attribute("selected", "")

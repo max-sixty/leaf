@@ -545,12 +545,20 @@ def open_thread(page: Page, key: str) -> None:
 
 def floating_thread(page: Page) -> None:
     """The floating panel with a thread opened from Threads by a user who chose the panel
-    for threads: the thread's title over its view, and under it, on the row, the way
-    back, Show on page, Resolve and Close."""
+    for threads: the thread's title over its view, and in its head the way back, Show on
+    page, Expand, Resolve and Close."""
     choose_threads_in_panel(page)
     go_to_threads(page)
     page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]').click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
+
+
+def floating_thread_expanded(page: Page) -> None:
+    """The floating panel with a thread widened from its head's Expand button, keeping an
+    empty reply box one line tall."""
+    floating_thread(page)
+    page.locator(".lf-fp-head-expand").click()
+    expect(page.locator(f"{PANEL}[data-lf-expanded]")).to_be_visible()
 
 
 def detached_thread(page: Page) -> None:
@@ -1060,7 +1068,7 @@ def rewritten_quote_card(page: Page) -> None:
 
 def thread_by_marker(page: Page) -> None:
     """The plan's stop thread, opened by a press on its marker: a margin card on a
-    window with room for the rail, the floating panel's view of it on a phone."""
+    window wider than 640px, the floating panel's view of it on a phone."""
     marker = page.locator('[data-lf-margin-for="plan-stop"] .lf-margin-marker')
     marker.evaluate("m => scrollBy(0, m.getBoundingClientRect().top - innerHeight / 3)")
     settle(page)
@@ -1669,8 +1677,9 @@ def panel_resolved(page: Page) -> None:
 
 
 def panel_resolved_thread(page: Page) -> None:
-    """A resolved thread open in the floating panel: recessed settled surface, softened
-    ink, idiomatic settled tick, and Reply to reopen… at rest."""
+    """A resolved thread open in the floating panel: untouched header and bottom bar,
+    recessed transcript well preserving user/agent bands and hues, idiomatic settled
+    tick, and Reopen R at the field's end at rest."""
     target = "7b3e0a41"
     as_agent("thread", "resolve", target)
     wait_until_ready(page, PageClient(served_page.get().address).state())
@@ -3808,6 +3817,12 @@ STATES = (
         region=".lf-floating-panel",
     ),
     State("floating-thread", "ship-review", floating_thread, region=".lf-fp-opened"),
+    State(
+        "floating-thread-expanded",
+        "ship-review",
+        floating_thread_expanded,
+        region=".lf-floating-panel",
+    ),
     State(
         "detached-thread", "feature-gallery", detached_thread, region=".lf-fp-opened"
     ),

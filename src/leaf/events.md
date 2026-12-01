@@ -326,8 +326,8 @@ The browser draws the user's reaction on the agent's message as a chip on that
 message (keeping its thread visually quiet while waiting, without "Queued" chrome),
 and every other reaction as a message in its thread, so a thread a reaction opened is
 a thread like any other from the moment it is put on. The user takes back a reaction
-of theirs by pressing its emoji again, while its thread is open and stands where the
-reaction was put, whatever has been said since.
+by pressing its emoji again, whatever has been said since: on a message at any time,
+and on the page while its thread is open and stands where the reaction was put.
 
 ### Read state
 

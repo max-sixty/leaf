@@ -522,7 +522,6 @@ async function boot() {
     threadPlace: (id) => app.threadDestinations.threadPlace(id),
     prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
-    announce,
   });
   createChangeWalk();
   const commandHints = createCommandHints({
@@ -892,7 +891,7 @@ async function boot() {
     shown: openThreadView,
     putAway: (list, from, intent) => {
       app.overlay?.threadPreview.close();
-      floatingPanel.putThreadAway(list, from, intent);
+      return floatingPanel.putThreadAway(list, from, intent);
     },
     openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
   });

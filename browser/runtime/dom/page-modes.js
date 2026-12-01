@@ -37,6 +37,10 @@
 
 
 
+
+
+
+
 const active              = [];
 const modeYields = new Set                                    ();
 const leaveYields = new Set            ();
@@ -61,17 +65,19 @@ export function onPageModesLeave(fn            )             {
 }
 
 /** Claim the page-mode slot for `id`, exiting any incompatible active modes first
- * (innermost first) and notifying surfaces that yield to page modes. Passing `nestIn`
- * keeps that parent mode standing underneath `id`. */
+ * (innermost first), standing the mode (`stand`), and then notifying surfaces that
+ * yield to page modes. Passing `nestIn` keeps that parent mode standing underneath
+ * `id`. */
 export function enterPageMode(
   id        ,
   exit            ,
   options                  = {},
 )       {
-  const { nestIn } = options;
+  const { nestIn, stand } = options;
   const top = active.at(-1);
   if (top?.id === id) {
     top.exit = exit;
+    stand?.();
     return;
   }
   // Pop before calling `exit` so a re-entrant `leavePageMode` is a no-op.
@@ -83,6 +89,7 @@ export function enterPageMode(
     const [entry] = active.splice(index, 1);
     entry?.exit();
   }
+  stand?.();
   for (const yieldSurface of [...modeYields]) yieldSurface(options);
   const kept = active.find((entry) => entry.id === id);
   if (kept) kept.exit = exit;

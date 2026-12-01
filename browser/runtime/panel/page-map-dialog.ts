@@ -55,7 +55,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -64,6 +63,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { noop, strictRef } from "../lib/effect-helpers.js";
+import { WaInput } from "../lib/wa-controls.js";
 import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -130,14 +131,14 @@ type Headings = ReadonlyMap<string, Heading>;
 // The component
 // ---------------------------------------------------------------------------
 
-// What the owner derives, which no one decodes, so each Schema checks only its shape.
-// A Mount's args compare as themselves (`Equivalence.strictEqual`), since comparing
-// them by value would walk an entry's records and the elements they hold.
+// What the owner derives, which no one decodes, so each Schema checks only its shape
+// and compares by identity (`strictRef`) rather than walking records and DOM nodes.
 const isGroups = (value: unknown): value is readonly Group[] => Array.isArray(value);
 const isAction = (value: unknown): value is Action =>
   typeof value === "object" && value !== null;
-const GroupsSchema = Schema.declare(isGroups);
-const HeadingsSchema = Schema.declare<Headings>(
+const GroupsSchema = strictRef(isGroups);
+const ActionSchema = strictRef(isAction);
+const HeadingsSchema = strictRef<Headings>(
   (value): value is Headings => value instanceof Map,
 );
 
@@ -183,7 +184,6 @@ const RowRef = Html.ref("PageMap.row", "button");
 const StatusRef = Html.ref("PageMap.row", "span");
 const GroupRef = Html.ref("PageMap.group", "section");
 const SearchRef = Html.ref("PageMap.search", "wa-input");
-const WaInput = Html.customElement({ tag: "wa-input" });
 const CloseRef = Html.ref("PageMap.close", "button");
 
 const SEARCH = searchFieldMarks("lf-page-map-search", {
@@ -208,8 +208,6 @@ const firstRow = (groups: readonly Group[]) =>
   groups.find((group) => group.actions.some(pressable))?.actions.find(pressable)?.key ??
   null;
 
-const noop = () => Component.noop;
-
 // Each row's host attributes, scope and receipts, as the contribution owner writes
 // them on every control it presents, before the draw that made the row commits, so
 // focus that draw places finds them standing. The writers read the page's state, such
@@ -219,9 +217,7 @@ const PresentRow = Mount.make(
   "PageMap.row",
   {
     args: {
-      action: Schema.declare(isAction).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      action: ActionSchema,
       related: Schema.Array(Schema.String),
     },
     beforeCommit: true,
@@ -328,9 +324,7 @@ const Repaint = Mount.make(
   "PageMap.repaint",
   {
     args: {
-      groups: Schema.declare(isGroups).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      groups: GroupsSchema,
       query: Schema.String,
       hasEntries: Schema.Boolean,
     },
@@ -465,7 +459,7 @@ const searchView = (h: H, value: string, hasEntries: boolean) =>
   WaInput(h)
     .ref(SearchRef)
     .attrs(SEARCH.attributes)
-    .prop("value", value)
+    .value(value)
     .onMount(SearchField({ hasEntries }));
 
 export const PageMap = Html.component({

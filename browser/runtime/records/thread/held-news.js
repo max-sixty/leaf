@@ -131,8 +131,17 @@
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
-import { offerAction } from "../../lib/controls.js";
+import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
@@ -205,8 +214,8 @@ function messageChange(prior                            , message               
 // each message's words (`messageChange`), each reaction put on a reply or taken off it,
 // each summary that comes or goes, and the thread's settlement.
 // `changed` the keys of the messages the news changes in place, every one where the
-// settlement changes, which moves the thread's controls into or out of its head row and
-// draws or folds its reaction strips; `folds` the keys of the messages a summary that
+// settlement changes, which moves the thread's controls into or out of its head row;
+// `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
 // change redraws from their tops. A step a new message ends, as the agent's answer
 // ends the step before it, is that message's news, so the notice does not count it;
@@ -249,16 +258,18 @@ export function threadChange(was               , now               ) {
       if (message.author === "agent") news.replies += 1;
       else news.messages += 1;
       news.appended = true;
-    } else if (change === "grew" || change === "rewritten") {
-      news[change === "grew" ? "replies" : "edits"] += 1;
-      changed.add(message.key);
-    } else if (settled) changed.add(message.key);
-    else if (message.reactions && prior?.reactions) {
-      const turned = inForceEmoji(prior.reactions).symmetricDifference(
-        inForceEmoji(message.reactions),
-      );
-      news.reactions += turned.size;
-      if (turned.size) changed.add(message.key);
+    } else {
+      if (change === "grew" || change === "rewritten") {
+        news[change === "grew" ? "replies" : "edits"] += 1;
+        changed.add(message.key);
+      } else if (settled) changed.add(message.key);
+      if (message.reactions && prior?.reactions) {
+        const turned = inForceEmoji(prior.reactions).symmetricDifference(
+          inForceEmoji(message.reactions),
+        );
+        news.reactions += turned.size;
+        if (turned.size) changed.add(message.key);
+      }
     }
   }
   const summaries = (reading               ) => {
@@ -432,7 +443,7 @@ export const newsCount = (total        ) => `${total} new`;
 // The room a card holds for its notice's count: the widest count it says, in two
 // figures of one width (`button.lf-thread-news`, surfaces.css), so a count past 99
 // is cut.
-export const NEWS_ROOM = newsCount(99);
+const NEWS_ROOM = newsCount(99);
 
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
@@ -445,11 +456,16 @@ const said = (news                      ) => {
 
 
 
-/** The control that says what a row holds and shows it. `set(news)` gives it the
- *  reading's `news` ({text, label, open}); `open` returns the thread to land a
- *  keyboard on, since the notice goes with what it held. It is an inline press that
- *  announces news waiting (`data-lf-news`, controls.css), in the accent the unread dot
- *  wears. It says one count of all
+/** The control that says what a row holds and shows it, drawn from the reading's
+ *  `news` ({text, label, open}) while news waits and only then, so its key stands only
+ *  while a press has something to show; `open` returns the thread to land a keyboard
+ *  on, since the notice goes with what it held. A thread's view draws it as a child
+ *  wherever the thread keeps the notice: in its body, on its head line or in a message
+ *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
+ *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
+ *  one whose words reflow with its row. It is an inline press that
+ *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
+ *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
  *  voice user saying the words they see reaches it; its preview says each fact, "1 new
  *  reply · 1 new message", and a screen reader hears that as its description while it
@@ -459,17 +475,108 @@ const said = (news                      ) => {
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
  *  news reads three ways, in the danger ink an error wears. The words have a span of
  *  their own, so a card that holds the notice's room (`data-lf-room`, controls.css)
- *  keeps it at the width of the widest count it says (`NEWS_ROOM`). */
+ *  keeps it at the width of the widest count it says (`NEWS_ROOM`). Where it stands on
+ *  a message header's line, `header` gives its owner's readings of that line
+ *  (thread-card.js, `#retainHeaderSlot`): lengths from the header's start to where its
+ *  words end (`start`) and to where the line stops showing (`end`), and whether it
+ *  holds that room (`room`). They draw with the notice, so it stands after the words
+ *  from its first frame. */
+export const NewsHeader = Schema.Struct({
+  start: Schema.String,
+  end: Schema.NullOr(Schema.String),
+  room: Schema.Boolean,
+});
+
+const NewsNoticeProps = Schema.Struct({
+  news: Schema.Struct({
+    text: Schema.String,
+    label: Schema.String,
+    open: Schema.declare(
+      (value)                              => typeof value === "function",
+    ),
+  }),
+  primary: Schema.Boolean,
+  reflows: Schema.Boolean,
+  header: Schema.NullOr(NewsHeader),
+});
+const noLanding = () => null;
+const isOpen = (value         )                              =>
+  typeof value === "function";
+
+// What a press on the notice does (`pressNews`), standing from before the draw that
+// made the notice commits, so focus that draw places finds it.
+const PressNews = Mount.make(
+  "NewsNotice.press",
+  {
+    args: {
+      open: Schema.declare(isOpen).pipe(
+        Schema.overrideToEquivalence(Equivalence.strictEqual),
+      ),
+    },
+    beforeCommit: true,
+  },
+  (notice             , args, changes) => {
+    let { open } = args;
+    return Effect.sync(() => pressNews(notice, () => open())).pipe(
+      Effect.andThen(
+        Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            open = next.open;
+          }),
+        ),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+export const NewsNotice = Html.component({
+  name: "NewsNotice",
+  props: NewsNoticeProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => {
+    const { news, primary, reflows, header } = h.props;
+    return (
+      h.button
+        .attrs(
+          pressAttributes(
+            "inline",
+            primary ? "lf-thread-news lf-primary-news" : "lf-thread-news",
+          ),
+        )
+        .attr("data-lf-news", "")
+        .attr("data-lf-reflow", reflows ? "text" : undefined)
+        .attr("data-lf-room", header?.room ? NEWS_ROOM : undefined)
+        .style({
+          "--lf-thread-news-start": header?.start,
+          "--lf-thread-news-visible-end": header?.end ?? undefined,
+        })
+        // Its whole label, under the count it shows, is what the preview reads
+        // (annotations/preview.js).
+        .prop("lfPreview", () => (news.label ? { detail: [news.label] } : null))
+        .onMount(PressNews({ open: news.open }))
+        // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
+        // a reading all Leaf says (base/voice.js).
+        .children(h.span.attr("data-lf-voice", "leaf").children(news.text))
+    );
+  },
+});
+
+
+/** The notice as a node its owner places itself, `set(news)` giving it the reading's
+ *  `news`, for an owner that draws no Effect UI view around it: a thread view's head
+ *  line (thread-card.js, `#drawApart`) and a reply part (primary-reader.js). */
 export function newsNotice() {
   const node = offerAction("inline", "lf-thread-news");
   keeps(node, "data-lf-news", "");
   const words = document.createElement("span");
-  // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does a
-  // reading all Leaf says (base/voice.js).
   words.dataset.lfVoice = "leaf";
   node.append(words);
-  let open                       = () => null;
-  // Its whole label, under the count it shows, is what the preview reads (annotations/preview.js).
+  let open                       = noLanding;
   let label = "";
   node.lfPreview = () => (label ? { detail: [label] } : null);
   pressNews(node, () => open());
@@ -483,14 +590,13 @@ export function newsNotice() {
   };
 }
 
-/** What a press on a notice of news does, on `node`, a notice `newsNotice` built or a
- * view drew (records/thread/transcript.js): `open` shows what it holds, and answers
- * where the user goes. A key on the notice, which stands the user on it, lands them on
- * the thread, since the notice goes with what it held. A pointer's press takes no focus
- * itself, and its owner's `open` decides where the press lands: a thread's leaves the
- * user where they stand, so a reply being written keeps its caret rather than the press
- * taking it out of the box. */
-export function pressNews(node             , open                      ) {
+/** What a press on a notice of news does, on `node`, the notice `NewsNotice` draws:
+ * `open` shows what it holds, and answers where the user goes. A key on the notice,
+ * which stands the user on it, lands them on the thread, since the notice goes with what
+ * it held. A pointer's press takes no focus itself, and its owner's `open` decides where
+ * the press lands: a thread's leaves the user where they stand, so a reply being
+ * written keeps its caret rather than the press taking it out of the box. */
+function pressNews(node             , open                      ) {
   node.addEventListener("mousedown", (event) => event.preventDefault());
   const show = () => {
     const currentLocation = focused() === node;

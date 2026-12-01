@@ -670,7 +670,7 @@ const threadRecord = keptEach(
     );
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
-    const reacts = ready && emoji.length > 0 && !thread.resolved;
+    const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
       msgs.filter((message) => chip(message, thread)),

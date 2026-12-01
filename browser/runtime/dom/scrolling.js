@@ -46,7 +46,7 @@ import {
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { inputs } from "../base/inputs.js";
-import { reducedMotion } from "./motion.js";
+import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
@@ -776,7 +776,7 @@ export function glideTo(
   if (!replaced && !takesOver && Math.abs(goal - box.scrollTop) < 0.5) return;
   startScroll(box);
   if (takesOver) stopWhereItStands(box);
-  if (reducedMotion()) {
+  if (!motionPlays()) {
     stopGlide(box);
     setScroll(box, { top: goal, behavior: "instant" });
     return;
@@ -792,7 +792,7 @@ export function glideTo(
       stopGlide(box); // the box moved under another hand; theirs wins
       return;
     }
-    if (reducedMotion()) {
+    if (!motionPlays()) {
       setScroll(box, { top: aimed(box, current), behavior: "instant" });
       stopGlide(box);
       return;

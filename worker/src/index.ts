@@ -713,17 +713,6 @@ function recordAcceptedEvent(
   });
 }
 
-// A fetched asset's headers are immutable, so this takes the one copy each edge answer
-// to a static file makes; the stamps after it edit that copy in place.
-function staticAssetResponse(response: Response, manifest: SiteManifest): Response {
-  const answer = new Response(response.body, response);
-  const contentType = response.headers.get("Content-Type")?.split(";", 1)[0].trim();
-  if (contentType?.toLowerCase() === "text/html") {
-    answer.headers.append("Content-Security-Policy", manifest.frame_ancestors);
-  }
-  return answer;
-}
-
 // The headers naming the release and layer an edge answer belongs to, and the session
 // it answers when it answers one. Leaf-Session stays with each caller.
 function stampDelivery(
@@ -755,12 +744,14 @@ async function siteManifest(request: Request, env: Env): Promise<SiteManifest> {
   return manifest;
 }
 
+// A fetched asset's headers are immutable, so this takes the one copy each stamped
+// edge answer makes; the stamps after it edit that copy in place.
 function stampedStaticResponse(
   response: Response,
   route: PageRoute,
   manifest: SiteManifest,
 ): Response {
-  const answer = staticAssetResponse(response, manifest);
+  const answer = new Response(response.body, response);
   stampDelivery(answer.headers, route, manifest);
   return answer;
 }
@@ -832,7 +823,7 @@ export default {
     }
     const route = pageRoute(pathname, manifest);
     if (route === null) {
-      return staticAssetResponse(await env.ASSETS.fetch(request), manifest);
+      return env.ASSETS.fetch(request);
     }
     if (needsPageSlash(pathname, route)) {
       const canonical = new URL(request.url);

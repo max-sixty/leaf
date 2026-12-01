@@ -9,9 +9,9 @@
    Margin disclosure remains the margin's; selection records only whether a walk
    opened a cluster so its end can return that disclosure.
 
-   The card opens only on a window with room for the rail: on one without, its thread
-   opens in the floating panel (margin-projection.js, `showPreview`), and nothing here
-   places a card for a narrow window.
+   The card opens only on a window wider than a phone's 640px breakpoint: on a narrower
+   one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
+   nothing here places a card for a phone-width window.
 
    ThreadView owns conversation rendering; comment-placement.js owns the side,
    frame adoption and opening-scroll policy. Floating UI follows the attachment within
@@ -132,7 +132,15 @@
    on it, so the page never moves. Where its passage holds no other thread, the card
    moves on to one on another passage of the same target, the one a keyboard arrival at
    the target shows (margin-projection.js, `showNextAtTarget`); at a target with no other
-   thread the card closes and leaves the user on the target (`landing`). Undo opens the
+   thread the card closes, and a user who was in it is let go beside the target, as the
+   card's Escape does, so nothing stands where the card stood. Landing that user on the
+   target instead raised the empty comment box that rests beside a focused target
+   (composing/surface.js, `restFab`) in the card's place, and the thread read as giving
+   way to a new comment rather than as done. A user who resolved with `r` while standing
+   on the target stays on it, and the box rests there as at any target they stand on:
+   their `r` settled the thread beside them and left their place to them, which may be
+   an ask still waiting on its answer, and Escape is the key that lets go of a place.
+   Undo opens the
    thread again in the card where it was resolved (records/undo.js, the page's reader).
    The user chose this
    over closing the card onto its passage whatever else stands there, which
@@ -154,8 +162,6 @@ import {
   scrollLimit,
 } from "../../dom/scrolling.js";
 import { signal } from "/vendor/signals-core.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
-import { mountChrome } from "../../readings/effect-root.js";
 import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -193,7 +199,6 @@ import {
   releaseAuthoredUnder,
   threadHeadingWords,
   threadPassage,
-  viewHeadingNodes,
 } from "../../records/thread/messages.js";
 import { coarsePointer } from "../../base/pointer.js";
 import {
@@ -256,25 +261,6 @@ import { errorOver } from "../../transport/errors.js";
 // A margin card's reply box.
 const REPLY_BOX = `.lf-thread-reply ${TEXT_FIELD}`;
 
-// The card's title, which says what the head line over the floating panel's view of the
-// thread says (messages.js, `viewHeadingNodes`), drawn from the words of the thread's
-// heading in one box inside the title the card keeps.
-const ViewHeading = Html.component({
-  name: "ViewHeading",
-  props: Schema.Struct({
-    words: Schema.Struct({
-      pending: Schema.Boolean,
-      name: Schema.String,
-      titled: Schema.Boolean,
-    }),
-  }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => h.span.children(...viewHeadingNodes(h, h.props.words)),
-});
 // Where a reading region cuts the card, inward from each of its edges.
 const CUT_EDGES = [
   "--lf-cut-top",
@@ -357,15 +343,10 @@ export function createThreadPreview({
   previewOpenInPanel.lfPreview = () => ({ detail: [`${IN_PANEL} from now on`] });
   // The card's head line: the thread's title, then its notice of held news and Next
   // unread, Previous and Next, Open in panel, the thread's Resolve or Reopen, and Close.
-  // It stands in the thread, above its messages (annotation-chrome.css), and holds the
-  // boxes the thread draws its notice, Next unread and its settlement in (thread-card.js,
-  // `CardOutlets`, `line`). The title says what the floating panel's view of the thread
-  // says over it (`previewItemNode`).
-  const previewHead = el("div", "lf-margin-thread-controls");
-  const previewTitle = el("h2", "lf-margin-thread-title");
-  const titleView = mountChrome(ViewHeading, previewTitle);
-  const previewActions = el("span", "lf-thread-meta-actions");
-  previewHead.append(previewTitle, previewActions);
+  // It stands in the thread, above its messages (annotation-chrome.css), which draws it
+  // with its own parts among the card's controls (thread-card.js, `CardOutlets`, `line`).
+  // The title says what the floating panel's view of the thread says over it
+  // (`previewItemNode`).
   const previewList = el("div", "lf-margin-preview-list");
   // The body of the thread the card shows, whose seat goes when it draws another.
   /** @type {HTMLElement | null} */
@@ -1368,10 +1349,6 @@ export function createThreadPreview({
     }
     const { node, body } = view;
     const shownThread = item.thread;
-    // The title says what the floating panel's view of the thread says over it, from
-    // the thread as it stands, so a title arriving with news the thread holds shows
-    // there at once, as in the panel (panel/floating-panel.js, `VIEWS`, `thread`).
-    void titleView.draw({ words: threadHeadingWords(shownThread) });
     // The panel's view carries the reply being written along from the closed card
     // (records/thread/replies.js, `carry`).
     previewOpenInPanel.onclick = () => {
@@ -1382,17 +1359,18 @@ export function createThreadPreview({
     // follows of the cards a user opens and closes don't pile up.
     session.stopDraw?.();
     const { drawn: rendered, stop } = renderMarginThread(body, shownThread, {
-      line: (apart) => {
-        setChildren(previewActions, [
-          apart.news,
-          apart.unread,
-          ...(previewNav.hidden ? [] : [previewNav]),
-          previewOpenInPanel,
-          apart.controls,
-          previewClose,
-        ]);
-        return previewHead;
-      },
+      // The card's head line, which the thread draws with its notice, Next unread and
+      // settlement among the card's own controls (thread-view.js, `HeadLine`). Its title
+      // says what the floating panel's view of the thread says over it, from the thread
+      // as it stands, so a title arriving with news the thread holds shows there at
+      // once, as in the panel (panel/floating-panel.js, `VIEWS`, `thread`).
+      line: () => ({
+        head: "lf-margin-thread-controls",
+        heading: "lf-margin-thread-title",
+        title: threadHeadingWords(shownThread),
+        between: [...(previewNav.hidden ? [] : [previewNav]), previewOpenInPanel],
+        after: [previewClose],
+      }),
       // A send from the card is the user's change joining the stream the card shows
       // (dom/box-motion.js, "send"), read before the send draws.
       reply: { options: { sending: following.stream } },
@@ -1404,26 +1382,20 @@ export function createThreadPreview({
       standsAtEnd: () => Boolean(session.end?.standsAtEnd()),
       // Resolve stands the user on the thread that took the resolved one's place in the
       // card, from its passage (`buildThreadCard`) or another passage of its target
-      // (margin-projection.js, `showNextAtTarget`), or, where the target held no other,
-      // on the target the closed card stood by, since a resolved thread has no margin
-      // card (header).
+      // (margin-projection.js, `showNextAtTarget`). Where the target held no other, the
+      // card's close lets a user who was in it go beside the target, as it does for
+      // every thread that leaves a card empty, and a user on the target stays there, so
+      // this lands no one (header).
       // Reopen lands as the thread's own does.
       landing: (resolved) => {
         if (resolved) return null;
-        const target = targetFor(previewSession?.entry);
-        const mayLand = retainUserIntent({
-          source: focused(),
-          available: () => previewOpen() || Boolean(target?.isConnected),
-        });
+        const mayLand = retainUserIntent({ source: focused(), available: previewOpen });
         return () => {
           const next = previewOpen()
             ? previewList.querySelector(".lf-page-thread")
             : null;
-          const place = next ?? target;
-          if (!place) return false;
-          return mayLand.handoff(() =>
-            focusDestination(place, next ? "move" : "return"),
-          );
+          if (!next) return false;
+          return mayLand.handoff(() => focusDestination(next, "move"));
         };
       },
     });
@@ -1435,7 +1407,10 @@ export function createThreadPreview({
 
   // The card's threads the margin no longer holds give up the reply being written in
   // them, whether the card is open or closed (records/thread/replies.js, `releaseReplies`). A
-  // thread still in the margin keeps it, for the card to show again.
+  // thread still in the margin keeps it while the card stands. Once a closed card has
+  // faded, its row leaves the document with its seat (`close`), dictation into it
+  // stopped, and the card that opens on the thread again claims it, with its words,
+  // caret and history.
   /** @param {Set<string>} items */
   function releaseLeft(items) {
     for (const node of previewList.children)
@@ -1530,13 +1505,22 @@ export function createThreadPreview({
     // there until then.
     placementDriver.supersede();
     delete preview.dataset.lfThreadPlacement;
+    // The card this close fades, which a later close of another card takes over.
+    const fading = shownBody;
     const hide = () => {
-      if (previewSession) return;
+      if (previewSession || shownBody !== fading) return;
       placementDriver.stop();
       for (const edge of CUT_EDGES) preview.style.removeProperty(edge);
       keepsHidden(preview, true);
       keeps(preview, "inert", null);
-      // Rows inside the retained card can read whether its reply box is shown.
+      // The thread the card showed goes with its seat once it has faded, its view and
+      // what that view keeps with it (records/thread/inline.js, `pruneThreadSeat`), as
+      // when another card takes its place.
+      const shown = shownBody;
+      shownBody = null;
+      setChildren(previewList, []);
+      if (shown) pruneThreadSeat(shown);
+      // Rows the card held can no longer read whether its reply box is shown.
       // Hiding after the fade is later than the focus move that closed the card.
       paintKeysWithin(preview);
     };

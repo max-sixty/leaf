@@ -14,7 +14,8 @@
  * a property that doesn't inherit, and a style query asks an element's parent, which
  * for the words is the option's slot. So the root passes the option's answer down to
  * its slot. */
-:host(lf-option) > *,
+:host(lf-option) > div,
+:host(lf-option) > div > span,
 :host(lf-option) slot {
   --lf-option-in-row: inherit;
 }

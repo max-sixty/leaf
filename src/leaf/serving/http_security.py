@@ -1,24 +1,17 @@
-"""HTTP request guards, handover-key auth, CSP framing, and delivery headers.
+"""HTTP request guards, handover-key auth, and delivery headers.
 
 Owns bounded JSON and media body decoding, handover-key cookie verification,
-`frame-ancestors` CSP assembly, default cache-control policy, and `Leaf-*` /
-CORS response headers.
+default cache-control policy, and `Leaf-*` / CORS response headers.
 """
 
 import hashlib
 import json
 import math
-import re
 import secrets
 from collections.abc import Callable, Mapping
-from pathlib import Path
 
-from leaf.agents.presence import live_servers
-from leaf.base.harness import frame_ancestors
 from leaf.base.schema import KEY_COOKIE_MAX_AGE
-from leaf.base.server import page_origin, running_server
 from leaf.source.runtime_selection import serving_runtime
-from leaf.source.structure import FRAME_ANCESTORS_CSP
 
 # How deeply a POSTed body may nest its arrays and objects. What reads a body after the
 # parse recurses: schema validation runs into the interpreter's recursion limit a few
@@ -49,29 +42,6 @@ TOO_DEEP = f"event nests deeper than {MAX_POSTED_DEPTH} levels"
 # uses that browser profile. Answering `no-store` on leaf.page would keep them out;
 # the maintainer chose an instant Back over that.
 CACHE_CONTROL = "no-cache"
-
-# Valid exact CSP `frame-ancestors` source published by a local sidecar: an exact
-# origin (`scheme://host[:port]`), never a wildcard (`*`), a bare scheme source
-# (`http:`, `https:`, `file:`), or a bare IPv6 literal.
-_CSP_ANCESTOR_ORIGIN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s;,*[\]]+$")
-
-
-def _csp_frame_ancestor(origin: str) -> str | None:
-    if not isinstance(origin, str):
-        return None
-    normalized = origin.strip()
-    if _CSP_ANCESTOR_ORIGIN.fullmatch(normalized):
-        return normalized
-    return None
-
-
-def _harness_frame_ancestors() -> list[str]:
-    """Validated external origins reported by live desktop harness hosts."""
-    return [
-        valid
-        for raw in frame_ancestors()
-        if (valid := _csp_frame_ancestor(raw)) is not None
-    ]
 
 
 def _reject_json_constant(value: str) -> None:
@@ -176,38 +146,6 @@ def check_key_authorization(
     return False, False
 
 
-def frame_ancestors_csp(
-    headers: Mapping[str, str], page_dir: Path | None, server_id: str
-) -> str:
-    """Who may frame this page's documents (validation.md, "Delivery policy").
-
-    The page's running server also admits every other live Leaf server under
-    the state home's key, read at each framed document so a server started
-    after this one can frame it. That reading costs each live server a lease
-    and record read, so a top-level navigation, which has no ancestors to
-    admit, skips it; the browser alone sets `Sec-Fetch-Dest`. A server at a bare
-    IPv6 address is left out, since CSP's source grammar has no IPv6 literal and
-    Chromium logs one as an error on every framed document. Any other server
-    over the page, such as a temporary one with a key of its own, and leaf.page
-    admit only their own origin."""
-    if page_dir is None or headers.get("Sec-Fetch-Dest") == "document":
-        return FRAME_ANCESTORS_CSP
-    own = running_server(page_dir)
-    if own is None or own["server_id"] != server_id:
-        return FRAME_ANCESTORS_CSP
-    page = page_dir.resolve()
-    origins = {
-        page_origin(service["host"], service["port"])
-        for candidate, _row, service in live_servers()
-        if candidate != page and ":" not in service["host"]
-    }
-    # Live desktop harness hosts that embed Leaf pages inside a sidecar pane
-    # report their exact webview and host origins through `frame_ancestors()`;
-    # admit only validated origins, never a wildcard.
-    origins.update(_harness_frame_ancestors())
-    return " ".join([FRAME_ANCESTORS_CSP, *sorted(origins)])
-
-
 def delivery_headers(
     *,
     path: str,
@@ -237,14 +175,13 @@ def delivery_headers(
     if set_cookie:
         assert token is not None
         host_header = (headers.get("Host") or "").split(":", 1)[0].lower()
-        framed_sidecar = (
-            bool(_harness_frame_ancestors())
-            and headers.get("Sec-Fetch-Dest") in {"iframe", "frame"}
-            and host_header in {"127.0.0.1", "localhost"}
-        )
+        framed_loopback = headers.get("Sec-Fetch-Dest") in {
+            "iframe",
+            "frame",
+        } and host_header in {"127.0.0.1", "localhost"}
         cookie_policy = (
             "HttpOnly; SameSite=None; Secure; Partitioned"
-            if framed_sidecar
+            if framed_loopback
             else "HttpOnly; SameSite=Strict"
         )
         out["Set-Cookie"] = (

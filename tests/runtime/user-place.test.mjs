@@ -25,6 +25,7 @@ import {
 
 // A scroller whose boxes are stated: each node's viewport top is its content top less
 // the scroller's scrollTop.
+document.body.dataset.lfPresented = "";
 function laidOut() {
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";

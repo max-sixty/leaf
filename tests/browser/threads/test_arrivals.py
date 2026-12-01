@@ -52,7 +52,9 @@ def test_returning_to_a_hidden_tab_reveals_held_and_refreshed_replies(browser, s
     # A passage's thread, in its margin card, holds news while the user writes there.
     page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
-    field = card.locator(":scope > .lf-thread-reply leaf-text")
+    field = card.locator(
+        ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
+    )
     words = "A thought to continue when I return."
     write(field, words)
     field.evaluate(

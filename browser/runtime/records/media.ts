@@ -48,7 +48,7 @@ import {
 } from "../dom/keyboard/layer-stack.js";
 import { keeps, keepsHidden, keepsText } from "../lib/keeps.js";
 import { setChildren } from "../dom/dom-children.js";
-import { reducedMotion } from "../dom/motion.js";
+import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
@@ -334,7 +334,7 @@ const open = async (source: string | HTMLCanvasElement, alt: string, from: Eleme
         escKey: false,
         // The native dialog owns its opening and closing. Zoom alone animates.
         showHideAnimationType: "none",
-        zoomAnimationDuration: reducedMotion() ? 0 : motionTime("--lf-motion-fold"),
+        zoomAnimationDuration: !motionPlays() ? 0 : motionTime("--lf-motion-fold"),
         clickToCloseNonZoomable: false,
         bgClickAction: "close",
         tapAction: "zoom",

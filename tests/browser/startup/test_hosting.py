@@ -1,9 +1,13 @@
-"""Where a page lives beyond its own tab: embedded at its own origin, arriving as a live
-sample in a frame, and published on the Leaf website."""
+"""Where a page lives beyond its own tab: embedded at its own origin, embedded inside
+the Antigravity sidecar, arriving as a live sample in a frame, and published on the
+Leaf website."""
 
+import json
 import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -83,6 +87,130 @@ window.authoredModuleRan = true;
         and event.get("detail") == {"value": ["yes"]}
         for event in events_model.read_events(serve.page_dir)
     )
+
+
+def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
+    browser, serve
+):
+    """The Antigravity sidecar embeds live pages cross-origin on loopback (`127.0.0.1`)
+    and delegates `clipboard-write` to its iframe so copy controls (such as a
+    playground's Copy instruction) succeed there, while a nested `<lf-sample>` inside
+    that page remains unable to write the clipboard."""
+    source = leaf_page(
+        "Sidecar clipboard",
+        """<h1 id="h">Sidecar clipboard</h1>
+<lf-group id="demo-group" label="Demo">
+  <h2 id="demo-h">Demo</h2>
+  <lf-playground id="demo">
+    <div slot="preview"><p>Preview</p></div>
+    <aside slot="controls">
+      <label id="mode">Mode
+        <select name="mode">
+          <option value="stable" selected>Stable</option>
+          <option value="canary">Canary</option>
+        </select>
+      </label>
+    </aside>
+    <lf-playground-output>Apply mode <output for="mode"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-sample id="nested" label="Nested sample">
+  <template id="nested-source" data-sample>
+    <h1>Sample</h1><p>No clipboard access here.</p>
+  </template>
+</lf-sample>""",
+    )
+    embedded_url = live_url(serve(source, packages=("playground",)))
+    sidecar_dir = PLUGIN_ROOT / "sidecars" / "leaf"
+    snapshot = {
+        "conversationId": "conv-1",
+        "etag": "etag-1",
+        "pages": [
+            {
+                "page": str(serve.page_dir),
+                "title": "Sidecar clipboard",
+                "url": embedded_url,
+                "embed_url": embedded_url,
+                "on_user": 1,
+                "threads": {"open": 0, "unread": 0},
+                "harness": "antigravity",
+                "claim_session": "conv-1",
+                "session_name": "Test",
+                "session_alive": True,
+            }
+        ],
+        "otherPages": [],
+    }
+    static_types = {
+        "/": ("index.html", "text/html; charset=utf-8"),
+        "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+        "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    }
+
+    class SidecarHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/api/pages":
+                body = json.dumps(snapshot).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            entry = static_types.get(path)
+            if entry is None:
+                self.send_error(404)
+                return
+            filename, content_type = entry
+            body = (sidecar_dir / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), SidecarHandler)
+    with running_http_server(httpd):
+        sidecar_port = httpd.server_address[1]
+        context = browser.new_context(
+            viewport={"width": 1200, "height": 900},
+            permissions=["clipboard-read", "clipboard-write"],
+        )
+        page = context.new_page()
+        watched(page)
+        # Load the sidecar on `localhost` while the embedded Leaf page runs on
+        # `127.0.0.1:<other-port>`, matching Chromium's cross-origin iframe boundary.
+        page.goto(f"http://localhost:{sidecar_port}/?conversationId=conv-1")
+        frame_el = page.locator("#frame")
+        expect(frame_el).to_be_visible()
+        child = frame_el.element_handle().content_frame()
+        wait_until_ready(child)
+
+        playground = child.locator("#demo")
+        playground.get_by_role("button", name="Show instruction").click()
+        playground.get_by_role("button", name="Copy instruction").click()
+        expect(
+            child.get_by_role("region", name="Leaf").get_by_text(
+                "Instruction copied", exact=True
+            )
+        ).to_be_visible()
+        assert page.evaluate("navigator.clipboard.readText()") == "Apply mode stable."
+
+        # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
+        sample = child.locator("#nested")
+        expect(sample).to_have_js_property("loadState", "ready")
+        grandchild = sample.locator("iframe").element_handle().content_frame()
+        assert (
+            grandchild.evaluate(
+                "document.featurePolicy.allowsFeature('clipboard-write')"
+            )
+            is False
+        )
+        # Leave the sidecar before its server stops so its poll loop does not fire
+        # during `browser` fixture teardown.
+        page.goto("about:blank")
 
 
 def test_a_website_example_shows_its_public_session_reference(browser, serve):

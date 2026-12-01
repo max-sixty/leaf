@@ -218,7 +218,7 @@ lf-toc
   bottom: -1.5px;
   inset-inline-start: calc(-2px - var(--lf-sp-3) - var(--lf-toc-indent));
   width: 3px;
-  border-radius: 1.5px;
+  border-radius: 999px;
   background: var(--lf-muted);
 }
 :root:has(> .lf-chrome[data-lf-annotations-hidden])
@@ -429,7 +429,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       background: color-mix(in srgb, var(--lf-paper) 92%, transparent);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.24s ease-out;
+      transition: opacity var(--lf-motion-fold) ease-out;
     }
     lf-toc .lf-toc-labels::before {
       content: "";
@@ -513,7 +513,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       inset-inline-start: calc(var(--lf-toc-spine-width) / 2 - 1.5px);
       width: 3px;
       height: calc(var(--lf-toc-reach, 0px) + 3px);
-      border-radius: 1.5px;
+      border-radius: 999px;
       background: var(--lf-muted);
     }
     lf-toc

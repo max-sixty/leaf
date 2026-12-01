@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
-const APP_ENDPOINT_SINCE = 65;
+const APP_ENDPOINT_SINCE = 66;
 const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
 const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 
@@ -34,32 +34,13 @@ function inferAppDataDir(env) {
   return "";
 }
 
-function collectFrameAncestors(env, extras = []) {
-  const origins = new Set();
-  const port = Number.parseInt(env.ANTIGRAVITY_SIDECAR_WEB_PORT || "", 10);
-  if (Number.isInteger(port) && port > 0 && port <= 65535) {
-    origins.add(`http://127.0.0.1:${port}`);
-    origins.add(`http://localhost:${port}`);
-  }
-  for (const raw of Array.isArray(extras) ? extras : []) {
-    if (typeof raw !== "string") continue;
-    const trimmed = raw.trim();
-    if (trimmed && trimmed !== "null") origins.add(trimmed);
-  }
-  return [...origins].sort();
-}
-
 /**
  * Atomically publish this Antigravity Desktop App Language Server's address,
- * CSRF token, agentapi executable, PID, and exact sidecar framing origins as a
- * canonical `state.Record` (`antigravity-app@65.json`, mode 0600) so sandboxed
- * MCP tool calls inherit the matching Language Server endpoint and running page
- * servers admit only this sidecar's exact framing origins.
+ * CSRF token, agentapi executable, and PID as a canonical `state.Record`
+ * (`antigravity-app@66.json`, mode 0600) so sandboxed MCP tool calls inherit
+ * the matching Language Server endpoint.
  */
-export function writeAppEndpoint(
-  env = process.env,
-  { pid = process.ppid, frameAncestors = [] } = {},
-) {
+export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
   const address = env.ANTIGRAVITY_LS_ADDRESS;
   if (!address || !pid || pid <= 1) return false;
   const token = env.ANTIGRAVITY_CSRF_TOKEN ?? "";
@@ -71,7 +52,6 @@ export function writeAppEndpoint(
     // Keep going if permissions already match.
   }
   const appData = inferAppDataDir(env);
-  const ancestors = collectFrameAncestors(env, frameAncestors);
   const payload = {
     format: APP_ENDPOINT_FORMAT,
     address,
@@ -79,7 +59,6 @@ export function writeAppEndpoint(
     pid,
     ...(env.ANTIGRAVITY_AGENTAPI_EXE ? { exe: env.ANTIGRAVITY_AGENTAPI_EXE } : {}),
     ...(appData ? { app_data: appData } : {}),
-    ...(ancestors.length > 0 ? { frame_ancestors: ancestors } : {}),
   };
   const target = join(home, APP_ENDPOINT_FILE);
   const staged = join(home, `.${APP_ENDPOINT_FILE}.${process.pid}.tmp`);
@@ -169,7 +148,13 @@ export function readSessionPages(
     execFile(
       launcher,
       ["page", "list"],
-      { env: childEnv, encoding: "utf-8", timeout, maxBuffer: 2 * 1024 * 1024 },
+      {
+        cwd: homedir(),
+        env: childEnv,
+        encoding: "utf-8",
+        timeout,
+        maxBuffer: 2 * 1024 * 1024,
+      },
       (error, stdout) => {
         if (error) {
           reject(error);

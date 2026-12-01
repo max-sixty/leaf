@@ -477,7 +477,9 @@ span.lf-diff-line-number {
   :host(lf-diff.lf-rendered) code[data-code][data-lf-scroll-direction="rtl"] {
     --lf-diff-gutter-edge: right;
   }
-  :host(lf-diff.lf-rendered) code[data-code][data-lf-more-before] .lf-diff-line-number {
+  :host(lf-diff.lf-rendered)
+    code[data-code][data-lf-more-before]
+    span.lf-diff-line-number {
     background:
       linear-gradient(
         to var(--lf-diff-gutter-edge, left),

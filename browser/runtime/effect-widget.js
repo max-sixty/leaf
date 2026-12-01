@@ -18,14 +18,18 @@
      author's nodes among what it draws, as lf-playground.js places the author's fields
      in the regions of the `<form>` it draws, places them in an `Outlet` (below), where
      they stay the author's words for every reading though the box is generated.
-   - With `shadow: true` it draws in an open shadow root of its own, where a `<slot>`
-     the view draws shows the authored children in place, and a bare slot shows them
-     while a connection waits for its root. A widget that draws on both sides of those
-     children, or around them, draws its controls around the slot and exposes them to
-     the theme as shadow parts (`part=` / `::part`), as lf-options.js's header says
-     ("How it is drawn: a decorating widget"). A page's own stylesheets stay in the
-     document, so a widget in a page's `page/` styles what its root draws through
-     those parts or a sheet it adopts into the root.
+   - With `shadow: true` it draws in an open shadow root of its own, mounted inside an
+     unmarked `display: contents` `div` appended beside `<style data-lf-gen="1">` (so
+     Effect UI's mount clears only its own box and leaves the theme `<style>` sibling
+     intact; shadow stylesheets should therefore use descendant combinators rather than
+     `:host >` against the view root). A `<slot>` the view draws shows the authored
+     children in place, and a bare slot shows them while a connection waits for its root.
+     A widget that draws on both sides of those children, or around them, draws its
+     controls around the slot and exposes them to the theme as shadow parts
+     (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
+     widget"). A page's own stylesheets stay in the document, so a widget in a page's
+     `page/` styles what its root draws through those parts or a sheet it adopts into the
+     root.
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -377,7 +381,7 @@ const DECLARED = [
 
 let mounts = 0;
 
-// Each standing root's container, a shadow root or a light box, to its element, which
+// Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap                   ();
 // The members each element's widget declared, which its root's close clears.
@@ -985,6 +989,8 @@ export function defineWidget                                  (
     #held        = [];
     // The failure box standing beside the authored children.
     #failure                          = undefined;
+    // The bare slot a shadow root shows while a connection waits for its root.
+    #waitingSlot                              = undefined;
     #phase        = { tag: "idle", freshState: false };
     // Moved by `reread`, and read with the inputs, so the watch reads them again.
     #asked = signal(0);
@@ -994,7 +1000,7 @@ export function defineWidget                                  (
 
     constructor() {
       super();
-      if (shadow) drawsInto(this.attachShadow({ mode: "open" }), this);
+      if (shadow) this.attachShadow({ mode: "open" });
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1247,10 +1253,10 @@ export function defineWidget                                  (
       unwatch                          ,
     ) {
       this.#mended();
+      this.#waitingSlot?.remove();
+      this.#waitingSlot = undefined;
       const scope = Scope.makeUnsafe();
-      // A shadow root is a container as an element is, as `defineElement` mounts one.
-      const container = this.shadowRoot ?? this.#box();
-      this.shadowRoot?.replaceChildren();
+      const container = this.#box();
       elementOf.set(container, this);
       const live            = {
         tag: "live",
@@ -1281,7 +1287,7 @@ export function defineWidget                                  (
       try {
         props = this.#props(live.inputs);
         root = Effect.runSync(
-          mountRoot(component, props, container                      , {
+          mountRoot(component, props, container, {
             key: `${tag}:${mounts++}`,
             onEmit: (event) => this.#emit(event),
             fallback: (failure, h) => {
@@ -1316,7 +1322,7 @@ export function defineWidget                                  (
     #teardown(phase           ) {
       if (phase.mounted) this.#ended = phase.mounted.root.model();
       elementOf.delete(phase.container);
-      if (!this.shadowRoot) (phase.container           ).remove();
+      phase.container.remove();
       const own = this                                      ;
       for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
       declaredOn.delete(this);
@@ -1330,9 +1336,12 @@ export function defineWidget                                  (
     }
 
     // While a connection waits for its root, its shadow root shows the authored
-    // children through a bare slot, as a light widget's stay in view.
+    // children through a bare slot beside any theme style, as a light widget's stay in
+    // view.
     #waiting() {
-      this.shadowRoot?.replaceChildren(document.createElement("slot"));
+      if (!this.shadowRoot || this.#waitingSlot?.parentNode === this.shadowRoot) return;
+      this.#waitingSlot = document.createElement("slot");
+      this.shadowRoot.append(this.#waitingSlot);
     }
 
     #mended() {
@@ -1340,19 +1349,25 @@ export function defineWidget                                  (
       this.#failure = undefined;
     }
 
-    // The box a light widget draws in, since Effect UI empties the container it mounts
-    // into. It stands first, where a revision's patch keeps the runtime's nodes as it
-    // places the authored ones after them (dom/dom-children.js, `order`). It lays
-    // nothing out, so it passes on the height its widget is told to fill, which doesn't
-    // inherit (`--lf-full-height`, layouts.css): the view's queries ask the widget.
+    // The box a widget draws in, since Effect UI empties the container it mounts into.
+    // In light DOM it stands first, marked generated (`data-lf-gen="1"`) so revisions,
+    // passage readings and frame-edge trims keep it apart from the authored children
+    // placed after it (dom/dom-children.js, `order`). In a shadow root it stands beside
+    // `<style data-lf-gen="1">` without `data-lf-gen`, so mounts and teardowns leave the
+    // shared theme node untouched while the view's own words stay authored and frame-edge
+    // trims (`--lf-frame-start`, `--lf-frame-end`) pass through to its slots. It lays
+    // nothing out, so it passes on `--lf-full-height` (`layouts.css`).
     #box() {
       const box = document.createElement("div");
-      box.setAttribute("data-lf-gen", "1");
-      boxes.add(box);
       box.style.display = "contents";
       box.style.setProperty("--lf-full-height", "inherit");
       drawsInto(box, this);
-      this.prepend(box);
+      if (this.shadowRoot) this.shadowRoot.append(box);
+      else {
+        box.setAttribute("data-lf-gen", "1");
+        boxes.add(box);
+        this.prepend(box);
+      }
       return box;
     }
 

@@ -13,11 +13,7 @@
    whoever wrote it, joining a thread view that was already presented. Opening a view
    cues nothing it already holds, and admission and later descriptor paints never replay
    the cue. The fragment is captured inertly before its first upgrade; presentation
-   waits for preparation before capturing typed authored state.
-
-   A thread's heading stays a Lit template (`threadHeading`, `viewHeading`) while the
-   floating panel, which draws it, does. */
-import { html } from "/vendor/lit.js";
+   waits for preparation before capturing typed authored state. */
 import type { Html } from "/vendor/effect-ui.js";
 import { setChildren, setRenderedChildren } from "../../dom/dom-children.js";
 import {
@@ -67,13 +63,7 @@ import {
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import {
-  agentSays,
-  leafSays,
-  voiced,
-  voicedNodes,
-  wordsText,
-} from "../../base/voice.js";
+import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
 import { ago, saidAt } from "../../state/presence.js";
@@ -217,7 +207,7 @@ export const messageWords = (
 
 // A thread's name in words, as search, accessible names and prose read it: its title,
 // else its opening message's words (`messageWords`). A surface clips it to its own
-// room, and one that draws the name draws `threadHeading`.
+// room, and one that draws the name draws `threadHeadingNodes`.
 export const threadName = (thread: {
   readonly title: string | null;
   readonly root: Parameters<typeof messageWords>[0];
@@ -246,17 +236,11 @@ const titlePending = (
   pageClaimed();
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
-// head line over the thread's view (`viewHeading`) do: while a title is on its way, a
-// placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
+// head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
+// a placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
 // opening words that would read as its title.
 // The opening words stay in its accessible name, after the placeholder, so a screen
 // reader still tells two pending threads apart.
-export const threadHeading = (thread: Parameters<typeof titlePending>[0]) =>
-  titlePending(thread)
-    ? html`<span class="lf-thread-name-pending">Generating thread name…</span
-        ><span class="lf-quiet"> ${threadName(thread)}</span>`
-    : threadName(thread);
-
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it as it reads the rest of what the view draws, and the view draws
  *  it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
@@ -283,16 +267,10 @@ export const threadHeadingNodes = <Msg>(
 const UNTITLED = leafSays("Untitled");
 
 // The heading on the head line over a view of the thread, the floating panel's or a
-// margin card's: its heading (`threadHeading`) where it has a title or one is on its
-// way, and otherwise Untitled. Its name is then its opening words, which its first
+// margin card's: its heading (`threadHeadingNodes`) where it has a title or one is on
+// its way, and otherwise Untitled. Its name is then its opening words, which its first
 // message reads just below; the user ruled out both those words and an empty line
 // there.
-export const viewHeading = (thread: Parameters<typeof titlePending>[0]) =>
-  thread.title != null || titlePending(thread)
-    ? threadHeading(thread)
-    : html`<span class="lf-thread-name-untitled">${voiced(UNTITLED)}</span>`;
-
-/** The same heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const viewHeadingNodes = <Msg>(
   h: Html.H<Msg>,
   words: ReturnType<typeof threadHeadingWords>,
@@ -754,10 +732,12 @@ export function messageReading(
     authoredRank = 0,
     workflows,
     leaves = null,
+    userTurn = false,
   }: {
     authoredRank?: number;
     workflows: readonly Workflow[];
     leaves?: { word: Said; todo: string | null } | null;
+    userTurn?: boolean;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -786,6 +766,7 @@ export function messageReading(
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
     unread: message.unread,
+    userTurn,
     attempt: message.attempt ?? null,
     author: message.author,
     by: authorName(message),

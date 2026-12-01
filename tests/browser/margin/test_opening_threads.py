@@ -440,7 +440,7 @@ def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
 
 def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
     """A thread whose passage is in view opens without moving the tab strip the user
-    scrolled: on a phone, which has no room for the rail, in the floating panel."""
+    scrolled: on a phone-width window, in the floating panel."""
     page = open_page(
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
@@ -670,7 +670,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
         """preview => {
           const thread = preview.querySelector('.lf-page-thread');
           // The controls stand on the head line, above the transcript.
-          const metaRow = thread.querySelector(':scope > .lf-margin-thread-controls');
+          const metaRow = thread.querySelector(':scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls');
           const close = preview.querySelector('.lf-margin-preview-close');
           const resolve = thread.querySelector('.lf-resolve');
           const mr = metaRow.getBoundingClientRect();
@@ -976,14 +976,14 @@ def test_a_card_opens_on_its_first_unread_reply(browser, serve, direction):
 
 @pytest.mark.parametrize(
     ("width", "threads_open", "card"),
-    [(760, False, False), (1000, True, True), (1440, False, True)],
+    [(600, False, False), (760, True, True), (1440, False, True)],
 )
 def test_a_new_anchored_comment_keeps_the_users_thread_view(
     browser, serve, width, threads_open, card
 ):
     """A send continues beside the passage, keeping the page put, whether or not the
     panel's Threads view stood open: the panel shows a passage's thread only where the
-    page draws it nowhere, as on a window narrower than `--lf-rail-room`."""
+    page draws it nowhere, as on a phone-width window (<= 640px)."""
     page = open_page(browser, serve(OBLIGATION_PAGE))
     resized(page, width, 900)
     if threads_open:

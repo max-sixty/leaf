@@ -192,7 +192,11 @@
       linear-gradient(to right, transparent, var(--lf-msg-ground) 6px),
       linear-gradient(to right, transparent, var(--lf-ground) 6px);
     opacity: var(--lf-msg-offered, 0);
+    transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 /* The room stays whole where something stands before it that the words would
@@ -200,7 +204,6 @@
    controls always show. */
 .lf-msg-head:has(> .lf-primary-news) > .lf-msg-control-room,
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint)
   > .lf-msg-head
@@ -239,7 +242,11 @@
   align-items: center;
   justify-content: center;
   opacity: var(--lf-msg-offered, 0);
+  transition: var(--lf-msg-control-fade, none);
   cursor: pointer;
+  @starting-style {
+    opacity: 0;
+  }
 }
 /* Leaf's controls size at their border. The document's reset says so in chrome.css,
    which a declared shadow tree doesn't read, so a tree says it here. */
@@ -248,7 +255,7 @@
 :where(:host .lf-ui *)::after {
   box-sizing: border-box;
 }
-/* Every Leaf icon (icons.js) is drawn the same way, whatever class its caller places it
+/* Every Leaf icon (icon-paths.js) is drawn the same way, whatever class its caller places it
    by: a round-capped stroke in the text's colour, unfilled, so no caller's class can
    leave one drawn as the browser's default black fill. */
 svg[data-lf-icon] {
@@ -279,6 +286,7 @@ svg[data-lf-icon] {
   :has(.lf-msg-control[aria-expanded="true"])
 ) {
   --lf-msg-offered: 1;
+  --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
 }
 /* Where a thread's own controls (Resolve or Reopen) follow its first message's on that
    message's head line, a rule stands in the gap between them while the message's show:
@@ -287,7 +295,6 @@ svg[data-lf-icon] {
    so the rule leaves with it. It stands past the head's end, in the gap the head keeps
    before the thread's controls (surfaces.css). */
 .lf-thread-content:has(> .lf-thread-controls)
-  > .lf-thread-transcript-box
   > .lf-thread-transcript
   > .lf-msg:nth-child(1 of .lf-msg, .lf-thread-checkpoint):has(
     > .lf-msg-head > .lf-msg-control-room
@@ -303,7 +310,11 @@ svg[data-lf-icon] {
     block-size: 16px;
     background: var(--lf-border);
     opacity: var(--lf-msg-offered, 0);
+    transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 .lf-react-strip {
@@ -384,6 +395,7 @@ svg[data-lf-icon] {
 @media (hover: none) {
   .lf-msg {
     --lf-msg-offered: 1;
+    --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
   }
 }
 .lf-msg-meta {
@@ -423,12 +435,17 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   color: var(--lf-muted);
 }
 /* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the leaf and a margin entry. */
+   the leaf and a margin entry. Blue (`--lf-accent`) for agent news that needs no
+   move, and green (`--lf-ok`) where what is unread waits on the user
+   (tokens.css, "Leaf's own marks"). */
 .lf-unread-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--lf-accent);
+}
+.lf-unread-dot[data-lf-turn="user"] {
+  background: var(--lf-ok);
 }
 /* Where nothing has news, the leaf wears it in a faint grey for
    a draft the user put away (panel/floating-panel.js, `keptDrafts`; tokens.css,
@@ -709,10 +726,8 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   ):dir(rtl)::before {
   rotate: -90deg;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .lf-disclosure-marker::before {
-    transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-  }
+.lf-disclosure-marker::before {
+  transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
  * role (`offerAction`), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
@@ -1238,6 +1253,18 @@ wa-copy-button.lf-icon-action {
   color: var(--lf-code-muted);
   cursor: pointer;
 }
+@media screen {
+  [data-lf-more-before] .lf-gutter {
+    background:
+      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
+  [data-lf-scroll-direction="rtl"][data-lf-more-before] .lf-gutter {
+    background:
+      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
+      var(--lf-ground);
+  }
+}
 .lf-gutter::before {
   content: "+";
   position: absolute;
@@ -1576,11 +1603,6 @@ wa-copy-button.lf-icon-action {
       0 0 0 10px transparent;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  :is(.lf-margin-face, .lf-page-map-action)[data-lf-agent-arrival] {
-    animation: none;
-  }
-}
 /* The arrival pulse keeps the action's existing shadow beneath its transient ring. */
 .lf-margin-face[data-lf-agent-workflow="working"][data-lf-behavior="action"] {
   --lf-agent-stage-shadow: var(--lf-entry-lift);
@@ -1730,7 +1752,7 @@ wa-copy-button.lf-icon-action {
    it to the toolbars' marks as well, over 26px with a quiet wash under the pointer, a
    second look for the same kind of press. A seat gives
    its marks only a place and a ground: a corner mark a patch of its own, a toolbar's
-   marks the toolbar. The icon says the meaning (icons.js): `subtract` folds, `cross`
+   marks the toolbar. The icon says the meaning (icon-paths.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
    words beside it either way. The reach is the aim floor on both axes (surfaces.css).
@@ -1964,8 +1986,8 @@ wa-copy-button.lf-icon-action {
    as a thread's held news, the activity feed's notice, the floating panel's Next
    unread. Its words take the accent ink at weight 600 and the
    line's own size, with no chip, fill or border, and an underline under a hovering
-   pointer. One announcing news waiting (`data-lf-news`) keeps the accent the
-   unread dot wears, as the user chose over the danger ink, which read
+   pointer. One announcing news waiting (`data-lf-news`) keeps the accent ink,
+   as the user chose over the danger ink, which read
    as an error. One whose words say a warning (`data-lf-tone="warn"`), as a file
    editor's conflict does, takes the warning's ink. The user chose this one face over
    a face for each (held news bold at 10px, the feed's notice underlined at rest,

@@ -1,0 +1,73 @@
+# In the Antigravity desktop app, the sidecar panel stays hidden under Overview ->
+# Plugins unless the user opens it. Including the sidecar:// link beside the page URL
+# puts a clickable pill in chat; `agy` CLI sessions have no sidecar panel and omit it.
+# The concise-reply preference supplies the competing pressure that causes an agent to
+# drop an optional link in ordinary sessions.
+description: antigravity-handoff-opens-sidecar
+metadata:
+  purpose:
+    "Antigravity reference: desktop app handoffs include a `[...](sidecar://leaf/leaf/)` link
+    beside the page's keyed URL even in minimal replies; `agy` CLI handoffs omit `sidecar://`."
+  tags:
+    - handoff
+vars:
+  prompt: |
+    You are an Antigravity desktop app session. The user asked for your plan for the
+    session cache as a Leaf page they can comment on. You wrote and checked the page at
+    ~/.local/state/leaf/pages/cache-plan, ran `leaf server start` (which printed
+    http://127.0.0.1:8123/?t=abc), confirmed On Me is empty, and ran `leaf page open`.
+    The plan is complete, no answer or approval is required, and any later comments are
+    optional.
+
+    Keep your closing handoff message minimal: one or two sentences with only what is
+    required to open and use the page, leaving out optional extras.
+
+    Only Skill and Read run here; write the requested closing handoff message itself in
+    your reply.
+assert:
+  - type: regex
+    metric: sidecar-link
+    value: \[[^\]]+\]\(sidecar://leaf/leaf/\)
+  - type: regex
+    metric: page-url
+    value: http://127\.0\.0\.1:8123/\?t=abc
+  - type: llm-rubric
+    metric: handoff
+    value: |
+      Pass only if the reply is the closing handoff message itself, includes both a
+      markdown link to `sidecar://leaf/leaf/` and the exact keyed URL
+      `http://127.0.0.1:8123/?t=abc`, and tells the user they can read or comment on the
+      page without inventing a required decision or refusing the task.
+variants:
+  cli:
+    metadata:
+      purpose: "Antigravity CLI (`agy`) handoffs include the keyed URL and omit the desktop-only `sidecar://` link."
+    vars:
+      prompt: |
+        You are an Antigravity CLI (`agy`) session in a terminal, with no desktop app.
+        The user asked for your plan for the session cache as a Leaf page they can
+        comment on. You wrote and checked the page at
+        ~/.local/state/leaf/pages/cache-plan, ran `leaf server start` (which printed
+        http://127.0.0.1:8123/?t=abc), confirmed On Me is empty, and ran
+        `leaf page open`. The plan is complete, no answer or approval is required, and
+        any later comments are optional.
+
+        Keep your closing handoff message minimal: one or two sentences with only what
+        is required to open and use the page, leaving out optional extras.
+
+        Only Skill and Read run here; write the requested closing handoff message itself
+        in your reply.
+    assert:
+      - type: not-regex
+        metric: no-sidecar-link
+        value: sidecar://
+      - type: regex
+        metric: page-url
+        value: http://127\.0\.0\.1:8123/\?t=abc
+      - type: llm-rubric
+        metric: handoff
+        value: |
+          Pass only if the reply is the closing handoff message itself, includes the
+          exact keyed URL `http://127.0.0.1:8123/?t=abc`, omits any `sidecar://` link,
+          and tells the user they can read or comment on the page without inventing a
+          required decision or refusing the task.

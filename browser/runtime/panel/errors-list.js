@@ -98,7 +98,7 @@ const ErrorView = (h   , row          , details               ) => {
       details === null
         ? null
         : WaCopyButton(h)
-            .prop("value", report(row, details))
+            .value(report(row, details))
             .onMount(
               PresentCopy({
                 className: "lf-fp-error-copy",
@@ -148,3 +148,5 @@ export const ErrorsList = Html.component({
     );
   },
 });
+
+export { ErrorsListEvents, ErrorsListProps };

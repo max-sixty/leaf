@@ -1,9 +1,17 @@
 import babelParser from "@babel/eslint-parser";
+import css from "@eslint/css";
 import js from "@eslint/js";
 import globals from "globals";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  PAGE_SIDE_SHEETS,
+  WIDGET_SHADOW_SHEETS,
+  cssLanguageOptions,
+  cssPlugin,
+} from "./.config/eslint-css-rules.mjs";
+import { extraArchitectureRules } from "./.config/eslint-js-rules.mjs";
 import { compiledModules } from "./build/typescript.mjs";
 import kernel from "./browser/runtime/kernel-registry.json" with { type: "json" };
 import { PAGE_PAINT_ATTRIBUTE } from "./browser/runtime/base/page-paint.js";
@@ -1294,6 +1302,7 @@ export const spelledKeysRule = {
 
 const architecturePlugin = {
   rules: {
+    ...extraArchitectureRules,
     "current-location-listeners": currentLocationListenersRule,
     placements: placementsRule,
     "native-layers": nativeLayersRule,
@@ -1624,12 +1633,20 @@ export default [
       "browser/vendor/**",
       "packages/*/vendor/**",
       "browser/types/**/*.d.ts",
+      // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
+      // the browser/packages Babel ESLint config below.
+      "hooks/**/*.ts",
+      "worker/**/*.ts",
+      "oxfmt.config.ts",
       "evals/ui-review-detection/fixtures/**",
       ...compiledJs,
     ],
   },
   { linterOptions: { noInlineConfig: true } },
-  js.configs.recommended,
+  {
+    files: ["**/*.{js,mjs,cjs,ts}"],
+    ...js.configs.recommended,
+  },
   {
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
     languageOptions: {
@@ -1650,6 +1667,7 @@ export default [
     },
   },
   {
+    files: ["**/*.{js,mjs,cjs,ts}"],
     rules: {
       "array-callback-return": ["error", { allowImplicit: true }],
       "no-constructor-return": "error",
@@ -1891,6 +1909,23 @@ export default [
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/browser-globals": "error",
+      "architecture/press-role": "error",
+      "architecture/controls-by-role": "error",
+      "architecture/layout-style-isolation": "error",
+    },
+  },
+  {
+    files: ["browser/runtime/**/*.{js,ts}"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      "architecture/motion-plays": "error",
+    },
+  },
+  {
+    files: ["browser/**/*.{js,ts}"],
+    plugins: { architecture: architecturePlugin },
+    rules: {
+      "architecture/kernel-selector-boundaries": "error",
     },
   },
   {
@@ -2236,6 +2271,119 @@ export default [
         "error",
         { args: "none", caughtErrors: "none", ignoreRestSiblings: true },
       ],
+    },
+  },
+  // Shipped stylesheets (`browser/` and `packages/*/` excluding vendored copies):
+  // single-file design-system, token, font and selector-performance rules enforced at
+  // edit/commit time via `@eslint/css` (`.config/eslint-css-rules.mjs`).
+  {
+    files: ["browser/**/*.css", "packages/*/**/*.css"],
+    ignores: ["browser/styles/vendor/**"],
+    plugins: { css, "leaf-css": cssPlugin },
+    language: "css/css",
+    languageOptions: cssLanguageOptions,
+    rules: {
+      "leaf-css/property-prefix": "error",
+      "leaf-css/theme-colours": "error",
+      "leaf-css/theme-radii": "error",
+      "leaf-css/theme-motion": "error",
+      "leaf-css/reduced-motion-owner": "error",
+      "leaf-css/page-layer-z-index": "error",
+      "leaf-css/theme-lifts": "error",
+      "leaf-css/interface-font": "error",
+      "leaf-css/font-size-token": "error",
+      "leaf-css/ring-placement": "error",
+      "leaf-css/hover-media": "error",
+      "leaf-css/no-rounded-side-edge": "error",
+      "leaf-css/has-typed-subject": "error",
+      "leaf-css/no-has-focus": "error",
+      "leaf-css/has-sibling-rare-subject": "error",
+      "leaf-css/layout-style-isolation": "error",
+    },
+  },
+  {
+    // Sheets that own theme colour definitions and raw palette tokens.
+    files: [
+      "browser/styles/tokens.css",
+      "browser/styles/webawesome-tokens.css",
+      "packages/reading/theme.css",
+    ],
+    rules: { "leaf-css/theme-colours": "off" },
+  },
+  {
+    // Sheets that own corner-radius token definitions.
+    files: ["browser/styles/tokens.css", "browser/styles/webawesome-tokens.css"],
+    rules: { "leaf-css/theme-radii": "off" },
+  },
+  {
+    // Sheets that may declare `--lf-motion-*` timings: the theme and runtime surfaces
+    // (`browser/AGENTS.md`, "Motion is brief and keeps the user oriented").
+    files: [
+      "browser/styles/tokens.css",
+      "browser/runtime/chrome.css",
+      "browser/styles/floating-panel.css",
+      "browser/runtime/annotations/annotation-overlay/annotation-chrome.css",
+    ],
+    rules: { "leaf-css/theme-motion": ["error", { allowTokens: true }] },
+  },
+  {
+    // Reduced-motion reset sheet (`browser/state.css`) writes `0.01ms` / `1ms` resets.
+    files: ["browser/state.css"],
+    rules: { "leaf-css/theme-motion": "off" },
+  },
+  {
+    // Sheets that define elevation heights (`--lf-raise-*`) or focus/visual mark halos.
+    files: [
+      "browser/styles/tokens.css",
+      "browser/styles/webawesome-tokens.css",
+      "browser/styles/components/element-marks.css",
+    ],
+    rules: { "leaf-css/theme-lifts": "off" },
+  },
+  {
+    // Page-side sheets composed into documents (`browser/AGENTS.md`, "A rule costs only
+    // the elements it could style"), including imported vendor sheets such as
+    // `browser/styles/vendor/webawesome-theme.css` and `page-controls.css`.
+    files: PAGE_SIDE_SHEETS,
+    plugins: { css, "leaf-css": cssPlugin },
+    language: "css/css",
+    languageOptions: cssLanguageOptions,
+    rules: { "leaf-css/selector-subject-key": "error" },
+  },
+  {
+    // Package sheets composed into both the document and shadow trees must name `lf-`
+    // or `:host`.
+    files: WIDGET_SHADOW_SHEETS,
+    rules: { "leaf-css/widget-shadow-scoped": "error" },
+  },
+  {
+    // Kernel stylesheets name no bundled package tag and no coined page class.
+    files: ["browser/**/*.css"],
+    ignores: ["browser/styles/vendor/**"],
+    rules: {
+      "leaf-css/kernel-no-package-tag": "error",
+      "leaf-css/kernel-no-coined-class": "error",
+    },
+  },
+  {
+    // Native Web Awesome controls sheet reaches page markup and obeys the kernel's
+    // coined-class boundary.
+    files: ["browser/styles/vendor/webawesome-native.css"],
+    plugins: { css, "leaf-css": cssPlugin },
+    language: "css/css",
+    languageOptions: cssLanguageOptions,
+    rules: {
+      "leaf-css/kernel-no-coined-class": "error",
+    },
+  },
+  {
+    // Authored site and example stylesheets follow the no-rounded-side-edge rule too.
+    files: ["docs/**/*.css", "examples/**/*.css"],
+    plugins: { css, "leaf-css": cssPlugin },
+    language: "css/css",
+    languageOptions: cssLanguageOptions,
+    rules: {
+      "leaf-css/no-rounded-side-edge": "error",
     },
   },
 ];

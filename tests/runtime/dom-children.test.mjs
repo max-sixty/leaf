@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   SourcePairs,
+  leadChildren,
   patchRetains,
   patchTree,
   setChildLists,
@@ -75,6 +76,9 @@ test("a staged widget shows each failure in its stage and its next stage replace
       1,
     );
     assert.ok(host.shadowRoot.adoptedStyleSheets.length > 1);
+    assert.equal(host.shadowRoot.adoptedStyleSheets[0], rendererSheet);
+    assert.notEqual(host.shadowRoot.adoptedStyleSheets.at(-1), rendererSheet);
+    assert.equal(host.shadowRoot.querySelectorAll("style[data-lf-gen]").length, 1);
     assert.equal(host.shadowRoot.querySelector(".lf-error"), null);
     assert.equal(view.isConnected, true);
   }
@@ -376,6 +380,34 @@ test("lists that already stand as given are left alone, the selection unread", (
   assert.equal(holds, 1);
   setChildren(parent, [b]);
   assert.deepEqual([...parent.children], [b]);
+  watch.disconnect();
+});
+
+test("leading children that already stand as given are left alone, the selection unread", (t) => {
+  const parent = document.createElement("div");
+  const [a, b, tail] = ["a", "b", "tail"].map((id) => {
+    const node = document.createElement("p");
+    node.id = id;
+    return node;
+  });
+  parent.append(a, b, tail);
+  document.body.replaceChildren(parent);
+  let holds = 0;
+  installMoveSelection(() => {
+    holds += 1;
+    return null;
+  });
+  t.after(() => installMoveSelection(() => null));
+  const watch = new MutationObserver(() => {});
+  watch.observe(parent, { childList: true });
+  leadChildren(parent, [a, b]);
+  leadChildren(parent, []);
+  assert.equal(holds, 0);
+  assert.deepEqual(watch.takeRecords(), []);
+  // A leading list that differs still reorders ahead of trailing siblings and holds selection.
+  leadChildren(parent, [b, a]);
+  assert.deepEqual([...parent.children], [b, a, tail]);
+  assert.equal(holds, 1);
   watch.disconnect();
 });
 

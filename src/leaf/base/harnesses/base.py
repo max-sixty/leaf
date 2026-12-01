@@ -109,12 +109,6 @@ class Harness:
         """Rebuild the claimant's harness from the record it wrote."""
         return cls(session=claim["id"], agent=claim["agent"])
 
-    @classmethod
-    def frame_ancestors(cls) -> tuple[str, ...]:
-        """Exact origins from which a live desktop host of this harness may frame
-        a served Leaf page, or empty where none does (`harness.frame_ancestors`)."""
-        return ()
-
     def lifetime(self) -> dict:
         """The claim fields naming what this session's lifetime is, which is what
         the claim records and its readers act on: a lifetime that has ended makes

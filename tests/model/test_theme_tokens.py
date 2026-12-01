@@ -1,6 +1,6 @@
-"""Leaf's styling names as a contract: every custom property is named as Leaf's own,
-and the properties and classes its examples, instructions and bundled packages rely on
-are the ones its references name."""
+"""Cross-file styling name and reference-doc contracts: examples and bundled packages
+rely only on declared tokens, documented tokens are used, and no theme token is an
+unrestated alias. Single-file CSS token rules live in `.config/eslint-css-rules.mjs`."""
 
 import json
 import re
@@ -19,17 +19,6 @@ from leaf_dev.styling_names import (
     sources,
 )
 
-# A dependency's own properties, which Leaf sets or reads under the dependency's names.
-DEPENDENCY = (
-    "--wa-",
-    "--pele-",
-    "--trees-",
-    "--pswp-",
-    "--diffs-",
-    "--plot-",
-    "--divider-width",
-    "--handle-size",
-)
 DECLARED = re.compile(
     r"(?<![\w-])(--[A-Za-z0-9_-]+)\s*:|@property\s+(--[A-Za-z0-9_-]+)"
 )
@@ -38,24 +27,6 @@ COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 def declared(text):
     return {a or b for a, b in DECLARED.findall(COMMENT.sub("", text))}
-
-
-def test_every_property_leaf_declares_is_named_as_leaf_s():
-    """A page's own CSS, or the framework it brings, declares custom properties on the
-    same root Leaf's do, so a name they share sets Leaf's token too. Leaf's were bare
-    (`--muted`, `--accent`, `--card`, `--sidebar`), which are also the names shadcn's
-    tokens give a pale surface, a hover ground, a card and a sidebar's colour: on such a
-    page the panel's quiet words took the surface's colour and read 1.1:1."""
-    foreign = sorted(
-        f"{sheet.relative_to(PLUGIN_ROOT)}: {name}"
-        for sheet in shipped_sheets()
-        for name in declared(sheet.read_text())
-        if not name.startswith(("--lf-", *DEPENDENCY))
-    )
-    assert not foreign, (
-        "these custom properties would meet a page's own names; start each with "
-        "`--lf-`:\n  " + "\n  ".join(foreign)
-    )
 
 
 def test_what_leaf_teaches_reads_only_the_tokens_its_references_name():

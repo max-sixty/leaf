@@ -17,7 +17,7 @@
   :is(.lf-floating-panel, .lf-fp-ground) {
     --lf-fp-surface: light-dark(
       var(--lf-paper),
-      color-mix(in srgb, var(--lf-paper) 95%, white)
+      color-mix(in srgb, var(--lf-paper) 95%, var(--lf-ink))
     );
     --lf-fp-ring: light-dark(
       color-mix(in srgb, var(--lf-ink) 13%, transparent),
@@ -56,6 +56,7 @@
        and a band of the page above the box, so a long thread or list reads in most of
        the window while the page still shows over it. */
     --lf-fp-view-height: calc(100dvh - var(--lf-foot-room) - 160px);
+    --lf-fp-head-height: calc(8px + var(--lf-msg-head-height));
   }
   /* The panel's motion, which its script reads off the panel (panel/floating-panel.js,
      `followBox` and `showView`) and its menu's arrival here shares. A change of the
@@ -88,14 +89,6 @@
     --lf-motion-leaf-pose: 400ms;
   }
 
-  .lf-floating-panel[data-lf-resolved],
-  .lf-fp-ground[data-lf-resolved] {
-    --lf-fp-surface: var(--lf-settled-ground);
-  }
-  .lf-floating-panel[data-lf-resolved] .lf-fp-title {
-    color: var(--lf-ink-2);
-  }
-
   /* The surface (runtime/dom/box-motion.js, chrome.css): a layer over the whole window,
      under the box, in the panel's own ring and ground. */
   .lf-fp-ground {
@@ -117,6 +110,11 @@
     width: var(--lf-fp-width);
     font: var(--lf-font-compact);
     color: var(--lf-ink);
+  }
+  /* The Effect UI root wrapper inside `<leaf-floating-panel>` contributes no layout
+     box so the card, peek and corner fold mark lay out directly inside the panel host. */
+  .lf-fp-shell {
+    display: contents;
   }
   /* The panel's row as the document serves it, which stands from the first paint until
      the panel mounts (runtime/bootstrap.js, `standRow`). It has no surface behind it,
@@ -149,6 +147,26 @@
        stands at its foot beside the field (dom/scrolling.js, `keepFoot`). */
     max-height: calc(
       100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) - var(--lf-safe-bottom)
+    );
+  }
+  /* An open view reaches its headroom cap on the card rather than the stage alone, so
+     typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
+     holds its last turn above the field) instead of lifting the panel top and dropping it
+     back down on send. The 80dvh floor keeps short split-screen windows from squeezing
+     the stage under a multi-line draft. An expanded panel (thread Expand or More room)
+     still uses the full viewport headroom. */
+  .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
+    max-height: min(
+      calc(
+        100dvh - var(--lf-head-room) - 2 * var(--lf-floating-gap) -
+          var(--lf-safe-bottom)
+      ),
+      max(
+        calc(
+          var(--lf-fp-view-height) + var(--lf-floating-row) + var(--lf-fp-head-height)
+        ),
+        80dvh
+      )
     );
   }
   .lf-fp-inner {
@@ -200,6 +218,13 @@
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       calc(100% - 2 * var(--lf-fp-text-edge)) 1px no-repeat;
   }
+  /* A resolved thread's recessed well meets the untouched row across a full-width
+     hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
+     (`.lf-fp-row[data-lf-control-focus-visible]`, (0, 4, 0)) suppress it. */
+  .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
+    background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
+      100% 1px no-repeat;
+  }
   /* The more-room mark stands over the leaf, in the corner a long
      draft leaves free beside the field's first line (panel/floating-panel.js, `expand`). A
      widened field may hold fewer lines than the two that corner needs, so the wide row
@@ -211,7 +236,7 @@
     inset-block-start: var(--lf-thread-pad);
     inset-inline-end: var(--lf-thread-pad);
   }
-  .lf-floating-panel[data-lf-expanded] .lf-fp-row:has(> .lf-fp-expand) {
+  .lf-floating-panel[data-lf-expanded][data-lf-long] .lf-fp-row:has(> .lf-fp-expand) {
     min-height: calc(2 * var(--lf-line) + 2 * var(--lf-thread-pad) + 4px);
   }
   /* The leaf is a symbol (controls.css), a line tall, its mark a size up from an
@@ -301,7 +326,16 @@
   }
   /* Search borrows the field's place, not its editor. The scope remains visible
      after typing; a tint reinforces those words. Its mode and actions share the
-     same field row; nothing reserves an extra strip. */
+     same field row; nothing reserves an extra strip. The host's `data-lf-search`
+     attribute toggles the search surface, editor seat, and thread-search input
+     synchronously so focus handoffs (`target-picker.ts`, `closeLayer`) land inside
+     the gesture task before the view commits. */
+  .lf-floating-panel:not([data-lf-search]) .lf-fp-search-surface,
+  .lf-floating-panel[data-lf-search] .lf-fp-editors,
+  .lf-floating-panel:not([data-lf-search="threads"], [data-lf-search="menu"])
+    .lf-fp-search {
+    display: none;
+  }
   .lf-fp-search-surface {
     display: flex;
     flex: 1;
@@ -309,11 +343,11 @@
     min-width: 0;
     min-height: var(--lf-line);
   }
-  .lf-fp-field:has(> .lf-fp-search-surface:not([hidden])) {
+  .lf-floating-panel[data-lf-search] .lf-fp-field {
     border-radius: var(--lf-r);
     background: color-mix(in srgb, var(--lf-accent) 6%, transparent);
   }
-  .lf-fp-field:has(> .lf-fp-search-surface:not([hidden])):focus-within {
+  .lf-floating-panel[data-lf-search] .lf-fp-field:focus-within {
     outline: var(--lf-focus-ring);
     --lf-ring-at: 0px;
     --lf-wears-ring: 1;
@@ -393,14 +427,14 @@
   .lf-fp-actions .lf-icon-action {
     --lf-icon-action-face: calc(var(--lf-line) - 2 * var(--lf-clear));
   }
-  /* More room for a long draft (panel/floating-panel.js, `expand`): past three lines the
-     mark stands over the leaf, beside the field's first line, or at the end of an open
-     view's head, so it takes no room the panel had not already given it. Pressed, the
-     field stands at least six lines tall and grows with the words up to three quarters
-     of the window, or half while a view stands above it, whose messages keep the rest.
-     The panel widens to 61 of the field's ems, where the window holds it
-     (`--lf-fp-width`): a line of about 120 characters beside the leaf and Send, against
-     73 at rest. The measure is in the field's em rather than `ch`, the width of a 0,
+  /* Expanding the panel (panel/floating-panel.js, `expandedNow`): in a thread view,
+     Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
+     hidden at narrow widths where the panel already spans the window), widening the panel
+     to 61 of the message face's ems and unlocking full viewport headroom while keeping an
+     empty reply box one line tall. Outside a thread view, past three lines of a draft,
+     `.lf-fp-expand` stands over the leaf beside the field's first line; pressed with no
+     view open, the field stands at least six lines tall and grows up to three quarters of
+     the window. The measure is in the field's em rather than `ch`, the width of a 0,
      since the system sans sets a 0 a third wider than its average letter, so a width in
      `ch` holds about a third more characters than it names; in ems it follows the face,
      as under a finger, where it grows. The user found 760px barely more room; 1100px,
@@ -408,7 +442,7 @@
      beside the 73 at rest. The window's whole width is wider still.
      The user found that the field standing half the window tall however little it
      held left a thread's message above it too little room.
-     The mark stands in its corner whether or not it shows, and fades in and out in a
+     The row mark stands in its corner whether or not it shows, and fades in and out in a
      disclosure's time, as the fold's corner mark fades (`.lf-fp-minimize`), so the box's
      motion carries it with the corner it rides (dom/box-motion.js). Rejected: drawing it
      only once the draft ran long, when it was new to the box, which uncovered it where
@@ -428,13 +462,11 @@
   .lf-floating-panel[data-lf-expanded] {
     --lf-fp-max: calc(61 * var(--lf-msg-size));
   }
-  .lf-floating-panel[data-lf-expanded] .lf-fp-field .lf-compose-field > leaf-text {
-    min-height: calc(6lh + var(--lf-line) - 1lh);
-  }
   .lf-floating-panel[data-lf-expanded]:not([data-lf-open])
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
+    min-height: calc(6lh + var(--lf-line) - 1lh);
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
@@ -564,10 +596,8 @@
   .lf-fp-response {
     anchor-name: --lf-fp-field;
   }
-  .lf-floating-panel[data-lf-open]
-    .lf-fp-row:has(
-      > .lf-fp-field > .lf-fp-editors:not([hidden]) .lf-composer-media:not([hidden])
-    ) {
+  .lf-floating-panel[data-lf-open]:not([data-lf-search])
+    .lf-fp-row:has(> .lf-fp-field > .lf-fp-editors .lf-composer-media:not([hidden])) {
     margin-block-start: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
@@ -673,8 +703,8 @@
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
   /* The served row's words, which stand in the editor's place until the panel mounts
-     (panel/floating-panel.js, `panelTemplate`), wear the ink every empty box's words do
-     (theme, `--quiet`), where the editor says them. */
+     (panel/floating-panel.js, `panelProps(true)` drawn by `FloatingPanelView`), wear the
+     ink every empty box's words do (theme, `--quiet`), where the editor says them. */
   .lf-fp-words {
     color: var(--lf-quiet);
   }
@@ -754,7 +784,7 @@
       leaf-text[data-lf-says="status"]::part(placeholder) {
       /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
       --lf-sheen-rest: 0.62;
-      animation: lf-sheen 2s ease-in-out infinite alternate;
+      animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
     }
   }
   /* A status that asks the user to act reads in its tone's ink, the leaf's colour made
@@ -855,9 +885,16 @@
     flex: none;
   }
   /* A view's Close at the end of its head line or its tabs (panel/floating-panel.js,
-     `viewClose`) is a symbol a press tall, as the presses before it are. */
-  :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close {
+     `viewClose`) is a symbol a press tall, as the presses before it are. A thread's
+     Expand sits beside Resolve and hides when the viewport is too narrow to widen. */
+  :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close,
+  .lf-fp-head-expand {
     flex: none;
+  }
+  @media (width <= 600px) {
+    .lf-fp-head-expand {
+      display: none;
+    }
   }
 
   /* ---------- folded to the leaf, in the window's corner ---------- */
@@ -969,7 +1006,7 @@
     gap: 2px;
     /* Its padding over a head's height, which holds a line of the name face, so a
        title arriving never makes the line taller (surfaces.css). */
-    min-height: calc(8px + var(--lf-msg-head-height));
+    min-height: var(--lf-fp-head-height);
     padding: 8px var(--lf-thread-pad) 0 var(--lf-fp-text-edge);
     box-sizing: border-box;
   }
@@ -1229,14 +1266,13 @@
     padding: 0 8px;
   }
 
-  /* The stage holds the view to its cap, and to what the box leaves it under a long
-     draft (`.lf-fp-card`), the height a list holds against news included. */
+  /* The stage fills what `.lf-fp-opened` leaves it under `.lf-fp-card`'s cap, the height
+     a list holds against news included. */
   .lf-fp-stage {
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
-    max-height: var(--lf-fp-view-height);
   }
   .lf-fp-stage:empty {
     display: none;
@@ -1327,6 +1363,34 @@
       -1 * (var(--lf-fp-view-pad-end) + var(--lf-fp-transcript-end))
     );
     padding-block: 10px 6px;
+  }
+  /* A resolved thread recesses only its transcript well between the untouched header
+     and bottom bar (`--lf-fp-surface`). Painting the 5px clearance under the head line
+     and the 1px hairline inside the stage's background keeps geometry identical so
+     head controls never shift on resolve or reopen; the view's top scroll fade clears
+     before the hairline and reaches full opacity before the first line of an anchored
+     quote. */
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage {
+    background-color: var(--lf-settled-ground);
+    background-image: linear-gradient(
+      to bottom,
+      var(--lf-fp-surface) 0 5px,
+      var(--lf-fp-faint) 5px 6px,
+      transparent 6px
+    );
+    --lf-ground: var(--lf-settled-ground);
+  }
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-route="thread"] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0 6px,
+      #000 11px,
+      #000 calc(100% - var(--lf-fp-fade-end)),
+      transparent 100%
+    );
+  }
+  .lf-fp-opened[data-lf-resolved] .lf-awaited {
+    --lf-awaited-ground: var(--lf-settled-ground);
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),
@@ -1615,7 +1679,8 @@
      list's columns too, so every line's title starts on one edge in every group. */
   .lf-fp-view:is([data-lf-route="queue"], [data-lf-route="threads"]) {
     padding-top: 0;
-    > :first-child:not(.lf-rows),
+    > :first-child:not(.lf-rows, .lf-fp-queue),
+    > .lf-fp-queue > :first-child:not(.lf-rows),
     > .lf-rows > .lf-rows-empty:first-child {
       margin-block-start: 8px;
     }
@@ -2077,11 +2142,6 @@
     }
     .lf-fp-page {
       min-height: 44px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lf-fp-peek {
-      transition: none;
     }
   }
   @media (forced-colors: active) {

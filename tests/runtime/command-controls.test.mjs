@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import {
   commandScope,
-  commandsOn,
   commandsUnread,
   commandsWithin,
   projectCommandScope,
@@ -690,7 +689,7 @@ test("a key that runs a command through another says once that the inner one ran
 // once, under that key and in the words the row had as the key ran it, while the button
 // is drawn available. A pointer's press of such a button says nothing, as the view runs
 // it, and Leaf writes nothing on the button.
-test("a key on a button its view hears says its row ran; a pointer's press says nothing", () => {
+test("a key or pointer press on a button its view hears says its row ran with its pre-press title", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
   const viewed = document.createElement("button");
@@ -722,14 +721,66 @@ test("a key on a button its view hears says its row ran; a pointer's press says 
     owner.focus();
     press();
     viewed.click();
-    assert.deepEqual(heard, ["view heard", "probe.viewed v open", "view heard"]);
+    assert.deepEqual(heard, [
+      "view heard",
+      "probe.viewed v open",
+      "view heard",
+      "probe.viewed undefined close",
+    ]);
     heard.length = 0;
     viewed.setAttribute("aria-disabled", "true");
     press();
-    assert.deepEqual(heard, []);
+    viewed.click();
+    assert.deepEqual(heard, ["view heard"]);
     viewed.removeAttribute("aria-disabled");
     assert.deepEqual([...viewed.attributes], []);
   } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+test("a pointer press on a view-handled button emits travels, skips guarded taps, and never double-counts invoke", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const travel = document.createElement("button");
+  const guarded = document.createElement("button");
+  const inner = document.createElement("button");
+  owner.append(travel, guarded, inner);
+  document.body.append(owner);
+  /** @type {Array<{id: string, binding: string | undefined, travels: boolean}>} */
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding, travels } = /** @type {CustomEvent} */ (event).detail;
+    heard.push({ id, binding, travels });
+  };
+  const guard = (/** @type {Event} */ event) => {
+    if (event.composedPath().includes(guarded)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  inner.addEventListener("click", () => executeCommand("probe.inner-run"));
+  document.addEventListener("click", guard, { capture: true });
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Pointer", [
+    { id: "probe.travel", title: "Jump", travels: true, control: travel },
+    { id: "probe.guarded", title: "Guarded", control: guarded },
+    { id: "probe.inner", title: "Inner", control: inner },
+    { id: "probe.inner-run", title: "Inner run", run: () => {} },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    travel.click();
+    guarded.click();
+    inner.click();
+    assert.deepEqual(heard, [
+      { id: "probe.travel", binding: undefined, travels: true },
+      { id: "probe.inner-run", binding: undefined, travels: false },
+    ]);
+  } finally {
+    document.removeEventListener("click", guard, { capture: true });
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
   }
@@ -2413,212 +2464,6 @@ test("a face shows over its control or the box that holds it, and is withheld ov
     delete document.elementFromPoint;
     owner.remove();
   }
-});
-
-test("a scope's attachment and re-render run its latest callbacks and read only its own element", async () => {
-  const { html, render } = await import("/vendor/lit.js");
-  const other = document.createElement("button");
-  document.body.append(other);
-  keys(other, "Elsewhere", [{ id: "probe.elsewhere", keys: ["x"], title: "x" }]);
-  const root = document.createElement("section");
-  document.body.append(root);
-  const invoked = [];
-  const paint = (reading, available = true) =>
-    render(
-      html`<button
-        ${commandsOn("Template", [
-          {
-            id: "probe.template",
-            keys: ["y"],
-            title: "act",
-            when: () => available,
-            run: () => invoked.push(reading),
-          },
-        ])}
-      ></button>`,
-      root,
-    );
-  paint("first");
-  reflectFirstScopes();
-  reflectKeys();
-  const element = root.querySelector("button");
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "y");
-
-  const read = other.getAttribute;
-  let otherReads = 0;
-  other.getAttribute = (...args) => (otherReads++, read.apply(other, args));
-  paint("second", false);
-  reflectFirstScopes();
-  reflectKeys();
-  assert.equal(otherReads, 0, "a re-render reads no other scoped element");
-  assert.equal(element.getAttribute("aria-keyshortcuts"), null);
-  paint("third");
-  reflectFirstScopes();
-  reflectKeys();
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "y");
-  commandsWithin(root)[0].row.run();
-  assert.deepEqual(invoked, ["third"]);
-
-  const added = document.createElement("button");
-  root.append(added);
-  keys(added, "Added", [{ id: "probe.added", keys: ["z"], title: "z" }]);
-  reflectFirstScopes();
-  reflectKeys();
-  assert.equal(otherReads, 0, "an imperative attachment reads no other scoped element");
-  assert.equal(added.getAttribute("aria-keyshortcuts"), "z");
-  root.remove();
-  other.remove();
-});
-
-test("a template scope refused on re-render withdraws its shortcuts, and its aliases follow each reading", async () => {
-  const { html, render } = await import("/vendor/lit.js");
-  const { scopesAt } = await import("../../browser/runtime/dom/keyboard/scopes.js");
-  const root = document.createElement("section");
-  document.body.append(root);
-  const paint = (title, second) =>
-    render(
-      html`<button
-        ${commandsOn(title, [
-          {
-            id: "probe.first",
-            keys: ["y"],
-            contextKeys: ["1"],
-            title: "a",
-            run() {},
-          },
-          { id: "probe.second", keys: ["y"], title: "b", when: () => second, run() {} },
-        ])}
-      ></button>`,
-      root,
-    );
-  paint("First", false);
-  reflectFirstScopes();
-  reflectKeys();
-  const element = root.querySelector("button");
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "y 1");
-  paint("Second", false);
-  reflectFirstScopes();
-  assert.deepEqual(
-    scopesAt(element).map(({ title }) => title),
-    ["Second", "Second"],
-  );
-
-  paint("Second", true);
-  assert.throws(() => reflectFirstScopes(), /y/);
-  reflectKeys();
-  assert.equal(commandsWithin(root).length, 0);
-  assert.equal(element.getAttribute("aria-keyshortcuts"), null);
-  root.remove();
-});
-
-test("a template scope's rows read the element the template renders", async () => {
-  const { html, render } = await import("/vendor/lit.js");
-  const root = document.createElement("section");
-  document.body.append(root);
-  render(
-    html`<details>
-      <summary
-        ${commandsOn("Section", (summary) => [
-          {
-            id: "probe.step",
-            keys: () => [summary.parentElement.open ? "ArrowLeft" : "ArrowRight"],
-            title: "step",
-          },
-        ])}
-      ></summary>
-    </details>`,
-    root,
-  );
-  reflectFirstScopes();
-  reflectKeys();
-  const summary = root.querySelector("summary");
-  assert.match(summary.getAttribute("aria-keyshortcuts"), /ArrowRight/);
-  summary.parentElement.open = true;
-  paintKeys();
-  reflectKeys();
-  assert.match(summary.getAttribute("aria-keyshortcuts"), /ArrowLeft/);
-  root.remove();
-});
-
-test("template scopes follow current rows and retire without removing projected commands", async () => {
-  const { html, nothing, render } = await import("/vendor/lit.js");
-  const root = document.createElement("section");
-  document.body.append(root);
-  const invoked = [];
-  const rows = (id, key, available = true) => [
-    {
-      id,
-      title: id,
-      keys: [key],
-      when: () => available,
-      run: () => invoked.push(id),
-    },
-  ];
-  const paint = (title, declaration, options, active = true) =>
-    render(
-      html`<span ${active ? commandsOn(title, declaration, options) : nothing}></span>`,
-      root,
-    );
-  const part = paint("First scope", rows("probe.first", "x"));
-  const element = root.querySelector("span");
-  reflectFirstScopes();
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "x");
-  commandsWithin(root)[0].row.run();
-
-  paint("Second scope", rows("probe.second", "y"), { when: () => false });
-  reflectFirstScopes();
-  assert.equal(commandsWithin(root).length, 0);
-  assert.equal(element.getAttribute("aria-keyshortcuts"), null);
-  paint("Second scope", rows("probe.second", "y"));
-  reflectFirstScopes();
-  const [current] = commandsWithin(root);
-  assert.equal(current.scope.title, "Second scope");
-  assert.equal(current.row.id, "probe.second");
-  current.row.run();
-  assert.deepEqual(invoked, ["probe.first", "probe.second"]);
-  assert.equal(root.querySelector("span"), element);
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "y");
-  paint("Second scope", rows("probe.second", "y", false));
-  reflectFirstScopes();
-  assert.equal(commandsWithin(root).length, 0);
-  assert.equal(element.getAttribute("aria-keyshortcuts"), null);
-  paint("Second scope", rows("probe.second", "y"));
-  reflectFirstScopes();
-  const writes = new MutationObserver(() => {});
-  writes.observe(element, { attributes: true });
-  paint("Second scope", rows("probe.second", "y"));
-  reflectFirstScopes();
-  assert.deepEqual(writes.takeRecords(), [], "an unchanged scope writes no attributes");
-  writes.disconnect();
-
-  const projected = commandScope("Projected", rows("probe.projected", "z"));
-  projectCommandScope(element, "test", projected);
-  paint("Unused", [], undefined, false);
-  assert.deepEqual(
-    commandsWithin(root).map(({ row }) => row.id),
-    ["probe.projected"],
-  );
-  assert.equal(element.getAttribute("aria-keyshortcuts"), "z");
-
-  paint(commandScope("Returned", rows("probe.returned", "x")));
-  part.setConnected(false);
-  assert.deepEqual(
-    commandsWithin(root).map(({ row }) => row.id),
-    ["probe.projected"],
-  );
-  paint("While detached", rows("probe.detached", "y"));
-  assert.deepEqual(
-    commandsWithin(root).map(({ row }) => row.id),
-    ["probe.projected"],
-  );
-  part.setConnected(true);
-  assert.deepEqual(
-    commandsWithin(root).map(({ row }) => row.id),
-    ["probe.detached", "probe.projected"],
-  );
-  render(nothing, root);
-  assert.equal(commandsWithin(root).length, 0);
-  root.remove();
 });
 
 // Titles describe a declared action, so validating them needs no rendered browser.

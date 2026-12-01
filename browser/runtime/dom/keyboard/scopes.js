@@ -9,9 +9,8 @@
    letters and walks from its list rather than from its composer.
 
    Core registers scopes through internal `keys(el, title, rows)`, or declares them in
-   a view it draws, a Lit template's with `commandsOn` and an Effect UI view's with
-   `DeclareKeys`; a package widget
-   declares the same scope as data on its element, `lfCommands`, which this module reads
+   an Effect UI view it draws with `DeclareKeys`; a package widget declares the same
+   scope as data on its element, `lfCommands`, which this module reads
    when the element says it changed (`lf-commands`, lib/widget-events.js). A module
    loaded on a page with no instance must contribute no scope or reference section. Runtime
    scopes live in `SCOPES`; the command reference gathers their section presentations.
@@ -46,7 +45,6 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import { AsyncDirective, PartType, directive, nothing } from "/vendor/lit.js";
 import {
   Component,
   Effect,
@@ -90,7 +88,6 @@ import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
-
 
 
 
@@ -463,16 +460,21 @@ const saidOf = (
 // the press and the button is drawn available (`disabled` or `aria-disabled`, on the
 // button itself); where Leaf runs the button's press (`wireButton`, a contribution's
 // control), the press says what it made, and a press nothing takes says nothing. A
-// pointer press a view hears says nothing, and a key on a button whose view declines
-// the press while drawing it available says its row ran. Each command's words are read
-// as it starts, since its run changes them. `title` names a step the row takes in place
-// of its `run`, as a close request's `keep`.
+// pointer press a view hears is read in capture phase before the view acts (so a toggle
+// records its pre-press title) and reported once the click bubbles, unless an `invoke`
+// already recorded the gesture or a capture guard stopped it. A key on a button whose
+// view declines the press while drawing it available still says its row ran. Each
+// command's words are read as it starts, since its run changes them. `title` names a
+// step the row takes in place of its `run`, as a close request's `keep`.
+
+let viewedClick                      = null;
 export function invoke(
   invocation                                                                     ,
   run               ,
   from                ,
   { key, title = null }                                                      = {},
 ) {
+  if (viewedClick) viewedClick.invoked = true;
   const { row } = invocation;
   const outer = gesture;
   const button = pressedButton(run);
@@ -512,6 +514,81 @@ function leafPresses(control                   ) {
     availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
   );
 }
+// The live view-handled command naming `control` along `path` or among page scopes.
+// Only runs on an enabled primary click outside `invoke`, so idle renders pay nothing.
+function viewedCommand(
+  control                   ,
+  path                        ,
+)                                                                             {
+  const seen = new Set       ();
+  const scopes          = [];
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const scope of scopesAt(node)) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const read of commandScopeReaders) {
+    for (const scope of read()) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const scope of scopes) {
+    if (scope.contextual || scope.sequence || projectedOnto(control, scope)) continue;
+    if (scope.when && !scope.when()) continue;
+    for (const row of scope.rows) {
+      if (row.run || row.runKey) continue;
+      const routes = commandRoutes(row);
+      for (const entry of routes.length ? routes : [row]) {
+        if (word(entry.control ?? row.control) !== control) continue;
+        const route = entry === row ? null : entry;
+        if (commandAvailable(row, route))
+          return { id: entry.id, row, entry: { route } };
+      }
+    }
+  }
+  return null;
+}
+function captureViewedClick(event            ) {
+  if (event.defaultPrevented || event.button !== 0 || gesture) return;
+  const path = event.composedPath();
+  const control = path.find(
+    (node)                            => node instanceof HTMLButtonElement,
+  );
+  if (
+    !control ||
+    !control.isConnected ||
+    control.disabled ||
+    control.getAttribute("aria-disabled") === "true" ||
+    leafPresses(control)
+  )
+    return;
+  const match = viewedCommand(control, path);
+  if (!match) return;
+  viewedClick = {
+    event,
+    said: saidOf(match),
+    travels: Boolean(match.row.travels),
+    invoked: false,
+  };
+}
+function finishViewedClick(event            ) {
+  if (!viewedClick || viewedClick.event !== event) return;
+  const pending = viewedClick;
+  viewedClick = null;
+  if (pending.invoked) return;
+  document.dispatchEvent(
+    new window.CustomEvent("lf-command-invoked", {
+      detail: { ...pending.said, binding: undefined, travels: pending.travels },
+    }),
+  );
+}
+document.addEventListener("click", captureViewedClick, { capture: true });
+document.addEventListener("click", finishViewedClick);
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks
 // the same (`claimButton`).
@@ -894,67 +971,6 @@ export function keys(
   return attachScope(where, declaredScope(title, rows, options)).rows;
 }
 
-// Template scopes use the same attachment as `keys`. Each render stands its latest
-// declaration — title, rows, callbacks and availability — in place of the last, owing
-// one reading of this element alone, so an unchanged render costs that one element.
-// Removing the directive withdraws only its own attachment, including when Lit keeps
-// the element. Temporary disconnection restores that declaration on reconnection. Rows
-// that read the element they stand on come as a function of it, called on each render,
-// since the template declaring them renders that element.
-export const commandsOn = directive(
-  class extends AsyncDirective {
-    #reconnect = () => {};
-    #disconnect = () => {};
-    constructor(part          ) {
-      super(part);
-      if (part.type !== PartType.ELEMENT)
-        throw new TypeError("commandsOn belongs in a template's element part");
-    }
-    render(
-      _title                                   ,
-      _rows                                                                  ,
-      _options                                 ,
-    ) {
-      return nothing;
-    }
-    update(
-      part             ,
-      values
-
-
-
-
-
-           ,
-    ) {
-      const element = part.element;
-      const declaration =
-        values[1] === undefined
-          ? values[0].scope
-          : declaredScope(
-              values[0],
-              typeof values[1] === "function" ? values[1](element) : values[1],
-              values[2],
-            );
-      let scope                       = null;
-      this.#reconnect = () => {
-        scope = attachScope(element, declaration);
-      };
-      this.#disconnect = () => {
-        if (detachScope(element, scope)) repaint();
-      };
-      if (this.isConnected) this.reconnected();
-      return nothing;
-    }
-    reconnected() {
-      this.#reconnect();
-    }
-    disconnected() {
-      this.#disconnect();
-    }
-  },
-);
-
 /** The keys an Effect UI view declares on a node it draws, given that node: where the
  *  scope stands, and its title and rows. */
 
@@ -968,7 +984,7 @@ export const DeclaredKeysSchema = Schema.declare              (
   (value)                        => typeof value === "function",
 ).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
-// `commandsOn` in an Effect UI view: the Mount stands the declaration its args give
+// A scope an Effect UI view declares: the Mount stands the declaration its args give
 // while the view draws the node it stands on, and withdraws it as the view takes that
 // node away. The scope stands where the declaration says (`at`), which may be an element
 // that holds the node, such as one that holds another Mount.

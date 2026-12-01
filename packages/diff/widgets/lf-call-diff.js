@@ -208,40 +208,29 @@ const ReportDrawn = Mount.make(
 const Folds = Mount.makeStream(
   "Folds",
   { args: { value: Schema.NullOr(Document) } },
-  (node             , _args, changes) =>
+  (button                   , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
+        const box = button.parentElement?.parentElement;
+        if (!box) return;
         const roots = () => [
-          ...node.querySelectorAll                    ("details.lf-call-group"),
+          ...box.querySelectorAll                    ("details.lf-call-group"),
         ];
-        const control = () =>
-          node.querySelector                   (":scope > .lf-call-tools > button");
         let face                = null;
-        let faced                 = null;
         let expanding = false;
         const paint = () => {
-          const button = control();
-          if (!button) return;
           const all = roots();
           const expand = all.some((root) => !root.open);
           expanding = expand;
           const word = all.length === 1 ? "root" : "roots";
           const label = `${expand ? "Expand" : "Collapse"} all ${all.length} call-tree ${word}`;
-          if (label === face && button === faced) return;
+          if (label === face) return;
           face = label;
-          faced = button;
           offerActionElement(button, "symbol", "lf-call-toggle", label, {
             action: expand ? "expand-all" : "collapse-all",
           });
         };
-        const press = (event       ) => {
-          const button = control();
-          if (
-            !button ||
-            !(event.target instanceof Node) ||
-            !button.contains(event.target)
-          )
-            return;
+        const press = () => {
           const all = roots();
           const open = all.some((root) => !root.open);
           for (const root of all) if (root.open !== open) root.open = open;
@@ -250,7 +239,7 @@ const Folds = Mount.makeStream(
         };
         let held                 = null;
         const stop = onCurrentLocation((at, cause) => {
-          if (cause !== "drop") held = at && node.contains(at) ? at : null;
+          if (cause !== "drop") held = at && box.contains(at) ? at : null;
         });
         // A root's fold can only turn the face to Expand all, and its opening only back
         // from it, so the toggles a bulk press sets off read nothing.
@@ -259,13 +248,13 @@ const Folds = Mount.makeStream(
           if (root.matches?.("details.lf-call-group") && root.open === expanding)
             paint();
         };
-        node.addEventListener("click", press);
-        node.addEventListener("toggle", toggled, true);
+        button.addEventListener("click", press);
+        box.addEventListener("toggle", toggled, true);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             stop();
-            node.removeEventListener("click", press);
-            node.removeEventListener("toggle", toggled, true);
+            button.removeEventListener("click", press);
+            box.removeEventListener("toggle", toggled, true);
           }),
         );
         paint();
@@ -277,7 +266,7 @@ const Folds = Mount.makeStream(
                 ? null
                 : held?.closest("[data-lf-datum]")?.getAttribute("data-lf-datum");
               const root = key
-                ? node
+                ? box
                     .querySelector(`[data-lf-datum="${CSS.escape(key)}"]`)
                     ?.closest("details")
                 : null;
@@ -383,72 +372,71 @@ export const CallDiff = Html.component({
     const roots = records.groups.length;
     const rootsWord = roots === 1 ? "root" : "roots";
     return frame.children(
-      h.div
-        .style({ display: "contents" })
-        .onMount(
-          Folds({ value }).pipe(Mount.map((open) => CallDiffMessage.Folded({ open }))),
-        )
-        .children(
-          h.div
-            .key("tools")
-            .class("lf-call-tools")
-            .children(
-              // The counts are an account of the tree, not words the page holds, so
-              // `data-lf-gen` takes them out of the version diff and makes each its own
-              // passage cell, as `lf-diff` marks its own injected stat.
-              h.p
-                .class("lf-call-summary")
-                .attr("data-lf-gen", "1")
-                .children(
-                  `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
-                ),
-              // Its face and its press are `Folds`'.
-              h.button,
-            ),
-          h.div
-            .key("meta")
-            .class("lf-call-line")
-            .attrs(marks(records.meta))
-            .children(...words(records.meta)),
-          ...records.groups.flatMap(({ root, children }) => [
-            // Source navigation and disclosure are separate controls: a link nested in
-            // summary disappears from some accessibility readings. The summary stays the
-            // tight root datum, and its source control stands beside it rather than
-            // around the whole call tree.
-            h.div
-              .key(`location:${root.key}`)
-              .class("lf-call-root-location")
-              .attr("data-lf-status", root.status)
-              .children(locationLink(root)),
-            h.details
-              .key(`group:${root.key}`)
-              .class("lf-call-group")
-              .attr("data-lf-call-group", root.key)
-              .attr("data-lf-open-key", root.key)
-              // Every root opens as it arrives, and Leaf restores the fold the tab
-              // kept before it paints; no draw writes `open` again (`Folds`).
-              .attr("open", "")
+      h.div.style({ display: "contents" }).children(
+        h.div
+          .key("tools")
+          .class("lf-call-tools")
+          .children(
+            // The counts are an account of the tree, not words the page holds, so
+            // `data-lf-gen` takes them out of the version diff and makes each its own
+            // passage cell, as `lf-diff` marks its own injected stat.
+            h.p
+              .class("lf-call-summary")
+              .attr("data-lf-gen", "1")
               .children(
-                h.summary
-                  .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
-                  .attrs(marks(root))
-
-                  .children(...words(root, groupLabel([root, ...children]))),
-                h.div
-                  .class("lf-call-group-body lf-text-scroller")
-                  .attr("data-lf-scroll", "")
-                  .children(
-                    ...children.map((record) =>
-                      h.div
-                        .key(record.key)
-                        .class("lf-call-line")
-                        .attrs(marks(record))
-                        .children(...words(record)),
-                    ),
-                  ),
+                `${roots} changed ${rootsWord} · ${counted(rows, "added")} added · ${counted(rows, "removed")} removed · ${rows.length} items`,
               ),
-          ]),
-        ),
+            // Its face and its press are `Folds`'.
+            h.button.onMount(
+              Folds({ value }).pipe(
+                Mount.map((open) => CallDiffMessage.Folded({ open })),
+              ),
+            ),
+          ),
+        h.div
+          .key("meta")
+          .class("lf-call-line")
+          .attrs(marks(records.meta))
+          .children(...words(records.meta)),
+        ...records.groups.flatMap(({ root, children }) => [
+          // Source navigation and disclosure are separate controls: a link nested in
+          // summary disappears from some accessibility readings. The summary stays the
+          // tight root datum, and its source control stands beside it rather than
+          // around the whole call tree.
+          h.div
+            .key(`location:${root.key}`)
+            .class("lf-call-root-location")
+            .attr("data-lf-status", root.status)
+            .children(locationLink(root)),
+          h.details
+            .key(`group:${root.key}`)
+            .class("lf-call-group")
+            .attr("data-lf-call-group", root.key)
+            .attr("data-lf-open-key", root.key)
+            // Every root opens as it arrives, and Leaf restores the fold the tab
+            // kept before it paints; no draw writes `open` again (`Folds`).
+            .attr("open", "")
+            .children(
+              h.summary
+                .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
+                .attrs(marks(root))
+
+                .children(...words(root, groupLabel([root, ...children]))),
+              h.div
+                .class("lf-call-group-body lf-text-scroller")
+                .attr("data-lf-scroll", "")
+                .children(
+                  ...children.map((record) =>
+                    h.div
+                      .key(record.key)
+                      .class("lf-call-line")
+                      .attrs(marks(record))
+                      .children(...words(record)),
+                  ),
+                ),
+            ),
+        ]),
+      ),
     );
   },
 });

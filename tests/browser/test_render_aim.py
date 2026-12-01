@@ -657,7 +657,7 @@ def test_a_growing_comment_is_independent_of_page_controls(browser, serve):
 SIDE_COMMENT = """() => {
   const bar = document.querySelector('.lf-fab-bar').getBoundingClientRect();
   const field = document.querySelector('.lf-fab-input');
-  const send = document.querySelector('.lf-fab-bar .lf-compose-field > button:not([hidden])');
+  const send = document.querySelector('.lf-fab-bar .lf-compose-submit');
   return {top: bar.top, bottom: bar.bottom, field: field.getBoundingClientRect().top,
           height: field.getBoundingClientRect().height, scrolled: field.scrollTop,
           send: send.getBoundingClientRect().top};
@@ -904,7 +904,6 @@ def test_a_ring_the_comment_box_comes_to_wear_mid_tween_waits_for_its_end(
     page.keyboard.press("Tab")
     expect(field).not_to_be_focused()
     assert box.evaluate("node => getComputedStyle(node, '::after').content") == "none"
-    page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+Tab")
     expect(field).to_be_focused()
     assert page.evaluate("() => __lfHeld.some(motion => motion.playState === 'paused')")
@@ -4305,12 +4304,8 @@ def test_a_phone_selection_in_a_tall_paragraph_stays_clear(iphone, serve, edge):
     assert bar["top"] >= 0 and bar["bottom"] <= geometry["height"], geometry
 
 
-def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
-    """A real browser zoom shrinks the visible viewport without changing layout.
-
-    A software keyboard also reduces that viewport, but this emulation does not
-    claim to reproduce the keyboard or native selection menu.
-    """
+def test_pinch_zoom_leaves_a_phone_comment_box_in_place(browser, serve):
+    """Pinch-zooming magnifies the layout viewport without moving an open comment box."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844},
         is_mobile=True,
@@ -4334,24 +4329,14 @@ def test_a_phone_comment_stays_inside_the_visual_viewport(browser, serve):
     }""")
     selection_field(page).tap()
     expect(page.locator(".lf-fab-input")).to_be_focused()
+    rendered(page)
+    before = page.locator(".lf-fab-bar").bounding_box()
     session = context.new_cdp_session(page)
     session.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 1.25})
     page.wait_for_function("visualViewport.scale === 1.25")
     rendered(page)
-    box = page.locator(".lf-fab-bar").bounding_box()
-    viewport = page.evaluate(
-        "({left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height})"
-    )
-    assert box["x"] >= viewport["left"], (box, viewport)
-    assert box["x"] + box["width"] <= viewport["left"] + viewport["width"], (
-        box,
-        viewport,
-    )
-    assert box["y"] >= viewport["top"], (box, viewport)
-    assert box["y"] + box["height"] <= viewport["top"] + viewport["height"], (
-        box,
-        viewport,
-    )
+    after = page.locator(".lf-fab-bar").bounding_box()
+    assert after == before, (before, after)
 
 
 COMPOSER_ATTACHMENT_PAGE = leaf_page(

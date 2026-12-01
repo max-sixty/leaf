@@ -75,7 +75,11 @@ class OptionAddition {
     const bindingBadge = offer("span", "lf-key-badge");
     bindingBadge.setAttribute("aria-hidden", "true");
     input.value = this.draft.read()?.text ?? "";
-    form.append(bindingBadge, input);
+    // Wire `input` while detached so `wireInput` places its seat in `box` and leaves
+    // `input` out of the tree until `CompositionFrame` adopts it into `.lf-compose-field`,
+    // avoiding a connected move (and Chromium's `getSelection()` layout) per group on load.
+    const box = document.createDocumentFragment();
+    box.append(bindingBadge, input);
     const sync = (this.sync = wireInput(input, {
       hint: "Add another option…",
       sendClass: "lf-option-add",
@@ -87,6 +91,7 @@ class OptionAddition {
       save: () => this.remember(),
       send: (text, _raw, owns) => this.#submit(text, owns),
     }));
+    form.append(box);
     sync();
     this.#stop = whileConnected(host, () =>
       this.draft.watch((value) => sync.load(value ?? ""), {

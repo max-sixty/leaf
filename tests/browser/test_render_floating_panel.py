@@ -2149,7 +2149,8 @@ GROWTH = """() => {
   return {
     view: box(view).top,
     height: box(view).height,
-    cap: parseFloat(getComputedStyle(view.parentElement).maxHeight),
+    card: box(view.closest('.lf-fp-card')).height,
+    cap: parseFloat(getComputedStyle(view.closest('.lf-fp-card')).maxHeight),
     bottom: box(view).bottom,
     field: box(document.querySelector('.lf-fp-field leaf-text')).top,
     turn: turn && [box(turn).top - box(view).top - parseFloat(getComputedStyle(view).paddingTop),

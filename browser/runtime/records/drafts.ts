@@ -96,7 +96,6 @@
 import { offlineInteractive, pageUrl } from "../state/context.js";
 import {
   admitResponse,
-  deliveryReloading,
   layerHeaders,
   takeLeafUnload,
 } from "../transport/layer-client.js";
@@ -494,10 +493,8 @@ addEventListener("pagehide", () => {
       continue;
     }
     const { record, stored, store, version, durable } = copy;
-    // Once a delivery reload is armed, `postEvent` short-circuits so no in-flight send
-    // can land on the server; carry the draft across the reload even if a submit masked it.
     const left =
-      sentAttempts.get(ctx) === record.attempt && !deliveryReloading()
+      sentAttempts.get(ctx) === record.attempt
         ? null
         : { record, stored, store, version, durable };
     if (durable) {

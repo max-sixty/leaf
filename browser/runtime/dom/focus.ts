@@ -246,8 +246,12 @@ export function focusDestination(
   // guess, the platform carries over the visibility of the focus being left, so a
   // keyboard route after a press would land unseen in Firefox, as a composer return
   // does, and a press after a key would land ringed, as on the first reaction of a
-  // list a click opens.
-  const options = { preventScroll: true, focusVisible: !pressLed() };
+  // list a click opens. A field that takes typing shows its focus however the user
+  // arrived, as the platform's own rule has it.
+  const options = {
+    preventScroll: true,
+    focusVisible: !pressLed() || typesText(element),
+  };
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
     return placeOn(element, options, itself);

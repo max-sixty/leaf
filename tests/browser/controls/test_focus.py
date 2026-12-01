@@ -7,7 +7,7 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, panel_comment
+from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_layout import PANEL_DIFF_MARKUP, serious_axe_violations
 from render_cases_widgets import SCROLLED, SCROLLING_DIAGRAM_PAGE
 from render_harness import (
@@ -27,7 +27,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     shown,
+    stamp_page,
     told,
+    wait_for_revision,
     write,
 )
 
@@ -1117,3 +1119,37 @@ def test_an_empty_field_reads_the_same_before_and_after_its_editor_builds(
     # The editor's empty document is one line, which the tree reads as a line break.
     assert values == ["\n"]
     assert after == before
+
+
+def test_a_field_a_revision_replaces_under_a_click_keeps_its_focus_shown(
+    browser, serve
+):
+    """A text field the user clicked into keeps its focus shown when a revision replaces
+    it before they type, though the placement that puts them back follows a press,
+    which lands on any other control unseen."""
+
+    def source(box):
+        return leaf_page(
+            "Field across a revision",
+            '<p id="intro">Name the release.</p>'
+            f'<{box}><input id="release-name" type="text"></{box}>',
+        )
+
+    page = open_page(browser, live_url(serve(source("p"))))
+    field = page.locator("#release-name")
+    field.click()
+    expect(field).to_be_focused()
+    revision = int(
+        page.locator('meta[name="lf-revision"][data-lf-runtime]').get_attribute(
+            "content"
+        )
+    )
+    page.evaluate(
+        "() => { document.getElementById('release-name').dataset.was = '1'; }"
+    )
+    stamp_page(serve.page_dir, source("div"), "Hold the field in a box")
+    wait_for_revision(page, revision + 1)
+    # The revision drew a new field, so the focus on it is the placement's.
+    assert field.evaluate("el => el.dataset.was === undefined")
+    expect(field).to_be_focused()
+    assert field.evaluate("el => el.matches(':focus-visible')")

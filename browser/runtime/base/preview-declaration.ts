@@ -25,6 +25,7 @@ export type Preview = {
   at?: Element | Box | null;
   about?: Element | null;
   excerpt?: boolean;
+  surface?: HTMLElement | null;
 };
 export type Declared = Preview | null | undefined | false;
 export type Route = "pointer" | "focus" | "hold";

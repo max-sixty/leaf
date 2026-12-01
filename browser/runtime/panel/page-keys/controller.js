@@ -198,7 +198,7 @@ export function mountKeyboard({
   // Until a reload's place is handed back, the run waits wherever focus is, even in a
   // box the page opened before the hand-back put the user back in theirs, and the hold
   // lets it go at any other input (bootstrap.js, `holdEarlyKeys`); the hand-back begins
-  // before the page upgrades (features/version.js, `installArrival`).
+  // before the page upgrades (features/version-continuity.js, `installArrival`).
   const takeHeldKeys = () => {
     if (!pageUpgraded() || pressingHeld || !placeHandedBack()) return;
     const taking                                   = new CustomEvent("lf-held-keys", {

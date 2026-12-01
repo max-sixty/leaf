@@ -120,12 +120,8 @@ import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
-import {
-  elementById,
-  pageWords,
-  passageStart,
-  rangeOf,
-} from "../../readings/passages.js";
+import { elementById, pageWords } from "../../readings/passages.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,
@@ -363,7 +359,7 @@ export function createResponseSurface({
   // file's comment below a long hunk: the opening's landing brings it in
   // (`landFabFocus`), and it stays beside its subject. An editor the user already sees
   // stays where it is rather than move to such a seat. The move itself scrolls the page
-  // to the editor, and a resize's restore of the reader's place (features/version.js,
+  // to the editor, and a resize's restore of the reader's place (features/version-continuity.js,
   // `restoreShifted`) can then scroll back to the place read while the editor stood
   // outside the page, which leaves the editor and the draft in it below the window, as
   // when a window widened from a phone's width offers a widget's outlet as the seat of

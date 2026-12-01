@@ -114,7 +114,7 @@ export function watchQuietWords() {
 // so focus in the header counts as in the region (module-scroll-and-motion.md,
 // "Reading regions"). The pane's stylesheet finds the body the same way (elements.css).
 // These marks are the runtime's paint, which a revision's source leaves out
-// (features/version.js, `authoredMarkup`), so they are written as a pane arrives rather
+// (features/version-patch.js, `authoredMarkup`), so they are written as a pane arrives rather
 // than delivered with the role: a body a revision brings in, or a pane in a message,
 // takes the region too. A box a module generates in the pane role marks its own regions
 // under its own names, so only a tag that declares the role is a pane here.

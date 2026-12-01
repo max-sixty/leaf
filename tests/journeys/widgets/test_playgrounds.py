@@ -336,8 +336,7 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     )
 
     page = open_page(browser, serve(named_source("notification-playground")))
-    # Without a Controls label or a Starting points label over them, the list fits
-    # at 600px tall; 530 still runs it past the rail's foot.
+    # At 530px tall the controls run past the rail's foot and scroll inside their pane.
     resized(page, 1100, 530)
     playground = page.locator("#notification-playground")
     controls = playground.locator(

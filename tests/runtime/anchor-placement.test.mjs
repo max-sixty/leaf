@@ -9,7 +9,7 @@
    where a resolution of its anchor read afresh puts it: no reader reads placement older
    than the page (annotations/anchor-placement.js, `settle`), a reading kept from it included. A fresh resolution names the quote
    with a space before it, which the page's index of quotes doesn't keep, so it reads
-   the page by a pass of its own (readings/passages.js, `copiesOf`). */
+   the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
 // Stages watched as the page's are, which the reading watcher hears inside.
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
@@ -21,7 +21,8 @@ import {
   resolveAnchor,
   setAnchoringReady,
 } from "/runtime/readings/anchor-resolution.js";
-import { neighbourhood, pageText, spanIn } from "/runtime/readings/passages.js";
+import { pageText, spanIn } from "/runtime/readings/passages.js";
+import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 

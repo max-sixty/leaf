@@ -26,12 +26,7 @@ import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
-import type {
-  PlacementReading,
-  Thread,
-  ThreadDraft,
-  ThreadPlacements,
-} from "./placement.js";
+import type { PlacementReading, Thread, ThreadDraft } from "./placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { Resume } from "../../state/semantic-state.js";
 import type { createPrimaryReader } from "./primary-reader.js";
@@ -65,7 +60,7 @@ export function createThreadPresentation({
       finishPlacement: () => unknown;
     };
   };
-  anchorPlacement: Pick<ThreadPlacements, "placedAt" | "pendingAt"> & {
+  anchorPlacement: {
     read: (options: {
       threads: readonly Thread[];
       draft: ThreadDraft;
@@ -167,7 +162,7 @@ export function createThreadPresentation({
         drawingPaint.paint();
       };
       readTargets();
-      const surface = renderSurfaces(collection, anchorPlacement, surfaceView);
+      const surface = renderSurfaces(collection, surfaceView);
       surfaces = surface;
       void surface.completion.catch(() => {});
       const primaryPreparation = primary?.owner.isConnected

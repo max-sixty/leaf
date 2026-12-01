@@ -58,12 +58,21 @@ import { tick } from "../../state/version-signal.js";
 
 import { registrations, setRegistration, updateSurface } from "./surface-handles.js";
 
+import {
+  pendingPlacement,
+  placedThread,
+
+
+} from "./placement.js";
 
 
 
 
 
-
+const DEFAULT_PLACEMENTS                    = {
+  placedAt: placedThread,
+  pendingAt: pendingPlacement,
+};
 /** A widget receives only itself and the exact datums in it: `anchor.datum` and
  * `placement.datumElement` name a datum, and are absent where the target is the widget.
  * A null thread identifies composition. */
@@ -383,8 +392,8 @@ function admitTarget                               (
 
 export function renderSurfaces(
   collection                                ,
-  placements                   ,
   commands                                                      ,
+  placements                    = DEFAULT_PLACEMENTS,
 ) {
   const generation = ++renderGeneration;
   const current = () => generation === renderGeneration;

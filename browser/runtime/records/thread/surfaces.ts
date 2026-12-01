@@ -58,12 +58,21 @@ import { tick } from "../../state/version-signal.js";
 
 import { registrations, setRegistration, updateSurface } from "./surface-handles.js";
 import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
-import type { ResolvedTarget, ThreadPlacements } from "./placement.js";
+import {
+  pendingPlacement,
+  placedThread,
+  type ResolvedTarget,
+  type ThreadPlacements,
+} from "./placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadPart, createThreadDestinations } from "./destination.js";
 
 type ThreadPlacement = ResolvedTarget;
 type SurfacePlacements = Pick<ThreadPlacements, "placedAt" | "pendingAt">;
+const DEFAULT_PLACEMENTS: SurfacePlacements = {
+  placedAt: placedThread,
+  pendingAt: pendingPlacement,
+};
 /** A widget receives only itself and the exact datums in it: `anchor.datum` and
  * `placement.datumElement` name a datum, and are absent where the target is the widget.
  * A null thread identifies composition. */
@@ -383,8 +392,8 @@ type SurfacePlan = {
 };
 export function renderSurfaces(
   collection: ReturnType<typeof readThreads>,
-  placements: SurfacePlacements,
   commands: ThreadCommands & { composition: CompositionSurface },
+  placements: SurfacePlacements = DEFAULT_PLACEMENTS,
 ) {
   const generation = ++renderGeneration;
   const current = () => generation === renderGeneration;

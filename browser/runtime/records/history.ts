@@ -38,7 +38,7 @@
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (dom/focus.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (dom/focus-layers.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -145,11 +145,10 @@ import {
   drawn,
   enteredInputCount,
   entryInputCount,
-  focusDestination,
-  focused,
   readCaret,
-  landAtReading,
-} from "../dom/focus.js";
+} from "../dom/focus-targets.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { landAtReading } from "../dom/focus-layers.js";
 
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -760,7 +759,7 @@ export type Restoration = {
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
 // and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/focus.js, `entryInputCount`), and the intent it runs
+// as for one that does (`stands`; dom/focus-targets.js, `entryInputCount`), and the intent it runs
 // under counts that input alone. A step Back or Forward is no such input: every
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to
@@ -822,7 +821,7 @@ function beginRestoration(
 // and of none for a fresh visit, whose address alone says where to go, under the arrival's
 // intent still. Its intent counts the user's inputs within that entry from the latest
 // step to it, or from the document's start, as a document arrival's does
-// (dom/user-intent.js; dom/focus.js, `enteredInputCount`).
+// (dom/user-intent.js; dom/focus-targets.js, `enteredInputCount`).
 export function beginArrival(navigation: NavigationKind = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
   const record = isRestoredNavigation(navigation)

@@ -59,13 +59,9 @@ import {
   hasRows,
   savedReadingSettled,
 } from "../../dom/keyboard/bindings.js";
-import {
-  onCurrentLocation,
-  takesLetters,
-  focusDestination,
-  focused,
-  closeLayer,
-} from "../../dom/focus.js";
+import { onCurrentLocation, focusDestination, focused } from "../../dom/focus.js";
+import { takesLetters } from "../../dom/focus-targets.js";
+import { closeLayer } from "../../dom/focus-layers.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";

@@ -35,11 +35,11 @@ import { paintSet } from "../../readings/target-paint-geometry.js";
 import {
   handBack,
   releaseFocus,
-  focusDestination,
   closeLayer,
   openLayer,
   openerOf,
-} from "../../dom/focus.js";
+} from "../../dom/focus-layers.js";
+import { focusDestination } from "../../dom/focus.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -337,7 +337,7 @@ export function createTargetPicker({
   // work for nobody. It opens straight into search, so the panel is handed the one mode
   // it shows: handed the hints and then search in one task, it would draw the press the
   // hints' field offers and take it away again.
-  // The picker's opener is the control the user was on as it opened (dom/focus.js,
+  // The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
   // `openLayer`); a close that restores hands them back to it as it closes.
   // The picker stands after the modes it replaces exit and before the page yields to it
   // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint

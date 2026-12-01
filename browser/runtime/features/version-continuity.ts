@@ -67,14 +67,8 @@ import {
 } from "../base/rendering.js";
 import type { PreparationPhase } from "../base/rendering.js";
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
-import {
-  focusDestination,
-  focused,
-  inputCount,
-  onCurrentLocation,
-  onUserInput,
-  typesText,
-} from "../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { inputCount, onUserInput, typesText } from "../dom/focus-targets.js";
 import { handingBackPlace } from "../dom/keyboard/bindings.js";
 import { paintKeys } from "../dom/keyboard/scopes.js";
 import {

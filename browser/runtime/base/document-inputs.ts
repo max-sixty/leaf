@@ -7,7 +7,7 @@
   if (Reflect.has(window, key)) return;
   // Inputs belong to this document from its first script, even while the module
   // graph is still loading. Delayed arrival work must not take focus or scroll
-  // back from someone already using the authored page. dom/focus.js exposes this
+  // back from someone already using the authored page. dom/focus-targets.js exposes this
   // same counter and subscription after startup; no later listener starts over.
   let inputs = 0;
   // The inputs among them that take the user away from the entry they are on rather

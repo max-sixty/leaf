@@ -71,14 +71,8 @@ import { registerReadingRegion } from "../readings/reading-regions.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
-import {
-  closeLayer,
-  focusDestination,
-  focused,
-  handBack,
-  openLayer,
-  openerOf,
-} from "../dom/focus.js";
+import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
+import { focusDestination, focused } from "../dom/focus.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { keys, paintKeys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";

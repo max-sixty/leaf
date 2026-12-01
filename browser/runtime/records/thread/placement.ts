@@ -30,7 +30,7 @@ import {
 import { agentName } from "../../state/semantic-state.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
-import { focusElement, type FocusDestination } from "../../dom/focus.js";
+import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
 import { alreadyShown, fitsWhole } from "../../readings/landing-scroll.js";
 import {
   targetElement,

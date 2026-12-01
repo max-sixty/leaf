@@ -45,7 +45,7 @@ import type {
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-  // A framed document places focus only while it holds input (dom/focus.js,
+  // A framed document places focus only while it holds input (dom/focus-targets.js,
   // `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
   // layout, so a trusted input enters the browsing context before those handlers run.
   if (window !== window.top) {
@@ -205,7 +205,7 @@ import type {
   // the textarea while it is empty. Return makes a line, since nothing can send yet.
   // While the user is in the field, the row stands as the panel's does while the user
   // writes, as far as the row draws it: the field's ring
-  // (`data-lf-control-focus-visible`, dom/focus.js).
+  // (`data-lf-control-focus-visible`, dom/focus-paint.js).
   // Rejected: dropping the keys typed there, which loses every word typed before the
   // runtime loads; drawing them in the field's words as typed, which needs a caret,
   // endings, wrapping and a phone's keyboard of its own; a `contenteditable`, which

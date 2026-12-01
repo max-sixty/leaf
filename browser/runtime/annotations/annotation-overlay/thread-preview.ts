@@ -176,16 +176,10 @@ import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
-import {
-  focusDestination,
-  holdFocus,
-  inputCount,
-  onCurrentLocation,
-  openLayer,
-  focused,
-  tabStops,
-  typesText,
-} from "../../dom/focus.js";
+import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { holdFocus } from "../../dom/focus-holds.js";
+import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
+import { openLayer } from "../../dom/focus-layers.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { closeControl } from "../../dom/widget-elements.js";

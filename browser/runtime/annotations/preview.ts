@@ -263,7 +263,8 @@ import {
   nativeModalAdmits,
   showNativeLayer,
 } from "../dom/keyboard/layer-stack.js";
-import { focused, onCurrentLocation, onDocumentKeyboardFocus } from "../dom/focus.js";
+import { focused, onCurrentLocation } from "../dom/focus.js";
+import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";

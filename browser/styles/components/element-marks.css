@@ -383,7 +383,7 @@
    stand flush with it too.
    `:focus` makes that room available to the landing before the focus mark paints
    after the script. At no weight, like the ring. A vendor control holds focus on a node
-   in its own tree, which those selectors don't reach, so the mark's part (dom/focus.js,
+   in its own tree, which those selectors don't reach, so the mark's part (dom/focus-paint.js,
    `markFocus`) brings it there, at a pseudo-element's weight; without it a diff's file
    filter could stand past its pane's foot, and a code block's Copy past its top. */
 :where(:focus),

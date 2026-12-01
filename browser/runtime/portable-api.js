@@ -29,7 +29,9 @@ export { threadSurface } from "./records/thread/surface-handles.js";
 
 export { asSearchField } from "./dom/control-labels.js";
 
-export { focusDestination, holdFocus, onUserInput } from "./dom/focus.js";
+export { focusDestination } from "./dom/focus.js";
+export { holdFocus } from "./dom/focus-holds.js";
+export { onUserInput } from "./dom/focus-targets.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";

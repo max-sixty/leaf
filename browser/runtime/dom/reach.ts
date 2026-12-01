@@ -11,7 +11,8 @@ import {
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { holdsTabStop, wearsLentStop } from "./focus.js";
+import { holdsTabStop } from "./focus-targets.js";
+import { wearsLentStop } from "./focus.js";
 import { LENT_REACH_STOP, TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { afterScript } from "../base/rendering.js";

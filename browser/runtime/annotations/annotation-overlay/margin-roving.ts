@@ -24,11 +24,11 @@ import {
 } from "../../features/margin-model.js";
 import {
   focusDestination,
-  focusElement,
   focused,
   onCurrentLocation,
   pressLed,
 } from "../../dom/focus.js";
+import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { cycledRow } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";

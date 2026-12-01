@@ -31,13 +31,8 @@
 import { describeFailure } from "../lib/exception.js";
 import { offlineInteractive, pageUrl, runtimeResource } from "../state/context.js";
 import { inBaseLayer } from "../base/base-layer.js";
-import {
-  handBack,
-  focusDestination,
-  closeLayer,
-  openLayer,
-  openerOf,
-} from "../dom/focus.js";
+import { handBack, closeLayer, openLayer, openerOf } from "../dom/focus-layers.js";
+import { focusDestination } from "../dom/focus.js";
 import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
 import { keys, paintKeys } from "../dom/keyboard/scopes.js";
@@ -241,7 +236,7 @@ const cellHeads = (from: Element) => {
   ].join(" · ");
 };
 
-// The viewer hands the user back to the image they opened it from (dom/focus.js,
+// The viewer hands the user back to the image they opened it from (dom/focus-layers.js,
 // `openLayer`) once the platform has closed it, by its button, Escape or a press outside.
 // Opening settles once PhotoSwipe draws the image or the viewer says it is
 // unavailable. An opening that a newer one or the viewer's close supersedes still

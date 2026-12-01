@@ -21,13 +21,8 @@
    navigation gesture. */
 import { fitsWhole, scrollIntoView } from "../../readings/landing-scroll.js";
 import { seenRect } from "../../dom/geometry.js";
-import {
-  focusDestination,
-  focused,
-  followingFocus,
-  takesLetters,
-  blurFocused,
-} from "../../dom/focus.js";
+import { focusDestination, focused, followingFocus } from "../../dom/focus.js";
+import { takesLetters, blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import {
   THREAD,

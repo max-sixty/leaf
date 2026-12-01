@@ -116,7 +116,8 @@ import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey, focusDestination } from "../../dom/focus.js";
+import { caretAtKey } from "../../dom/focus-targets.js";
+import { focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
 import { landInThread, landSent } from "./landing.js";

@@ -49,13 +49,8 @@ import { chromeForeground } from "../base/chrome.js";
 import { offlineInteractive, pageUrl, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
-import {
-  closeLayer,
-  focusDestination,
-  handBack,
-  openLayer,
-  openerOf,
-} from "../dom/focus.js";
+import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
+import { focusDestination } from "../dom/focus.js";
 import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { requestJson, sessionIsActive } from "../transport/layer-client.js";
 import { retainUserIntent } from "../dom/user-intent.js";

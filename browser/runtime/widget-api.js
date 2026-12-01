@@ -48,7 +48,8 @@ export { holdPlace } from "./readings/user-place.js";
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onCurrentLocation, onPress, onPressAway } from "./dom/focus.js";
+export { onCurrentLocation } from "./dom/focus.js";
+export { onPress, onPressAway } from "./dom/press.js";
 // The page's obligations, or those a region of it holds by the rule every count and walk
 // of them reads, with whether the region's markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";

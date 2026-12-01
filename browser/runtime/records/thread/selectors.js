@@ -1,4 +1,4 @@
-/* Compiled from selectors.ts by build/typescript.mjs; edit that file. */ /* Stable DOM relations shared by thread views and focus recovery. */
+/* Compiled from selectors.ts by build/typescript.mjs; edit that file. */ /* Stable DOM relations shared by thread views, focus recovery, and kept authored-message elements. */
 import { upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 // A drawn thread: a thread on the page, in the margin or on a seat, or a chrome's view
@@ -111,4 +111,33 @@ export function threadPart(
     if (part) return part;
   }
   return null;
+}
+
+// Each element with an id that an adopted authored message island keeps (messages.js,
+// `islandChange`), with its message's document, so finding one by id (`messageHolding`)
+// costs one read however many messages the page holds. Its ids are the authored ones,
+// which no other message takes.
+const keptMessageElements = new Map
+
+
+ ();
+export function keepMessageElement(
+  element         ,
+  document                                     ,
+) {
+  if (!keptMessageElements.has(element.id))
+    keptMessageElements.set(element.id, { element, document });
+}
+export function dropMessageElement(element         ) {
+  if (keptMessageElements.get(element.id)?.element === element)
+    keptMessageElements.delete(element.id);
+}
+// Where an element an agent sent in a message stands, by its id: the one instance of it
+// the message keeps (`prepareAuthoredMessage`), with the message and its thread. It
+// stands on the page only while a drawing of that message does, as a margin card or the
+// floating panel's view of its thread, so a thread about it is named by its words, and
+// placed in its message (records/thread/anchor-placement.js), while the message is put away.
+export function messageHolding(id        ) {
+  const kept = keptMessageElements.get(id);
+  return kept ? { element: kept.element, ...kept.document } : null;
 }

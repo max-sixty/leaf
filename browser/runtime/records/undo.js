@@ -147,14 +147,14 @@ import { elementById } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
 import { seenLanded } from "../readings/scroll-containers.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
-import {
-  anchorLabel,
-  messageHolding,
-  messageWords,
-  threadName,
-} from "./thread/messages.js";
+import { anchorLabel, messageWords, threadName } from "./thread/messages.js";
 import { surfaceFocusTarget } from "./thread/surfaces.js";
-import { drawnThreadId, messageWithId, THREAD } from "./thread/selectors.js";
+import {
+  drawnThreadId,
+  messageHolding,
+  messageWithId,
+  THREAD,
+} from "./thread/selectors.js";
 import { ago, saidNow } from "../state/presence.js";
 import { labelWords, quotedWords as quoted } from "../lib/words.js";
 import { retainUserIntent } from "../dom/user-intent.js";

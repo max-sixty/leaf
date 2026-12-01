@@ -223,15 +223,18 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
     first.locator(".lf-msg-copy").click()
     shown = """message => [...message.querySelector('.lf-msg-controls').children]
       .map((c) => getComputedStyle(c).opacity)"""
-    assert set(first.evaluate(shown)) == {"1"}
+    # Offered controls fade in, so each is read once it stands whole.
+    for control in first.locator(".lf-msg-controls > *").all():
+        expect(control).to_have_css("opacity", "1")
     reply.locator(".lf-msg-text p").first.hover()
     rendered(page)
     assert first.evaluate("m => m.contains(document.activeElement)")
     assert set(first.evaluate(shown)) == {"0"}
     # The hovered reply's Copy shows at its head's end.
+    expect(reply.locator(".lf-msg-copy")).to_have_css("opacity", "1")
     assert reply.locator(".lf-msg-copy").evaluate(
         """copy => { const box = copy.getBoundingClientRect();
-          return getComputedStyle(copy).opacity === '1' && copy.contains(
+          return copy.contains(
             document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); }"""
     )
     reply.locator(".lf-msg-text p").first.click()
@@ -346,6 +349,11 @@ def test_a_head_s_words_take_its_controls_room_while_they_hide(
         assert rest["whole"] and rest["controls"] is None, rest
         message.locator(".lf-msg-text").hover()
         rendered(page)
+        # Offered controls fade in; RECEIPT_BESIDE_CONTROLS counts those standing whole.
+        for control in message.locator(
+            ":scope > .lf-msg-head .lf-msg-controls > *"
+        ).all():
+            expect(control).to_have_css("opacity", "1")
         offered = message.evaluate(RECEIPT_BESIDE_CONTROLS)
         assert offered["whole"], offered
         assert (offered["left"], offered["end"]) == (rest["left"], rest["end"]), (

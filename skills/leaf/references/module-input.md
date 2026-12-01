@@ -335,18 +335,17 @@ ignores a touch scroll the browser cancels, and returns its unsubscribe function
 of controls the user moves through with arrow keys offers one Tab stop, which the
 library's [`roving.js`](../../../browser/runtime/lib/roving.js) sets.
 
-`onPress(begin)` follows the primary pointer's press through its native compatibility
-events. `begin(pointerdown, path)`, a passive listener, may return
-`end(event, completed)`: release calls it with `completed: true`; cancellation, a
-native context menu, or leaving the document calls it with `false`. The function `end`
-returns runs when that press is over, after any compatibility mouseup and click it
-owes. Register inside `whileConnected`; the returned unsubscribe stops new presses, and
-the connection's abort signal ends work still running when the widget disconnects.
+`onPress(begin)` follows the primary pointer's press through its compatibility events.
+`begin(pointerdown, path)` (passive) may return `end(event, completed)`: `true` on
+release, `false` on cancel, context menu, or leaving the document; the function `end`
+returns runs after any compatibility mouseup and click. Register in a Mount's scope
+(or `whileConnected` outside a component): when the scope closes, call the returned
+unsubscribe and cancel work still running.
 
-`onCurrentLocation(read)` calls `read(node, cause, left)` synchronously when focus
-changes, including inside a declared shadow root, and returns its unsubscribe function;
-register it inside `whileConnected` and call that function in the cleanup. The causes
-are `return`, `press`, `step`, `move`, and `drop`; a dropped place is `null`.
+`onCurrentLocation(read)` calls `read(node, cause, left)` synchronously on focus
+changes (declared shadow roots included) and returns an unsubscribe function; register
+in a Mount or Subscription (or `whileConnected` outside a component). Causes are
+`return`, `press`, `step`, `move`, and `drop` (`null` place).
 
 The current location is marked by `data-lf-focus`, and its composed ancestry by
 `data-lf-focus-within`. Draw focus rings from `data-lf-focus-visible` and
@@ -477,10 +476,9 @@ the draft kept under `ctx`, a string unique on the page such as `option:` and it
   `read()?.text ?? ""`; its `payload` holds the saved send data.
 - `save(text, payload)` records an edit, from `wireInput`'s `save`, with any `payload`
   the send needs.
-- `watch(callback, {input: box})` calls `callback(text, payload)` when the draft
-  changes other than by typing in this box: another tab or device, a send emptying it,
-  or a refusal returning the words. Put them in the box with `sync.load(text ?? "")`,
-  and register the watch in `whileConnected`.
+- `watch(callback, {input: box})` calls `callback(text, payload)` on external draft
+  changes (another tab, a send, or a refusal). Load them with `sync.load(text ?? "")`
+  and register the watch in a Mount's scope (or `whileConnected` outside a component).
 - `send(owns, deliver)`, called from `wireInput`'s `send`, calls
   `deliver(attempt, payload)` if the box still shows the stored draft and `owns()` is
   true, and resolves to what `deliver` returns. One `attempt` stands for one version of

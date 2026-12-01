@@ -147,6 +147,30 @@ def _resolve_transcript(
         return str(path), None
 
 
+def _record_page_session(
+    page_harnesses: set[str],
+    page_sessions: dict[str, dict[str, Any]],
+    sid: str | None,
+    h_name: str | None,
+    recorded_tp: str | None = None,
+    *,
+    refused: bool = False,
+) -> None:
+    if not sid:
+        return
+    if h_name:
+        page_harnesses.add(h_name)
+    item = page_sessions.setdefault(
+        sid, {"harness": h_name, "transcript": recorded_tp, "refusals": 0}
+    )
+    if h_name and not item["harness"]:
+        item["harness"] = h_name
+    if recorded_tp and not item["transcript"]:
+        item["transcript"] = recorded_tp
+    if refused:
+        item["refusals"] += 1
+
+
 def _page_touched_in_window(page_dir: Path, since_ts: float) -> bool:
     for name in ("events.jsonl", "observations.jsonl"):
         candidate = page_dir / name
@@ -417,8 +441,7 @@ def review_sessions(
         headless = {
             row["session"]
             for row in rows
-            if row["type"] == "session_start"
-            and "Headless" in row.get("userAgent", "")
+            if row["type"] == "session_start" and "Headless" in row.get("userAgent", "")
         }
 
         page_harnesses: set[str] = set()
@@ -447,26 +470,6 @@ def review_sessions(
         p_render_findings = 0
         p_render_told = 0
 
-        def record_page_session(
-            sid: str | None,
-            h_name: str | None,
-            recorded_tp: str | None = None,
-            refused: bool = False,
-        ) -> None:
-            if not sid:
-                return
-            if h_name:
-                page_harnesses.add(h_name)
-            item = page_sessions.setdefault(
-                sid, {"harness": h_name, "transcript": recorded_tp, "refusals": 0}
-            )
-            if h_name and not item["harness"]:
-                item["harness"] = h_name
-            if recorded_tp and not item["transcript"]:
-                item["transcript"] = recorded_tp
-            if refused:
-                item["refusals"] += 1
-
         for row in rows:
             stamp = interaction_time(row["ts"])
             in_window = stamp >= since
@@ -481,8 +484,12 @@ def review_sessions(
                     continue
                 window_rows += 1
                 ctx = row.get("context") or {}
-                record_page_session(
-                    ev.get("session"), ctx.get("harness"), ctx.get("transcript_path")
+                _record_page_session(
+                    page_harnesses,
+                    page_sessions,
+                    ev.get("session"),
+                    ctx.get("harness"),
+                    ctx.get("transcript_path"),
                 )
                 if author == "user":
                     if kind in message_kinds:
@@ -515,8 +522,13 @@ def review_sessions(
                 sid = row.get("session")
                 h_name = ctx.get("harness")
                 refused = row.get("refused")
-                record_page_session(
-                    sid, h_name, ctx.get("transcript_path"), refused=refused is not None
+                _record_page_session(
+                    page_harnesses,
+                    page_sessions,
+                    sid,
+                    h_name,
+                    ctx.get("transcript_path"),
+                    refused=refused is not None,
                 )
                 if harness is not None and h_name != harness:
                     continue

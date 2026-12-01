@@ -28,7 +28,9 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
     )
 
 
-def _touch_page(page_dir: Path, title: str, events: list[dict], obs: list[dict]) -> None:
+def _touch_page(
+    page_dir: Path, title: str, events: list[dict], obs: list[dict]
+) -> None:
     page_dir.mkdir(parents=True, exist_ok=True)
     (page_dir / "index.html").write_text(
         f"<!doctype html><title>{title}</title><body><p>hi</p></body>",
@@ -454,7 +456,12 @@ def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
     agy_dir = tmp_path / "agy"
     agy_sid = "agy-conv-1"
     agy_log = (
-        agy_dir / "brain" / agy_sid / ".system_generated" / "logs" / "transcript_full.jsonl"
+        agy_dir
+        / "brain"
+        / agy_sid
+        / ".system_generated"
+        / "logs"
+        / "transcript_full.jsonl"
     )
     agy_log.parent.mkdir(parents=True, exist_ok=True)
     agy_log.write_text("{}\n", encoding="utf-8")
@@ -464,7 +471,9 @@ def test_harness_transcript_paths(tmp_path: Path, monkeypatch):
     # Codex via CODEX_HOME rollout file
     codex_dir = tmp_path / "codex"
     codex_sid = "019a0000-0000-7000-8000-000000000001"
-    rollout = codex_dir / "sessions" / "2026" / "12" / "01" / f"rollout-{codex_sid}.jsonl"
+    rollout = (
+        codex_dir / "sessions" / "2026" / "12" / "01" / f"rollout-{codex_sid}.jsonl"
+    )
     rollout.parent.mkdir(parents=True, exist_ok=True)
     rollout.write_text("{}\n", encoding="utf-8")
     monkeypatch.setenv("CODEX_HOME", str(codex_dir))

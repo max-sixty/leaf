@@ -120,12 +120,8 @@ import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
-import {
-  elementById,
-  pageWords,
-  passageStart,
-  rangeOf,
-} from "../../readings/passages.js";
+import { elementById, pageWords } from "../../readings/passages.js";
+import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import {
   leftThePage,
   pageSelection,

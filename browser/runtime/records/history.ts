@@ -190,12 +190,12 @@ import {
   pageDocument,
   pageWords,
   passageIn,
-  pointAt,
   readingHolding,
   runReading,
   segmentsIn,
   spanIn,
 } from "../readings/passages.js";
+import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./drafts.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -379,7 +379,7 @@ const unnamed = <T extends object | null>(part: T, open: OpenThread | null): T =
 // block's words for a caret or a run of spaces (readings/anchor-resolution.js, `anchorForRange`),
 // found again by its words in whatever revision draws them; and each of its ends, anchor
 // end first, as how far it stands from that passage's start in the reading of the page
-// that holds it (readings/passages.js, `spanIn`, `pointAt`). The quote alone can't hold the ends:
+// that holds it (readings/passages.js, `spanIn`; readings/segment-text.js, `pointAt`). The quote alone can't hold the ends:
 // it trims the spaces at its edges and holds no caret, so a caret before a space came
 // back after it. Words selected in Leaf's own interface are no passage of the page.
 function readSelection(): EntryRecord["selection"] {

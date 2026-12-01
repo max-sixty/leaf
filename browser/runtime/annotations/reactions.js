@@ -49,7 +49,8 @@ import { el } from "../lib/elements.js";
 import { offerAction } from "../lib/controls.js";
 import { keeps } from "../lib/keeps.js";
 
-import { elementById, spellingOf } from "../readings/passages.js";
+import { elementById } from "../readings/passages.js";
+import { spellingOf } from "../readings/quote-search.js";
 import { addressableWord } from "../lib/element-word.js";
 import {
   anchoringIsReady,

@@ -62,10 +62,9 @@ import {
   catchUpWords,
   hearPageWords,
   quotesChanged,
-  rangeOf,
-  segmentBounds,
   trackQuotes,
 } from "../readings/passages.js";
+import { rangeOf, segmentBounds } from "../readings/passage-geometry.js";
 import { under } from "../lib/shadow-tree.js";
 import { afterScript } from "../base/rendering.js";
 import { placePoints } from "../readings/pointed-place.js";

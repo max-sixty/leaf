@@ -1,0 +1,210 @@
+/* Compiled from passage-search.ts by build/typescript.mjs; edit that file. */ /* Live user page search and language-aware display context around a passage.
+
+   Streams visible/revealable search matches across the frame and each reading part in
+   reading order (`pageMatches`), keeping CSS visibility rules out of the shared passage
+   reading, and extracts bounded word-aligned display context (`contextAround`) for
+   Search and Design descriptions. */
+
+import { closestAcross, drawn, renderedParent, skipper } from "../lib/shadow-tree.js";
+import { textUnits } from "../lib/text-alignment.js";
+import { excerptWords } from "../lib/words.js";
+import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
+import { framePartMarks, pageText, spanIn } from "./passages.js";
+
+import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
+
+const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Search can travel into native disclosures and hidden-until-found widget panels,
+// but cannot expose source data hidden by CSS. Keep that presentation question out of
+// the shared reading: stored quote resolution and file comparisons do not read styles.
+// display: contents has no box of its own yet still speaks through its children, and
+// visibility may be restored by a descendant, so neither is an ancestor veto.
+//
+// A style read inside content the browser skips makes Chromium style everything the
+// skipping box holds to answer it. So a word in a `content-visibility: auto` box that
+// is skipping what it holds, off screen, is asked of that box where the box is
+// `visibility: visible`, after the `hidden` attributes over the word. A long text
+// document's rows stand in such runs (lf-text-document.js, `run`), and each run's
+// forced style also recounted the line numbers of every run styled before it: over the
+// 616 runs of an 80,000-line document, from 6 ms a run to 32, 11.6 s in all. CSS
+// inside an off-screen `auto` box goes unread until the box draws, in either
+// direction: a word it hides counts, and a word it shows under a `hidden` element
+// doesn't. Leaf's own `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed tab's `hidden="until-found"` panel, a
+// shut details) is still asked of its own element, though the fold is styled whole the
+// first time a search reads inside it, since widgets hide words there by CSS: asking
+// the fold instead added 56 matches to a search for "the" on the corpus (2,651 against
+// 2,595), from widgets such as lf-playground and lf-chart.
+function searchableWords() {
+  const styles = new Map();
+  const reachable = new Map();
+  const style = (el         ) => {
+    let value = styles.get(el);
+    if (!value) styles.set(el, (value = getComputedStyle(el)));
+    return value;
+  };
+  const canReveal = (el                )          => {
+    if (!el) return true;
+    const kept = reachable.get(el);
+    if (kept !== undefined) return kept;
+    const css = style(el);
+    const result =
+      css.display !== "none" &&
+      (css.contentVisibility !== "hidden" ||
+        el.getAttribute("hidden") === "until-found") &&
+      canReveal(renderedParent(el));
+    reachable.set(el, result);
+    return result;
+  };
+  // Whether an `auto` box is skipping what it holds: none of its children is drawn.
+  const skipping = new Map                  ();
+  const skips = (box         ) => {
+    let value = skipping.get(box);
+    if (value === undefined)
+      skipping.set(
+        box,
+        (value =
+          style(box).contentVisibility === "auto" && ![...box.children].some(drawn)),
+      );
+    return value;
+  };
+  // The element a word under `parent` is asked of: the off-screen `auto` box that skips
+  // it (`skipper`), where that box is `visibility: visible` and no `hidden` element
+  // stands over the word, which leaves nothing to ask (null); else `parent` itself.
+  const askedFor = new Map                         ();
+  const asking = (parent         ) => {
+    let asked = askedFor.get(parent);
+    if (asked === undefined) {
+      const box = skipper(parent);
+      asked =
+        box && skips(box) && style(box).visibility === "visible"
+          ? closestAcross(parent, '[hidden]:not([hidden="until-found"])')
+            ? null
+            : box
+          : parent;
+      askedFor.set(parent, asked);
+    }
+    return asked;
+  };
+  return ({ node }         ) => {
+    const parent = renderedParent(node);
+    const asked = parent && asking(parent);
+    return !!asked && style(asked).visibility === "visible" && canReveal(asked);
+  };
+}
+
+// Every occurrence of a user's search, as passages in the page reading. This is not
+// anchor resolution: a search is allowed to find repeated words, while a stored anchor
+// must identify one occurrence or detach. It does keep the passage reader's other rules —
+// elastic whitespace, an edge read inside a word or as a gap between two (`scan`), and
+// no match crossing an opaque passage fence — so choosing a result produces exactly the
+// kind of segments capture and resolution use. Each is found as it is asked for, and a
+// match the page doesn't show is a step that finds nothing (null).
+function* findText(text             , query        )                              {
+  const words = query.split(COLLAPSE).filter(Boolean);
+  if (!words.length) return;
+  // A gap is whitespace and edges in any order, as one character class: a nested
+  // quantifier such as `(?:[ws]+|edge)+` tries every split of a whitespace run, so a
+  // word followed by a long run, and not by the next word, takes time exponential in
+  // the run's length.
+  const pattern = new RegExp(
+    words
+      .map((w) => [...w].map(escape).join(`${EDGE}*`))
+      .join(`[${COLLAPSE_CHARS}${EDGE}]+`),
+    "giu",
+  );
+  const searchable = searchableWords();
+  for (let match; (match = pattern.exec(text.raw));) {
+    const from = match.index;
+    const to = from + match[0].length;
+    const segments = spanOf(text, from, to);
+    if (withinCell(text, from, to) && segments.every(searchable)) yield segments;
+    // A rejected match must not consume the beginning of a reachable one.
+    else {
+      const start = text.raw.slice(from, from + 2);
+      const point = start[Symbol.iterator]().next();
+      if (!point.done) pattern.lastIndex = from + point.value.length;
+      yield null;
+    }
+  }
+}
+
+// Every match of a search over the page's words, in reading order: the frame's and each
+// part's, each found in its own reading, since a match stands in one passage cell
+// (`findText`) and every part stands in one (`pageText`). Each is found as it is asked
+// for, and a part is read when the search reaches it, so whoever asks can take them a
+// few at a time: on a page of large text documents, reading every part can take
+// seconds, and so can checking each match of a query that matches a great many times
+// is one the page shows (`searchableWords`). A step that
+// finds nothing, the step before a part is read or a match the page hides, is null, so a
+// reader can stop before each part too. The matches are of the page as it read when the
+// search began, and its reader asks again once the page has changed
+// (`pageReadingVersion`).
+export function* pageMatches(query        )                              {
+  const framed = pageText();
+  const marks = framePartMarks();
+  const startOf = (mark          ) => framed.segments[mark.at]?.rawStart ?? Infinity;
+  function* inPart(mark          ) {
+    yield null;
+    yield* findText(pageText(mark.root), query);
+  }
+  let m = 0;
+  for (const match of findText(framed, query)) {
+    if (!match) {
+      yield null;
+      continue;
+    }
+    const [first] = match;
+    const at = first ? (framed.positions.get(first.node) ?? 0) + first.start : 0;
+    for (let mark = marks[m]; mark && startOf(mark) <= at; mark = marks[++m])
+      yield* inPart(mark);
+    yield match;
+  }
+  for (const mark of marks.slice(m)) yield* inPart(mark);
+}
+
+// How many characters of the words on each side of something a description of it
+// says.
+export const AROUND = 28;
+// Display context completes its outer language-aware word within the local window.
+// Oversized tokens use the existing bounded excerpt; stored anchors retain their exact
+// character windows. Search and Design descriptions share this presentation reading.
+export function contextAround(
+  text             ,
+  segments                    ,
+  { before = AROUND, after = AROUND }                                      = {},
+) {
+  const [start, end] = spanIn(text, segments);
+  function side(at        , length        , backwards         ) {
+    if (!length) return "";
+    const budget = length * 2 + 1;
+    const neighbourhoodPoints = [...neighbourhood(text, at, budget, backwards)];
+    const points = backwards
+      ? neighbourhoodPoints.slice(-budget)
+      : neighbourhoodPoints.slice(0, budget);
+    const context = points.join("");
+    const boundary = backwards
+      ? points.slice(0, Math.max(0, points.length - length)).join("").length
+      : points.slice(0, length).join("").length;
+    const word = textUnits
+      .segment(context)
+      .containing(backwards ? boundary : boundary - 1);
+    const outer = word?.isWordLike
+      ? backwards
+        ? word.index
+        : word.index + word.segment.length
+      : boundary;
+    const reachesEdge = backwards ? outer === 0 : outer === context.length;
+    if (reachesEdge && points.length >= budget) {
+      // An unfinished token at the local reading's edge cannot justify reading the
+      // whole passage. The caller supplies the visible/spoken outer ellipsis.
+      const excerpt = excerptWords(
+        backwards ? points.toReversed().join("") : context,
+        length,
+      ).slice(0, -1);
+      return backwards ? [...excerpt].toReversed().join("") : excerpt;
+    }
+    return (backwards ? context.slice(outer) : context.slice(0, outer)).trim();
+  }
+  return { before: side(start, before, true), after: side(end, after, false) };
+}

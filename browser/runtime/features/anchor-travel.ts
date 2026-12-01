@@ -25,7 +25,7 @@
  * newer input or another navigation step cancels its landing, but not the loading. Each navigation step
  * records where the user is before it moves anything. Every arrival that succeeds and
  * moves the page or lands the user on a stop they weren't on adds that departure to
- * history (`prepareNavigationStep`), so Back returns the user to the item they were on,
+ * history (records/history.js, `prepareNavigationStep`), so Back returns the user to the item they were on,
  * one step at a time, as Back does after a followed link, which the browser adds as an
  * entry though its target already shows. Leaf once let a run of steps share one entry while
  * the last landing still showed, so one Back undid a whole `t` or `m` walk. That skipped
@@ -43,7 +43,7 @@
 import type { EditorDestination } from "../records/draft-editors.js";
 
 import { selectEnds } from "../dom/native-selection.js";
-import { focusElement, focused } from "../dom/focus.js";
+import { focusElement } from "../dom/focus-targets.js";
 import { referencedProjection, requireReference } from "../readings/references.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
@@ -59,17 +59,12 @@ import {
 } from "../readings/anchor-resolution.js";
 import { placeHolder, showsContents } from "../dom/geometry.js";
 import { scrollBehavior } from "../dom/motion.js";
-import { renderedParent, under } from "../lib/shadow-tree.js";
+import { renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
-import { prepareEntry, replaceEntry } from "../records/history.js";
+import { prepareNavigationStep } from "../records/history.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
-import {
-  alreadyShown,
-  fitsWhole,
-  landedBox,
-  scrollIntoView,
-} from "../readings/landing-scroll.js";
+import { alreadyShown, landedBox, scrollIntoView } from "../readings/landing-scroll.js";
 import { reveal } from "../dom/widget-elements.js";
 import { threadNamed } from "../records/thread/state.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -79,7 +74,6 @@ import {
   targetSegments,
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
-import { livePoint } from "../readings/pointed-place.js";
 import { announce, notice } from "../transport/notifications.js";
 import type {
   Destination,
@@ -90,8 +84,12 @@ import type {
 } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { Caret } from "../base/held-place.js";
-import { placedThread } from "../records/thread/placement.js";
-import type { FocusDestination, focusDestination } from "../dom/focus.js";
+import {
+  placedThread,
+  threadDestination,
+  threadLanding,
+} from "../records/thread/placement.js";
+import type { focusDestination } from "../dom/focus.js";
 import type {
   ThreadPart,
   createThreadDestinations,
@@ -116,6 +114,96 @@ export function scrollToFragment(element: Destination) {
 // widget for the part only where this is false.
 export const fragmentShown = (address: ReturnType<typeof fragmentAddress>) =>
   Boolean(address?.place && showsContents(address.place));
+
+// The box `at` stands in that the browser skips while it is out of view, or null,
+// read from the box's style rather than from whether it is skipped now: the boxes
+// between it and the view can be skipped while its own is drawn, as naming the
+// destination's anchor for its thread's card draws it. A box an earlier landing still
+// holds drawn (`drawForLanding`) counts though its style reads `visible`: read from
+// the style alone, a second `t` within those frames, as a held key repeats, glided
+// and left the line 1,220 px out of view.
+const drawnForLanding = new Map<Element, string>();
+const skippableBox = (at: Element | Range) => {
+  for (let box = placeHolder(at); box; box = renderedParent(box))
+    if (drawnForLanding.has(box) || getComputedStyle(box).contentVisibility === "auto")
+      return box;
+  return null;
+};
+
+// A skipped box takes its estimated size, so geometry read inside it, which the
+// browser lays out to answer, can disagree with the stretch drawn where the jump
+// lands; Firefox also keeps the box skipped until it meets the view at an update. On
+// text that breaks other than as its estimate assumes, such as base64 in Firefox,
+// that drew lines 26 past the destination. Drawn for the jump, the box lands where
+// it is read; two frames later the browser has found it in view, and it is released.
+function drawForLanding(box: Element) {
+  if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
+  drawnForLanding.set(box, box.style.getPropertyValue("content-visibility"));
+  box.style.setProperty("content-visibility", "visible");
+  nextFrame(() =>
+    nextFrame(() => {
+      const before = drawnForLanding.get(box);
+      drawnForLanding.delete(box);
+      if (before) box.style.setProperty("content-visibility", before);
+      else box.style.removeProperty("content-visibility");
+    }),
+  );
+}
+
+function placeScroll(
+  {
+    at,
+    align = at,
+    block = "center",
+    behavior = scrollBehavior(),
+    when,
+  }: ScrollPlacement,
+  replacedView: boolean,
+) {
+  if (when && !when()) return;
+  if (block === "fragment") scrollToFragment(at);
+  else {
+    const skippable = skippableBox(at);
+    if (skippable) drawForLanding(skippable);
+    scrollIntoView(at, {
+      alignment: align,
+      behavior: replacedView || skippable ? "instant" : behavior,
+      block,
+    });
+  }
+}
+
+// Synchronous: the move is the caller's gesture, so its intent is the current one.
+export function scrollToElement(
+  element: Element | null,
+  behavior: ScrollBehavior = scrollBehavior(),
+  block: ScrollLogicalPosition = "center",
+) {
+  if (!element) return;
+  const { replacedView } = reveal(element, retainUserIntent());
+  placeScroll({ at: element, behavior, block }, replacedView);
+}
+
+export function scrollToRange(
+  where: Range,
+  behavior: ScrollBehavior = scrollBehavior(),
+) {
+  const holder = placeHolder(where);
+  if (!holder) return;
+  const { replacedView } = reveal(holder, retainUserIntent());
+  placeScroll({ at: where, behavior }, replacedView);
+}
+
+// A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
+// thread is travelled to (records/thread/placement.js, `threadDestination`): a search's match, the comment box
+// brought back to its passage.
+export function scrollToPassage(
+  segments: readonly Segment[],
+  behavior: ScrollBehavior = scrollBehavior(),
+) {
+  const start = passageStart(segments);
+  if (start.length) scrollToRange(rangeOf(start), behavior);
+}
 
 type TravelOptions = {
   refreshThread: () => unknown;
@@ -331,48 +419,6 @@ export function createAnchorTravel({
     return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
   }
 
-  // Travel's departure transaction, the one rule for whether a route that travels is a
-  // Back step: it is where it moves the page, or lands the user on a stop they weren't
-  // on, which is where its arrival puts focus on something the user's focus wasn't in
-  // (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
-  // followed link is, though the stop already shows: the first `t` to a thread on
-  // screen, which once left Back leaving the page from the card it opened, and `m` or
-  // `t` between stops the window already shows. An arrival that puts focus nowhere new,
-  // as on the stop the user is on, is a step only where it moves the page. A route that
-  // opens or puts away a view where the user stands doesn't travel (`travel: false`,
-  // records/thread/destination.js) and takes no departure. Capture where the user is before any
-  // reveal; plan answers whether the arrival moves the page, which a caller may use to
-  // decide its scroll, and arrive commits only its successful handoff, after it has
-  // placed focus. A step commits once, by the last plan made before it, so a route that
-  // lands in two places in turn, as a thread's view and then its passage, commits after
-  // the last landing it reached. Failure or newer intent leaves history untouched. A destination not
-  // yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
-  // caller's reading of already being there where it asks more than the destination's
-  // own (an obligation's arrival region), built on the reading it is handed.
-  function prepareNavigationStep(url?: URL): NavigationStep {
-    // Travel lands a destination at its start or centre, alike for one taller than its
-    // room, so it is already there where that landing would move nothing.
-    const travelShown = (where: Destination) => alreadyShown(where, { block: "start" });
-    const write = prepareEntry();
-    const left = focused();
-    let moving: boolean | undefined;
-    return {
-      plan(where, { there } = {}) {
-        moving = !(where && (there ? there(travelShown) : travelShown(where)));
-        return moving;
-      },
-      commit() {
-        if (moving === undefined) return;
-        const on = focused();
-        const stayed = on === left || (left !== document.body && under(left, on));
-        if (moving || !stayed) write(url ?? window.location.href);
-        // No departure, but the entry the user stays on now names where they are.
-        else if (url) replaceEntry(url);
-        moving = undefined;
-      },
-    };
-  }
-
   // A fragment link naming a place of the page, an element or a widget's key, is a
   // navigation step there whose departure is the browser's: the navigation has already
   // added the entry Back returns to, whoever
@@ -517,142 +563,9 @@ export function createAnchorTravel({
   // not move with that region, so a fixed boundary ends the scrollers that move it
   // (`scrollersOf`); a scroller inside that boundary still owns its ordinary descendants.
 
-  // The box `at` stands in that the browser skips while it is out of view, or null,
-  // read from the box's style rather than from whether it is skipped now: the boxes
-  // between it and the view can be skipped while its own is drawn, as naming the
-  // destination's anchor for its thread's card draws it. A box an earlier landing still
-  // holds drawn (`drawForLanding`) counts though its style reads `visible`: read from
-  // the style alone, a second `t` within those frames, as a held key repeats, glided
-  // and left the line 1,220 px out of view.
-  const skippableBox = (at: Element | Range) => {
-    for (let box = placeHolder(at); box; box = renderedParent(box))
-      if (
-        drawnForLanding.has(box) ||
-        getComputedStyle(box).contentVisibility === "auto"
-      )
-        return box;
-    return null;
-  };
-
-  // A skipped box takes its estimated size, so geometry read inside it, which the
-  // browser lays out to answer, can disagree with the stretch drawn where the jump
-  // lands; Firefox also keeps the box skipped until it meets the view at an update. On
-  // text that breaks other than as its estimate assumes, such as base64 in Firefox,
-  // that drew lines 26 past the destination. Drawn for the jump, the box lands where
-  // it is read; two frames later the browser has found it in view, and it is released.
-  const drawnForLanding = new Map<Element, string>();
-  function drawForLanding(box: Element) {
-    if (!(box instanceof HTMLElement) || drawnForLanding.has(box)) return;
-    drawnForLanding.set(box, box.style.getPropertyValue("content-visibility"));
-    box.style.setProperty("content-visibility", "visible");
-    nextFrame(() =>
-      nextFrame(() => {
-        const before = drawnForLanding.get(box);
-        drawnForLanding.delete(box);
-        if (before) box.style.setProperty("content-visibility", before);
-        else box.style.removeProperty("content-visibility");
-      }),
-    );
-  }
-
-  function placeScroll(
-    {
-      at,
-      align = at,
-      block = "center",
-      behavior = scrollBehavior(),
-      when,
-    }: ScrollPlacement,
-    replacedView: boolean,
-  ) {
-    if (when && !when()) return;
-    if (block === "fragment") scrollToFragment(at);
-    else {
-      const skippable = skippableBox(at);
-      if (skippable) drawForLanding(skippable);
-      scrollIntoView(at, {
-        alignment: align,
-        behavior: replacedView || skippable ? "instant" : behavior,
-        block,
-      });
-    }
-  }
-
-  // Synchronous: the move is the caller's gesture, so its intent is the current one.
-  function scrollToElement(
-    element: Element | null,
-    behavior: ScrollBehavior = scrollBehavior(),
-    block: ScrollLogicalPosition = "center",
-  ) {
-    if (!element) return;
-    const { replacedView } = reveal(element, retainUserIntent());
-    placeScroll({ at: element, behavior, block }, replacedView);
-  }
-
-  function scrollToRange(where: Range, behavior: ScrollBehavior = scrollBehavior()) {
-    const holder = placeHolder(where);
-    if (!holder) return;
-    const { replacedView } = reveal(holder, retainUserIntent());
-    placeScroll({ at: where, behavior }, replacedView);
-  }
-  // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
-  // thread is travelled to (`threadDestination`): a search's match, the comment box
-  // brought back to its passage.
-  function scrollToPassage(
-    segments: readonly Segment[],
-    behavior: ScrollBehavior = scrollBehavior(),
-  ) {
-    const start = passageStart(segments);
-    if (start.length) scrollToRange(rangeOf(start), behavior);
-  }
-
   // Hydration may outlive its gesture. After it settles, validate the retained intent
   // and synchronously repaint before reading placement. The second refresh after reveal
   // handles outlets or fallback placement whose geometry appears only when opened.
-  // Travel reads the first passage segment or semantic element from canonical placement,
-  // independently of whether the selected presentation paints a mark.
-  // A thread pointed into its target is travelled to at the row its own margin row
-  // stands by (readings/pointed-place.js), which a target taller than the window would otherwise
-  // leave off screen.
-  const threadDestination = (id: string) => {
-    const placement = placedThread(id);
-    const start = passageStart(targetSegments(placement));
-    const where = start.length
-      ? rangeOf(start)
-      : (targetElement(placement) ?? targetPlace(placement));
-    return (
-      livePoint(targetElement(placement) ?? targetPlace(placement), placement?.point) ??
-      where
-    );
-  };
-
-  // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
-  // card, at the nearest edge, then at the thread's place unless that already shows,
-  // centred, or by `block`, as `nearest` for a reader beside the page that moves the
-  // page only as far as the place needs (records/thread/destination.js).
-  // A part inside a place taller than its room, as a seat's thread can be inside its
-  // element, skips the second landing, since landing the place would scroll the part
-  // back out of view. A card stands fixed over the page by its thread's place, so an
-  // arrival in it, as `m` reaching a question in an agent's answer, lands here too.
-  const threadLanding = (
-    id: string,
-    target: FocusDestination | null,
-    block: "center" | "nearest" = "center",
-  ) => {
-    const where = threadDestination(id);
-    if (!where) return null;
-    const at = target && focusElement(target);
-    const scroll: ScrollPlacement[] = [];
-    if (at) scroll.push({ at, block: "nearest" });
-    const inside =
-      at !== null && at !== where && where instanceof Element && under(at, where);
-    scroll.push({
-      at: where,
-      block,
-      when: () => !alreadyShown(where, { block }) && !(inside && !fitsWhole(where)),
-    });
-    return { where, focus: target, scroll };
-  };
 
   // The threads a travel is taking the user to, each with the intents that may still
   // land it. Drawing a thread's part can take it off the margin entry or card the user
@@ -795,20 +708,14 @@ export function createAnchorTravel({
   }
 
   return {
-    prepareNavigationStep,
     arrive,
     arriveEditor,
     restoreSelection,
     followFragment,
     returnToFragment,
     navigateToDatum,
-    scrollToElement,
-    scrollToPassage,
-    scrollToRange,
     revealThread,
     scrollToThread,
     travellingTo,
-    threadDestination,
-    threadLanding,
   };
 }

@@ -3,7 +3,7 @@
 
    Focus stays on a control the user has scrolled out of sight, but they are reading
    something else (readings/user-place.js, `focusPlace`), so a key they press there lets go of it
-   first (dom/focus.js, `letGo`) and then acts from what they see: no Leaf command settles,
+   first (dom/focus-layers.js, `letGo`) and then acts from what they see: no Leaf command settles,
    chooses or toggles what they can't see, Space pages on from what they read and Tab
    moves on from it. The let-go lands on what they see, so it moves nothing, and they
    are not beside what they let go of, so no walk comes back to it (records/current-target.js,
@@ -25,13 +25,12 @@ import { quickShortcuts } from "../../dom/keyboard/bindings.js";
 import { claimsEsc, paintKeys } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
-  letGo,
-  onCurrentLocation,
   onDocumentKeyboardFocus,
   takesLetters,
   typesText,
-  focused,
-} from "../../dom/focus.js";
+} from "../../dom/focus-targets.js";
+import { letGo } from "../../dom/focus-layers.js";
+import { onCurrentLocation, focused } from "../../dom/focus.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 import { readLeavingKeys } from "../../base/field-keys.js";

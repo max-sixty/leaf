@@ -25,12 +25,8 @@ import { generatedElement } from "../../dom/widget-elements.js";
 import { keepsText } from "../../lib/keeps.js";
 import { threadKey } from "../../state/thread/model.js";
 import { ThreadView, threadReading } from "./thread-card.js";
-import {
-  holdFocus,
-  focused,
-  focusDestination,
-  currentLocationIn,
-} from "../../dom/focus.js";
+import { holdFocus } from "../../dom/focus-holds.js";
+import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
 import { releaseReplies, replyIsEditing } from "./replies.js";

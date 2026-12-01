@@ -966,7 +966,7 @@ blurs the focused element, Playwright Chromium 159.0.8154.6 (build 1255) and Web
 27.2 (build 2388) each checked the next radio and left focus on it, stepped the
 slider, and left focus on the select, while Firefox 159.0 (build 1572) did none of
 these; that page didn't scroll the controls away first. The controller withholds
-those arrows in every engine (dom/focus.js, `controlNavigationKeys`), so the arrow that
+those arrows in every engine (dom/focus-targets.js, `controlNavigationKeys`), so the arrow that
 lets go scrolls nothing. Recheck on a plain page holding two radios of one name, the
 first checked and focused, whose capturing `keydown` listener on the document blurs
 the focused element: the gap is closed in an engine when ArrowDown leaves the first

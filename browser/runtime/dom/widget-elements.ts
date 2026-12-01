@@ -40,7 +40,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { onPress, pressRecords } from "./focus.js";
+import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
 import { el } from "../lib/elements.js";
@@ -58,7 +58,7 @@ import { keeps, keepsText } from "../lib/keeps.js";
 import { signal } from "/vendor/signals-core.js";
 import type { Signal } from "@preact/signals-core";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import type { PressRecords } from "./focus.js";
+import type { PressRecords } from "./press.js";
 
 // A scroll target can sit inside a collapsed container: a closed <details> or popover,
 // an inactive tab. Leaf reveals it as the browser's find-in-page and fragment

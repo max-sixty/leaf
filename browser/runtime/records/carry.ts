@@ -38,7 +38,7 @@
  * its reply or a message by the message it draws, or the drawing itself; with the
  * caret. Inside a message, as on the page, a name comes first: an element by its id,
  * and a generated control by its owner's id and its key. An element nothing names is
- * named by its place among the elements like it (dom/focus.js, `likeSelector`) in the
+ * named by its place among the elements like it (dom/focus-targets.js, `likeSelector`) in the
  * nearest holder something names, light tree then shadow root, as an option's mark in
  * the option, or else in the message or the page. That place names it only where the
  * holder is drawn from the same words: a message, whose words are the log's, or the page
@@ -48,7 +48,8 @@
  * (panel/floating-panel.js, margin-projection.js, `captureCurrentLocation`).
  */
 import { setScroll } from "../dom/arrivals.js";
-import { focusDestination, likeSelector, readCaret, focused } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import {
   closestAcross,

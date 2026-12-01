@@ -17,7 +17,8 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { randomId } from "../base/ids.js";
-import { focusDestination, readCaret, focused } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";

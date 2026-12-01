@@ -291,9 +291,11 @@ Declare `shadow` in `registry.json` if users should quote and comment on words i
 shadow root; undeclared shadow roots are opaque to comments.
 
 `defineWidget` with `shadow: true` automatically receives page stylesheets and comment
-support (`module-widgets.md`, "`lf-connect`"); use `<slot>` in `view` for authored
-children and read presentation inputs via `options.inputs`. Both `shadow: true` and the
-`shadow` declaration are needed when a shadow widget should also be commentable.
+support (`module-widgets.md`, "`lf-connect`"); pass `styles` (CSS text) alongside
+`shadow: true` to adopt widget-owned rules once per tag before first paint. Use `<slot>`
+in `view` for authored children and read presentation inputs via `options.inputs`. Both
+`shadow: true` and the `shadow` declaration are needed when a shadow widget should also
+be commentable.
 
 For an imperative renderer in a Mount, stage a retained drawn container with
 `shadowStage(node, nodes)` (never `attachShadow`): it applies the same styles and

@@ -12,7 +12,8 @@
    Page Map's rung — so `declareCurrentLocation` is the one export, and the boot entry calls it
    once those owners stand. */
 import { sampleNotice } from "../../host/sample-child.js";
-import { letGo, release, focused } from "../../dom/focus.js";
+import { letGo, release } from "../../dom/focus-layers.js";
+import { focused } from "../../dom/focus.js";
 import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { pageSelection } from "../../annotations/composing/capture.js";

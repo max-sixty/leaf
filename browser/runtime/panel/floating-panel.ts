@@ -287,15 +287,13 @@ import { pagePresented } from "../base/page-paint.js";
 import {
   focusDestination,
   focused,
-  holdFocus,
-  letGo,
   onCurrentLocation,
-  onPressAway,
-  openLayer,
   pressLed,
-  pressRecords,
   currentLocationIn,
 } from "../dom/focus.js";
+import { holdFocus } from "../dom/focus-holds.js";
+import { letGo, openLayer } from "../dom/focus-layers.js";
+import { onPressAway, pressRecords } from "../dom/press.js";
 import { rove } from "../lib/roving.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -1077,7 +1075,7 @@ export function createFloatingPanel({
   // A thread lands the user in its reply (`focusView`), or on the thread itself
   // (`part`), as the thread a send starts does. A thread opened where the user stands,
   // as a send's is, passes `travel: false` to a package's reader, so its route adds no
-  // Back step (features/anchor-travel.js, `prepareNavigationStep`).
+  // Back step (records/history.js, `prepareNavigationStep`).
   function open(
     route: PanelRoute,
     {
@@ -1249,7 +1247,7 @@ export function createFloatingPanel({
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
   // the command owns any navigation it causes. Hand back to the leaf, the menu's door,
   // before its command runs, so the pressed row going takes no one's focus to the body:
-  // a layer the command opens records the leaf as where its close returns (dom/focus.js,
+  // a layer the command opens records the leaf as where its close returns (dom/focus-layers.js,
   // `openLayer`), folding leaves the user on the leaf it folds to, and a command that
   // places the user elsewhere still does. The command runs on the panel the put-away
   // drew, and may then open a view or fold the panel, as ⌘Z showing a thread does. The
@@ -2080,7 +2078,7 @@ export function createFloatingPanel({
   holdPagePlace(() => (currentLocationIn(host) ? heldCurrentLocation : null));
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
-  // keeps it (dom/focus.js, `pressing`).
+  // keeps it (dom/press.js, `pressing`).
   const fromThePage = pressRecords<boolean>();
   host.addEventListener(
     "pointerdown",
@@ -2109,7 +2107,7 @@ export function createFloatingPanel({
     if (painting) again = true;
     else schedulePaint();
   });
-  // A press away from the panel puts away what stands open above the row (dom/focus.js,
+  // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   onPressAway(
     (path) => trail.value.length > 0 && !path.includes(host) && nativeModalAdmits(host),

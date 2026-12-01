@@ -36,10 +36,9 @@ const ElementNode = Schema.instanceOf(HTMLElement);
 
 // The status stands in small muted type above the authored children, and the row's
 // conversations a gap under them, the box holding no room while it is empty. A page's
-// own stylesheets stay in the document, so every row's root adopts this one sheet, after
-// the theme Leaf adopts there, which orders the layers.
-const sheet = new CSSStyleSheet();
-sheet.replaceSync(`@layer lf-base {
+// own stylesheets stay in the document, so `defineWidget` adopts these rules into every
+// row's shadow root, cascading after Leaf's shadow theme.
+const styles = `@layer lf-base {
   .atlas-task-state {
     margin: 0 0 0.3rem;
     min-block-size: 1.4em;
@@ -50,15 +49,7 @@ sheet.replaceSync(`@layer lf-base {
     margin-block-start: var(--lf-sp-2);
     overflow-wrap: anywhere;
   }
-}`);
-const Dress = Mount.make("DressAtlasTask", {}, (/** @type {HTMLElement} */ node) =>
-  Effect.sync(() => {
-    const root = /** @type {ShadowRoot} */ (node.getRootNode());
-    if (!root.adoptedStyleSheets.includes(sheet))
-      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-    return Component.noop;
-  }),
-);
+}`;
 const Message = UiSchema.TaggedEnum({
   Placed: { writing: Schema.Boolean },
   PressedComment: {},
@@ -137,38 +128,36 @@ export const AtlasTask = Html.component({
     const { host, title, talk, commentable } = h.props;
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : null;
-    return h.div
-      .style({ display: "contents" })
-      .onMount(Dress())
-      .children(
-        h.p
-          .key("state")
-          .class("atlas-task-state")
-          .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
-          .children(status ?? ""),
-        h.slot.key("slot").onMount(Record({ host, status, title })),
-        talk
-          ? h.div
-              .key("threads")
-              .attrs(offerAttributes("div", "atlas-task-threads"))
-              .prop("lfHold", "Send & pause")
-              .onMount(Seat())
-          : null,
-        talk
-          ? actionPress(h, "symbol", "atlas-task-comment", undefined, {
-              action: "comment",
-            })
-              .key("comment")
-              .attr("hidden", model.writing || !commentable ? "" : undefined)
-              .on("click", Message.PressedComment())
-          : null,
-      );
+    return h.div.style({ display: "contents" }).children(
+      h.p
+        .key("state")
+        .class("atlas-task-state")
+        .attr("data-lf-gen", "1")
+        .attr("data-lf-said", "")
+        .children(status ?? ""),
+      h.slot.key("slot").onMount(Record({ host, status, title })),
+      talk
+        ? h.div
+            .key("threads")
+            .attrs(offerAttributes("div", "atlas-task-threads"))
+            .prop("lfHold", "Send & pause")
+            .onMount(Seat())
+        : null,
+      talk
+        ? actionPress(h, "symbol", "atlas-task-comment", undefined, {
+            action: "comment",
+          })
+            .key("comment")
+            .attr("hidden", model.writing || !commentable ? "" : undefined)
+            .on("click", Message.PressedComment())
+        : null,
+    );
   },
 });
 
 defineWidget("lf-atlas-task", AtlasTask, {
   shadow: true,
+  styles,
   inputs: (host) => {
     const talk = host.hasAttribute("talk");
     return {

@@ -130,20 +130,11 @@ import {
 } from "./capture.js";
 import { coveredBox, takesNoWords } from "./input.js";
 import { repaint } from "../../dom/repaint.js";
-import {
-  drawn,
-  handBack,
-  holdFocus,
-  layerLanding,
-  letGo,
-  takesLetters,
-  focusDestination,
-  focused,
-  closeLayer,
-  onPress,
-  onPressAway,
-  pressRecords,
-} from "../../dom/focus.js";
+import { drawn, takesLetters } from "../../dom/focus-targets.js";
+import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
+import { holdFocus } from "../../dom/focus-holds.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
@@ -160,6 +151,7 @@ import { anchorLabel, draftLine, draftWords } from "../../records/thread/message
 import { landInThread } from "../../records/thread/landing.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { draftsReading } from "../../records/drafts.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
@@ -173,13 +165,12 @@ import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { Signal } from "@preact/signals-core";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
-import type { PressRecords } from "../../dom/focus.js";
+import type { PressRecords } from "../../dom/press.js";
 import type { SelectionEnd } from "../../dom/native-selection.js";
 
 export type FabFocusHandoff = { intent: ReturnType<typeof retainUserIntent> };
@@ -214,9 +205,6 @@ type ResponseOptions = Pick<
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
   markAt?: ((x: number, y: number) => string | null) | undefined;
-  scrollToElement: ReturnType<typeof createAnchorTravel>["scrollToElement"];
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
-  scrollToRange: ReturnType<typeof createAnchorTravel>["scrollToRange"];
   visualActionAnchor: ReturnType<typeof createAnchorControls>["visualActionAnchor"];
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
@@ -242,9 +230,6 @@ export function createResponseSurface({
   threadTarget,
   currentTarget,
   markAt,
-  scrollToElement,
-  scrollToPassage,
-  scrollToRange,
   visualActionAnchor,
   designModeActive,
   designTarget,
@@ -501,9 +486,6 @@ export function createResponseSurface({
       },
       positioned: answerFabPosition,
       dismiss: () => letGoOfFab(),
-      scrollToElement,
-      scrollToPassage,
-      scrollToRange,
     }) ?? null;
   // An element response exits to its subject, or the declared proxy representing it
   // where the subject cannot take focus. Resolve that structural parent from the current
@@ -523,7 +505,7 @@ export function createResponseSurface({
       drawing && anchor.visual ? addressedFocus(drawing, anchor.visual) : null;
     return [part, anchorTargetAt(anchor), visualActionAnchor(anchor)];
   };
-  // Putting the bar away is closing a layer (dom/focus.js, `closeLayer`): `showFab(null)`
+  // Putting the bar away is closing a layer (dom/focus-layers.js, `closeLayer`): `showFab(null)`
   // moves no focus, and the closer names where a user who was in the bar lands, read
   // before it goes. `putAwayFab` hands them back to the bar's subject; `letGoOfFab` lets
   // them go onto the page, from the bar or from that subject.
@@ -899,7 +881,7 @@ export function createResponseSurface({
     if (selectionUpdate?.intent()) return;
     deferSelectionUpdate(updateFab);
   };
-  // What the press under way began with and has done, kept against the press (dom/focus.js,
+  // What the press under way began with and has done, kept against the press (dom/press.js,
   // `pressRecords`), so none of it outlasts the press: a release a widget stopped, or one
   // let go off the window, leaves nothing for the next selectionchange to read.
   //
@@ -1101,14 +1083,14 @@ export function createResponseSurface({
     scheduleSelectionUpdate();
   };
   // A press on the response surface's controls holds selectionchange out until it is
-  // over, after the compatibility events its release owes (dom/focus.js, `pressing`), so the
+  // over, after the compatibility events its release owes (dom/press.js, `pressing`), so the
   // focus collapse it causes is not read as the user's. Native selectionchange may have
   // coalesced that collapse and a later passage meanwhile, so the live selection is read
   // as the press goes, through the same guards as a native notification.
   const rereadAfterAction = () =>
     pagePresses.kept()?.action ? selectionChanged : null;
 
-  // The response surface getting out of the way of a press away from it (dom/focus.js,
+  // The response surface getting out of the way of a press away from it (dom/press.js,
   // `onPressAway`), which is a fact about the press rather than about who receives it, so
   // a press the aim or a design mode claims from the page puts it away too. A press on
   // the visual the bar stands for keeps it, as does a stroke in a draw mode or a capture's

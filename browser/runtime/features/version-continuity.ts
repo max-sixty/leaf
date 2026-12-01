@@ -56,13 +56,8 @@ import {
 } from "../base/rendering.js";
 import type { PreparationPhase } from "../base/rendering.js";
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
-import {
-  focusDestination,
-  focused,
-  inputCount,
-  onCurrentLocation,
-  onUserInput,
-} from "../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { inputCount, onUserInput } from "../dom/focus-targets.js";
 import {
   SCROLL_SLACK,
   chosenSince,

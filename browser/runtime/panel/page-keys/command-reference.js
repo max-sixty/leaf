@@ -100,15 +100,9 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import {
-  handBack,
-  focused,
-  closeLayer,
-  openLayer,
-  openerOf,
-  currentLocationIn,
-  blurFocused,
-} from "../../dom/focus.js";
+import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
+import { focused, currentLocationIn } from "../../dom/focus.js";
+import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,

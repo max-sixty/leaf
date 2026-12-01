@@ -117,10 +117,11 @@ import { kept, keptEach } from "../state/kept.js";
 import { agentName } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { prepareNavigationStep } from "../records/history.js";
 import { announce, notice } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { ServedPlanStep, ServedSubject } from "../../types/contract.js";
-import type { createAnchorTravel } from "../features/anchor-travel.js";
+import type { Arrive } from "../dom/arrival-plan.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import type { createNavigation } from "./navigation.js";
 
@@ -136,7 +137,6 @@ type QueueStop = Stop & { key: string; noun: string };
 type PlacedStop = QueueStop & { place: Element | null };
 type Seat = { stop: QueueStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
-type Travel = ReturnType<typeof createAnchorTravel>;
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
@@ -218,13 +218,11 @@ const givesUser = (step: PlanStep): boolean =>
 export function createQueueWalk({
   arriveAtRecord,
   arriveAtThread,
-  prepareNavigationStep,
   arrive,
 }: {
   arriveAtRecord: ReturnType<typeof createObligationView>["arriveAtRecord"];
   arriveAtThread: ReturnType<typeof createNavigation>["arriveAtThread"];
-  prepareNavigationStep: Travel["prepareNavigationStep"];
-  arrive: Travel["arrive"];
+  arrive: Arrive;
 }) {
   // The element a stop stands at on the page, if it has one.
   const stopElement = (stop: Stop) =>

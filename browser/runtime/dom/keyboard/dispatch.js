@@ -110,7 +110,8 @@ import {
   universalCommandReference,
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
-import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
+import { takesLetters } from "../focus-targets.js";
+import { focused, recoveredLabelFocus } from "../focus.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {

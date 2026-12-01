@@ -35,11 +35,11 @@ import { paintSet } from "../../readings/target-paint-geometry.js";
 import {
   handBack,
   releaseFocus,
-  focusDestination,
   closeLayer,
   openLayer,
   openerOf,
-} from "../../dom/focus.js";
+} from "../../dom/focus-layers.js";
+import { focusDestination } from "../../dom/focus.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -63,9 +63,9 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { scrollToPassage } from "../../features/anchor-travel.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Signal } from "@preact/signals-core";
 import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
@@ -187,7 +187,6 @@ type Match = Segment[];
 type PlacementReading = ReturnType<typeof keyBadgePlacement>;
 type PickerTarget = AimTarget;
 export type TargetPickerOptions = {
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
   commentOnTarget: (target: PickerTarget) => unknown;
   updateFab: () => unknown;
   readTargets: () => PickerTarget[];
@@ -204,7 +203,6 @@ const WORD = /[\p{L}\p{N}]/u;
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,
@@ -340,7 +338,7 @@ export function createTargetPicker({
   // work for nobody. It opens straight into search, so the panel is handed the one mode
   // it shows: handed the hints and then search in one task, it would draw the press the
   // hints' field offers and take it away again.
-  // The picker's opener is the control the user was on as it opened (dom/focus.js,
+  // The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
   // `openLayer`); a close that restores hands them back to it as it closes.
   // The picker stands after the modes it replaces exit and before the page yields to it
   // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint

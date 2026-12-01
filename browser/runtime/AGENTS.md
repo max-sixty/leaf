@@ -173,7 +173,7 @@ composer or menu (`features/version.js`).
 State a module keeps for one press, one open view or one connection lives in one
 record that starts when the press, view or connection starts and is dropped when it
 ends, rather than in variables the module resets by hand. A module keeps its record
-against the press through `dom/focus.js` `pressRecords`. Where that state passes
+against the press through `dom/press.js` `pressRecords`. Where that state passes
 through phases, the module keeps one record per phase. Each resource a phase opens, such
 as a watch or a scope, is a field of the record whose end releases it: the phase's own,
 or the live root's when it outlasts the phase. Ending a record then releases every field
@@ -196,7 +196,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | What is focused, inside open shadow trees or through a held label press                               | `dom/focus.js` `focused`, `focused(tree)` (_lint_)                                     |
-| Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                          |
+| Whether keyboard input currently reaches this document (focused, and not inside a child frame)        | `dom/focus-targets.js` `documentHoldsKeys`, `onDocumentKeyboardFocus`                  |
 | Whether the user is inside a scope, across shadow trees and slots                                     | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
 | The user's working place, read before something borrows it and handed back after                      | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment, thread or draft route owns arrival           | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
@@ -215,10 +215,10 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
 | The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
-| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus.js` `focusBox`                                                              |
+| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus-paint.js` `focusBox`                                                        |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
-| Whether a control takes typed letters                                                                 | `dom/focus.js` `typesText`, `takesLetters`                                             |
+| Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
 | Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |

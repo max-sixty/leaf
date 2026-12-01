@@ -45,7 +45,7 @@
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-  // A framed document places focus only while it holds input (dom/focus.js,
+  // A framed document places focus only while it holds input (dom/focus-targets.js,
   // `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
   // layout, so a trusted input enters the browsing context before those handlers run.
   if (window !== window.top) {

@@ -30,8 +30,8 @@
    infer prose from a field, verb, or widget name. The state boundary exposes it once.
 
    `readReports` filters the server-normalized report feed, and `readHistory` selects
-   the history reading. A LeafElement's render() or an Effect UI component's inputs
-   reads them, so the widget follows both initial state and later publications. A reading's `phase` is the page's, as
+   the history reading. An Effect UI component's inputs reads them, so the widget follows
+   both initial state and later publications. A reading's `phase` is the page's, as
    `readHistory`'s is, so a render never narrates the empty feed a page holds before the
    server's reading. A widget's reading, which it makes as it draws its `state`, in a
    render or a plain element's setter, also waits until the projection has committed

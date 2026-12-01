@@ -83,7 +83,7 @@ const widgetOf = (el) => {
 
 // Where the box goes, in this order. An owner that keeps the nodes it drew through a
 // failure places the box itself, beside them, rather than have them replaced by it:
-// LeafElement and native renderers retain nodes no later draw would make again. Each
+// Effect UI widgets and native renderers retain nodes no later draw would make again. Each
 // element has one such placer, and registering again replaces it, so an owner may
 // register on every connection. `place(box)` answers whether it placed the box; one that
 // declines leaves it to the rest, and the owner removes the box once the failed content
@@ -116,21 +116,5 @@ export function showFailure(el, err, source) {
     box.append(pre);
   }
   if (placers.get(el)?.(box) || stages.get(el)?.(box)) return;
-  const part = el._$litPart$;
-  if (!part) {
-    el.replaceChildren(box);
-    return;
-  }
-  // A template drawn into the element owns its children, so the box becomes that
-  // template's value, and the widget's next render replaces it as it replaces any value.
-  // Setting it clears the template's own value, which disconnects its directives. Lit
-  // keeps the part on the element under the name it pins for every copy of Lit to share,
-  // and has no public way to set the part's value from outside a directive, so this sets
-  // it as lit/directive-helpers.js's `setChildPartValue` does, by the name every
-  // production build of Lit 3 gives the setter (`_$AI`; a development build keeps
-  // `_$setValue`). Importing Lit's `render` instead would tie this module to one Lit.
-  // A native draw may have taken the part's marker
-  // since; the box stands after it, in the part's place.
-  el.replaceChildren(part.startNode);
-  (part._$AI ?? part._$setValue).call(part, box);
+  el.replaceChildren(box);
 }

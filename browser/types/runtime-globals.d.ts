@@ -222,8 +222,6 @@ interface HTMLScriptElement {
 }
 
 interface Window {
-  lfMove?: typeof import("../runtime/dom/dom-move.js").move;
-
   /** The sample bridge, kept across a sample child's document swaps. */
   lfSampleBridge?: LeafSampleBridge;
 }
@@ -475,10 +473,6 @@ interface WindowEventMap {
   /** An element's `lfCommands`, or what its rows read, changed (`dom/keyboard/scopes.js`);
    * `within` says every scope at or under it reads again. */
   "lf-commands": CustomEvent<{ within?: boolean } | null>;
-}
-interface Element {
-  // render() creates its root part with an inserted marker (lit-html render).
-  _$litPart$?: import("lit-html").ChildPart & { readonly startNode: Node };
 }
 
 interface Document {

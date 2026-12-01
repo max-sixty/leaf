@@ -183,7 +183,6 @@ settings:
 
 overrides:
   '@anthropic-ai/claude-agent-sdk': 0.3.332
-  lit-html: 3.3.0
   get-uri>basic-ftp: 6.2.6
   minimatch@<11.0.1: ^11.0.4
   '@hono/node-server@<2.1.6': ^2.1.6
@@ -269,9 +268,6 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
-      '@lit-labs/preact-signals':
-        specifier: 1.0.3
-        version: 1.0.3
       '@observablehq/plot':
         specifier: 0.6.19
         version: 0.6.19(patch_hash=287f29a373405c14698250037f75a680273ff96945ca1524f038be1cb42d5c75)
@@ -353,12 +349,6 @@ importers:
       lightningcss:
         specifier: 1.33.0
         version: 1.33.0
-      lit:
-        specifier: 3.3.3
-        version: 3.3.3
-      lit-html:
-        specifier: 3.3.0
-        version: 3.3.0
       markdown-it:
         specifier: 15.0.3
         version: 15.0.3
@@ -1665,9 +1655,6 @@ packages:
     resolution: {integrity: sha512-4/0CvEdhi6+KjMxMaVbFM2n2Z44escBRoEYpR+gZg64DdetzGnYm8mcNLcoySaDJZNaBd6wz5DNdgRmcI4hXcg==}
     cpu: [x64]
     os: [win32]
-
-  '@lit-labs/preact-signals@1.0.3':
-    resolution: {integrity: sha512-aZDNZUgEpYPB+zfApIZpChSyKlLoqvILYt0nTm0KAXTU8FZsht6I6QZRvdKItD3EI8w0FHsqk9CpzIdd3gFXCA==}
 
   '@lit-labs/ssr-client@1.1.8':
     resolution: {integrity: sha512-PjGh81oKsoI64m3IDjTqqjhC7dr2uC/o0jrllUb5gRAyp/RlAHxapgJrjq9kWz97faCHLQ8jUlTi6tGm+8fgyA==}
@@ -4295,8 +4282,8 @@ packages:
   lit-element@4.2.2:
     resolution: {integrity: sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==}
 
-  lit-html@3.3.0:
-    resolution: {integrity: sha512-RHoswrFAxY2d8Cf2mm4OZ1DgzCoBKUKSPvA1fhtSELxUERq2aQQ2h05pO9j81gS1o7RIRJ+CePLogfyahwmynw==}
+  lit-html@3.3.3:
+    resolution: {integrity: sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==}
 
   lit@3.3.3:
     resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
@@ -7193,16 +7180,11 @@ snapshots:
   '@libsql/win32-x64-msvc@0.5.29':
     optional: true
 
-  '@lit-labs/preact-signals@1.0.3':
-    dependencies:
-      '@preact/signals-core': 1.14.5
-      lit: 3.3.3
-
   '@lit-labs/ssr-client@1.1.8':
     dependencies:
       '@lit/reactive-element': 2.1.2
       lit: 3.3.3
-      lit-html: 3.3.0
+      lit-html: 3.3.3
 
   '@lit-labs/ssr-dom-shim@1.6.0': {}
 
@@ -7215,7 +7197,7 @@ snapshots:
       enhanced-resolve: 5.26.0
       lit: 3.3.3
       lit-element: 4.2.2
-      lit-html: 3.3.0
+      lit-html: 3.3.3
       node-fetch: 3.3.2
       parse5: 7.3.0
     optionalDependencies:
@@ -9609,9 +9591,9 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
       '@lit/reactive-element': 2.1.2
-      lit-html: 3.3.0
+      lit-html: 3.3.3
 
-  lit-html@3.3.0:
+  lit-html@3.3.3:
     dependencies:
       '@types/trusted-types': 2.0.7
 
@@ -9619,7 +9601,7 @@ snapshots:
     dependencies:
       '@lit/reactive-element': 2.1.2
       lit-element: 4.2.2
-      lit-html: 3.3.0
+      lit-html: 3.3.3
 
   locate-path@6.0.0:
     dependencies:

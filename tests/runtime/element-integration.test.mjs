@@ -1,4 +1,4 @@
-/* A custom element that is no `LeafElement` is given its state and data from outside
+/* A custom element is given its state and data from outside
    (host/element-integration.js).
 
    These hold what the host and `widgetState` decide on their own: the `state` a

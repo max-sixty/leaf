@@ -24,9 +24,8 @@ const schedule = createPresentationSchedule(bindQueuedWork);
 export const applicationState = createSemanticApplication({ presentation });
 export const readApplication = applicationState.read;
 // A reader of one part of the root, through its own selection. A key or button
-// reflection tracks what it reads (dom/keyboard/scopes.js), and a watcher's or a region's
-// paint follows it (`LeafElement`, `applicationPresenter`), so each reads again
-// only when that part moves. An accessor that reads the whole root would make every
+// reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
+// follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
 export const readPart = <T>(derive: (root: ReturnType<typeof readApplication>) => T) =>
   applicationState.select(derive).read;
@@ -61,7 +60,7 @@ const documentCommits: Map<string, () => readonly PromiseLike<unknown>[]> = new 
 // the document again as they end: the drawing of an arriving widget's first sets
 // (host/element-integration.js) and an element's hold on its drawing (`lf-defer`,
 // host/widget-controller.js).
-// Imperative Lit render commits in its call;
+// An imperative render commits in its call;
 // what the thread pass decides later, where it places and seats each thread, reaches
 // the margin as readings its paint follows (annotations/anchor-placement.js `placedAt`,
 // records/thread/surfaces.js `claimed`), not as DOM it waits for. An obligation's control is a
@@ -231,7 +230,7 @@ export const applicationPresenter = <T>({
 // How many times a caller has said the document changed under every region. A reader
 // of the page's own nodes that the page's reading doesn't hear (readings/passages.js,
 // `pageReadingVersion`), as a datum's label is, reads it. It is an outside reading, so
-// a Lit render that reads one follows it and repaints when the nodes it drew from
+// a reactive render that reads one follows it and repaints when the nodes it drew from
 // change, as the floating panel's quote does when a datum's label does. The regions
 // it calls hear it after they have claimed, which owes them nothing more.
 const documentChanges = signal(0);

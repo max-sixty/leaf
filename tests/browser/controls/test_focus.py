@@ -919,11 +919,7 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
 
     Each case paints its own rows into its own pair of parents on one page. The cases
     without `moveBefore` delete it from the page, so they come last."""
-    cases = [
-        (native_move, renderer)
-        for native_move in (True, False)
-        for renderer in ("children", "lit")
-    ]
+    cases = [True, False]
     parents = "".join(
         f'<div id="rows-{index}"></div><div id="other-{index}"></div>'
         for index in range(len(cases))
@@ -932,12 +928,11 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
         browser,
         serve(leaf_page("Retained rows", f"<h1>Retained rows</h1>{parents}")),
     )
-    for index, (native_move, renderer) in enumerate(cases):
-        with subtests.test(native_move=native_move, renderer=renderer):
+    for index, native_move in enumerate(cases):
+        with subtests.test(native_move=native_move):
             page.evaluate(
-                """async ([index, nativeMove, renderer]) => {
+                """async ([index, nativeMove]) => {
               const {setChildren: orderChildren, move} = await window.__lfWidgetApi();
-              const {render, repeat} = await window.__lfVendorImport('lit.js');
               const rows = document.querySelector(`#rows-${index}`);
               if (!nativeMove) Element.prototype.moveBefore = undefined;
               const nodes = ['a', 'b', 'c'].map(id => {
@@ -947,9 +942,7 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                   <iframe title="${id}-${index}" srcdoc="<p>Retained frame</p>"></iframe>`;
                 return row;
               });
-              const paint = nodes => renderer === 'lit'
-                ? render(repeat(nodes, node => node.dataset.row, node => node), rows)
-                : orderChildren(rows, nodes);
+              const paint = nodes => orderChildren(rows, nodes);
               paint(nodes);
               const editor = rows.querySelector('[data-row=c] input');
               editor.addEventListener('blur', () => window.blurs++);
@@ -960,12 +953,11 @@ def test_retained_moves_keep_native_editor_and_frame_state(browser, serve, subte
                 } else if (event.key === 'ArrowDown' && event.altKey) {
                   event.preventDefault();
                   const other = document.querySelector(`#other-${index}`);
-                  if (renderer === 'lit') render(nodes[2], other);
-                  else move(other, nodes[2], null);
+                  move(other, nodes[2], null);
                 }
               });
             }""",
-                [index, native_move, renderer],
+                [index, native_move],
             )
             editor = page.get_by_role("textbox", name=f"c-{index}", exact=True)
             editor.fill("unfinished words")

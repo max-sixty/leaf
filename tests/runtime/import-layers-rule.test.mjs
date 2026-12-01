@@ -49,7 +49,7 @@ test("a module names its own layer, the layers below it and what stands outside 
     'import { focused } from "../dom/focus.js";',
     'import { keeps } from "../lib/keeps.js";',
     'import { focused } from "/runtime/dom/focus.js";',
-    'import { html } from "/vendor/lit.js";',
+    'import { Html } from "/vendor/effect-ui.js";',
     'import { probe } from "/checks/probe.js";',
     'import { parse } from "acorn";',
     '/** @typedef {import("../../types/domain.js").Thread} Thread */',

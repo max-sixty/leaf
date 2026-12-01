@@ -18,7 +18,6 @@
 !/browser/runtime/lib/failure.js
 !/browser/runtime/lib/frame-pass.js
 !/browser/runtime/lib/icons.js
-!/browser/runtime/lib/leaf-element.js
 !/browser/runtime/lib/pending-task.js
 !/browser/runtime/lib/time-axis.js
 !/browser/runtime/lib/widget-events.js

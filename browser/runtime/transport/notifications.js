@@ -172,6 +172,13 @@ const presentNotice = (
   noticePresentation.value = Object.freeze({ message, visible, press, about, news });
 };
 
+function premisesHold(
+  stands                        ,
+  press                    ,
+)          {
+  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+}
+
 function leaveSeat(requeueBackground         ) {
   const previous = seat;
   seat = { kind: "idle" };
@@ -216,13 +223,6 @@ addEventListener(ANNOUNCE, ({ detail }) =>
 // draws it where it was made; the live region alone hears it (host/application.js,
 // `named`). A notice offering a press (`press`) has the field's end say that press's
 // word and key, where the page's own press stands at rest.
-function premisesHold(
-  stands                        ,
-  press                    ,
-)          {
-  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
-}
-
 function showNotice(
   msg       ,
   background                    = null,
@@ -391,7 +391,8 @@ function yieldNotice() {
 // A walk's step is a command of the user's whose answer is the walk's live position
 // rather than words of its own (records/walk-position.js), so the seat says that position for
 // a notice's moment from the latest step (panel/field-readings.js, "notice"), and news
-// arriving meanwhile waits for it as it waits for a notice. The walk itself stands
+// arriving meanwhile waits for it as it waits for a notice. A foreground notice takes
+// the seat from the step and ends its moment. The walk itself stands
 // where it landed after the moment; only the seat goes back to its own words, and a
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.

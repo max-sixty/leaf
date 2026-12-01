@@ -7,8 +7,7 @@
  * commits it only after arrival succeeds. Failed or canceled routes add no return stop.
  *
  * Only a route the user's gesture began on the entry being left adds an entry: a
- * followed link, a walk's step, a list's row (features/anchor-travel.js,
- * `prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
+ * followed link, a walk's step, a list's row (`prepareNavigationStep`). A return, an arrival, a revision or news never adds one,
  * nor does a view opened, put away or handed to another reader where the user stands,
  * which renames the entry at most (thread views, thread/address.js): each opens its
  * thread with `travel: false` or `history: false` (thread/destination.js), and so takes
@@ -147,6 +146,7 @@ import {
   enteredInputCount,
   entryInputCount,
   focusDestination,
+  focused,
   readCaret,
   landAtReading,
 } from "../dom/focus.js";
@@ -155,9 +155,10 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
-import { closestAcross, renderedUnder, upFrom } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
+import { alreadyShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import {
   capturePlace,
@@ -210,6 +211,7 @@ import type { FocusKey } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
+import type { Destination, NavigationStep } from "../dom/arrival-plan.js";
 import type { PageReading, Segment } from "../readings/passages.js";
 
 type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
@@ -651,7 +653,7 @@ export function reloadAt(url: URL) {
 // where the user is now, before anything moves, and write it to the entry they leave
 // only as the step is pushed, on success (`leaving`).
 let leaving: EntryRecord | null = null;
-export function prepareEntry() {
+function prepareEntry() {
   const record = readRecord();
   const sourceUrl = location.href;
   const sourceState = history.state;
@@ -666,6 +668,48 @@ export function prepareEntry() {
     } finally {
       leaving = null;
     }
+  };
+}
+
+// Travel's departure transaction, the one rule for whether a route that travels is a
+// Back step: it is where it moves the page, or lands the user on a stop they weren't
+// on, which is where its arrival puts focus on something the user's focus wasn't in
+// (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
+// followed link is, though the stop already shows: the first `t` to a thread on
+// screen, which once left Back leaving the page from the card it opened, and `m` or
+// `t` between stops the window already shows. An arrival that puts focus nowhere new,
+// as on the stop the user is on, is a step only where it moves the page. A route that
+// opens or puts away a view where the user stands doesn't travel (`travel: false`,
+// records/thread/destination.js) and takes no departure. Capture where the user is before any
+// reveal; plan answers whether the arrival moves the page, which a caller may use to
+// decide its scroll, and arrive commits only its successful handoff, after it has
+// placed focus. A step commits once, by the last plan made before it, so a route that
+// lands in two places in turn, as a thread's view and then its passage, commits after
+// the last landing it reached. Failure or newer intent leaves history untouched. A destination not
+// yet placed (a datum a widget has yet to hydrate) is somewhere else. `there` is the
+// caller's reading of already being there where it asks more than the destination's
+// own (an obligation's arrival region), built on the reading it is handed.
+export function prepareNavigationStep(url?: URL): NavigationStep {
+  // Travel lands a destination at its start or centre, alike for one taller than its
+  // room, so it is already there where that landing would move nothing.
+  const travelShown = (where: Destination) => alreadyShown(where, { block: "start" });
+  const write = prepareEntry();
+  const left = focused();
+  let moving: boolean | undefined;
+  return {
+    plan(where, { there } = {}) {
+      moving = !(where && (there ? there(travelShown) : travelShown(where)));
+      return moving;
+    },
+    commit() {
+      if (moving === undefined) return;
+      const on = focused();
+      const stayed = on === left || (left !== document.body && under(left, on));
+      if (moving || !stayed) write(url ?? window.location.href);
+      // No departure, but the entry the user stays on now names where they are.
+      else if (url) replaceEntry(url);
+      moving = undefined;
+    },
   };
 }
 

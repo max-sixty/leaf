@@ -144,7 +144,6 @@ test("a refused widget move without a projection coordinate does not break the a
     readObligations: () => ({ all: [], user: [] }),
     openThread: () => {},
     goToObligation: () => {},
-    scrollToElement: () => {},
   });
   try {
     assert.doesNotThrow(() => inventory.collect());

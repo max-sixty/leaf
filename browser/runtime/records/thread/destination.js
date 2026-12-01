@@ -137,6 +137,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
+import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
 
@@ -204,10 +205,8 @@ export function createThreadDestinations({
   scrollToThread,
   revealThread,
   arrive,
-  prepareNavigationStep,
   preview = null,
 }
-
 
 
 
@@ -491,7 +490,7 @@ export function createThreadDestinations({
         // passage, only where the page draws it, so a passage the view opened over comes
         // clear of it. Focus stays in the view (the header). The route's departure is
         // planned on the view, a Back step where the user lands in a thread they weren't
-        // in (features/anchor-travel.js, `prepareNavigationStep`), and planned again by where the
+        // in (records/history.js, `prepareNavigationStep`), and planned again by where the
         // passage's landing puts the passage. It commits once the last landing is
         // reached, so a thread with no passage on the page, one about the whole page or
         // one whose passage a revision removed, is a step as well.

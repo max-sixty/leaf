@@ -1609,7 +1609,7 @@ export async function showComparison(base: ComparisonBase) {
   if (diffHold === hold) releaseDiffHold("settle");
   else hold("settle");
   // A notice about the comparison, which the page field's standing words say as it
-  // starts ("5 changes since v2", panel/floating-panel.js, `standing`), so it shows where
+  // starts ("5 changes since v2", panel/field-controller.ts, `standing`), so it shows where
   // they don't, as on the folded leaf, and while this comparison stands.
   const n = diff.changes.length;
   notice(

@@ -553,7 +553,7 @@ LEAF = ".lf-fp-leaf"
 PANEL = ".lf-floating-panel"
 
 # The words in the panel's one seat for what passes, such as a notice or a walk's
-# position (panel/floating-panel.js, `passing`): the leaf's peek while it shows one over an
+# position (panel/field-controller.ts, `passing`): the leaf's peek while it shows one over an
 # open view, else an error standing over the field's words (annotations/composing/input.js), else
 # the empty field's placeholder.
 PANEL_SAYS = """() => {

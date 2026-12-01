@@ -783,7 +783,7 @@ export function createResponseSurface({
   // the current passage, but cannot authorize replacing a composer or its draft.
   // That menu can stand on either side of the words; never compete with it by raising
   // a second adjacent surface. The floating panel's page field offers the current
-  // selection instead (panel/floating-panel.js, `selectedWords`): its placeholder quotes the
+  // selection instead (panel/field-controller.ts, `selectedWords`): its placeholder quotes the
   // words, and a press there comments on them. The press reads the selection again
   // where it still stands, as a source refresh that kept its native endpoints leaves
   // it, and otherwise takes the anchor read when it last settled, since a field taking

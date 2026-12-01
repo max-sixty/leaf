@@ -397,8 +397,8 @@ directly as in a terminal").
 - **A mark's colour says one thing, the same on every surface, and On Me outranks
   threads.** A mark reads the role for whose mark it is (`styles/tokens.css`, "Leaf's
   own marks"), never a hue, so the user's turn (`--lf-ok` on margin badges, contents
-  marks, unread dots and panel/preview accents; side-list tab marks stay `--lf-muted`
-  per `#6152` and deck waiting pips stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
+  marks, side-list tab marks, unread dots and panel/preview accents; deck waiting pips
+  stay neutral (`--lf-rule`) because `done` pips use `--lf-ok`),
   a thread or the agent's work (`--lf-accent`), what changed (`--lf-muted`) and what is
   settled look consistent across surfaces. On Me is a higher level than threads: where a
   surface marks or counts what waits on the user (contents, side-list tabs and parts,

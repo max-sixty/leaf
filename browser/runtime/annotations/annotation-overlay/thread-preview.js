@@ -192,6 +192,7 @@ import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { boxMotion } from "../../dom/box-motion.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
+import { placedThread } from "../../records/thread/placement.js";
 import { threadIdNamed } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
@@ -315,7 +316,7 @@ const CUT_EDGES = [
 export function createThreadPreview({
   inventory,
   renderMarginThread,
-  placedAt,
+  placedAt = placedThread,
   scrollToElement,
   openPageThread,
   openInPanel,

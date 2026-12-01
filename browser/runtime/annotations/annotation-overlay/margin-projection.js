@@ -78,10 +78,10 @@ import {
   marginColumn,
   mountMarginLayer,
   registerMarginRow,
-  standsFolded,
   standsWithheld,
   unregisterMarginRow,
 } from "./margin-layout.js";
+import { standsFolded } from "./pin-seating.js";
 
 import {
   contributionEntry,

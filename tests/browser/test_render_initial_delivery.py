@@ -169,12 +169,27 @@ def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, 
         page.unroute_all(behavior="wait")
 
 
-PROGRESSIVE_WIDGET = """import { html } from '/vendor/lit.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
-customElements.define('lf-progressive-proof',class extends LeafElement {
- static lfPatch='members';
- static shadow=true;
- render(){return html`<button class="proof-control">${this.getAttribute('label')}</button><slot></slot>`;}
+PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
+import { once } from '/runtime/lib/once.js';
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-progressive-proof', class extends HTMLElement {
+ static lfPatch = 'members';
+ static observedAttributes = ['label'];
+ #button = null;
+ connectedCallback() {
+  if (once(this)) {
+   const root = this.attachShadow({mode: 'open'});
+   const button = document.createElement('button');
+   button.className = 'proof-control';
+   this.#button = button;
+   root.append(button, document.createElement('slot'));
+  }
+  keepsText(this.#button, this.getAttribute('label'));
+  this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
+ }
+ attributeChangedCallback() {
+  keepsText(this.#button, this.getAttribute('label'));
+ }
 });"""
 PROGRESSIVE_REGISTRY = {
     "lf-progressive-proof": {

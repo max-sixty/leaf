@@ -143,16 +143,19 @@ def output_package(path, value):
         '<lf-output-proof id="proof">Output example.</lf-output-proof>'
     )
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ html }} from "/vendor/lit.js";
-    import {{ LeafElement }} from "/runtime/lib/leaf-element.js";
-customElements.define("lf-output-proof", class extends LeafElement {{
-  setup() {{
+    module = f"""import {{ keepsText }} from "/runtime/lib/keeps.js";
+import {{ once }} from "/runtime/lib/once.js";
+import {{ CONNECT }} from "/runtime/lib/widget-events.js";
+customElements.define("lf-output-proof", class extends HTMLElement {{
+  connectedCallback() {{
+    this.dispatchEvent(new Event(CONNECT, {{ bubbles: true, composed: true, cancelable: true }}));
+    if (!once(this)) return;
     for (const count of [{{count: 2}}, {json.dumps(value)}, null]) {{
       this.count = count;
       this.dispatchEvent(new Event("change"));
     }}
+    keepsText(this, "Output example.");
   }}
-  render() {{ return html`Output example.`; }}
 }});
 """
     (path / "widgets/lf-output-proof.js").write_text(module)

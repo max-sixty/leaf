@@ -313,10 +313,10 @@ document.getElementById("tally").append(added);
 SCRIPTED = {
     "module": SCRIPT_WORDS.replace(
         "</head>",
-        '<script type="module">\nimport { html, render } from "/vendor/lit.js";'
+        '<script type="module">\n'
         f"{SCRIPT_WRITES}"
-        "render(html`<ul><li>Item alpha</li><li>Item beta</li></ul>`,"
-        ' document.getElementById("listed"));\n</script>\n</head>',
+        'document.getElementById("listed").innerHTML ='
+        ' "<ul><li>Item alpha</li><li>Item beta</li></ul>";\n</script>\n</head>',
     ),
     "classic": SCRIPT_WORDS.replace(
         "</main>",

@@ -25,7 +25,7 @@ const value = {
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(yield* Story.make(CallDiff, { value, id: "calls", diff: "patch" }));
+    body(yield* Story.make(CallDiff, { value, diff: "patch" }));
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the fold Expand all or Collapse all made is announced", () => {

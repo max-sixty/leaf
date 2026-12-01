@@ -9,8 +9,10 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    clocked,
     consume_browser_errors,
     displayed,
+    dwelt,
     holding,
     http_error_console,
     leaf_page,
@@ -23,6 +25,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    tab_onto,
     undo,
     wait_for_revision,
     write,
@@ -1975,7 +1978,7 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
   </lf-playground>
 </lf-group>""",
     )
-    page = open_page(browser, serve(source))
+    page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 800)
     playground = page.locator("#detail-playground")
     triggers = playground.locator(".lf-playground-detail-trigger")
@@ -1990,9 +1993,11 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     open_card = playground.locator(".lf-playground-detail:popover-open")
     expect(open_card).to_have_count(0)
 
-    # Hover opens after dwell with title and hidden Close button, clear of the rail.
+    # Hover opens as a hint preview after Leaf's dwell with hidden Close, clear of rail.
     page.locator("#persist-close").hover()
+    dwelt(page, "DWELL")
     expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
     expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
         "Reset on panel close"
     )
@@ -2002,30 +2007,68 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     rail_box = playground.locator(".lf-playground-rail").bounding_box()
     assert card_box["x"] + card_box["width"] <= rail_box["x"] + 1
 
-    # Sweeping to a sibling swaps the open hover card cleanly.
+    # Moving onto the open preview card keeps it open past LINGER.
+    open_card.hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(1)
+
+    # Sweeping to a sibling inside the same <aside> swaps the open preview immediately.
     page.locator("#persist-sticky").hover()
     expect(open_card).to_have_count(1)
     expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
         "Sticky for session"
     )
 
-    # Clicking text inside the card neither selects the radio nor dismisses the card.
-    open_card.get_by_text("Remembers wide width until you press Fit.").click()
-    expect(page.get_by_role("radio", name="Reset on panel close")).to_be_checked()
-    expect(page.get_by_role("radio", name="Sticky for session")).not_to_be_checked()
+    # Sweeping onto an option with no detail popover closes the open preview and restores
+    # its authored `popover` attribute; leaving onto empty space closes after LINGER.
+    page.locator("#persist-thread").hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(0)
+    expect(
+        playground.locator("#persist-sticky ~ .lf-playground-detail")
+    ).to_have_attribute("popover", "")
 
-    # Clicking the inline info button pins the card and reveals Close; hovering another
-    # option does not steal a pinned card.
+    page.locator("#persist-sticky").hover()
+    dwelt(page, "DWELL")
+    expect(open_card).to_have_count(1)
+    playground.locator(".lf-playground-stage").hover()
+    dwelt(page, "LINGER")
+    expect(open_card).to_have_count(0)
+
+    # Pinning a later option then an earlier option leaves only the new anchor active.
+    compact_trigger = playground.get_by_role("button", name="Details: Compact padding")
+    close_trigger = playground.get_by_role(
+        "button", name="Details: Reset on panel close"
+    )
+    compact_trigger.click()
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Compact padding"
+    )
+    close_trigger.click()
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
+    expect(playground.locator('[data-lf-detail-anchor="1"]')).to_have_count(1)
+    close_trigger.click()
+    expect(open_card).to_have_count(0)
+
+    # Clicking the inline info button pins the card as an auto popover with Close;
+    # clicking text inside it neither toggles the radio nor dismisses it, and hovering
+    # a sibling past DWELL does not steal the pinned card.
     sticky_trigger = playground.get_by_role(
         "button", name="Details: Sticky for session"
     )
     sticky_trigger.click()
     expect(open_card).to_have_attribute("data-lf-pinned", "true")
+    expect(open_card).to_have_attribute("popover", "")
     expect(sticky_trigger).to_have_attribute("aria-expanded", "true")
     expect(open_card.locator(".lf-playground-detail-close")).to_be_visible()
-    page.clock.install()
+    open_card.get_by_text("Remembers wide width until you press Fit.").click()
+    expect(open_card).to_have_count(1)
+    expect(page.get_by_role("radio", name="Reset on panel close")).to_be_checked()
+    expect(page.get_by_role("radio", name="Sticky for session")).not_to_be_checked()
     page.locator("#persist-close").hover()
-    page.clock.run_for(400)
+    dwelt(page, "DWELL")
     expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
         "Sticky for session"
     )
@@ -2048,14 +2091,47 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     page.keyboard.press("Escape")
     expect(open_card).to_have_count(0)
 
-    # Pinning a <legend> detail popover places its dialog immediately after the trigger
-    # in DOM order so Tab reaches Close.
+    # Switching from a standard tip preview (Reset) onto a surface control keeps the
+    # focus preview open; Escape dismisses it.
+    tab_onto(playground.get_by_role("button", name="Reset", exact=True))
+    expect(page.locator("#lf-preview")).to_be_visible()
+    tab_onto(page.get_by_role("radio", name="Reset on panel close"))
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
+    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
+        "Reset on panel close"
+    )
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+
+    # Hovering a detail option while an auto popover (Instruction) stands leaves the auto
+    # popover open, and the first Escape closes only the detail hint preview.
+    instruction = playground.locator("lf-playground-output")
+    playground.get_by_role("button", name="Show instruction").click()
+    expect(instruction).to_be_visible()
+    page.locator("#persist-close").hover()
+    dwelt(page, "DWELL")
+    expect(open_card).to_have_count(1)
+    expect(instruction).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+    expect(instruction).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(instruction).to_be_hidden()
+
+    # Tabbing onto a <legend> trigger previews the card, and pressing Enter transitions
+    # it cleanly to a pinned auto dialog placed immediately after the trigger so Tab
+    # reaches Close.
     legend_trigger = playground.get_by_role(
         "button", name="Details: When leaving a thread"
     )
-    legend_trigger.focus()
+    tab_onto(legend_trigger)
+    expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("popover", "hint")
     page.keyboard.press("Enter")
     expect(open_card).to_have_count(1)
+    expect(open_card).to_have_attribute("data-lf-pinned", "true")
+    expect(open_card).to_have_attribute("popover", "")
     page.keyboard.press("Tab")
     expect(open_card.locator(".lf-playground-detail-close")).to_be_focused()
     page.keyboard.press("Enter")

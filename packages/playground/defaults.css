@@ -127,11 +127,13 @@ lf-playground:has(> * > .lf-playground-split) {
     > .lf-playground-actions {
     padding: 12px 18px;
   }
-  .lf-playground-rail:has(> .lf-playground-controls-region)
-    > .lf-playground-instruction-region
-    > .lf-playground-actions
-    > .lf-playground-submit {
-    margin-inline-start: auto;
+  /* Split the docked footer (Reset and Show instruction left, Submit right) outside a
+     full-height workspace; in a workspace the rail reaches the viewport foot, where a
+     bottom-left control sits under the folded floating panel leaf at desktop widths. */
+  @container lf-playground-rail not style(--lf-full-height: 1) {
+    .lf-playground-instruction-region > .lf-playground-actions > .lf-playground-submit {
+      margin-inline-start: auto;
+    }
   }
   /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
      stick the rail below the page's sticky headers and bound it to the window while a

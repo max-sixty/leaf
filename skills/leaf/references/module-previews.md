@@ -30,7 +30,7 @@ once each time the preview shows, with the route that asked: `"pointer"`, `"focu
 stands, so what it says follows the page without tracking its own inputs; words that
 come back the same leave the preview as it is. It returns:
 
-- `{name, keys, detail, list, at, about, excerpt}`, every field optional. `name`
+- `{name, keys, detail, list, at, about, excerpt, surface}`, every field optional. `name`
   replaces the control's accessible name in the preview, or names an element that has
   none. `keys`
   adds presses Leaf's own chips leave out, such as the activation keys a drag grip
@@ -48,7 +48,16 @@ come back the same leave the preview as it is. It returns:
   the box it stands by is always left in view, and the preview shows only while some
   of that box does, so a point scrolled out of view takes its preview with it, though
   its element still shows, and a focus preview comes back as it returns.
-  `excerpt: true` gives a preview that quotes a block of the page the face's wider room. A preview taller than the room beside its element shows the
+  `excerpt: true` gives a preview that quotes a block of the page the face's wider room.
+  `surface` is a connected `[popover]` element the widget draws as the preview itself,
+  such as an authored detail card. The widget owns the surface's content and CSS
+  positioning (`name`, `keys`, `detail`, `list`, `about`, and `excerpt` are ignored;
+  `at` scopes sibling sweeps while visibility tracking and `showPopover({ source })`
+  stay on the declaring element). Leaf opens it as a hint popover (`popover="hint"`),
+  restoring its authored `popover` attribute when it closes, so it stays out of the
+  layer stack and closes no open auto popover while reusing Leaf's routes, dwell,
+  sibling sweep (`at`), linger onto the surface, focus description, Escape-first, and
+  `lf-preview-ended`. A preview taller than the room beside its element shows the
   lines that fit and ends the last in an ellipsis; no preview scrolls, so what pressing
   the element opens says the rest. `list: {items, more}` is items under the lines, each
   words or a DOM node, as the threads standing at one place: Leaf shows as many as the

@@ -130,11 +130,13 @@
  * measures.
  *
  * Any `<label>` or `<legend>` in `<aside>` may hold an authored `[popover]` child with
- * rich detail (prose, diagrams, images, animations). Hovering opens the card beside the
- * rail after a short dwell (sweeping across siblings immediately), and an inline info
- * button pins it open with a title and Close button (the user's pick). For `<label>`,
- * the info button and popover sit beside the label in a generated row so clicking inside
- * the card never toggles the radio or checkbox and no button sits inside `<label>`. */
+ * rich detail (prose, diagrams, images, animations). Each item declares the card as its
+ * `lfPreview` `surface` standing at `<aside>`, so Leaf's preview runtime owns dwell,
+ * sibling sweeps, linger onto the card, touch hold, keyboard focus, and Escape-first.
+ * Pressing the inline info button pins the card open as an auto popover with a title and
+ * Close button. For `<label>`, the info button and popover sit beside the label in a
+ * generated row so clicking inside the card never toggles the radio or checkbox and no
+ * button sits inside `<label>`. */
 import {
   Command,
   Component,
@@ -182,10 +184,6 @@ type Configuration = Readonly<Record<string, Json>>;
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 // How long the settings wait without input before an edit no event ended is recorded.
 const PAUSE_MS = 1000;
-// Hover dwell, sibling-sweep and leave timings for option and group detail popovers.
-const DETAIL_DWELL_MS = 300;
-const DETAIL_SWEEP_MS = 60;
-const DETAIL_CLOSE_MS = 180;
 // What one pointer press operates: a preset, Reset, and the controls whose press or
 // drag is the whole gesture, with the labels that hold a box or radio.
 const ONE_PRESS = [
@@ -1234,9 +1232,9 @@ function detailTitle(owner: HTMLElement): string {
 }
 
 /** Expansive detail popovers authored inside `<label>` or `<legend>` elements in
- *  `<aside>`. Hovering opens the card beside the rail after a short dwell (sweeping
- *  across siblings immediately); pressing its inline info button pins it open with
- *  a title and Close button. */
+ *  `<aside>`. Leaf's preview runtime (`lfPreview` `surface`) owns hover, focus, touch
+ *  hold, sibling sweeps across `<aside>`, linger, and Escape; pressing the inline info
+ *  button pins the card open with a title and Close button. */
 const Details = Mount.make(
   "PlaygroundDetails",
   {
@@ -1256,270 +1254,195 @@ const Details = Mount.make(
           type Item = {
             card: HTMLElement;
             anchor: HTMLElement;
+            hoverTarget: HTMLElement;
             trigger: HTMLButtonElement;
           };
-          let openItem: Item | null = null;
-          let pinned = false;
-          let dwellTimer: ReturnType<typeof setTimeout> | null = null;
-          let closeTimer: ReturnType<typeof setTimeout> | null = null;
+          let pinned: Item | null = null;
 
-          const clearTimers = () => {
-            if (dwellTimer !== null) {
-              clearTimeout(dwellTimer);
-              dwellTimer = null;
-            }
-            if (closeTimer !== null) {
-              clearTimeout(closeTimer);
-              closeTimer = null;
-            }
-          };
-
-          const cleanupState = (item: Item) => {
+          const clearPinned = (item: Item) => {
             keeps(item.anchor, "data-lf-detail-anchor", null);
             keeps(item.card, "data-lf-pinned", null);
             keeps(item.trigger, "aria-expanded", false);
-            if (openItem === item) {
-              openItem = null;
-              pinned = false;
-            }
+            if (pinned === item) pinned = null;
           };
 
-          const close = (item: Item) => {
-            clearTimers();
+          const unpin = (item: Item) => {
             const returnFocus =
-              pinned &&
+              pinned === item &&
               document.activeElement instanceof Node &&
               item.card.contains(document.activeElement);
+            clearPinned(item);
             if (item.card.matches(":popover-open")) item.card.hidePopover();
-            cleanupState(item);
             if (returnFocus) focusDestination(item.trigger, "return");
           };
 
-          const open = (item: Item, pin: boolean) => {
-            clearTimers();
-            if (openItem && openItem !== item) close(openItem);
-            openItem = item;
-            pinned = pin;
-            keeps(item.anchor, "data-lf-detail-anchor", "1");
-            keeps(item.card, "data-lf-pinned", pin ? "true" : null);
+          const pin = (item: Item) => {
+            if (pinned && pinned !== item) unpin(pinned);
+            pinned = item;
+            // End any standing preview on this item so its `popover` attribute returns
+            // from `hint` to its authored `auto` mode before opening pinned.
+            for (const node of new Set([item.trigger, item.hoverTarget]))
+              node.dispatchEvent(
+                new CustomEvent("lf-preview", { bubbles: true, composed: true }),
+              );
+            keeps(item.card, "data-lf-pinned", "true");
             keeps(item.trigger, "aria-expanded", true);
             if (!item.card.matches(":popover-open"))
               item.card.showPopover({ source: item.trigger });
-            item.trigger.dispatchEvent(
-              new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-            );
           };
-
-          const scheduleClose = (item: Item) => {
-            if (dwellTimer !== null) {
-              clearTimeout(dwellTimer);
-              dwellTimer = null;
-            }
-            if (pinned || openItem !== item) return;
-            if (closeTimer !== null) clearTimeout(closeTimer);
-            closeTimer = setTimeout(() => {
-              closeTimer = null;
-              if (!pinned && openItem === item) close(item);
-            }, DETAIL_CLOSE_MS);
-          };
-
-          const owners: HTMLElement[] = asides.flatMap((aside) => [
-            ...aside.querySelectorAll<HTMLElement>(
-              "label:has(> [popover]), legend:has(> [popover])",
-            ),
-          ]);
 
           let detailIndex = 0;
-          for (const owner of owners) {
-            const card = owner.querySelector<HTMLElement>(":scope > [popover]");
-            if (!card || card.hasAttribute("data-lf-gen")) continue;
-            const isLabel = owner.localName === "label";
-            const title = detailTitle(owner);
-            const index = ++detailIndex;
-            const hadId = card.hasAttribute("id");
-            const cardId = hadId ? card.id : `${host.id}-detail-${index}`;
-            if (!hadId) card.id = cardId;
+          for (const aside of asides) {
+            for (const owner of aside.querySelectorAll<HTMLElement>(
+              "label:has(> [popover]), legend:has(> [popover])",
+            )) {
+              const card = owner.querySelector<HTMLElement>(":scope > [popover]");
+              if (!card || card.hasAttribute("data-lf-gen")) continue;
+              const isLabel = owner.localName === "label";
+              const title = detailTitle(owner);
+              const index = ++detailIndex;
+              const hadId = card.hasAttribute("id");
+              const cardId = hadId ? card.id : `${host.id}-detail-${index}`;
+              if (!hadId) card.id = cardId;
 
-            const hadRole = card.hasAttribute("role");
-            if (!hadRole) card.setAttribute("role", "dialog");
-            const hadLabelledBy = card.hasAttribute("aria-labelledby");
-            const hadAriaLabel = card.hasAttribute("aria-label");
+              const hadRole = card.hasAttribute("role");
+              if (!hadRole) card.setAttribute("role", "dialog");
+              const hadLabelledBy = card.hasAttribute("aria-labelledby");
+              const hadAriaLabel = card.hasAttribute("aria-label");
 
-            const head = document.createElement("div");
-            head.className = "lf-playground-detail-head";
-            head.setAttribute("data-lf-gen", "1");
-            if (title) {
-              const heading = document.createElement("div");
-              heading.className = "lf-playground-detail-title";
-              heading.id = `${cardId}-title`;
-              heading.textContent = title;
-              head.append(heading);
-              if (!hadLabelledBy && !hadAriaLabel)
-                card.setAttribute("aria-labelledby", heading.id);
-            }
-            const closeBtn = offerAction(
-              "symbol",
-              "lf-playground-detail-close",
-              undefined,
-              { action: "close" },
-            );
-            head.append(closeBtn);
-            card.prepend(head);
+              const head = document.createElement("div");
+              head.className = "lf-playground-detail-head";
+              head.setAttribute("data-lf-gen", "1");
+              if (title) {
+                const heading = document.createElement("div");
+                heading.className = "lf-playground-detail-title";
+                heading.id = `${cardId}-title`;
+                heading.textContent = title;
+                head.append(heading);
+                if (!hadLabelledBy && !hadAriaLabel)
+                  card.setAttribute("aria-labelledby", heading.id);
+              }
+              const closeBtn = offerAction(
+                "symbol",
+                "lf-playground-detail-close",
+                undefined,
+                { action: "close" },
+              );
+              head.append(closeBtn);
+              card.prepend(head);
 
-            const hadDetailClass = card.classList.contains("lf-playground-detail");
-            const hadPopoverClass = card.classList.contains("lf-popover");
-            card.classList.add("lf-playground-detail", "lf-popover");
+              const hadDetailClass = card.classList.contains("lf-playground-detail");
+              const hadPopoverClass = card.classList.contains("lf-popover");
+              card.classList.add("lf-playground-detail", "lf-popover");
 
-            const trigger = offerAction(
-              "symbol",
-              "lf-playground-detail-trigger",
-              title ? `Details: ${title}` : "Details",
-              { action: "details" },
-            );
-            trigger.setAttribute("data-lf-disc", "");
-            trigger.setAttribute("aria-controls", cardId);
-            trigger.setAttribute("aria-expanded", "false");
+              const trigger = offerAction(
+                "symbol",
+                "lf-playground-detail-trigger",
+                title ? `Details: ${title}` : "Details",
+                { action: "details" },
+              );
+              trigger.setAttribute("data-lf-disc", "");
+              trigger.setAttribute("aria-controls", cardId);
+              trigger.setAttribute("aria-expanded", "false");
 
-            let anchor: HTMLElement = owner;
-            let hoverTarget: HTMLElement = owner;
-            if (isLabel && owner.parentNode) {
-              const parent = owner.parentNode;
-              const row = document.createElement("div");
-              row.className = "lf-playground-detail-row";
-              move(parent, row, owner);
-              move(row, owner);
-              row.append(trigger);
-              move(row, card);
-              anchor = row;
-              hoverTarget = row;
+              let anchor: HTMLElement = owner;
+              let hoverTarget: HTMLElement = owner;
+              if (isLabel && owner.parentNode) {
+                const parent = owner.parentNode;
+                const row = document.createElement("div");
+                row.className = "lf-playground-detail-row";
+                move(parent, row, owner);
+                move(row, owner);
+                row.append(trigger);
+                move(row, card);
+                anchor = row;
+                hoverTarget = row;
+                restore.push(() => {
+                  move(owner, card);
+                  if (row.parentNode) {
+                    move(row.parentNode, owner, row);
+                    row.remove();
+                  }
+                });
+              } else {
+                // Insert before `card` so Tab from the pinned trigger enters the dialog.
+                move(owner, trigger, card);
+                restore.push(() => {
+                  trigger.remove();
+                });
+              }
+
+              const item: Item = { card, anchor, hoverTarget, trigger };
+              const preview = () => (pinned ? false : { at: aside, surface: card });
+              Reflect.set(hoverTarget, "lfPreview", preview);
+              Reflect.set(trigger, "lfPreview", preview);
               restore.push(() => {
-                move(owner, card);
-                if (row.parentNode) {
-                  move(row.parentNode, owner, row);
-                  row.remove();
-                }
+                Reflect.deleteProperty(hoverTarget, "lfPreview");
+                Reflect.deleteProperty(trigger, "lfPreview");
+                if (card.matches(":popover-open")) card.hidePopover();
+                keeps(anchor, "data-lf-detail-anchor", null);
+                keeps(card, "data-lf-pinned", null);
+                head.remove();
+                if (!hadDetailClass) card.classList.remove("lf-playground-detail");
+                if (!hadPopoverClass) card.classList.remove("lf-popover");
+                if (!hadId) keeps(card, "id", null);
+                if (!hadRole) keeps(card, "role", null);
+                if (!hadLabelledBy) keeps(card, "aria-labelledby", null);
               });
-            } else {
-              // Insert before `card` so Tab from the pinned trigger enters the dialog.
-              move(owner, trigger, card);
-              restore.push(() => {
-                trigger.remove();
-              });
+
+              closeBtn.addEventListener("click", () => unpin(item), { signal });
+
+              card.addEventListener(
+                "beforetoggle",
+                (event) => {
+                  const open = (event as ToggleEvent).newState === "open";
+                  if (open) keeps(anchor, "data-lf-detail-anchor", "1");
+                  else if (pinned !== item)
+                    keeps(anchor, "data-lf-detail-anchor", null);
+                },
+                { signal },
+              );
+              card.addEventListener(
+                "toggle",
+                () => {
+                  if (!card.matches(":popover-open")) {
+                    keeps(anchor, "data-lf-detail-anchor", null);
+                    if (pinned === item) clearPinned(item);
+                  }
+                },
+                { signal },
+              );
+
+              // Track whether this card was already pinned before native light-dismiss
+              // runs on pointerdown, so clicking `ⓘ` while hovering pins instead of closing.
+              let pinnedOnPointerDown = false;
+              trigger.addEventListener(
+                "pointerdown",
+                (event) => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  pinnedOnPointerDown =
+                    pinned === item && card.matches(":popover-open");
+                },
+                { signal },
+              );
+              trigger.addEventListener(
+                "click",
+                (event) => {
+                  event.stopPropagation();
+                  const alreadyPinned =
+                    event.detail > 0
+                      ? pinnedOnPointerDown
+                      : pinned === item && card.matches(":popover-open");
+                  pinnedOnPointerDown = false;
+                  if (alreadyPinned) unpin(item);
+                  else pin(item);
+                },
+                { signal },
+              );
             }
-
-            const item: Item = { card, anchor, trigger };
-            Reflect.set(trigger, "lfPreview", () =>
-              openItem === item && card.matches(":popover-open") ? false : null,
-            );
-            restore.push(() => {
-              Reflect.deleteProperty(trigger, "lfPreview");
-              if (card.matches(":popover-open")) card.hidePopover();
-              keeps(anchor, "data-lf-detail-anchor", null);
-              keeps(card, "data-lf-pinned", null);
-              head.remove();
-              if (!hadDetailClass) card.classList.remove("lf-playground-detail");
-              if (!hadPopoverClass) card.classList.remove("lf-popover");
-              if (!hadId) keeps(card, "id", null);
-              if (!hadRole) keeps(card, "role", null);
-              if (!hadLabelledBy) keeps(card, "aria-labelledby", null);
-            });
-
-            closeBtn.addEventListener("click", () => close(item), { signal });
-
-            card.addEventListener(
-              "toggle",
-              () => {
-                if (!card.matches(":popover-open")) cleanupState(item);
-              },
-              { signal },
-            );
-
-            // Track whether this card was already pinned before native light-dismiss
-            // runs on pointerdown, so clicking `ⓘ` while hovering pins instead of closing.
-            let pinnedOnPointerDown = false;
-            trigger.addEventListener(
-              "pointerdown",
-              (event) => {
-                if (!event.isPrimary || event.button !== 0) return;
-                pinnedOnPointerDown =
-                  openItem === item && pinned && card.matches(":popover-open");
-              },
-              { signal },
-            );
-            trigger.addEventListener(
-              "click",
-              (event) => {
-                event.stopPropagation();
-                const alreadyPinned =
-                  event.detail > 0
-                    ? pinnedOnPointerDown
-                    : openItem === item && pinned && card.matches(":popover-open");
-                pinnedOnPointerDown = false;
-                if (alreadyPinned) close(item);
-                else open(item, true);
-              },
-              { signal },
-            );
-
-            hoverTarget.addEventListener(
-              "pointerenter",
-              (event) => {
-                if (event.pointerType === "touch" || pinned) return;
-                if (closeTimer !== null) {
-                  clearTimeout(closeTimer);
-                  closeTimer = null;
-                }
-                if (dwellTimer !== null) {
-                  clearTimeout(dwellTimer);
-                  dwellTimer = null;
-                }
-                if (openItem === item && card.matches(":popover-open")) return;
-                const delay = openItem && !pinned ? DETAIL_SWEEP_MS : DETAIL_DWELL_MS;
-                dwellTimer = setTimeout(() => {
-                  dwellTimer = null;
-                  if (!pinned) open(item, false);
-                }, delay);
-              },
-              { signal },
-            );
-
-            hoverTarget.addEventListener(
-              "pointerleave",
-              (event) => {
-                if (event.pointerType === "touch") return;
-                scheduleClose(item);
-              },
-              { signal },
-            );
-
-            card.addEventListener(
-              "pointerenter",
-              () => {
-                if (closeTimer !== null) {
-                  clearTimeout(closeTimer);
-                  closeTimer = null;
-                }
-              },
-              { signal },
-            );
-
-            card.addEventListener(
-              "pointerleave",
-              (event) => {
-                if (
-                  event.pointerType === "touch" ||
-                  (event.relatedTarget instanceof Node &&
-                    hoverTarget.contains(event.relatedTarget))
-                )
-                  return;
-                scheduleClose(item);
-              },
-              { signal },
-            );
           }
 
           return () => {
-            clearTimers();
             controller.abort();
             for (const fn of restore.reverse()) fn();
           };

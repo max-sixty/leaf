@@ -1,0 +1,511 @@
+/* Box motion, leaf gestures, cover registration, and view-height holds for the floating
+   panel (`floating-panel.js`):
+
+   - Box motion (`boxMotion`): tracks layout changes of the panel card and carries parts
+     from where they stood, declares the panel's cover on `dom/geometry.js`, and announces
+     cover height changes to room watchers on the next frame.
+   - Leaf gestures (`gestureLeaf`): plays brief keyframe motions on the leaf mark when
+     `transport/notifications.js` emits a moment.
+   - View-height holds (`holdThread`, `holdRoom`, `refit`, head/stage click and
+     rewrite-focus holds): keeps controls under the pointer and holds standing lists'
+     heights while news arrives. */
+import { afterScript } from "../base/rendering.js";
+import { boxMotion } from "../dom/box-motion.js";
+import { elementBorderFrame } from "../dom/element-axes.js";
+import { onCurrentLocation } from "../dom/focus.js";
+import { announceRoom, declareCover } from "../dom/geometry.js";
+import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
+import { playMotion } from "../dom/motion.js";
+import { nextRender, sizeObserver } from "../lib/frame-pass.js";
+import { atLayoutPrecision } from "../lib/keeps.js";
+import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { holdPlaceOf } from "../readings/user-place.js";
+import type { Moment } from "../transport/notifications.js";
+import type { Opening, PanelRoute, RouteFor } from "./panel-routes.js";
+
+// The leaf answers the moments transport/notifications.js passes on (`gesture`) with a
+// motion each, once per moment, its length on the panel's sheet (`--lf-motion-leaf-nod`
+// and its siblings, named for each motion). A new one takes over from one still playing,
+// which stops where it is rather than carrying on once the new one ends. Each turns,
+// lifts or scales the mark about its centre and comes back to rest, every stretch with
+// its own easing, so it plays over the pose the tone holds
+// (floating-panel.css, `data-lf-tone="away"`). The nod answers the user's own key, so a
+// press shows it landed although the field's words, quiet and already standing on a
+// repeat, may not; the user picked it over the words brightening and the panel tinting,
+// and picked each other moment's motion too, leaving the leaf still while the agent
+// works. The leaf's personality is still evolving
+// (browser/AGENTS.md, "Motion is brief and keeps the user oriented"). Each motion moves
+// the whole mark, since the panel draws it as the layer's icon.svg masking a filled
+// square (chrome.css), which leaves it no parts to move. Parts, such as a blade flexing
+// on its stem, need icon.svg drawn as named shapes, where today it is one path, and the
+// panel drawing the mark from them, as the tab already reads icon.svg's `lf-tone`
+// element (page-status.js). A package's replacement mark without those shapes would move
+// whole.
+const MOTIONS = {
+  nod: [
+    { transform: "none", easing: "ease-out" },
+    { transform: "rotate(-12deg) scale(1.15)", offset: 0.35, easing: "ease-out" },
+    { transform: "rotate(6deg)", offset: 0.7, easing: "ease-out" },
+    { transform: "none" },
+  ],
+  // The nod's "no".
+  shake: [
+    { transform: "none", easing: "ease-in-out" },
+    {
+      transform: "translateX(-3px) rotate(-5deg)",
+      offset: 0.14,
+      easing: "ease-in-out",
+    },
+    {
+      transform: "translateX(3px) rotate(5deg)",
+      offset: 0.36,
+      easing: "ease-in-out",
+    },
+    {
+      transform: "translateX(-2px) rotate(-3deg)",
+      offset: 0.58,
+      easing: "ease-in-out",
+    },
+    { transform: "translateX(1px) rotate(1deg)", offset: 0.8, easing: "ease-in-out" },
+    { transform: "none" },
+  ],
+  perk: [
+    { transform: "none", easing: "ease-out" },
+    { transform: "translateY(-3px) scale(1.14)", offset: 0.4, easing: "ease-out" },
+    { transform: "translateY(0.5px) scale(0.98)", offset: 0.75, easing: "ease-out" },
+    { transform: "none" },
+  ],
+  // A leaf in a breeze: two swings, each smaller.
+  sway: [
+    { transform: "none", easing: "ease-in-out" },
+    { transform: "rotate(10deg)", offset: 0.22, easing: "ease-in-out" },
+    { transform: "rotate(-6deg)", offset: 0.55, easing: "ease-in-out" },
+    { transform: "rotate(2.5deg)", offset: 0.82, easing: "ease-in-out" },
+    { transform: "none" },
+  ],
+  twirl: [
+    { transform: "rotate(0deg)", easing: "ease-in" },
+    { transform: "rotate(180deg) scale(1.15)", offset: 0.5, easing: "ease-out" },
+    { transform: "rotate(360deg)" },
+  ],
+  beckon: [
+    { transform: "none", easing: "ease-in-out" },
+    {
+      transform: "rotate(14deg) translateX(1px)",
+      offset: 0.2,
+      easing: "ease-in-out",
+    },
+    { transform: "none", offset: 0.45, easing: "ease-in-out" },
+    {
+      transform: "rotate(14deg) translateX(1px)",
+      offset: 0.7,
+      easing: "ease-in-out",
+    },
+    { transform: "none" },
+  ],
+} satisfies Record<string, Keyframe[]>;
+
+const GESTURES: Record<Moment, keyof typeof MOTIONS> = {
+  notice: "nod",
+  walk: "nod",
+  error: "shake",
+  pickup: "perk",
+  version: "sway",
+  reply: "sway",
+  "new-on-me": "beckon",
+  "on-me-empty": "twirl",
+};
+
+// The height a view stands at, which a hold writes back as its `height`: in the view's
+// own layout pixels, fraction included (dom/element-axes.js, `elementBorderFrame`). The
+// view stands on its foot, so a height off by any amount carries all it holds by that
+// much as the hold takes: `offsetHeight`'s whole pixel by up to half of one, a device
+// pixel on a screen of two to the CSS pixel, and a bounding rect's height by the page's
+// `zoom`.
+export const heightOf = (view: Element | null): number | null =>
+  view instanceof HTMLElement ? elementBorderFrame(view).height : null;
+
+export const contentTop = (node: Element, view: HTMLElement): number =>
+  node.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+
+// How tall what the view holds stands, whatever height the view itself stands at.
+const holding = (view: HTMLElement): number =>
+  Math.max(
+    0,
+    ...[...view.children].map(
+      (child) => contentTop(child, view) + child.getBoundingClientRect().height,
+    ),
+  );
+
+const inRewrite = (node: Node | null): boolean =>
+  Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
+
+export interface BoxMotionControllerOptions {
+  host: HTMLElement;
+  card: HTMLElement;
+  head: HTMLElement;
+  stage: HTMLElement;
+  getTop: () => PanelRoute | undefined;
+  getOpening: () => Opening;
+  openView: () => HTMLElement | null;
+  shownView: () => HTMLElement | null;
+  readCorner: () => void;
+  paint: () => unknown;
+  onNewsPress: (route: RouteFor<"thread">, view: HTMLElement) => void;
+  onRefit: () => void;
+}
+
+export function createBoxMotionController({
+  host,
+  card,
+  head,
+  stage,
+  getTop,
+  getOpening,
+  openView,
+  shownView,
+  readCorner,
+  paint,
+  onNewsPress,
+  onRefit,
+}: BoxMotionControllerOptions) {
+  // The panel's durations and curves, which its stylesheet declares on it and says why
+  // each is what it is (floating-panel.css, "The panel's motion"), read live as every
+  // `--lf-motion-*` is.
+  const ease = () => motionEasing("--lf-motion-ease", host);
+  const foldEase = () => motionEasing("--lf-motion-panel-fold-ease", host);
+  const resizeMs = () => motionTime("--lf-motion-box-resize", host);
+  const foldMs = () => motionTime("--lf-motion-panel-fold", host);
+  const viewResizeMs = () => motionTime("--lf-motion-disclosure", host);
+  const fadeMs = () => motionTime("--lf-motion-view-in", host);
+
+  let gesturing: Animation | null = null;
+  const gestureLeaf = (moment: Moment) => {
+    const motion = GESTURES[moment];
+    const leaf = host.querySelector(".lf-fp-leaf > svg");
+    if (!leaf) return;
+    gesturing?.cancel();
+    gesturing = playMotion(leaf, MOTIONS[motion], {
+      duration: motionTime(`--lf-motion-leaf-${motion}`, host),
+      easing: "linear",
+    });
+  };
+
+  // The box's layout changes in one step, whatever changed it: a view opening, a field
+  // growing a line, more room, folding to the leaf. Everything the user sees then moves
+  // from where it was drawn to where it stands, by one model (dom/box-motion.js): the
+  // surface draws the box's outline, and the field's ring while it moves; a part that
+  // kept its size is carried; one that changed size grows from where it stood; one that
+  // is new is revealed by the edges of what holds it. The first reading, and any under
+  // reduced motion, is taken as it is.
+  //
+  // Until when a change is a view opening or going (`transition`), which takes the
+  // shorter tween.
+  let viewMovingUntil = 0;
+  // The open thread's view's height as last drawn, which the caret entering a rewrite
+  // holds.
+  let stood: number | null = null;
+
+  // Leaf's reader draws into the open thread's view on its own schedule, and its
+  // draw lands the view. That may change the box's size, and the browser
+  // delivers no observer a box shallower than the view later in the frame it resized,
+  // so the box is read again here, before that frame paints what moved.
+  const fit = sizeObserver(() => {
+    stood = heightOf(openView());
+    followBox();
+  });
+  const follow = sizeObserver(() => {
+    readCorner();
+    followBox();
+  });
+  const following = boxMotion({
+    root: host,
+    box: card,
+    // The surface the box stands on: a layer of its own over the whole window, with a
+    // ring a pixel outside the box's outline, cast at the height of what opens over
+    // the page, so its outline can move between two places without either box's
+    // layout moving.
+    surface: "lf-ui lf-fp-ground",
+    lift: 2,
+    outset: 1,
+    observer: follow,
+  });
+  const { ground } = following;
+  // The ground stands beside the panel rather than in it, so it carries the panel's
+  // part too, and the tokens a theme sets there colour both.
+  ground.setAttribute("part", "panel");
+  // The box stands over the window's foot, the row and any view open above it: what it
+  // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
+  // of where it comes to rest (`footCover` there). It covers where its surface is drawn
+  // (dom/box-motion.js, `outline`): while the box moves, the card stands transparent at
+  // its rest and the surface carries the panel from where it stood. The card's own box is
+  // where that motion ends, which a landing about to show a place asks (`standsOver`).
+  declareCover(
+    host,
+    () => following.outline(),
+    () => card.getBoundingClientRect(),
+  );
+
+  // A send is the user's change joining the stream the box shows (dom/box-motion.js,
+  // "send"): the box reads where that stream stands before the send draws, and each
+  // reading until the send's rendering settles carries it on from where it last stood,
+  // on the box's own tween.
+  function streamSend() {
+    following.stream();
+  }
+
+  let roomFrame = 0;
+  let reachStated: number | null = null;
+  function followBox() {
+    announceReach();
+    const compact = host.dataset.lfRest === "mark";
+    const duration = compact
+      ? foldMs()
+      : performance.now() < viewMovingUntil && following.theirs() !== "send"
+        ? viewResizeMs()
+        : resizeMs();
+    following.follow({ duration, easing: compact ? foldEase() : ease() }, compact);
+  }
+
+  // The box's cover changed height (`declareCover` above), which no scroll or resize
+  // tells the readings of what the user sees (dom/geometry.js, `watchRoom`).
+  function announceReach() {
+    const box = card.getBoundingClientRect();
+    const reach = atLayoutPrecision(
+      box.height > 0 ? ground.getBoundingClientRect().bottom - box.top : 0,
+    );
+    if (reach === reachStated) return;
+    reachStated = reach;
+    // This runs in the box's size delivery, which may write only what no one observes
+    // (page-geometry.js). The margin hears the news of the room, and its pass places an
+    // open thread card in the same delivery, resizing a box shallower than any the
+    // delivery can still reach: a ResizeObserver loop. So the news waits for the frame.
+    roomFrame ||= nextRender(() => {
+      roomFrame = 0;
+      announceRoom();
+    });
+  }
+
+  function extendViewMotion() {
+    viewMovingUntil = performance.now() + viewResizeMs();
+  }
+
+  // A view is as tall as what it holds, up to the panel card's cap (floating-panel.css,
+  // `--lf-fp-view-height`); what does not fit scrolls inside it. A thread's view follows
+  // its messages and every other fits what it shows (`VIEWS`); either way its top edge
+  // moves, carrying its head line, while a list's tabs at its foot stay put. What a list
+  // first holds is what it shows, and a message Leaf's reader has yet to draw into it is
+  // not yet held. A thread's reader holds back any news that would move what is read
+  // (records/thread/held-news.js) until the user asks for it. A reply the user sends
+  // grows the view to show it, and news they open from the head line shows inside the
+  // view the press holds (below).
+  //
+  // The agent's answer to the user's own last turn is the one news the reader hands the
+  // view at once (`answersAtOnce`): the user is waiting for it. The view grows to hold
+  // it, work under way included, up to its cap: the field stays put and the view's top
+  // edge rises, carrying its head line and the user's own turn up with it. Past its cap
+  // the thread follows the answer into sight or says New reply at the view's foot, the
+  // view being the box it names as its scroller (records/thread/thread-card.js). The
+  // user chose this growth, the one case where news may carry what a view shows without
+  // a gesture (`browser/AGENTS.md`, "The page holds still under the user's aim"), over
+  // the view holding its height while the user waits, which leaves a short thread's
+  // answer behind New reply in a view one message tall. Rejected too: holding the answer
+  // behind the reader's "1 new reply", which leaves the reply the user waits for unseen.
+  // The growth carries Resolve and a message's pencil from under a pointer resting on
+  // one, which the user called secondary and let move (`browser/AGENTS.md`); a hold
+  // built for that pointer, which keeps the answer behind the notice while it rests on a
+  // control, also holds replies that would move nothing and misses a pointer on Copy.
+  // Other news in an open thread is still held. A thread's view declares that it stands
+  // on its foot (`data-lf-rises`), which the shift watch credits for exactly this growth
+  // (tests/shift_watch.js, `appendGrowth`).
+  //
+  // A thread's view stands on its foot, so what grows in it carries its name, and all
+  // the view holds, up the window. That is the growth news and the user's own turns make
+  // (`answersAtOnce`), but a press keeps what it pressed under the pointer. So where
+  // what a press in the view grows would carry the pressed control away, as a quote's
+  // label opening it, Show on a fold that opens below it, or a rewrite's pencil would,
+  // the view holds the height it stood at as the press came (`judgePress`, before the
+  // frame shows the growth) until the user's next turn, and what the press grew goes on
+  // inside the view, revealed by scrolling. A press whose growth leaves it in place, as
+  // Show on progress, which opens above it, holds nothing, so the view grows to show
+  // what opened; nor does a press that grows nothing, so an answer the user waits for
+  // still grows the view. A press on the head line, which every growth carries, holds
+  // the view whatever it grows (below). The caret in a rewrite, which a key can open
+  // from the field, holds the view while it stays there, so typing carries none of the
+  // rewrite's own presses, the rewrite's lower lines revealed by scrolling
+  // (records/thread/reply-landing.js, `revealEditor`). A card grows down from the same
+  // press, so there the press stays put by itself. Rejected: a hold for each control
+  // that grows the view, which missed each one added after it, as the folds did; and
+  // every press in the view holding it, which kept an awaited answer from growing it
+  // after a click on the words.
+  const holdThread = (height: number | null, { immediate = false } = {}): boolean => {
+    const opening = getOpening();
+    if (!getTop()?.thread || opening.room !== null || height === null) return false;
+    opening.room = height;
+    if (immediate) {
+      const view = openView();
+      if (view) view.style.height = `${height}px`;
+    }
+    return true;
+  };
+
+  // The view's head line stands on the edge its growth carries, so a press on any of
+  // its controls holds the view's height as it comes, and what the press opens goes on
+  // inside the view, brought into sight as the press takes the user there: Next unread
+  // to a reply a summary held, and the held news's notice to the first message it
+  // showed (`landing`); news that changed messages in place shows in place. The
+  // presses beside it stay under the pointer.
+  // A press on the name holds nothing, as words in the view don't, and Expand lets the
+  // view refit its height at the new width, moving the panel as the header says.
+  // Rejected: the news growing the view, which carried Resolve and Close up from beside
+  // the notice.
+  head.addEventListener(
+    "click",
+    (event) => {
+      const press =
+        event.target instanceof Element ? event.target.closest("button") : null;
+      const route = getTop();
+      if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
+        return;
+      const view = openView();
+      // Drawn once the script that made the press ends, still before the frame: a
+      // press that leaves the thread, as Back does, takes the hold with the view, so
+      // the hold never writes a height the view going away would lose in the same
+      // script.
+      if (holdThread(heightOf(view))) afterScript(() => paint());
+      if (press.closest(".lf-fp-news-outlet") && view) onNewsPress(route, view);
+    },
+    { capture: true },
+  );
+
+  // The press being judged: the control pressed, where it stood in the view's content,
+  // how tall the view and what it holds stood, and its hold on screen
+  // (readings/user-place.js, `holdPlaceOf`). Once what the press changed has drawn,
+  // after the press's own handlers, and before the frame shows it, the press is put back
+  // where it stood on screen. A change below it would carry it as the view grows or
+  // shrinks from its top edge, so the view holds the height it stood at. A change above
+  // it, as progress opening over the answer whose head holds its disclosure, leaves it
+  // in place as far as the view's height takes the change up, so the view keeps growing
+  // or shrinking as it would, and scrolls by the rest. A press that changes the view
+  // leaves its opening, so the next view judges nothing (`pressed`).
+  function pressAt(node: EventTarget | null) {
+    const top = getTop();
+    const view = openView();
+    if (!top?.thread || !view || !(node instanceof Element)) return;
+    if (!renderedUnder(node, view)) return;
+    getOpening().pressed = {
+      node,
+      at: contentTop(node, view),
+      height: heightOf(view),
+      holds: holding(view),
+      keep: holdPlaceOf(node),
+    };
+  }
+  function judgePress() {
+    const opening = getOpening();
+    const press = opening.pressed;
+    opening.pressed = null;
+    const view = openView();
+    if (!press || !view || !press.node.isConnected) return;
+    if (Math.abs(holding(view) - press.holds) < 0.5) return;
+    const above = contentTop(press.node, view) - press.at;
+    if (Math.abs(above) < 0.5) {
+      if (holdThread(press.height, { immediate: true })) paint();
+      return;
+    }
+    press.keep();
+  }
+  stage.addEventListener("click", (event) => pressAt(event.target), { capture: true });
+  stage.addEventListener("click", judgePress);
+
+  // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
+  // is a layer the user steps into from the panel, which hands them back as it closes:
+  // standing in it leaves them rewriting, so the view keeps the height it holds for the
+  // rewrite behind the modal and on the way back.
+  const overPanel = (node: Element | null): boolean =>
+    Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
+  onCurrentLocation((node, cause) => {
+    const top = getTop();
+    if (!top?.thread || cause === "drop" || overPanel(node)) return;
+    const view = openView();
+    const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
+    const opening = getOpening();
+    if (writing === opening.rewriting) return;
+    if (writing) {
+      opening.rewriting = holdThread(stood, { immediate: true });
+      if (!opening.rewriting) return;
+    } else {
+      opening.rewriting = false;
+      opening.room = null;
+      if (view) view.style.height = "";
+    }
+    // At once, since the same move measures the view the hold sizes: entering a rewrite
+    // reveals it, and leaving one asks whether the view covers where focus returns.
+    paint();
+  });
+
+  // A list takes its room as soon as it stands at what it fits: in the paint that
+  // first draws it, the frame after a refit settles (`refit`), or once Leaf's reader has
+  // drawn the messages its cards ask (`floating-panel.js`). Taking it then writes only
+  // the height the list already stands at, and before news can arrive: Chromium suspends
+  // the view's scroll anchoring for a layout in which the view's `height` changes, even
+  // to the height it stands at, so the room written in the paint that adds a row above
+  // the rows in sight would move every row in sight by the row's height.
+  let refitting = false;
+  function holdRoom(): boolean {
+    const top = getTop();
+    const opening = getOpening();
+    if (!top || top.thread || opening.room !== null || refitting) return false;
+    if (!opening.drawn) return false;
+    const view = shownView();
+    if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
+    opening.room = heightOf(view);
+    return true;
+  }
+
+  // A tab, filter or search the user presses changes what the list shows, which it
+  // then fits, moving as one opening does; each such press repaints. The list takes
+  // its room again in the next frame, once it stands at what it now fits.
+  function refit() {
+    getOpening().room = null;
+    onRefit();
+    extendViewMotion();
+    if (refitting) return;
+    refitting = true;
+    nextRender(() => {
+      refitting = false;
+      if (holdRoom()) paint();
+    });
+  }
+
+  function observeThreadView(view: Element, outlet: Element | null): () => void {
+    fit.observe(view);
+    if (outlet) fit.observe(outlet);
+    return () => {
+      fit.unobserve(view);
+      if (outlet) fit.unobserve(outlet);
+    };
+  }
+
+  function mount(parent: Element) {
+    parent.append(ground, host);
+    follow.observe(card);
+    // The window changed size, which the box's motion takes as it stands
+    // (dom/box-motion.js). An export mounts no panel, so its root states no band.
+    addEventListener("resize", followBox);
+  }
+
+  return {
+    fadeMs,
+    gestureLeaf,
+    streamSend,
+    isSending: () => following.theirs() === "send",
+    extendViewMotion,
+    holdThread,
+    holdRoom,
+    refit,
+    observeThreadView,
+    mount,
+  };
+}

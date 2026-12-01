@@ -303,10 +303,14 @@ export function createCompositionInputs({
     }: InputOptions,
   ) {
     // The seat the frame draws in, where the editor stood, which takes no box of its
-    // own (response.css).
+    // own (response.css). An editor wired out of the document stays detached until the
+    // seat connects and the frame adopts it, avoiding a connected move (and its
+    // `getSelection()` read) on first mount; an already-connected editor stays beside
+    // the seat so any focus or selection in it survives wiring.
     const seat = document.createElement("div");
     seat.className = "lf-compose-seat";
-    ta.before(seat);
+    if (ta.isConnected) ta.before(seat);
+    else ta.replaceWith(seat);
     // Changes elsewhere in the page reach a field only when its own reading changes.
     const focusedHere = computed(() => {
       focusRevision();

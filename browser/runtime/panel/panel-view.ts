@@ -1,17 +1,16 @@
 /* The floating panel's chrome view (panel/floating-panel.js): one Effect UI root
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
-   and hosts ported views (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`,
-   `ThreadsList`) and Threads' `NewsNotice` directly as Effect UI child components.
+   and hosts every panel view (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`,
+   `ThreadsList`, `QueueView`) and Threads' `NewsNotice` directly as Effect UI child
+   components.
 
    It keeps no state of its own: `floating-panel.js` owns the panel's navigation trail,
    openings, holds, search query, expanded state and keyboard scopes, derives one props
    snapshot per paint, and handles every typed event this view emits. Native editors,
    page search's input and search controls are retained DOM nodes adopted via `Adopt`
    (`beforeCommit: true`) into seats that never empty their drawn children, so caret,
-   typed words and undo history survive every redraw. Unported Lit views render into the
-   opening's `.lf-fp-view` via `PresentView` until each view ports to an Effect UI child
-   component of this root. */
+   typed words and undo history survive every redraw. */
 import {
   Component,
   Effect,
@@ -31,6 +30,7 @@ import { ErrorsList, ErrorsListEvents, ErrorsListProps } from "./errors-list.js"
 import { MenuView, MenuViewEvents, MenuViewProps } from "./menu-view.js";
 import { PagesList, PagesListProps } from "./pages-list.js";
 import { actionSvg, iconSvg, VoiceWord } from "./panel-helpers.js";
+import { QueueView, QueueViewEvents, QueueViewProps } from "./queue-view.js";
 import { ThreadsList, ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
 import {
   VersionsList,
@@ -115,11 +115,6 @@ const PanelControlsProps = Schema.Struct({
 });
 type PanelControlsProps = typeof PanelControlsProps.Type;
 
-type DrawLit = (container: HTMLElement) => void;
-const DrawLitSchema = strictRef<DrawLit>(
-  (value): value is DrawLit => typeof value === "function",
-);
-
 const PanelStageBody = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("errors"),
@@ -142,12 +137,12 @@ const PanelStageBody = Schema.Union([
     props: ThreadsListProps,
   }),
   Schema.Struct({
-    kind: Schema.Literal("thread"),
-    threadKey: Schema.String,
+    kind: Schema.Literal("queue"),
+    props: QueueViewProps,
   }),
   Schema.Struct({
-    kind: Schema.Literal("lit"),
-    draw: DrawLitSchema,
+    kind: Schema.Literal("thread"),
+    threadKey: Schema.String,
   }),
 ]);
 
@@ -266,6 +261,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   VersionsEvent: { event: VersionsListEvents },
   MenuEvent: { event: MenuViewEvents },
   ThreadsEvent: { event: ThreadsListEvents },
+  QueueEvent: { event: QueueViewEvents },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -286,21 +282,19 @@ const FloatingPanelEvents = UiSchema.TaggedEnum({
   VersionsEvent: { event: VersionsListEvents },
   MenuEvent: { event: MenuViewEvents },
   ThreadsEvent: { event: ThreadsListEvents },
+  QueueEvent: { event: QueueViewEvents },
 });
 type FloatingPanelEvents = (typeof FloatingPanelEvents)["Type"];
 
 // Applies the opening's held height through CSSOM (`style.height`) so synchronous
 // thread holds (`holdThread`) and view commits never fight over the `style` attribute,
-// declares thread parts on the view before commit, and (for unported Lit stage views)
-// renders the synchronously evaluated Lit template into `.lf-fp-view` with zero Effect
-// UI drawn children on that opening's view element.
+// and declares thread parts on the view before commit.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
   {
     args: {
       room: Schema.NullOr(Schema.Number),
       declareView: Schema.NullOr(DeclareViewSchema),
-      draw: Schema.NullOr(DrawLitSchema),
     },
     beforeCommit: true,
   },
@@ -309,19 +303,16 @@ export const PresentView = Mount.make(
     args: {
       room: number | null;
       declareView: ((view: HTMLElement) => void) | null;
-      draw: DrawLit | null;
     },
     changes: Stream.Stream<{
       room: number | null;
       declareView: ((view: HTMLElement) => void) | null;
-      draw: DrawLit | null;
     }>,
   ) => {
     args.declareView?.(view);
-    return Stream.runForEach(changes, ({ room, draw }) =>
+    return Stream.runForEach(changes, ({ room }) =>
       Effect.sync(() => {
         view.style.height = room !== null ? `${room}px` : "";
-        draw?.(view);
       }),
     ).pipe(Effect.as(Component.noop));
   },
@@ -437,10 +428,8 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
       PresentView({
         room: stage.room,
         declareView: callbacks?.declareView ?? null,
-        draw: body.kind === "lit" ? body.draw : null,
       }),
     );
-  if (body.kind === "lit") return base;
   if (body.kind === "errors")
     return base.children(
       ErrorsList(h, {
@@ -478,6 +467,14 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
         key: `threads:${stage.openingKey}`,
         props: body.props,
         onEmit: (event) => FloatingPanelMessage.ThreadsEvent({ event }),
+      }),
+    );
+  if (body.kind === "queue")
+    return base.children(
+      QueueView(h, {
+        key: `queue:${stage.openingKey}`,
+        props: body.props,
+        onEmit: (event) => FloatingPanelMessage.QueueEvent({ event }),
       }),
     );
   return base.children(
@@ -613,6 +610,7 @@ export const FloatingPanelView = Html.component({
       $.emit(FloatingPanelEvents.VersionsEvent({ event })),
     MenuEvent: ($, { event }) => $.emit(FloatingPanelEvents.MenuEvent({ event })),
     ThreadsEvent: ($, { event }) => $.emit(FloatingPanelEvents.ThreadsEvent({ event })),
+    QueueEvent: ($, { event }) => $.emit(FloatingPanelEvents.QueueEvent({ event })),
   },
   view: (h) => {
     const props = h.props;

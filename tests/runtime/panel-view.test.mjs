@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
-   panel/panel-view.ts) draws of the panel's state, how it hosts ported views
-   (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`, `ThreadsList`) and
-   `NewsNotice` directly as Effect UI child components, how it adopts retained editor
+   panel/panel-view.ts) draws of the panel's state, how it hosts every view
+   (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`, `ThreadsList`, `QueueView`)
+   and `NewsNotice` directly as Effect UI child components, how it adopts retained editor
    and search nodes, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -12,6 +12,7 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ErrorsList } from "/runtime/panel/errors-list.js";
 import { MenuView } from "/runtime/panel/menu-view.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
+import { QueueView } from "/runtime/panel/queue-view.js";
 import { ThreadsList } from "/runtime/panel/threads-list.js";
 import { VersionsList } from "/runtime/panel/versions-list.js";
 
@@ -130,7 +131,7 @@ test("hosts ErrorsList directly as a child component and forwards its events", (
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: 240, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: 240, declareView: null }));
       s.childEmit(ErrorsList, "errors:1", { _tag: "Pressed", id: 7 });
       s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Pressed", id: 7 } });
       s.childEmit(ErrorsList, "errors:1", { _tag: "Dismissed", id: 7 });
@@ -197,7 +198,7 @@ test("hosts VersionsList directly as a child component and forwards its events",
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
       s.childEmit(VersionsList, "versions:2", {
         _tag: "RequestedShow",
         version: 1,
@@ -217,7 +218,6 @@ test("hosts VersionsList directly as a child component and forwards its events",
   ));
 
 test("emits dock, tab, search, arrangement, and thread head events", () => {
-  const drawLit = Equal.byReferenceUnsafe(() => {});
   scene(
     baseProps({
       searchMode: "threads",
@@ -235,11 +235,19 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       },
       stage: {
         openingKey: "3",
-        route: "threads",
+        route: "queue",
         threadId: null,
         rises: false,
         room: null,
-        body: { kind: "lit", draw: drawLit },
+        body: {
+          kind: "queue",
+          props: {
+            kind: "list",
+            plans: [],
+            empty: "Nothing waiting on you.",
+            groups: [],
+          },
+        },
       },
       controls: {
         tabs: [
@@ -267,7 +275,11 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: drawLit }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
+      s.childEmit(QueueView, "queue:3", { _tag: "PressedPlanOnMe" });
+      s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
+      s.childEmit(QueueView, "queue:3", { _tag: "ToggledItem", key: "ob-1" });
+      s.emitted({ _tag: "QueueEvent", event: { _tag: "ToggledItem", key: "ob-1" } });
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       s.emitted({ _tag: "ToggledExpand" });
       s.click(HtmlLocator.role("button", { name: "Page menu · Idle" }));
@@ -442,7 +454,7 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
       s.childEmit(MenuView, "menu:5", { _tag: "PressedGroup", name: "navigate" });
       s.emitted({
         _tag: "MenuEvent",
@@ -478,7 +490,7 @@ test("hosts PagesList, MenuView, and ThreadsList directly and forwards their eve
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.expectMount(PresentView({ room: null, declareView: null }));
       s.childEmit(ThreadsList, "threads:6", { _tag: "PressedThread", key: "t-1" });
       s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
       s.childEmit(ThreadsList, "threads:6", { _tag: "ToggledGroup", key: "resolved" });

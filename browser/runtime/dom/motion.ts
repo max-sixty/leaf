@@ -24,7 +24,7 @@ import { motionEasing, motionTime } from "../lib/motion-timing.js";
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
 export const reducedMotion = () => preference.matches;
-export const scrollBehavior = () => (preference.matches ? "instant" : "smooth");
+export const scrollBehavior = () => (motionPlays() ? "smooth" : "instant");
 export function onMotionPreferenceChange(listener: (reduced: boolean) => void) {
   const changed = (event: MediaQueryListEvent) => listener(event.matches);
   preference.addEventListener("change", changed);

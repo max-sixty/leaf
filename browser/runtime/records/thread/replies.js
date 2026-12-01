@@ -231,6 +231,10 @@ export function holdReplyCompositions(
     }
     if (!session.owner || session.continuing) continue;
     const owner = session.owner;
+    // Preparation can displace only a row the document holds. One that has already
+    // left it, with a closed margin card's seat, waits for the next card on its thread
+    // to claim it; continuing it here would open that card again.
+    if (!owner.controls.input.isConnected) continue;
     const editing = captureDraftEditing(owner.controls.input) ?? session.editing;
     if (!editing) continue;
     session.editing = editing;

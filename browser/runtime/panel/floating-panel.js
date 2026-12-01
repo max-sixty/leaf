@@ -199,7 +199,6 @@
  * leave the field behind the box widening around it. Rejected: revealing everything a
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
-import { html, keyed as keyedBy, nothing, render, repeat } from "/vendor/lit.js";
 import { Equal } from "/vendor/effect-ui.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -207,8 +206,6 @@ import { mountChrome } from "../readings/effect-root.js";
 import { FloatingPanelView } from "./panel-view.js";
 import { statusNodes } from "./panel-helpers.js";
 import { el } from "../lib/elements.js";
-import { offeredAction } from "../lib/controls.js";
-import { iconTemplate } from "../lib/icons.js";
 import { actionName } from "../lib/icon-paths.js";
 import { canCopy } from "../transport/copy-control.js";
 import { atLayoutPrecision, keeps, keepsHidden } from "../lib/keeps.js";
@@ -245,15 +242,16 @@ import {
 import {
   agentSays,
   leafSays,
+  runOf,
   saidBy,
   voiceOf,
-  voiced,
   voicedNodes,
   wordsText,
   COMMENT_HINT,
   REOPEN_HINT,
   REPLY_HINT,
 } from "../base/voice.js";
+import { objectIds } from "../base/ids.js";
 import {
   anchorLabel,
   draftPreview,
@@ -261,8 +259,6 @@ import {
   messageReading,
   messageText,
   PREVIEWED_LINE,
-  threadHeading,
-  threadHeadingNodes,
   threadHeadingWords,
   threadName,
   threadPassage,
@@ -315,7 +311,7 @@ import {
   itemOutcome,
   onList,
 } from "../state/queues.js";
-import { agePreview, ago, clockTime, shortAgo } from "../state/presence.js";
+import { ago, clockTime, shortAgo } from "../state/presence.js";
 import { userChoice } from "../state/storage.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -554,20 +550,13 @@ function passingFacts(says) {
     step: walk && answeringStep() ? walkWords(walk, says) : null,
   };
 }
-// An age the panel shows, which previews the clock time behind it as every age does
-// (state/presence.js, `agePreview`): short, in a room of its own (`.lf-fp-age`) at a line's
-// end, or in Leaf's voice inside a sentence Leaf says (`spoken`), as a sentence words
-// it where it says when (`long`: "3h ago").
-/** @param {string} ts @param {{face?: string | null, spoken?: boolean, long?: boolean}} [options] */
-const panelAge = (ts, { face = "lf-fp-age", spoken = false, long = false } = {}) => {
-  const age = html`<time
-    class=${spoken ? nothing : (face ?? nothing)}
-    datetime=${ts}
-    .lfPreview=${agePreview}
-    >${long ? ago(ts) : shortAgo(ts)}</time
-  >`;
-  return spoken ? html`<span data-lf-voice="leaf">${age}</span>` : age;
-};
+// Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
+// the panel's signal effect so clock ticks stay subscribed.
+/** @param {string} ts @param {{long?: boolean}} [options] @returns {import("./panel-helpers.js").AgeProps} */
+const ageProps = (ts, { long = false } = {}) => ({
+  datetime: ts,
+  text: long ? ago(ts) : shortAgo(ts),
+});
 // What a row whose face ends in a word and an age adds to its preview: the word and
 // the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
 // the face says only how long ago (browser/AGENTS.md, "A preview says what its target
@@ -583,7 +572,7 @@ const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
  * thread?: string, group?: MenuGroup, errors?: readonly import("../transport/errors.js").RaisedError[]}} PanelRoute */
 /** @template {PanelRoute["view"]} K @typedef {Extract<PanelRoute, {view: K}>} RouteFor */
 /** @template {PanelRoute} R @typedef {{
- * title: (route: R) => string, draw?: (route: R) => unknown,
+ * title: (route: R) => string,
  * key?: (route: R) => string, quiet?: (route: R) => boolean,
  * nominate?: (route: R, collection: import("../records/thread/primary-reader.js").PrimaryCollection, parts: import("../records/thread/primary-reader.js").NominationParts) => unknown,
  * over?: readonly ("threads" | "queue" | "menu")[], rows?: string, at?: string,
@@ -848,6 +837,9 @@ export function createFloatingPanel({
         return;
       case "ThreadsEvent":
         heardThreads(event.event);
+        return;
+      case "QueueEvent":
+        heardQueue(event.event);
         return;
     }
   }
@@ -1830,10 +1822,9 @@ export function createFloatingPanel({
     queue: {
       title: () => tabLabel(queueTab),
       quiet: () => true,
-      draw: () => onView(),
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
       // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
-      // folds (`groupedItems`).
+      // folds (`BandedGroups`).
       rows: ".lf-fp-on-item[data-lf-card], .lf-fp-on-line, .lf-fp-settled",
     },
     leaves: {
@@ -1977,21 +1968,8 @@ export function createFloatingPanel({
       body = { kind: "menu", props: groupProps(route.group.name) };
     else if (route.view === "threads")
       body = { kind: "threads", props: threadsProps() };
-    else if (route.view === "thread")
-      body = { kind: "thread", threadKey: thread?.key ?? route.thread };
-    else {
-      // Evaluate the Lit template synchronously inside the signal effect so every signal
-      // the unported view reads stays tracked; PresentView writes it into `.lf-fp-view`.
-      const template = viewOf(route).draw?.(route) ?? nothing;
-      body = {
-        kind: "lit",
-        draw: Equal.byReferenceUnsafe(
-          /** @param {HTMLElement} node */ (node) => {
-            render(template, node);
-          },
-        ),
-      };
-    }
+    else if (route.view === "queue") body = { kind: "queue", props: queueProps() };
+    else body = { kind: "thread", threadKey: thread?.key ?? route.thread };
     return {
       openingKey: String(opening.id),
       route: route.view,
@@ -3292,36 +3270,6 @@ export function createFloatingPanel({
       open: openJoined,
     };
   }
-  // What left a list stands folded under one heading, its name and count, which the
-  // user unfolds, so a page whose conversations have all settled takes one row rather
-  // than a row for each. The heading is a row of the list, which the arrows walk to and
-  // Enter opens, and a section stays unfolded while the panel stays open (`unfolded`).
-  // It is its group's band (controls.css, `.lf-rows-group`, `data-lf-band`), its
-  // disclosure arrow hanging in the band's start padding, so its name starts where every
-  // band's does. The user chose the fold over resolved threads only searched for, which
-  // leaves them nothing to browse, and over the newest three resolved with the rest
-  // behind a row.
-  /** @param {string} key @param {string} title @param {number} count */
-  function settledHeading(key, title, count) {
-    const open = unfolded.has(key);
-    return html`<h3 class="lf-rows-head">
-      <button
-        type="button"
-        ${offeredAction("row", "lf-fp-settled lf-disclosure-marker")}
-        data-lf-band
-        aria-expanded=${open ? "true" : "false"}
-        @click=${() => {
-          if (open) unfolded.delete(key);
-          else unfolded.add(key);
-          refit();
-          paint();
-        }}
-      >
-        <span class="lf-row-main">${title}</span
-        ><span class="lf-row-end">${count}</span>
-      </button>
-    </h3>`;
-  }
   // Every message the user has started and not sent stands under Drafts, over the
   // threads, but the page's own, which the field under the list holds. A draft stays
   // with what it is about (records/drafts.js, `draftSubject`), so this is where the user finds
@@ -3457,6 +3405,13 @@ export function createFloatingPanel({
       callbacks: threadsCallbacks,
     };
   }
+  /** @param {string} key */
+  function toggleFoldGroup(key) {
+    if (unfolded.has(key)) unfolded.delete(key);
+    else unfolded.add(key);
+    refit();
+    paint();
+  }
   /** @param {import("./threads-list.js").ThreadsListEvents} event */
   function heardThreads(event) {
     if (event._tag === "PressedDraft") {
@@ -3470,10 +3425,7 @@ export function createFloatingPanel({
       openRow(event.key);
       return;
     }
-    if (unfolded.has(event.key)) unfolded.delete(event.key);
-    else unfolded.add(event.key);
-    refit();
-    paint();
+    toggleFoldGroup(event.key);
   }
 
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
@@ -3914,82 +3866,45 @@ export function createFloatingPanel({
         }
       : null;
   };
-  /** @param {import("../../types/contract.js").ServedPlanStep} step @returns {ReturnType<typeof html>} */
-  function planStep(step) {
+  /** @param {import("../../types/contract.js").ServedPlanStep} step @param {string} path @returns {import("./queue-view.js").PlanStepProps} */
+  function planStepProps(step, path) {
     const face = planFace(step);
-    const mark = PLAN_MARKS[face];
-    return html`<li class="lf-fp-plan-step" data-lf-state=${face}>
-      <span class="lf-fp-plan-mark" role="img" aria-label=${planWord(step)}
-        >${mark ? iconTemplate(mark, "lf-action-icon") : nothing}</span
-      ><span class="lf-fp-plan-title">${step.title ?? ""}</span>${
-        step.next_actor === "user"
-          ? html`<button
-              type="button"
-              ${offeredAction("inline", "lf-fp-plan-tag")}
-              @click=${() => {
-                chooseQueueTab("you");
-                const targetOpening = opening;
-                const intent = retainUserIntent();
-                void paint().then(() => {
-                  if (opening !== targetOpening || !intent()) return;
-                  // The pressed step leaves with the plan, so focus moves to the list
-                  // it turned to rather than falling to the page.
-                  const tab = controls.querySelector(
-                    '.lf-fp-filters [aria-pressed="true"]',
-                  );
-                  if (!tab)
-                    throw new Error("On Me has no active tab after selecting it");
-                  focusDestination(tab, "move");
-                });
-              }}
-            >
-              On Me
-            </button>`
-          : step.state === "running" && step.since
-            ? panelAge(step.since, { face: "lf-fp-plan-time" })
-            : nothing
-      }${
-        step.running
-          ? html`<span class="lf-fp-running"
-              >${voiced(agentSays(step.running.text))}</span
-            >`
-          : step.detail
-            ? html`<span class="lf-fp-plan-detail"
-                >${voiced(agentSays(step.detail))}</span
-              >`
-            : step.waiting_on
-              ? html`<span class="lf-fp-plan-detail">${voiced(todoWord(step))}</span>`
-              : nothing
-      }${
-        step.steps.length
-          ? html`<ol class="lf-fp-plan-steps">
-              ${step.steps.map(planStep)}
-            </ol>`
-          : nothing
-      }
-    </li>`;
+    return {
+      key: path,
+      face,
+      word: planWord(step),
+      mark: PLAN_MARKS[face],
+      title: step.title ?? "",
+      onUser: step.next_actor === "user",
+      runningAge:
+        step.next_actor !== "user" && step.state === "running" && step.since
+          ? ageProps(step.since)
+          : null,
+      runningText: step.running ? step.running.text : null,
+      detail: step.running
+        ? null
+        : step.detail
+          ? [agentSays(step.detail)]
+          : step.waiting_on
+            ? runOf(todoWord(step))
+            : null,
+      steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`)),
+    };
   }
   // Each goal of the plan: a heading over its steps, with how many are done, or a
   // to-do or obligation at the top, drawn as a step is, its own steps under it.
-  /** @param {readonly import("../../types/contract.js").ServedPlanStep[]} goals */
-  const planCards = (goals) =>
-    goals.map((goal) =>
-      goal.item
-        ? html`<section class="lf-fp-plan">
-            <ol class="lf-fp-plan-steps">
-              ${planStep(goal)}
-            </ol>
-          </section>`
-        : html`<section class="lf-fp-plan">
-            <h3 class="lf-fp-plan-goal">
-              <span>${goal.title ?? ""}</span
-              ><span class="lf-fp-plan-count">${goal.done} of ${goal.total}</span>
-            </h3>
-            <ol class="lf-fp-plan-steps">
-              ${goal.steps.map(planStep)}
-            </ol>
-          </section>`,
-    );
+  /** @param {readonly import("../../types/contract.js").ServedPlanStep[]} goals @returns {import("./queue-view.js").PlanCardProps[]} */
+  const planCardsProps = (goals) =>
+    goals.map((goal, i) => ({
+      key: `goal:${i}`,
+      item: Boolean(goal.item),
+      title: goal.title ?? "",
+      done: goal.done,
+      total: goal.total,
+      steps: goal.item
+        ? [planStepProps(goal, `goal:${i}`)]
+        : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`)),
+    }));
   // ---------- an item's line, and its card ----------
   // What the agent's list calls an item: a to-do, or the reply or answer it owes.
   /** @typedef {ReturnType<typeof readQueues>["on_user"][number] | ReturnType<typeof readQueues>["done"][number]} PanelQueueItem */
@@ -4084,23 +3999,76 @@ export function createFloatingPanel({
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
 
-  // A card's first part, the line its Show ends (`onItemCard`), then the rest.
-  /** @param {readonly unknown[]} parts @param {unknown} show */
-  function cardHead(parts, show) {
-    const [first, ...rest] = parts.filter((part) => part !== null);
-    return html`<div class="lf-fp-on-head">${first}${show}</div>
-      ${rest}`;
+  // Stable string keys for On Me groups whose key from `onMe.groups` is a heading Element.
+  const groupKeyId = objectIds();
+  /** @param {string | Element} key */
+  const queueGroupKey = (key) =>
+    typeof key === "string" ? key : `el:${groupKeyId(key)}`;
+  /** @param {import("./queue-view.js").QueueViewEvents} event */
+  function heardQueue(event) {
+    switch (event._tag) {
+      case "PressedPlanOnMe": {
+        chooseQueueTab("you");
+        const targetOpening = opening;
+        const intent = retainUserIntent();
+        void paint().then(() => {
+          if (opening !== targetOpening || !intent()) return;
+          // The pressed step leaves with the plan, so focus moves to the list
+          // it turned to rather than falling to the page.
+          const tab = controls.querySelector('.lf-fp-filters [aria-pressed="true"]');
+          if (!tab) throw new Error("On Me has no active tab after selecting it");
+          focusDestination(tab, "move");
+        });
+        return;
+      }
+      case "ToggledGroup":
+        toggleFoldGroup(event.key);
+        return;
+      case "ToggledItem":
+        toggleItem(event.key);
+        return;
+      case "PressedDiscuss":
+        openRow(event.threadKey);
+        return;
+      case "PressedShow": {
+        const route = trail.value.at(-1);
+        void queueActions.open(event.key).then((arrived) => {
+          if (arrived && trail.value.at(-1) === route) close();
+        });
+        return;
+      }
+      case "PressedUndo": {
+        const record = readObligations().byId.get(event.key);
+        const gesture = record ? answerGesture(record) : null;
+        if (gesture) withdraw(gesture);
+        return;
+      }
+      case "PressedChoice": {
+        const record = readObligations().byId.get(event.key);
+        const choice = record
+          ? obligationView
+              .choicesOf(record)
+              ?.find((candidate) => candidate.key === event.choiceKey)
+          : null;
+        if (choice) {
+          choice.press();
+          paint();
+        }
+        return;
+      }
+    }
   }
-  // One item: On Me's card standing open (`card`), else a line opened into its card
-  // while it is the open item. `says` names what the group's heading already says of
-  // it, which the card leaves out where that is its `place`; `leads` whether it is the
-  // first item of the walk's stop it stands at, which alone wears the walk's ring.
-  // `drawing` collects the ids of the messages this paint's cards have drawn so far,
-  // so a later card doesn't draw one again (`nominateAsked`).
+  // One item's props for `QueueView` (`panel/queue-view.ts`): On Me's card standing open
+  // (`card`), else a line opened into its card while it is the open item. `says` names
+  // what the group's heading already says of it, which the card leaves out where that is
+  // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
+  // which alone wears the walk's ring. `drawing` collects the ids of the messages this
+  // paint's cards have drawn so far, so a later card doesn't draw one again (`nominateAsked`).
   /** @param {PanelQueueItem} item @param {PanelQueueList} list
    * @param {{card?: boolean, says?: "place" | "kind" | null, leads?: boolean,
-   * also?: readonly string[] | undefined, drawing?: Set<string>}} [options] */
-  function onItemCard(
+   * also?: readonly string[] | undefined, drawing?: Set<string>}} [options]
+   * @returns {import("./queue-view.js").QueueItemProps} */
+  function queueItemProps(
     item,
     list,
     {
@@ -4113,31 +4081,11 @@ export function createFloatingPanel({
   ) {
     const record = carriesObligation(item) ? item.obligation : null;
     const thread = item.thread ? threadByKey(item.thread) : null;
-    // A question asked in words is a message in its thread, and reads as that message,
-    // drawn whole by Leaf's reader as the thread draws it (`nominate`), images and all:
-    // its words cut to text would end at whatever they introduce. The thread names it
-    // above, where it has a name of its own rather than the message's opening words.
-    // Where the page's package draws its conversations instead, Leaf's reader draws
-    // none here, and the message's words stand for it under the thread's name.
     const inWords = record !== null && answeredInWords(record);
     const asking =
       inWords && thread
         ? thread.msgs.find((candidate) => candidate.id === record.message)
         : null;
-    // A widget in an agent's message, such as a choice asked in a thread, is in the
-    // document only while a drawing of that message holds it (records/thread/messages.js,
-    // `HOLDS`). So its card draws the message too, aside from the conversation. Where
-    // nothing else shows the message, the widget stands in the card: focused, the card
-    // shows the options' digits, and a pick is the same action a pick in the thread
-    // records. Where the page shows the message, as a thread open beside its passage
-    // does, the widget stays there, and the card answers it with its choices
-    // (`choicesOf`), as a page choice's card does. Which drawing holds the widget can
-    // change while the card stands, as a margin card opens or closes, so the card draws
-    // its choices wherever the widget stands, and they give way to the widget while the
-    // card's own drawing of the message holds it (floating-panel.css, `data-lf-holds`).
-    // A view draws a message once, so where it holds several such
-    // widgets the first card draws it and the others answer through their choices. A
-    // line opened into its card keeps the name it has folded.
     const holding =
       record?.source.kind === "widget" && thread
         ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
@@ -4145,6 +4093,14 @@ export function createFloatingPanel({
     const key = item.id;
     const opened = opening.openItem === key;
     const reader = presentation?.primary !== false;
+    // A question asked in words reads as its whole thread message (`nominateAsked`),
+    // images and all, when Leaf's reader owns conversations; otherwise its plain text
+    // stands under the thread's name. A widget asked in a thread lives in the document
+    // only while a drawing of its message holds it (`records/thread/messages.js`,
+    // `HOLDS`), so its card draws the message too (once per message across the view via
+    // `drawing`), and also draws its choices (`choicesOf`) which yield via CSS
+    // (`floating-panel.css`, `data-lf-holds`) while the card's own drawing holds the
+    // widget.
     const message =
       asking && thread && reader
         ? { thread, reading: asking }
@@ -4167,10 +4123,6 @@ export function createFloatingPanel({
         ? messageReading(asking, { workflows: [] }).body.plainText
         : record?.prompt.text;
     const prompt = said && said.trim() !== title.trim() ? said : "";
-    // The other questions the user answers at this card's place (`also`): further
-    // messages its thread's reply answers, and on an obligation's card those asked in a
-    // thread about it, so an answer about a decision rides on the decision. Each reads
-    // as its message, as a question asked in words does above.
     const carried = also.flatMap((id) => {
       const other = readObligations().byId.get(id);
       if (!other) return [];
@@ -4180,363 +4132,135 @@ export function createFloatingPanel({
       return asked ? [{ record: other, thread: where, message: asked }] : [];
     });
     const conversation = thread ?? carried[0]?.thread ?? null;
-    // A carried question still waiting once the card's own is answered.
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
-    // Where the thread's name stands for the item, it reads as Threads names the thread
-    // (`threadHeading`).
+    /** @param {NonNullable<typeof thread>} t @returns {import("./queue-view.js").ItemHeadingProps} */
+    const threadHeadingProp = (t) => {
+      const words = threadHeadingWords(t);
+      return { kind: "thread", pending: words.pending, name: words.name };
+    };
+    /** @type {import("./queue-view.js").ItemHeadingProps} */
     const heading =
-      thread && title === threadName(thread) ? threadHeading(thread) : title;
-    const answered = record && record.state === "done";
+      thread && title === threadName(thread)
+        ? threadHeadingProp(thread)
+        : { kind: "text", text: title };
+    const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget"
         ? obligationView.choicesOf(record)
         : null;
-    const gesture = answered ? answerGesture(record) : null;
-    const discuss = conversation
-      ? html`<button
-          type="button"
-          ${offeredAction("word", "lf-fp-discuss")}
-          @click=${() => openRow(conversation.key)}
-        >
-          Discuss
-        </button>`
-      : nothing;
-    // Show takes the user to the item where `m` would, by the walk's own arrival
-    // (queue-walk.js, `arriveAtItem`), wherever that leads anywhere but this card. On a
-    // card it stands at the end of the card's first line, as a thread's Show on page
-    // stands on its head line, beside what it shows and where an answer moves it
-    // nowhere; on a line opened into its card, at the end of its answers. The user chose
-    // this over the end of a card's answers, where under a long message it
-    // stands far from the question it shows. The arrival may open a thread in this
-    // panel; keep its current route until the destination decides, then close only for
-    // page travel.
-    const show = arrivesAt(item)
-      ? html`<button
-          type="button"
-          ${offeredAction("symbol", "lf-fp-show", undefined, { action: "show" })}
-          @click=${() => {
-            const route = trail.value.at(-1);
-            void queueActions.open(item.id).then((arrived) => {
-              if (arrived && trail.value.at(-1) === route) close();
-            });
-          }}
-        ></button>`
-      : nothing;
-    let answers;
+    const gesture = answered && record ? answerGesture(record) : null;
+    const canShow = Boolean(arrivesAt(item));
+    /** @type {import("./queue-view.js").QueueItemProps["answers"]} */
+    let answers = { kind: "none" };
     let discussHere = true;
-    // A finished item says how it ended and when: on its card, where its answers
-    // stood, and on a line at the line's end, so the line's card holds Discuss.
     const ending =
       !record && item.obligation.state === "done" ? itemEnding(item) : null;
-    if (ending)
-      answers = card
-        ? html`<span class="lf-fp-said"
-            >${voiced(itemOutcome(item))}${
-              ending.ended ? html` ${panelAge(ending.ended, { face: null })}` : nothing
-            }</span
-          >`
-        : nothing;
-    // What the agent is doing about it stands on its line, so its card answers nothing
-    // more.
-    else if (list !== "you" && !answered) answers = nothing;
-    else if (answered) {
-      discussHere = false;
-      answers = html`<span class="lf-fp-said">${voiced(obligationEnding(record))}</span
-        >${
-          gesture
-            ? html`<button
-                type="button"
-                ${offeredAction("symbol", "", undefined, { action: "undo" })}
-                @click=${() => withdraw(gesture)}
-              ></button>`
-            : nothing
-        }${
-          waiting
-            ? html`<button
-                type="button"
-                ${offeredAction("word", "lf-fp-reply")}
-                @click=${() => openRow(waiting.thread.key)}
-              >
-                Reply
-              </button>`
-            : nothing
-        }`;
-    } else if (choices?.length)
-      // A choice that says more than its name, what choosing it gives and whether the
-      // page advises it, stands on a line of its own with those words under its name,
-      // two lines at most, so the user can answer here without Show, and whole on
-      // hover, as a version's note is, and for a finger on the option's own card, where
-      // Show goes. The words carry the tooltip rather than the
-      // press, whose name already holds them: a title there is read again as its
-      // description. Rejected: the option's whole card, whose tags and picture let one
-      // choice fill a phone's screen, and its name alone, which left the user picking
-      // blind on a phone.
-      // The press that commits what the user composed, such as a group's Done, wears
-      // the commit face its widget gives it, so it never reads as one more choice, and
-      // what it does is its tooltip, as in the command reference.
-      answers = html`${choices.map((choice) => {
-        const press = () => {
-          choice.press();
-          paint();
+    if (ending) {
+      if (card)
+        answers = {
+          kind: "ending",
+          outcome: runOf(itemOutcome(item)),
+          ended: ending.ended ? ageProps(ending.ended) : null,
         };
-        if (choice.commits)
-          return html`<button
-            ${offeredAction("commit", "lf-fp-commit")}
-            .lfPreview=${() =>
-              choice.description ? { detail: [choice.description] } : null}
-            aria-pressed=${String(choice.chosen)}
-            @click=${press}
-          >
-            ${capitalized(choice.label)}
-          </button>`;
-        const told = Boolean(choice.description || choice.recommended);
-        return html`<button
-          type="button"
-          ${offeredAction("answer", "lf-fp-answer")}
-          ?data-lf-told=${told}
-          aria-pressed=${String(choice.chosen)}
-          @click=${press}
-        >
-          ${
-            told
-              ? html`<span class="lf-fp-choice-name">${capitalized(choice.label)}</span
-                  >${
-                    choice.recommended
-                      ? html` <span class="lf-fp-choice-tag">recommended</span>`
-                      : nothing
-                  }${
-                    choice.description
-                      ? html`<span
-                          class="lf-fp-choice-says"
-                          .lfPreview=${() => ({ name: choice.description })}
-                          >${choice.description}</span
-                        >`
-                      : nothing
-                  }`
-              : capitalized(choice.label)
-          }
-        </button>`;
-      })}`;
-    else if (inWords && thread) {
+    } else if (list !== "you" && !answered) {
+      answers = { kind: "none" };
+    } else if (answered && record) {
       discussHere = false;
-      answers = html`<button
-        type="button"
-        ${offeredAction("word", "lf-fp-reply")}
-        @click=${() => openRow(thread.key)}
-      >
-        Reply
-      </button>`;
-    } else answers = nothing;
+      answers = {
+        kind: "answered",
+        ending: runOf(obligationEnding(record)),
+        canUndo: Boolean(gesture),
+        waitingThreadKey: waiting ? waiting.thread.key : null,
+      };
+    } else if (choices?.length) {
+      answers = {
+        kind: "choices",
+        choices: choices.map((choice) => ({
+          key: choice.key,
+          label: choice.label,
+          chosen: Boolean(choice.chosen),
+          commits: Boolean(choice.commits),
+          recommended: Boolean(choice.recommended),
+          description: choice.description ?? null,
+        })),
+      };
+    } else if (inWords && thread) {
+      discussHere = false;
+      answers = { kind: "reply", threadKey: thread.key };
+    }
     const stop = queueStop(item);
-    // A line of the agent's says what its item is, the reply, answer or to-do it owes.
-    // The user's stand as cards, but under Done, where how one ended, such as the answer
-    // it took, says what it was.
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.place(item);
     const walked = leads && queueTab === "you" && walkedStop() === stop.key;
-    // On Me's card says only where its item stands over its question, where its band
-    // doesn't say it, and keeps that once it is answered, so the answer moves nothing.
-    // It names no kind: its question and answers say what it is. The user chose that
-    // over a kind word before every card's place, which repeats
-    // what the card's answers already say.
-    if (card)
-      return html`<section
-        class="lf-fp-on-item"
-        data-lf-card
-        data-lf-list=${list}
-        data-lf-key=${key}
-        data-lf-obligation-id=${record?.id ?? nothing}
-        ?data-lf-walked=${walked}
-        style=${
-          opening.seatHeights.has(key)
-            ? `min-height: ${opening.seatHeights.get(key)}px`
-            : ""
-        }
-      >
-        ${cardHead(
-          [
-            where ? html`<p class="lf-fp-on-place lf-rows-head">${where}</p>` : null,
-            ...(message
-              ? [
-                  title ? html`<h3 class="lf-fp-on-title">${heading}</h3>` : null,
-                  html`<div
-                    class="lf-fp-asked lf-fp-outlet"
-                    data-lf-thread=${message.thread.key}
-                    data-lf-message=${message.reading.key}
-                  ></div>`,
-                ]
-              : prompt
-                ? [
-                    html`<h3 class="lf-fp-on-title">${heading}</h3>`,
-                    html`<p class="lf-fp-prompt">${prompt}</p>`,
-                  ]
-                : [html`<p class="lf-fp-prompt">${heading}</p>`]),
-          ],
-          show,
-        )}${carried.map(({ thread: where, message: asked }) =>
-          presentation?.primary !== false
-            ? html`<div
-                class="lf-fp-asked lf-fp-outlet"
-                data-lf-carried
-                data-lf-thread=${where.key}
-                data-lf-message=${asked.key}
-              ></div>`
-            : html`<p class="lf-fp-prompt">
-                ${messageReading(asked, { workflows: [] }).body.plainText}
-              </p>`,
-        )}
-        <div class="lf-fp-answers">${answers}${discussHere ? discuss : nothing}</div>
-      </section>`;
-    // A line ends with the one thing the list most needs of it: the agent's stage and
-    // how long it has stood there, how a finished item ended and when, an answer while
-    // its card is folded, else the part of the page it stands in. Under its name, a line
-    // of the agent's says what its running step wrote, as the item's thread says it
-    // under the message that owes it and the page's status says the newest: one line
-    // folded, whole in its card. The user chose this over the name and stage alone,
-    // which showed the work only once its card was opened, and with two items running
-    // only the newest in the status.
-    /** @type {unknown} */
-    let end = nothing;
-    // The clock time behind the age the line's end shows, which its preview says.
-    /** @type {import("../base/preview-declaration.js").Line} */
-    let ageSaid = null;
-    const work = list === "agent" ? workOn(item) : null;
+    const seatHeight = opening.seatHeights.get(key) ?? null;
+    /** @type {import("./queue-view.js").QueueItemProps["end"]} */
+    let end = { kind: "none" };
+    /** @type {string | null} */
+    let previewAt = null;
+    const work = !card && list === "agent" ? workOn(item) : null;
     if (work) {
-      end = html`<span class="lf-fp-value"
-        >${voiced(work.word ?? "")}${work.since ? html` ${panelAge(work.since)}` : nothing}</span
-      >`;
-      if (work.since) ageSaid = ageLine(work.word ?? "", work.since);
-    } else if (ending) {
-      end = html`<span class="lf-fp-value"
-        >${voiced(itemOutcome(item))}${ending.ended ? html` ${panelAge(ending.ended)}` : nothing}</span
-      >`;
-      if (ending.ended) ageSaid = ageLine(itemOutcome(item), ending.ended);
-    } else if (answered && !opened)
-      end = html`<span class="lf-fp-value">${voiced(obligationEnding(record))}</span>`;
-    else if (where) end = html`<span class="lf-fp-value">${where}</span>`;
+      end = {
+        kind: "words",
+        words: runOf(work.word ?? ""),
+        age: work.since ? ageProps(work.since) : null,
+      };
+      if (work.since) previewAt = clockTime(work.since);
+    } else if (!card && ending) {
+      end = {
+        kind: "words",
+        words: runOf(itemOutcome(item)),
+        age: ending.ended ? ageProps(ending.ended) : null,
+      };
+      if (ending.ended) previewAt = clockTime(ending.ended);
+    } else if (!card && answered && record && !opened) {
+      end = { kind: "words", words: runOf(obligationEnding(record)), age: null };
+    } else if (!card && where) {
+      end = { kind: "where", text: where };
+    }
+    /** @type {import("./queue-view.js").ItemHeadingProps} */
     const name =
-      heading || (thread ? threadHeading(thread) : queueTitle(item.obligation));
-    // The name as the line's preview draws it: a thread's pending name as Threads draws
-    // it (`threadHeadingNodes`), the only name that isn't words alone.
-    const previewName =
-      typeof name === "string" || !thread
-        ? name
-        : /** @type {import("../base/preview-declaration.js").Draw} */ (
-            (h) => threadHeadingNodes(h, threadHeadingWords(thread))
-          );
-    // An opened line draws a card under it only where the card holds something, such
-    // as Discuss. A to-do on the whole page has nothing there, so opening it only shows
-    // its running line whole.
-    const held = discussHere ? discuss : nothing;
-    const carded =
-      opened &&
-      Boolean(
-        message ||
-        prompt ||
-        answers !== nothing ||
-        held !== nothing ||
-        show !== nothing,
-      );
-    return html`<section
-      class="lf-fp-on-item"
-      data-lf-list=${list}
-      data-lf-key=${key}
-      data-lf-obligation-id=${record?.id ?? nothing}
-      ?data-lf-open=${opened}
-      ?data-lf-walked=${walked}
-      style=${
-        opened && opening.seatHeights.has(key)
-          ? `min-height: ${opening.seatHeights.get(key)}px`
-          : ""
-      }
-    >
-      <button
-        type="button"
-        ${offeredAction("row", "lf-fp-item lf-fp-on-line")}
-        aria-expanded=${String(opened)}
-        ?data-lf-resolved=${!opened && (list === "done" || Boolean(answered))}
-        .lfPreview=${() => (ageSaid ? { name: previewName, detail: [ageSaid] } : null)}
-        @click=${() => toggleItem(key)}
-      >
-        <span class="lf-fp-value lf-fp-on-noun lf-row-lead">${kind}</span
-        ><span class="lf-fp-on-says lf-row-main"
-          ><span class="lf-fp-label">${name}</span>${end}</span
-        >${
-          work?.line
-            ? html`<span class="lf-fp-running">${voiced(work.line)}</span>`
-            : nothing
-        }
-      </button>
-      ${
-        carded
-          ? html`<div class="lf-fp-on-body">
-              ${
-                message
-                  ? html`<div
-                      class="lf-fp-asked lf-fp-outlet"
-                      data-lf-thread=${message.thread.key}
-                      data-lf-message=${message.reading.key}
-                    ></div>`
-                  : prompt
-                    ? html`<p class="lf-fp-prompt">${prompt}</p>`
-                    : nothing
-              }
-              <div class="lf-fp-answers">${answers}${held}${show}</div>
-            </div>`
-          : nothing
-      }
-    </section>`;
-  }
-  // Groups of rows, each a box of its own opened by its band: the group's name and how
-  // many it counts (`count`, else all of its rows), which sticks while its group passes
-  // (controls.css, `.lf-rows-group`, which keeps the record of the design). A group that
-  // `folds` stands folded under its band (`settledHeading`). `keyOf` keys a row and
-  // `line` draws it, given the group it stands in. Each group is keyed by its own key,
-  // its rows keyed inside it. A row that moves to another group, as an item the agent
-  // starts or finishes does, is drawn afresh there, and the paint's hold puts focus back
-  // on the row carrying its key (`paintNow`, dom/focus.js `holdFocus`).
-  /** Evaluates keyed Lit row templates synchronously inside the signal effect so any
-   *  signal a row reads (such as the relative-age clock) subscribes before `PresentView`
-   *  commits on a microtask, while `repeat` still reconciles each row by key.
-   * @template T
-   * @param {readonly T[]} items @param {(item: T) => unknown} keyOf @param {(item: T) => unknown} draw */
-  function keyedRows(items, keyOf, draw) {
-    const drawn = items.map((item) => ({ key: keyOf(item), template: draw(item) }));
-    return repeat(
-      drawn,
-      ({ key }) => key,
-      ({ template }) => template,
-    );
-  }
-  /** @template T
-   * @template {{key: string | Element, title: string, items: readonly T[], count?: number, folds?: boolean}} G
-   * @param {readonly G[]} groups @param {(item: T) => unknown} keyOf @param {(item: T, group: G) => unknown} line */
-  function bandedGroups(groups, keyOf, line) {
-    return keyedRows(
-      groups,
-      (group) => group.key,
-      (group) => {
-        const count = group.count ?? group.items.length;
-        const folded = group.folds && !unfolded.has(String(group.key));
-        return html`<section class="lf-rows-group">
-          ${
-            group.folds
-              ? settledHeading(String(group.key), group.title, count)
-              : html`<h3 class="lf-rows-head">
-                  <span class="lf-row-main">${group.title}</span
-                  ><span class="lf-row-end">${count}</span>
-                </h3>`
-          }${folded ? nothing : keyedRows(group.items, keyOf, (item) => line(item, group))}
-        </section>`;
-      },
-    );
-  }
-  /** @template {{key: string | Element, title: string, items: readonly PanelQueueItem[], count?: number, folds?: boolean}} G
-   * @param {readonly G[]} groups @param {(item: PanelQueueItem, group: G) => unknown} line */
-  function groupedItems(groups, line) {
-    return html`<div class="lf-fp-on-list lf-rows">
-      ${bandedGroups(groups, (item) => item.id, line)}
-    </div>`;
+      heading.kind === "thread" || heading.text
+        ? heading
+        : thread
+          ? threadHeadingProp(thread)
+          : { kind: "text", text: queueTitle(item.obligation) };
+    return {
+      key,
+      list,
+      card,
+      opened,
+      obligationId: record?.id ?? null,
+      walked,
+      seatHeight,
+      where,
+      kind,
+      heading,
+      name,
+      title,
+      prompt,
+      message: message
+        ? { threadKey: message.thread.key, messageKey: message.reading.key }
+        : null,
+      carried: carried.map(({ thread: whereThread, message: asked }) =>
+        presentation?.primary !== false
+          ? {
+              kind: "outlet",
+              threadKey: whereThread.key,
+              messageKey: asked.key,
+            }
+          : {
+              kind: "prompt",
+              text: messageReading(asked, { workflows: [] }).body.plainText,
+            },
+      ),
+      canShow,
+      answered,
+      answers,
+      discussThreadKey: discussHere && conversation ? conversation.key : null,
+      end,
+      runningLine: work?.line ?? null,
+      previewAt,
+    };
   }
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
@@ -4562,9 +4286,10 @@ export function createFloatingPanel({
     { beside: true },
   );
 
-  function onView() {
+  /** @returns {import("./queue-view.js").QueueViewProps} */
+  function queueProps() {
     const lists = queueLists();
-    return queueTab === "agent" ? workView(lists) : onMeView(lists);
+    return queueTab === "agent" ? workProps(lists) : onMeProps(lists);
   }
   // The items On Me seats: those it showed, still in the reading wherever they now
   // stand, so an answered one stays, and any that joined the list since. They stand in
@@ -4612,8 +4337,8 @@ export function createFloatingPanel({
     seated = items;
     return items;
   }
-  /** @param {ReturnType<typeof queueLists>} lists */
-  function onMeView(lists) {
+  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
+  function onMeProps(lists) {
     const items = seatOnMe(lists);
     const seatedKeys = new Set(items.map((item) => item.id));
     /** @type {Set<string>} */
@@ -4627,51 +4352,51 @@ export function createFloatingPanel({
           : "done";
     const grouping = onMe.grouping();
     const says = grouping === "plan" ? null : grouping;
-    // A record a card carries is drawn on that card, ended or not, and not in Done too.
+    // A record a card carries stays on that card, ended or not, and is not duplicated in
+    // Done. Each group counts what still waits in it while answered cards keep their
+    // seats, and only Done's items open as lines while Done is unfolded.
     const held = new Set(items.flatMap((item) => carrying.get(item.id) ?? []));
     const finished = lists.done.filter(
       (item) => !seatedKeys.has(item.id) && !held.has(item.id),
     );
-    // A group counts what still waits in it; the cards answered here keep their seats,
-    // so a group keeps its band while the view stands. Every group has its band, one
-    // card alone in it included, so the list has one shape whatever its groups hold: the
-    // user chose that with the bands (`groupedItems`), over a heading only for a group
-    // of two or more, a card alone saying its group's name over its place. What left
-    // the list stands folded under Done, a line each once unfolded, as Threads'
-    // Resolved does.
     /** @param {PanelQueueItem} item */
     const waits = (item) => lists.you.some((current) => current === item);
-    // Only Done's items stand as lines, which open, and only while it is unfolded.
-    forgetOpened(unfolded.has("done:you") ? finished : []);
+    const doneOpen = unfolded.has("done:you");
+    forgetOpened(doneOpen ? finished : []);
+    /** @type {import("./queue-view.js").QueueGroupProps[]} */
     const groups = onMe.groups(items, grouping, held).map((group) => ({
-      ...group,
+      key: queueGroupKey(group.key),
+      title: group.title,
       count: group.items.filter(waits).length,
-    }));
-    // Another grouping draws the list afresh: every card moves, and moving each keyed
-    // node in turn would stand some back where they were.
-    return html`${
-      items.length ? nothing : html`<p class="lf-rows-empty">${emptyListText("me")}</p>`
-    }${keyedBy(
-      grouping,
-      groupedItems(
-        [
-          ...groups,
-          ...(finished.length
-            ? [{ key: "done:you", title: "Done", items: finished, folds: true }]
-            : []),
-        ],
-        (item, group) =>
-          !("leads" in group)
-            ? onItemCard(item, "done", { drawing })
-            : onItemCard(item, listOf(item), {
-                card: true,
-                says,
-                leads: group.leads.has(item),
-                also: carrying.get(item.id),
-                drawing,
-              }),
+      folds: false,
+      open: true,
+      items: group.items.map((item) =>
+        queueItemProps(item, listOf(item), {
+          card: true,
+          says,
+          leads: group.leads.has(item),
+          also: carrying.get(item.id),
+          drawing,
+        }),
       ),
-    )}`;
+    }));
+    if (finished.length)
+      groups.push({
+        key: "done:you",
+        title: "Done",
+        count: finished.length,
+        folds: true,
+        open: doneOpen,
+        items: doneOpen
+          ? finished.map((item) => queueItemProps(item, "done", { drawing }))
+          : [],
+      });
+    return {
+      kind: "list",
+      plans: [],
+      empty: items.length ? null : emptyListText("me"),
+      groups,
+    };
   }
   // On <agent>: the work as the user chose to see it, a list or a summary. The list's
   // groups are states, not places: what the agent has in hand, what is up next, what
@@ -4681,8 +4406,8 @@ export function createFloatingPanel({
   /** @param {ReturnType<typeof queueLists>["agent"][number]} item */
   const waits = (item) =>
     "waiting_on" in item.obligation && Boolean(item.obligation.waiting_on);
-  /** @param {ReturnType<typeof queueLists>} lists */
-  function workView(lists) {
+  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
+  function workProps(lists) {
     /** @param {ReturnType<typeof queueLists>["agent"]} items */
     const held = (items) => items.filter((item) => inHand(item.obligation));
     /** @param {ReturnType<typeof queueLists>["agent"]} items */
@@ -4693,85 +4418,89 @@ export function createFloatingPanel({
       items.filter((item) => !inHand(item.obligation) && waits(item));
     if (layoutOf() === "summary") {
       forgetOpened([]);
-      return workSummary(
-        held(lists.agent),
-        queued(lists.agent),
-        waiting(lists.agent),
-        lists.done,
-      );
+      return {
+        kind: "summary",
+        summary: workSummaryProps(
+          held(lists.agent),
+          queued(lists.agent),
+          waiting(lists.agent),
+          lists.done,
+        ),
+      };
     }
     const goals = readPlan()?.steps ?? [];
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));
     const done = lists.done.filter((item) => !named.has(item.id));
+    const doneOpen = unfolded.has("done:agent");
+    forgetOpened([...agent, ...(doneOpen ? done : [])]);
+    /** @type {import("./queue-view.js").QueueGroupProps[]} */
     const groups = [
-      { key: "in-hand", title: "In hand", items: held(agent) },
-      { key: "queued", title: "Up next", items: queued(agent) },
-      { key: "waiting", title: "Waiting", items: waiting(agent) },
+      { key: "in-hand", title: "In hand", items: held(agent), folds: false },
+      { key: "queued", title: "Up next", items: queued(agent), folds: false },
+      { key: "waiting", title: "Waiting", items: waiting(agent), folds: false },
       { key: "done:agent", title: "Done", items: done, folds: true },
-    ].filter((group) => group.items.length);
-    forgetOpened([...agent, ...(unfolded.has("done:agent") ? done : [])]);
-    return html`${planCards(goals)}${
-      goals.length || agent.length
-        ? nothing
-        : html`<p class="lf-rows-empty">${emptyListText(agentName())}</p>`
-    }${groupedItems(groups, (item, group) =>
-      onItemCard(item, group.folds ? "done" : "agent"),
-    )}`;
+    ]
+      .filter((group) => group.items.length)
+      .map((group) => {
+        const open = !group.folds || doneOpen;
+        return {
+          key: group.key,
+          title: group.title,
+          count: group.items.length,
+          folds: group.folds,
+          open,
+          items: open
+            ? group.items.map((item) =>
+                queueItemProps(item, group.folds ? "done" : "agent"),
+              )
+            : [],
+        };
+      });
+    return {
+      kind: "list",
+      plans: planCardsProps(goals),
+      empty: goals.length || agent.length ? null : emptyListText(agentName()),
+      groups,
+    };
   }
   // The work said in a few sentences: how much the agent has in hand and for how long,
   // what is queued or waiting, what its newest step says, how far the plan has come,
   // and what it finished last. Leaf says them, around the agent's own line and an
   // item's name.
-  /** @param {ReturnType<typeof queueLists>["agent"]} inHand @param {ReturnType<typeof queueLists>["agent"]} queued @param {ReturnType<typeof queueLists>["agent"]} waiting @param {ReturnType<typeof queueLists>["done"]} done */
-  function workSummary(inHand, queued, waiting, done) {
+  /** @param {ReturnType<typeof queueLists>["agent"]} inHand @param {ReturnType<typeof queueLists>["agent"]} queued @param {ReturnType<typeof queueLists>["agent"]} waiting @param {ReturnType<typeof queueLists>["done"]} done @returns {import("./queue-view.js").WorkSummaryProps} */
+  function workSummaryProps(inHand, queued, waiting, done) {
     const work = inHand.map(workOn);
     const since = work
       .map((each) => each.since)
       .filter(Boolean)
       .toSorted()[0];
-    const longest = since && shortAgo(since) !== "now" ? since : null;
+    const longest = since && shortAgo(since) !== "now" ? ageProps(since) : null;
     const owed = [
       queued.length ? `${queued.length} up next` : "",
       waiting.length ? `${waiting.length} waiting` : "",
     ]
       .filter(Boolean)
       .join(", ");
-    const first = inHand.length
-      ? html`${voiced(
-          leafSays(`Working on ${inHand.length}${longest ? ", the longest for " : ""}`),
-        )}${longest ? panelAge(longest, { spoken: true }) : nothing}${voiced(
-          leafSays(owed ? `; ${owed}.` : "."),
-        )}`
-      : voiced(leafSays(owed ? `${capitalized(owed)}.` : "Nothing to do right now."));
-    const now = work.find(
-      (each) => each.line && each.line.text !== each.word?.text,
-    )?.line;
+    const now =
+      work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
+      null;
     const progress = planProgress();
     const [last] = done;
-    return html`<div class="lf-fp-work-summary">
-      <p>${first}${now ? voiced([leafSays(" Now: "), now, leafSays(".")]) : nothing}</p>
-      ${
-        progress
-          ? html`<p>
-              ${voiced(leafSays(`Plan: ${progress.done} of ${progress.total} steps.`))}
-            </p>`
-          : nothing
-      }${
-        last
-          ? html`<p>
-              ${voiced([
-                leafSays("Last done: "),
-                agentSays(excerptWords(queueTitle(last.obligation), 60)),
-              ])}${
-                itemEnding(last).ended
-                  ? html`${voiced(leafSays(", "))}${panelAge(/** @type {string} */ (itemEnding(last).ended), { spoken: true, long: true })}`
-                  : nothing
-              }${voiced(leafSays("."))}
-            </p>`
-          : nothing
-      }
-    </div>`;
+    const lastEnded = last ? itemEnding(last).ended : null;
+    return {
+      inHandCount: inHand.length,
+      longest,
+      owed,
+      now,
+      progress,
+      lastDone: last
+        ? {
+            title: excerptWords(queueTitle(last.obligation), 60),
+            ended: lastEnded ? ageProps(lastEnded, { long: true }) : null,
+          }
+        : null,
+    };
   }
 
   // ---------- All pages: the pages live on this machine ----------

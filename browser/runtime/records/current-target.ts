@@ -67,6 +67,9 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation, onLetGo, onUserInput } from "../dom/focus.js";
+import { announce } from "../transport/notifications.js";
+import { beginWalk, walkPositionLabel } from "./walk-position.js";
+import type { WalkPosition } from "./walk-position.js";
 import {
   IDLE,
   beginStep,
@@ -413,7 +416,7 @@ export function walkOrigin(): WalkOrigin {
 // Drive one step of a page walk (`t`, `m`, `h`) through the shared walk-cursor state
 // machine: chains rapid presses from the in-flight target, stays put when already on
 // the only stop, accumulates stops stepped off or through (`trackLeft`), and reports
-// arrival once the latest step settles (synchronously for sync arrivals).
+// the walk's position once the latest step settles (synchronously for sync arrivals).
 export function stepWalk<T, K = unknown>({
   walk,
   keys,
@@ -424,8 +427,8 @@ export function stepWalk<T, K = unknown>({
   resolveSettled,
   trackLeft,
   arrive,
+  position,
   onLanded,
-  onStay,
 }: {
   walk: WalkId;
   keys: readonly string[];
@@ -440,8 +443,13 @@ export function stepWalk<T, K = unknown>({
   };
   trackLeft?: (key: K) => boolean;
   arrive: (stop: T) => boolean | Promise<boolean | undefined>;
-  onLanded: (stop: T, closeLeft: readonly K[]) => void;
-  onStay: (stop: T) => void;
+  position: {
+    noun: string | null;
+    read: () => WalkPosition | null;
+    about?: string | null;
+    qualifier?: string;
+  };
+  onLanded?: (closeLeft: readonly K[]) => void;
 }): Promise<boolean> {
   const byKey = new Map(stops.map((stop) => [identity(stop), stop]));
   const stopKeys = [...byKey.keys()];
@@ -472,10 +480,23 @@ export function stepWalk<T, K = unknown>({
     if (cursor.tag !== "stepping" || !cursor.chaining) flightHandle = null;
     return Promise.resolve(false);
   }
+  const report = (stop: T) => {
+    announce(
+      beginWalk(walk, position.noun, position.read, {
+        about: position.about ?? null,
+      }) ??
+        walkPositionLabel(
+          position.noun,
+          stops.indexOf(stop) + 1,
+          stops.length,
+          position.qualifier ?? "",
+        ),
+    );
+  };
   const targetStop = byKey.get(outcome.target)!;
   if (outcome.kind === "stay") {
     flightHandle = null;
-    onStay(targetStop);
+    report(targetStop);
     return Promise.resolve(true);
   }
   if (outcome.kind === "reuse") {
@@ -494,7 +515,8 @@ export function stepWalk<T, K = unknown>({
     cursor = settled.state;
     if (flightHandle === handle) flightHandle = null;
     if (!settled.active) return false;
-    onLanded(targetStop, settled.closeLeft as readonly K[]);
+    onLanded?.(settled.closeLeft as readonly K[]);
+    report(targetStop);
     return true;
   };
   const arrival = arrive(targetStop);

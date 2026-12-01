@@ -293,7 +293,8 @@ for that Mount's next draw. If `render` throws or names an outlet
 or a place outside the widget, that update rejects, the threads go back to Leaf's floating panel,
 and `primary` reads false until the next `update()` takes them back.
 
-`reveal(key, request)` shows the requested part in the package's layout, or returns
+`reveal(key, request)` shows the requested part in the package's layout (optionally
+returning a promise that settles once the layout is ready), or synchronously returns
 `false` to leave the part to the thread's place on the page, such as its margin card.
 Where nothing there shows it, Leaf asks again with `request.last` set, and a second
 `false` leaves the thread unopened. When the page shows the thread, in a margin card or a widget's seat, Leaf calls `reveal`

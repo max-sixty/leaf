@@ -543,6 +543,50 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   workspace.remove();
 });
 
+test("a primary reader returning a thenable waits for layout before update and destination", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  workspace.append(view);
+  document.body.append(workspace);
+
+  const layoutReady = Promise.withResolvers();
+  const events = [];
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAt: () => null,
+    prepareNavigationStep: () => null,
+  });
+  const unregister = router.register(
+    workspace,
+    () => {
+      events.push("reveal");
+      return {
+        then: (onFulfilled, onRejected) =>
+          layoutReady.promise.then(onFulfilled, onRejected),
+      };
+    },
+    {
+      update: () => {
+        events.push("update");
+        return Promise.resolve();
+      },
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  );
+
+  const opening = router.openPageThread(thread.id, { focus: false });
+  await afterTask();
+  assert.deepEqual(events, ["reveal"]);
+  layoutReady.resolve();
+  assert.equal(await opening, view);
+  assert.deepEqual(events, ["reveal", "update"]);
+  unregister();
+  workspace.remove();
+});
+
 test("showing a widget's held readings reaches only the ones it still owns", async () => {
   const { HeldReading, showHeldReadings } =
     await import("/runtime/records/thread/held-news.js");

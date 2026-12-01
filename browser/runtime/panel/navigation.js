@@ -68,12 +68,8 @@ import {
   closestAcross,
 } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { announce, notice } from "../transport/notifications.js";
-import {
-  beginWalk,
-  listWalkPosition,
-  walkPositionLabel,
-} from "../records/walk-position.js";
+import { notice } from "../transport/notifications.js";
+import { listWalkPosition } from "../records/walk-position.js";
 
 /** @typedef {import("../records/thread/placement.js").PlacedAt} PlacedAt
  * @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
@@ -188,13 +184,6 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
       qualifier,
     });
   };
-  /** @param {string} target */
-  const reportPosition = (target) => {
-    announce(
-      beginWalk("thread", noun, position) ??
-        walkPositionLabel(noun, keys.indexOf(target) + 1, keys.length, qualifier),
-    );
-  };
   return stepWalk({
     walk: "thread",
     keys: THREAD_WALK_KEYS,
@@ -218,13 +207,16 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
       drafts.has(next)
         ? showDraft(next)
         : arriveAtThread(next, destinations, retainUserIntent()),
-    onLanded: (next, closeLeft) => {
+    position: {
+      noun,
+      read: position,
+      qualifier,
+    },
+    onLanded: (closeLeft) => {
       // Every comment box stepped off or through goes, as the last thread's view does
       // when the walk opens another (records/thread/destination.js).
       for (const context of closeLeft) closeDraft(context);
-      reportPosition(next);
     },
-    onStay: reportPosition,
   });
 }
 

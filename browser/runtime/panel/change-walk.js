@@ -45,8 +45,8 @@ import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { announce, notice } from "../transport/notifications.js";
-import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { notice } from "../transport/notifications.js";
+import { listWalkPosition } from "../records/walk-position.js";
 
 /** @typedef {import("../features/version.js").Change} Change */
 // Where a change stands in the page's order.
@@ -69,12 +69,15 @@ const currentChange = (list, origin = currentLocationOrigin()) =>
 // "Change 1 of 5 since v2". The changes are the comparison's (`about`), which the
 // panel's field says while it stands, "5 changes since v2" (floating-panel.js,
 // `standing`), so the field says the walk's place alone, "1 of 5".
+const changeQualifier = () => {
+  const base = comparisonBase();
+  return base ? `since ${base.name}` : "";
+};
 const position = () => {
   const list = comparisonChanges();
-  const base = comparisonBase();
   return listWalkPosition(list, currentChange(list), {
     identity: landing,
-    qualifier: base ? `since ${base.name}` : "",
+    qualifier: changeQualifier(),
   });
 };
 
@@ -83,10 +86,6 @@ const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
 /** @param {import("../dom/keyboard/bindings.js").Step} dir */
 function step(dir) {
   const list = comparisonChanges();
-  const report = () => {
-    const said = beginWalk("change", "Change", position, { about: "comparison" });
-    if (said) announce(said);
-  };
   void stepWalk({
     walk: "change",
     keys: CHANGE_WALK_KEYS,
@@ -107,8 +106,12 @@ function step(dir) {
       focusDestination(landing(change), "move");
       return true;
     },
-    onLanded: report,
-    onStay: report,
+    position: {
+      noun: "Change",
+      read: position,
+      about: "comparison",
+      qualifier: changeQualifier(),
+    },
   });
 }
 

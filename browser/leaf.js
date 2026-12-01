@@ -522,7 +522,6 @@ async function boot() {
     threadPlace: (id) => app.threadDestinations.threadPlace(id),
     prepareNavigationStep: anchorTravel.prepareNavigationStep,
     arrive: anchorTravel.arrive,
-    announce,
   });
   createChangeWalk();
   const commandHints = createCommandHints({

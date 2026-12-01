@@ -111,12 +111,8 @@ import { userChoice } from "../state/storage.js";
 import { kept, keptEach } from "../state/kept.js";
 import { agentName } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import {
-  beginWalk,
-  listWalkPosition,
-  walkPositionLabel,
-} from "../records/walk-position.js";
-import { notice } from "../transport/notifications.js";
+import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { announce, notice } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 
 /** @typedef {import("../state/queue-api.js").CurrentQueueItem} QueueItem
@@ -219,7 +215,6 @@ const givesUser = (step) =>
  * arriveAtThread: ReturnType<typeof import("./navigation.js").createNavigation>["arriveAtThread"],
  * threadPlace: (id: string) => Element | null,
  * prepareNavigationStep: Travel["prepareNavigationStep"], arrive: Travel["arrive"],
- * announce: typeof import("../transport/notifications.js").announce,
  * }} dependencies */
 export function createQueueWalk({
   arriveAtRecord,
@@ -227,7 +222,6 @@ export function createQueueWalk({
   threadPlace,
   prepareNavigationStep,
   arrive,
-  announce,
 }) {
   // The element a stop stands at on the page, if it has one.
   /** @param {Stop} stop */
@@ -578,18 +572,6 @@ export function createQueueWalk({
   function walk(dir, region = null, explicitOrigin) {
     const list = stopsOf(region);
     if (!list.length) return Promise.resolve(false);
-    /** @param {PlacedStop} stop */
-    const reportPosition = (stop) => {
-      announce(
-        beginWalk("queue", null, () => position(region)) ??
-          walkPositionLabel(
-            null,
-            list.indexOf(stop) + 1,
-            list.length,
-            qualifier(region, list),
-          ),
-      );
-    };
     return stepWalk({
       walk: "queue",
       keys: region === null ? QUEUE_WALK_KEYS : [],
@@ -607,8 +589,11 @@ export function createQueueWalk({
         return { current, next, stay };
       },
       arrive: arriveAt,
-      onLanded: reportPosition,
-      onStay: reportPosition,
+      position: {
+        noun: null,
+        read: () => position(region),
+        qualifier: qualifier(region, list),
+      },
     });
   }
 

@@ -46,6 +46,12 @@ const runtimePrimitives = [
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",
+  "dom/focus-holds.js",
+  "dom/focus-layers.js",
+  "dom/focus-location.js",
+  "dom/focus-paint.js",
+  "dom/focus-targets.js",
+  "dom/press.js",
   "dom/control-selectors.js",
   "base/inputs.js",
   "base/document-inputs.js",
@@ -1965,7 +1971,7 @@ export default [
         "error",
         {
           // The owner of every focus event.
-          "browser/runtime/dom/focus.js": ["focus", "focusin", "focusout"],
+          "browser/runtime/dom/focus-location.js": ["focus", "focusin", "focusout"],
           // Records the raw events of a session for the interaction log, the one
           // exception that is not one element's or one subtree's own question: it is a
           // recorder of events, and does not read the current location from them.
@@ -1986,7 +1992,7 @@ export default [
         "error",
         [
           // The one placement, and the one handing on an arrival in progress.
-          "browser/runtime/dom/focus.js",
+          "browser/runtime/dom/focus-location.js",
           // The text field's own `focus()`, which the placement calls, hands on to the
           // editor its shadow tree holds.
           "browser/runtime/annotations/composing/text-field.js",
@@ -2030,14 +2036,14 @@ export default [
         "error",
         [
           // The owner of the hand-back and the let-go.
-          "browser/runtime/dom/focus.js",
+          "browser/runtime/dom/focus-layers.js",
         ],
       ],
       "architecture/current-location-reads": [
         "error",
         [
           // The one reading of the user’s current location.
-          "browser/runtime/dom/focus.js",
+          "browser/runtime/dom/focus-targets.js",
           // The editor asks whether its own content holds focus inside the closed
           // root it renders in, which dom/focus.js, reading through open roots, cannot see.
           "browser/runtime/annotations/editor-view.js",

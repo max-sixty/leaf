@@ -31,6 +31,7 @@
    page-wide answer. */
 
 import { capitalized } from "../../lib/words.js";
+import { objectIds } from "../../base/ids.js";
 import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
@@ -280,12 +281,14 @@ export function createObligationView({
   // answer is the widget's, recorded as a press there would be.
   // Null while the obligation's source has no node, as in a thread turn not yet drawn; the
   // caller then offers the arrival instead.
+  const choiceControlId = objectIds();
   function choicesOf(item: Obligation) {
     const owner = obligationSource(item);
     if (!owner) return null;
     return actionsFor(owner).map(
       ({ id, label, description, recommended, commits, control }) =>
         Object.freeze({
+          key: `${commits ? "commit" : "answer"}:${choiceControlId(control)}`,
           id,
           label,
           description,

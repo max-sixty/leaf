@@ -287,7 +287,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | A number that names an object in a key built of strings, the same at every ask                        | `base/ids.js` `objectIds`                                                              |
 | Threads, workflow, attention, obligations, and whether they are answered                              | the server's state, with this tab's gestures' word, under "One writer for each fact"   |
 | What the floating panel's empty field says, for how long, and what its end offers                     | `panel/field-readings.js` `FIELD_READINGS`, `readField`                                |
-| Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voiced`                                      |
+| Who says a word a seat shows about the work, and the face it says it in                               | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                 |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                    | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
 | The word for an element's kind, a widget's own word for it included                                   | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index          | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |

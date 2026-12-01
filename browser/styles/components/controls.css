@@ -255,7 +255,7 @@
 :where(:host .lf-ui *)::after {
   box-sizing: border-box;
 }
-/* Every Leaf icon (icons.js) is drawn the same way, whatever class its caller places it
+/* Every Leaf icon (icon-paths.js) is drawn the same way, whatever class its caller places it
    by: a round-capped stroke in the text's colour, unfilled, so no caller's class can
    leave one drawn as the browser's default black fill. */
 svg[data-lf-icon] {
@@ -1749,7 +1749,7 @@ wa-copy-button.lf-icon-action {
    it to the toolbars' marks as well, over 26px with a quiet wash under the pointer, a
    second look for the same kind of press. A seat gives
    its marks only a place and a ground: a corner mark a patch of its own, a toolbar's
-   marks the toolbar. The icon says the meaning (icons.js): `subtract` folds, `cross`
+   marks the toolbar. The icon says the meaning (icon-paths.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
    words beside it either way. The reach is the aim floor on both axes (surfaces.css).

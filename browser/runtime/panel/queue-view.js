@@ -1,0 +1,705 @@
+/* Compiled from queue-view.ts by build/typescript.mjs; edit that file. */ /* On Me and On <agent>, the floating panel's queue views (`panel/floating-panel.js`):
+   On Me's open obligation cards grouped by place, kind or plan with Done folded at the
+   foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
+   Summary mode.
+
+   One Effect UI component (`QueueView`) mounted directly inside `FloatingPanelView`
+   (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
+   in `floating-panel.js`'s signal effect (including pre-computed relative ages so clock
+   ticks stay subscribed and folded Done groups skip row derivation). Asked-message
+   `.lf-fp-asked.lf-fp-outlet` divs stay empty of drawn children so Leaf's reader
+   (`nominateAsked`) can mount `MessageAlone` roots into them without Effect UI clearing
+   them on redraw. */
+
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
+import { capitalized } from "../lib/words.js";
+import { threadHeadingNodes } from "../records/thread/messages.js";
+import {
+  AgeProps,
+  BandedGroups,
+  iconSvg,
+  PanelAge,
+  VoiceWord,
+} from "./panel-helpers.js";
+
+const PlanFace = Schema.Literals([
+  "waiting",
+  "running",
+  "done",
+  "blocked",
+  "failed",
+  "dropped",
+]);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const PlanStepSchema                              = Schema.Struct({
+  key: Schema.String,
+  face: PlanFace,
+  word: Schema.String,
+  mark: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  onUser: Schema.Boolean,
+  runningAge: Schema.NullOr(AgeProps),
+  runningText: Schema.NullOr(Schema.String),
+  detail: Schema.NullOr(Schema.Array(VoiceWord)),
+  steps: Schema.Array(
+    Schema.suspend(()                              => PlanStepSchema),
+  ),
+});
+
+const PlanCardProps = Schema.Struct({
+  key: Schema.String,
+  item: Schema.Boolean,
+  title: Schema.String,
+  done: Schema.Number,
+  total: Schema.Number,
+  steps: Schema.Array(PlanStepSchema),
+});
+
+
+const WorkSummaryProps = Schema.Struct({
+  inHandCount: Schema.Number,
+  longest: Schema.NullOr(AgeProps),
+  owed: Schema.String,
+  now: Schema.NullOr(VoiceWord),
+  progress: Schema.NullOr(
+    Schema.Struct({
+      done: Schema.Number,
+      total: Schema.Number,
+    }),
+  ),
+  lastDone: Schema.NullOr(
+    Schema.Struct({
+      title: Schema.String,
+      ended: Schema.NullOr(AgeProps),
+    }),
+  ),
+});
+
+
+const ItemHeadingProps = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("text"),
+    text: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread"),
+    pending: Schema.Boolean,
+    name: Schema.String,
+  }),
+]);
+
+
+const MessageOutletProps = Schema.Struct({
+  threadKey: Schema.String,
+  messageKey: Schema.String,
+});
+
+const CarriedItemProps = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("outlet"),
+    threadKey: Schema.String,
+    messageKey: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("prompt"),
+    text: Schema.String,
+  }),
+]);
+
+const ChoiceOptionProps = Schema.Struct({
+  key: Schema.String,
+  label: Schema.String,
+  chosen: Schema.Boolean,
+  commits: Schema.Boolean,
+  recommended: Schema.Boolean,
+  description: Schema.NullOr(Schema.String),
+});
+
+const ItemAnswersProps = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({
+    kind: Schema.Literal("ending"),
+    outcome: Schema.Array(VoiceWord),
+    ended: Schema.NullOr(AgeProps),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("answered"),
+    ending: Schema.Array(VoiceWord),
+    canUndo: Schema.Boolean,
+    waitingThreadKey: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("choices"),
+    choices: Schema.Array(ChoiceOptionProps),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reply"),
+    threadKey: Schema.String,
+  }),
+]);
+
+const LineEndProps = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({
+    kind: Schema.Literal("words"),
+    words: Schema.Array(VoiceWord),
+    age: Schema.NullOr(AgeProps),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("where"),
+    text: Schema.String,
+  }),
+]);
+
+const QueueListKind = Schema.Literals(["you", "agent", "done"]);
+
+const QueueItemProps = Schema.Struct({
+  key: Schema.String,
+  list: QueueListKind,
+  card: Schema.Boolean,
+  opened: Schema.Boolean,
+  obligationId: Schema.NullOr(Schema.String),
+  walked: Schema.Boolean,
+  seatHeight: Schema.NullOr(Schema.Number),
+  where: Schema.String,
+  kind: Schema.String,
+  heading: ItemHeadingProps,
+  name: ItemHeadingProps,
+  title: Schema.String,
+  prompt: Schema.String,
+  message: Schema.NullOr(MessageOutletProps),
+  carried: Schema.Array(CarriedItemProps),
+  canShow: Schema.Boolean,
+  answered: Schema.Boolean,
+  answers: ItemAnswersProps,
+  discussThreadKey: Schema.NullOr(Schema.String),
+  end: LineEndProps,
+  runningLine: Schema.NullOr(VoiceWord),
+  previewAt: Schema.NullOr(Schema.String),
+});
+
+
+const QueueGroupProps = Schema.Struct({
+  key: Schema.String,
+  title: Schema.String,
+  items: Schema.Array(QueueItemProps),
+  count: Schema.Number,
+  folds: Schema.Boolean,
+  open: Schema.Boolean,
+});
+
+
+export const QueueViewProps = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("summary"),
+    summary: WorkSummaryProps,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("list"),
+    plans: Schema.Array(PlanCardProps),
+    empty: Schema.NullOr(Schema.String),
+    groups: Schema.Array(QueueGroupProps),
+  }),
+]);
+
+
+const QueueViewMessage = UiSchema.TaggedEnum({
+  PressedPlanOnMe: {},
+  ToggledGroup: { key: Schema.String },
+  ToggledItem: { key: Schema.String },
+  PressedDiscuss: { threadKey: Schema.String },
+  PressedShow: { key: Schema.String },
+  PressedUndo: { key: Schema.String },
+  PressedChoice: {
+    key: Schema.String,
+    choiceKey: Schema.String,
+  },
+});
+
+
+
+export const QueueViewEvents = UiSchema.TaggedEnum({
+  PressedPlanOnMe: {},
+  ToggledGroup: { key: Schema.String },
+  ToggledItem: { key: Schema.String },
+  PressedDiscuss: { threadKey: Schema.String },
+  PressedShow: { key: Schema.String },
+  PressedUndo: { key: Schema.String },
+  PressedChoice: {
+    key: Schema.String,
+    choiceKey: Schema.String,
+  },
+});
+
+
+const headingNodes = (
+  h   ,
+  heading                  ,
+)                                 =>
+  heading.kind === "text"
+    ? [heading.text]
+    : threadHeadingNodes(h, {
+        pending: heading.pending,
+        name: heading.name,
+        titled: false,
+      });
+
+const planStepView = (h   , step               )                               =>
+  h.li
+    .key(step.key)
+    .class("lf-fp-plan-step")
+    .attr("data-lf-state", step.face)
+    .children(
+      h.span
+        .class("lf-fp-plan-mark")
+        .attr("role", "img")
+        .attr("aria-label", step.word)
+        .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
+      h.span.class("lf-fp-plan-title").children(step.title),
+      step.onUser
+        ? h.button
+            .attrs(pressAttributes("inline", "lf-fp-plan-tag"))
+            .on("click", QueueViewMessage.PressedPlanOnMe())
+            .children("On Me")
+        : step.runningAge
+          ? PanelAge(h, step.runningAge, { face: "lf-fp-plan-time" })
+          : null,
+      step.runningText !== null
+        ? h.span
+            .class("lf-fp-running")
+            .children(...voicedNodes(h, agentSays(step.runningText)))
+        : step.detail !== null
+          ? h.span.class("lf-fp-plan-detail").children(...voicedNodes(h, step.detail))
+          : null,
+      step.steps.length
+        ? h.ol
+            .class("lf-fp-plan-steps")
+            .children(...step.steps.map((child) => planStepView(h, child)))
+        : null,
+    );
+
+const planCardView = (h   , goal               ) =>
+  goal.item
+    ? h.section
+        .key(goal.key)
+        .class("lf-fp-plan")
+        .children(
+          h.ol
+            .class("lf-fp-plan-steps")
+            .children(...goal.steps.map((step) => planStepView(h, step))),
+        )
+    : h.section
+        .key(goal.key)
+        .class("lf-fp-plan")
+        .children(
+          h.h3
+            .class("lf-fp-plan-goal")
+            .children(
+              h.span.children(goal.title),
+              h.span
+                .class("lf-fp-plan-count")
+                .children(`${goal.done} of ${goal.total}`),
+            ),
+          h.ol
+            .class("lf-fp-plan-steps")
+            .children(...goal.steps.map((step) => planStepView(h, step))),
+        );
+
+const workSummaryView = (h   , summary                  ) => {
+  const first                                 = summary.inHandCount
+    ? [
+        ...voicedNodes(
+          h,
+          leafSays(
+            `Working on ${summary.inHandCount}${summary.longest ? ", the longest for " : ""}`,
+          ),
+        ),
+        ...(summary.longest ? [PanelAge(h, summary.longest, { spoken: true })] : []),
+        ...voicedNodes(h, leafSays(summary.owed ? `; ${summary.owed}.` : ".")),
+      ]
+    : voicedNodes(
+        h,
+        leafSays(
+          summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
+        ),
+      );
+  return h.div
+    .class("lf-fp-work-summary")
+    .children(
+      h.p.children(
+        ...first,
+        ...(summary.now
+          ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
+          : []),
+      ),
+      summary.progress
+        ? h.p.children(
+            ...voicedNodes(
+              h,
+              leafSays(
+                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
+              ),
+            ),
+          )
+        : null,
+      summary.lastDone
+        ? h.p.children(
+            ...voicedNodes(h, [
+              leafSays("Last done: "),
+              agentSays(summary.lastDone.title),
+            ]),
+            ...(summary.lastDone.ended
+              ? [
+                  ...voicedNodes(h, leafSays(", ")),
+                  PanelAge(h, summary.lastDone.ended, { spoken: true }),
+                ]
+              : []),
+            ...voicedNodes(h, leafSays(".")),
+          )
+        : null,
+    );
+};
+
+const showButton = (h   , key        ) =>
+  actionPress(h, "symbol", "lf-fp-show", undefined, { action: "show" })
+    .key("show")
+    .on("click", QueueViewMessage.PressedShow({ key }));
+
+const discussButton = (h   , threadKey        ) =>
+  h.button
+    .key("discuss")
+    .attrs(pressAttributes("word", "lf-fp-discuss"))
+    .on("click", QueueViewMessage.PressedDiscuss({ threadKey }))
+    .children("Discuss");
+
+const answersNodes = (h   , item                )                                 => {
+  const { answers } = item;
+  if (answers.kind === "none") return [];
+  if (answers.kind === "ending")
+    return [
+      h.span
+        .key("said")
+        .class("lf-fp-said")
+        .children(
+          ...voicedNodes(h, answers.outcome),
+          ...(answers.ended ? [" ", PanelAge(h, answers.ended, { face: null })] : []),
+        ),
+    ];
+  if (answers.kind === "answered")
+    return [
+      h.span
+        .key("said")
+        .class("lf-fp-said")
+        .children(...voicedNodes(h, answers.ending)),
+      ...(answers.canUndo
+        ? [
+            actionPress(h, "symbol", "", undefined, { action: "undo" })
+              .key("undo")
+              .on("click", QueueViewMessage.PressedUndo({ key: item.key })),
+          ]
+        : []),
+      ...(answers.waitingThreadKey
+        ? [
+            h.button
+              .key("reply")
+              .attrs(pressAttributes("word", "lf-fp-reply"))
+              .on(
+                "click",
+                QueueViewMessage.PressedDiscuss({
+                  threadKey: answers.waitingThreadKey,
+                }),
+              )
+              .children("Reply"),
+          ]
+        : []),
+    ];
+  if (answers.kind === "choices") {
+    const obligationKey = item.obligationId ?? item.key;
+    return answers.choices.map((choice) => {
+      if (choice.commits)
+        return h.button
+          .key(choice.key)
+          .attrs(pressAttributes("commit", "lf-fp-commit"))
+          .attr("aria-pressed", choice.chosen ? "true" : "false")
+          .prop(
+            "lfPreview",
+            choice.description ? () => ({ detail: [choice.description] }) : null,
+          )
+          .on(
+            "click",
+            QueueViewMessage.PressedChoice({
+              key: obligationKey,
+              choiceKey: choice.key,
+            }),
+          )
+          .children(capitalized(choice.label));
+      const told = Boolean(choice.description || choice.recommended);
+      return h.button
+        .key(choice.key)
+        .attrs(pressAttributes("answer", "lf-fp-answer"))
+        .attr("data-lf-told", told ? "" : undefined)
+        .attr("aria-pressed", choice.chosen ? "true" : "false")
+        .on(
+          "click",
+          QueueViewMessage.PressedChoice({
+            key: obligationKey,
+            choiceKey: choice.key,
+          }),
+        )
+        .children(
+          ...(told
+            ? [
+                h.span.class("lf-fp-choice-name").children(capitalized(choice.label)),
+                ...(choice.recommended
+                  ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
+                  : []),
+                ...(choice.description
+                  ? [
+                      h.span
+                        .class("lf-fp-choice-says")
+                        .prop("lfPreview", () => ({ name: choice.description }))
+                        .children(choice.description),
+                    ]
+                  : []),
+              ]
+            : [capitalized(choice.label)]),
+        );
+    });
+  }
+  return [
+    h.button
+      .key("reply")
+      .attrs(pressAttributes("word", "lf-fp-reply"))
+      .on("click", QueueViewMessage.PressedDiscuss({ threadKey: answers.threadKey }))
+      .children("Reply"),
+  ];
+};
+
+const queueItemView = (h   , item                ) => {
+  const answers = answersNodes(h, item);
+  const discuss = item.discussThreadKey
+    ? discussButton(h, item.discussThreadKey)
+    : null;
+  const show = item.canShow ? showButton(h, item.key) : null;
+  if (item.card) {
+    const parts                                 = [];
+    if (item.where)
+      parts.push(
+        h.p.key("place").class("lf-fp-on-place lf-rows-head").children(item.where),
+      );
+    if (item.message) {
+      if (item.title)
+        parts.push(
+          h.h3
+            .key("title")
+            .class("lf-fp-on-title")
+            .children(...headingNodes(h, item.heading)),
+        );
+      parts.push(
+        h.div
+          .key(`outlet:${item.message.threadKey}:${item.message.messageKey}`)
+          .class("lf-fp-asked lf-fp-outlet")
+          .attr("data-lf-thread", item.message.threadKey)
+          .attr("data-lf-message", item.message.messageKey),
+      );
+    } else if (item.prompt) {
+      parts.push(
+        h.h3
+          .key("title")
+          .class("lf-fp-on-title")
+          .children(...headingNodes(h, item.heading)),
+        h.p.key("prompt").class("lf-fp-prompt").children(item.prompt),
+      );
+    } else {
+      parts.push(
+        h.p
+          .key("prompt")
+          .class("lf-fp-prompt")
+          .children(...headingNodes(h, item.heading)),
+      );
+    }
+    const [first = null, ...rest] = parts;
+    return h.section
+      .key(item.key)
+      .class("lf-fp-on-item")
+      .attr("data-lf-card", "")
+      .attr("data-lf-list", item.list)
+      .attr("data-lf-key", item.key)
+      .attr("data-lf-obligation-id", item.obligationId ?? undefined)
+      .attr("data-lf-walked", item.walked ? "" : undefined)
+      .attr(
+        "style",
+        item.seatHeight !== null ? `min-height: ${item.seatHeight}px` : undefined,
+      )
+      .children(
+        h.div.key("head").class("lf-fp-on-head").children(first, show),
+        ...rest,
+        ...item.carried.map((carried, index) =>
+          carried.kind === "outlet"
+            ? h.div
+                .key(`carried:${carried.threadKey}:${carried.messageKey}`)
+                .class("lf-fp-asked lf-fp-outlet")
+                .attr("data-lf-carried", "")
+                .attr("data-lf-thread", carried.threadKey)
+                .attr("data-lf-message", carried.messageKey)
+            : h.p
+                .key(`carried-prompt:${index}`)
+                .class("lf-fp-prompt")
+                .children(carried.text),
+        ),
+        h.div
+          .key("answers")
+          .class("lf-fp-answers")
+          .children(...answers, discuss),
+      );
+  }
+  const end =
+    item.end.kind === "words"
+      ? h.span
+          .class("lf-fp-value")
+          .children(
+            ...voicedNodes(h, item.end.words),
+            ...(item.end.age ? [" ", PanelAge(h, item.end.age)] : []),
+          )
+      : item.end.kind === "where"
+        ? h.span.class("lf-fp-value").children(item.end.text)
+        : null;
+  const carded =
+    item.opened &&
+    Boolean(item.message || item.prompt || answers.length || discuss || show);
+  const previewAt = item.previewAt;
+  const previewWords = item.end.kind === "words" ? item.end.words : null;
+  const linePreview =
+    previewAt && previewWords
+      ? () => ({
+          name:
+            item.name.kind === "text"
+              ? item.name.text
+              : (ph               ) =>
+                  threadHeadingNodes(ph, {
+                    pending: item.name.kind === "thread" ? item.name.pending : false,
+                    name: item.name.kind === "thread" ? item.name.name : "",
+                    titled: false,
+                  }),
+          detail: [[...previewWords, ` ${previewAt}`]],
+        })
+      : null;
+  return h.section
+    .key(item.key)
+    .class("lf-fp-on-item")
+    .attr("data-lf-list", item.list)
+    .attr("data-lf-key", item.key)
+    .attr("data-lf-obligation-id", item.obligationId ?? undefined)
+    .attr("data-lf-open", item.opened ? "" : undefined)
+    .attr("data-lf-walked", item.walked ? "" : undefined)
+    .attr(
+      "style",
+      item.opened && item.seatHeight !== null
+        ? `min-height: ${item.seatHeight}px`
+        : undefined,
+    )
+    .children(
+      h.button
+        .key("line")
+        .attrs(pressAttributes("row", "lf-fp-item lf-fp-on-line"))
+        .attr("aria-expanded", item.opened ? "true" : "false")
+        .attr(
+          "data-lf-resolved",
+          !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
+        )
+        .prop("lfPreview", linePreview)
+        .on("click", QueueViewMessage.ToggledItem({ key: item.key }))
+        .children(
+          h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
+          h.span
+            .class("lf-fp-on-says lf-row-main")
+            .children(
+              h.span.class("lf-fp-label").children(...headingNodes(h, item.name)),
+              end,
+            ),
+          item.runningLine
+            ? h.span
+                .class("lf-fp-running")
+                .children(...voicedNodes(h, item.runningLine))
+            : null,
+        ),
+      carded
+        ? h.div
+            .key("body")
+            .class("lf-fp-on-body")
+            .children(
+              item.message
+                ? h.div
+                    .key(`outlet:${item.message.threadKey}:${item.message.messageKey}`)
+                    .class("lf-fp-asked lf-fp-outlet")
+                    .attr("data-lf-thread", item.message.threadKey)
+                    .attr("data-lf-message", item.message.messageKey)
+                : item.prompt
+                  ? h.p.key("prompt").class("lf-fp-prompt").children(item.prompt)
+                  : null,
+              h.div
+                .key("answers")
+                .class("lf-fp-answers")
+                .children(...answers, discuss, show),
+            )
+        : null,
+    );
+};
+
+export const QueueView = Html.component({
+  name: "QueueView",
+  props: QueueViewProps,
+  model: Schema.Struct({}),
+  message: QueueViewMessage,
+  events: QueueViewEvents,
+}).make({
+  init: () => ({}),
+  update: {
+    PressedPlanOnMe: ($) => $.emit(QueueViewEvents.PressedPlanOnMe()),
+    ToggledGroup: ($, { key }) => $.emit(QueueViewEvents.ToggledGroup({ key })),
+    ToggledItem: ($, { key }) => $.emit(QueueViewEvents.ToggledItem({ key })),
+    PressedDiscuss: ($, { threadKey }) =>
+      $.emit(QueueViewEvents.PressedDiscuss({ threadKey })),
+    PressedShow: ($, { key }) => $.emit(QueueViewEvents.PressedShow({ key })),
+    PressedUndo: ($, { key }) => $.emit(QueueViewEvents.PressedUndo({ key })),
+    PressedChoice: ($, { key, choiceKey }) =>
+      $.emit(QueueViewEvents.PressedChoice({ key, choiceKey })),
+  },
+  view: (h) => {
+    if (h.props.kind === "summary") return workSummaryView(h, h.props.summary);
+    const { plans, empty, groups } = h.props;
+    return h.div
+      .key("queue")
+      .class("lf-fp-queue")
+      .children(
+        ...plans.map((goal) => planCardView(h, goal)),
+        ...(empty ? [h.p.key("empty").class("lf-rows-empty").children(empty)] : []),
+        h.div
+          .key("list")
+          .class("lf-fp-on-list lf-rows")
+          .children(
+            ...BandedGroups(
+              h,
+              groups,
+              (item) => queueItemView(h, item),
+              (key) => QueueViewMessage.ToggledGroup({ key }),
+            ),
+          ),
+      );
+  },
+});

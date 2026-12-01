@@ -2300,18 +2300,16 @@ def test_every_press_is_built_by_role():
             if not press["built"]:
                 where = Path(module).relative_to(ROOT)
                 unbuilt.append(f"{where}:{press['line']}: {press['site']}")
-    assert reached - {None} == {
-        "template",
+    assert {
         "made",
         "copy control",
         "view",
-        "role in its tag",
         "role as it is made",
         "role in its options",
         "trigger in its options",
         "role in its view",
         "selectable",
-    }, f"the reading missed a kind of press: {reached}"
+    } <= (reached - {None}), f"the reading missed a kind of press: {reached}"
     assert not unbuilt, (
         "these presses draw a face of their own:\n"
         + "\n".join(unbuilt)
@@ -2336,6 +2334,7 @@ def test_the_press_reading_refuses_an_undressed_view_button(tmp_path):
         "const bare = h.button.class('lf-raw').children('Go');\n"
         "const bareRole = h.div.attr('role', 'button').children('Go');\n"
         "const mouse = event.button === 0;\n"
+        "const lit = html`<button ${offeredAction('word', 'lf-go')}>Go</button>`;\n"
     )
     found = json.loads(js_facts("presses", [sample]))[str(sample)]
     assert [(p["line"], p["kind"], p["built"]) for p in found] == [
@@ -2345,6 +2344,7 @@ def test_the_press_reading_refuses_an_undressed_view_button(tmp_path):
         (4, "view", "role in its view"),
         (5, "view", None),
         (6, "view", None),
+        (8, "template", "role in its tag"),
     ]
 
 

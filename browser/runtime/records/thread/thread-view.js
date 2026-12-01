@@ -72,25 +72,15 @@ const SettlementProps = Schema.Struct({
 });
 
 
-export const ThreadSettlement = Html.component({
-  name: "ThreadSettlement",
-  props: SettlementProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => {
-    const { reopen, label, keys } = h.props;
-    return actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
-      action: reopen ? "reopen" : "resolve",
-    })
-      .attr("data-lf-carry", "settlement")
-      .attr("data-lf-disc", "")
-      .attr("data-lf-tone", reopen ? "positive" : "ink")
-      .onMount(DeclareKeys({ declared: keys }));
-  },
-});
+const settlementView = (h   , { reopen, label, keys }                 ) =>
+  actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
+    action: reopen ? "reopen" : "resolve",
+  })
+    .key("settlement")
+    .attr("data-lf-carry", "settlement")
+    .attr("data-lf-disc", "")
+    .attr("data-lf-tone", reopen ? "positive" : "ink")
+    .onMount(DeclareKeys({ declared: keys }));
 
 // ---------------------------------------------------------------------------
 // Next unread
@@ -98,30 +88,14 @@ export const ThreadSettlement = Html.component({
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
 // unoffered once no reply is left unread, so reading moves nothing beside it.
-const NextUnreadMessage = UiSchema.TaggedEnum({ ClickedNextUnread: {} });
-const NextUnreadEvent = UiSchema.TaggedEnum({ RequestedFirstUnread: {} });
-
-export const NextUnread = Html.component({
-  name: "NextUnread",
-  props: Schema.Struct({ left: Schema.Boolean }),
-  model: Schema.Struct({}),
-  message: NextUnreadMessage,
-  events: NextUnreadEvent,
-}).make({
-  init: () => ({}),
-  update: {
-    ClickedNextUnread: ($) => $.emit(NextUnreadEvent.RequestedFirstUnread()),
-  },
-  view: (h) => {
-    const { left } = h.props;
-    return h.button
-      .attrs(pressAttributes("inline", "lf-next-unread"))
-      .attr("disabled", left ? undefined : "")
-      .attr("data-lf-unoffered", left ? undefined : "")
-      .on("click", NextUnreadMessage.ClickedNextUnread())
-      .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
-  },
-});
+const nextUnreadView = (h   , left         ) =>
+  h.button
+    .key("unread")
+    .attrs(pressAttributes("inline", "lf-next-unread"))
+    .attr("disabled", left ? undefined : "")
+    .attr("data-lf-unoffered", left ? undefined : "")
+    .on("click", ThreadCardMessage.ClickedNextUnread())
+    .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
 
 // ---------------------------------------------------------------------------
 // The thread's view
@@ -190,7 +164,7 @@ const ThreadCardProps = Schema.Struct({
 // What the thread's messages tell their owner (transcript.js), passed on as it is.
 const ThreadCardMessage = UiSchema.TaggedEnum({
   EmittedTranscript: { event: ThreadMessagesEvent },
-  RequestedFirstUnreadNextUnread: {},
+  ClickedNextUnread: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
@@ -370,8 +344,7 @@ export const ThreadCardView = Html.component({
   update: {
     EmittedTranscript: ($, { event }) =>
       $.emit(ThreadCardEvent.EmittedTranscript({ event })),
-    RequestedFirstUnreadNextUnread: ($) =>
-      $.emit(ThreadCardEvent.RequestedFirstUnread()),
+    ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
@@ -383,9 +356,7 @@ export const ThreadCardView = Html.component({
       onEmit: (event) => ThreadCardMessage.EmittedTranscript({ event }),
     });
     const { news, settlement, line } = props;
-    const settle = settlement
-      ? ThreadSettlement(h, { key: "settlement", props: settlement })
-      : null;
+    const settle = settlement ? settlementView(h, settlement) : null;
     const body = [
       props.scrolls ? jump(h, "start") : null,
       quoteView(h, props, model),
@@ -434,16 +405,7 @@ export const ThreadCardView = Html.component({
                           },
                         })
                       : null,
-                    props.unread
-                      ? NextUnread(h, {
-                          key: "unread",
-                          props: props.unread,
-                          onEmit: {
-                            RequestedFirstUnread: () =>
-                              ThreadCardMessage.RequestedFirstUnreadNextUnread(),
-                          },
-                        })
-                      : null,
+                    props.unread ? nextUnreadView(h, props.unread.left) : null,
                     h.span
                       .key("between")
                       .class("lf-thread-line-part")

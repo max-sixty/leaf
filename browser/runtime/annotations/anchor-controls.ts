@@ -8,13 +8,10 @@
  * picker (`s`). A failed thread presentation withdraws visual proxies until a valid
  * reading replaces them. Commands enter only through the constructor.
  *
- * Each group's holder is this module's node, which the shelf places, and one Effect UI
- * component (`VisualActions`) draws the group's proxies into it for as long as the
- * group stands (readings/effect-root.ts, `mountChrome`). This module is its owner: it
- * gives the component the group's targets as a prop and hears a press on one from its
- * events.
+ * Each group's holder is this module's node, which the shelf places, and its proxies
+ * are reconciled synchronously in place by target key so a target whose label changes
+ * keeps its button and focus.
  */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { fragmentId } from "../base/anchor-coordinate.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabel } from "../readings/addressable-names.js";
@@ -46,11 +43,11 @@ import {
   targetParts,
   targetSegments,
 } from "../readings/resolved-target.js";
-import { offer, pressAttributes } from "../lib/controls.js";
+import { offer, offerAction } from "../lib/controls.js";
+import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
-import { mountChrome } from "../readings/effect-root.js";
 import type { Anchor } from "../../types/domain.js";
 import type { createAnchorPlacement } from "./anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
@@ -64,58 +61,6 @@ const missingReference = (id: string | null) => `§ ${id} isn't in the version s
 
 type VisualAction = { anchor: Anchor; label: string; key: string };
 type VisualActionControl = HTMLButtonElement & { lfAnchor: Anchor };
-
-// A group's proxies: a press for each target, in the plan's order and keyed by what it
-// stands for, so a plan that keeps a target keeps its press, and the focus on it. Each
-// press carries its anchor (`lfAnchor`), which readers find it by
-// (`visualActionAnchor`), and a press on one asks its owner to comment there.
-// An anchor comes from the plan, which no one decodes, so its Schema checks its shape.
-const AnchorSchema = Schema.declare<Anchor>(
-  (value): value is Anchor => typeof value === "object" && value !== null,
-);
-const VisualActionsProps = Schema.Struct({
-  targets: Schema.Array(
-    Schema.Struct({
-      key: Schema.String,
-      label: Schema.String,
-      anchor: AnchorSchema,
-    }),
-  ),
-});
-// A press names the anchor its proxy was drawn with, which stands until the next draw
-// takes the proxy away.
-const VisualActionsMessage = UiSchema.TaggedEnum({
-  PressedProxy: { anchor: AnchorSchema },
-});
-const VisualActionsEvent = UiSchema.TaggedEnum({
-  Pressed: { anchor: AnchorSchema },
-});
-const VisualActions = Html.component({
-  name: "VisualActions",
-  props: VisualActionsProps,
-  model: Schema.Struct({}),
-  message: VisualActionsMessage,
-  events: VisualActionsEvent,
-}).make({
-  init: () => ({}),
-  update: {
-    PressedProxy: ($, { anchor }) => $.emit(VisualActionsEvent.Pressed({ anchor })),
-  },
-  // A view draws one node, so the presses stand in a span of no role, which assistive
-  // technology passes through to the holder's group.
-  view: (h) =>
-    h.span.children(
-      ...h.props.targets.map(({ key, label, anchor }) =>
-        h.button
-          .key(key)
-          .attrs(pressAttributes("proxy", "lf-visual-action"))
-          .attr("tabindex", "-1")
-          .prop("lfAnchor", anchor)
-          .on("click", VisualActionsMessage.PressedProxy({ anchor }))
-          .children(`Respond to ${label}`),
-      ),
-    ),
-});
 
 type AnchorReading = NonNullable<
   ReturnType<ReturnType<typeof createAnchorPlacement>["read"]>
@@ -141,15 +86,11 @@ export function createAnchorControls({
   messageReferenceRoot: Element;
   draftQuote: Element;
 }) {
-  // Each seat's group: the holder its proxies draw in, and their view.
+  // Each seat's group: the holder its proxies draw in, and its keyed proxy buttons.
   const visualActionGroups = new Map<
     Element,
-    { holder: HTMLDivElement; view: ReturnType<typeof mountVisualActions> }
+    { holder: HTMLDivElement; buttons: Map<string, VisualActionControl> }
   >();
-  const mountVisualActions = (holder: Element) =>
-    mountChrome(VisualActions, holder, {
-      onEmit: ({ anchor }: { anchor: Anchor }) => commentOnTarget({ anchor }),
-    });
   const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
   let mounted = false;
   let stopHearing: (() => void) | null = null;
@@ -219,9 +160,8 @@ export function createAnchorControls({
     return targetParts(current)[0] ?? targetElement(current);
   }
 
-  // A group the plan keeps draws its targets in Effect UI's flush, after the shelf has
-  // moved it, so its draw's hold on where the user is (readings/effect-root.js,
-  // `mountChrome`) covers both. A new group draws as it mounts.
+  // Reconciles each group's proxies in place keyed by target, keeping focus on a proxy
+  // whose target survives while its label updates.
   function reconcileVisualActions(groups: Map<Element, VisualAction[]>) {
     const kept = new Set();
     for (const [seat, targets] of groups) {
@@ -232,16 +172,37 @@ export function createAnchorControls({
       if (!group) {
         const holder = offer("div", "lf-visual-actions");
         holder.setAttribute("role", "group");
-        group = { holder, view: mountVisualActions(holder) };
+        group = { holder, buttons: new Map() };
         visualActionGroups.set(seat, group);
       }
-      void group.view.draw({ targets });
+      const nextButtons = new Map<string, VisualActionControl>();
+      const nodes: VisualActionControl[] = [];
+      for (const { key, label, anchor } of targets) {
+        let button = group.buttons.get(key);
+        if (!button) {
+          button = offerAction(
+            "proxy",
+            "lf-visual-action",
+            `Respond to ${label}`,
+          ) as VisualActionControl;
+          button.tabIndex = -1;
+          button.addEventListener("click", () =>
+            commentOnTarget({ anchor: button!.lfAnchor }),
+          );
+        } else {
+          keepsText(button, `Respond to ${label}`);
+        }
+        button.lfAnchor = anchor;
+        nextButtons.set(key, button);
+        nodes.push(button);
+      }
+      group.buttons = nextButtons;
+      setChildren(group.holder, nodes);
       keeps(group.holder, "aria-label", `Responses to ${first.label}`);
       shelve(seat, group.holder, visualActionTarget);
     }
     for (const [seat, group] of visualActionGroups)
       if (!kept.has(seat)) {
-        group.view.close();
         unshelve(seat, group.holder);
         visualActionGroups.delete(seat);
       }

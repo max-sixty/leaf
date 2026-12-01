@@ -63,9 +63,9 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { scrollToPassage } from "../../features/anchor-travel.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
-import type { createAnchorTravel } from "../../features/anchor-travel.js";
 import type { Signal } from "@preact/signals-core";
 import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
@@ -187,7 +187,6 @@ type Match = Segment[];
 type PlacementReading = ReturnType<typeof keyBadgePlacement>;
 type PickerTarget = AimTarget;
 export type TargetPickerOptions = {
-  scrollToPassage: ReturnType<typeof createAnchorTravel>["scrollToPassage"];
   commentOnTarget: (target: PickerTarget) => unknown;
   updateFab: () => unknown;
   readTargets: () => PickerTarget[];
@@ -204,7 +203,6 @@ const WORD = /[\p{L}\p{N}]/u;
 const sentence = (words: string) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,

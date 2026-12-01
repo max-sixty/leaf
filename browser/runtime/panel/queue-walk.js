@@ -117,9 +117,9 @@ import { kept, keptEach } from "../state/kept.js";
 import { agentName } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { prepareNavigationStep } from "../records/history.js";
 import { announce, notice } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
-
 
 
 
@@ -218,10 +218,8 @@ const givesUser = (step          )          =>
 export function createQueueWalk({
   arriveAtRecord,
   arriveAtThread,
-  prepareNavigationStep,
   arrive,
 }
-
 
 
 

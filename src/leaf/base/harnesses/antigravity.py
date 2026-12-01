@@ -396,9 +396,8 @@ def _fetch_antigravity_conversation(session_id: str, endpoint: dict) -> dict | N
         return None
 
 
-# Bounded wait for `agentapi send-message` (loopback RPC) and process-exit drain
-# so short-lived CLI hooks still observe failures without blocking PageTransaction.
-_WAKE_TIMEOUT_S = 10.0
+# Process-exit drain so short-lived CLI hooks still observe loopback RPC failures
+# after releasing `PageTransaction`, bounded by the hook's own budget.
 _WAKE_DRAIN_S = 5.0
 _wake_threads: set = set()
 _wake_drain_registered = False
@@ -426,11 +425,11 @@ def antigravity_send_message(
     Started without awaiting (as `resume_claude_code_job` does): the nudge runs
     under the page's exclusive `events.jsonl` lock, and the turn it wakes takes
     that same lock in its `PreInvocation` hook. When `on_failure` is given, a
-    daemon thread observes the child's exit (bounded by `_WAKE_TIMEOUT_S`) and
-    invokes `on_failure(returncode, stderr_tail)` on non-zero exit or timeout so
-    callers can log the failure and clear `messaged_ending`; an `atexit` drain
-    lets short-lived CLI hooks finish observing the loopback RPC after releasing
-    the page lock."""
+    daemon thread waits for the child's exit (`proc.communicate()`, with no kill
+    timeout so a slow-but-succeeding send is never aborted into a double-wake)
+    and invokes `on_failure(returncode, stderr_tail)` on non-zero exit so callers
+    can log the failure and clear `messaged_ending`; an `atexit` drain lets
+    short-lived CLI hooks observe the loopback RPC after releasing the page lock."""
     import atexit
     import subprocess
     import threading
@@ -459,27 +458,16 @@ def antigravity_send_message(
         )
     except OSError:
         return False
-    if on_failure is not None and hasattr(proc, "communicate"):
+    if on_failure is not None:
         if not _wake_drain_registered:
             atexit.register(_drain_wake_threads)
             _wake_drain_registered = True
 
         def _watch() -> None:
             try:
-                try:
-                    _, raw_err = proc.communicate(timeout=_WAKE_TIMEOUT_S)
-                except subprocess.TimeoutExpired:
-                    if hasattr(proc, "kill"):
-                        proc.kill()
-                    if hasattr(proc, "wait"):
-                        proc.wait(timeout=1.0)
-                    on_failure(
-                        -1,
-                        f"agentapi send-message timed out after {_WAKE_TIMEOUT_S:g}s",
-                    )
-                    return
+                _, raw_err = proc.communicate()
                 code = proc.returncode
-                if isinstance(code, int) and code != 0:
+                if code != 0:
                     detail = (
                         raw_err.decode("utf-8", errors="replace").strip()[-500:]
                         if isinstance(raw_err, bytes)

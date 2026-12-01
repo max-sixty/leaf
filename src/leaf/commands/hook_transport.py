@@ -149,7 +149,7 @@ from leaf.agents.delivery import (
     reader_envelope,
     reads_reference,
     receive_held,
-    record_reminder,
+    record_pickup,
     reminded,
 )
 from leaf.base.findings import Finding
@@ -503,21 +503,23 @@ def pick_up_acknowledged(session_id: str, plans: list[PagePlan]) -> None:
                 }
                 still_stalled = {todo["id"] for todo in stalled_todos(current)}
                 by_id = {event["id"]: event for event in page.events}
-                ids = [
-                    item["input"]
+                reminded_events = [
+                    by_id[item["input"]]
                     for item in plan.acknowledged
                     if item["input"] in by_id and item["input"] in still_owed
                 ] + [
-                    todo["id"]
+                    by_id[todo["id"]]
                     for todo in plan.stalled_todos
                     if todo["id"] in by_id and todo["id"] in still_stalled
                 ]
-                if ids:
-                    record_reminder(
+                if reminded_events:
+                    record_pickup(
                         page,
-                        ids,
+                        reminded_events,
+                        phase="opened",
                         session=session_id,
                         turn=claim["turn"],
+                        reminder=True,
                     )
         except FileNotFoundError:
             continue

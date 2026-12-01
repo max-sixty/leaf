@@ -983,55 +983,6 @@ def reminded(events: list[dict], item_id: str, *, since_seq: int = 0) -> bool:
     return named > max(delivered, since_seq)
 
 
-def record_reminder(
-    page: PageTransaction,
-    item_ids: list[str],
-    *,
-    session: str | None = None,
-    turn: str | None = None,
-) -> dict | None:
-    """Record a ref-less `opened` pickup noting that `turn` was reminded of each
-    owed update or stalled to-do in `item_ids`.
-
-    Unlike `record_pickup` (which filters to user attention events for delivery
-    receipts), this accepts agent-authored to-do ids too so stalled to-dos share
-    the same progress-keyed `reminded()` deduplication."""
-    claim = page.claim
-    if session is None and claim:
-        session = claim["id"]
-    if turn is None and claim and claim["id"] == session:
-        turn = claim["turn"]
-    picked = {
-        (event_id, event["phase"], event["session"], event["turn"])
-        for event in page.events
-        if event["kind"] == "pickup"
-        for event_id in event["events"]
-    }
-    fresh = list(
-        dict.fromkeys(
-            item_id
-            for item_id in item_ids
-            if (item_id, "opened", session, turn) not in picked
-        )
-    )
-    if not fresh:
-        return None
-    from leaf.records.event_contracts import append_admitted
-
-    record, _ = append_admitted(
-        page,
-        {
-            "kind": "pickup",
-            "author": "page",
-            "events": fresh,
-            "phase": "opened",
-            "session": session,
-            "turn": turn,
-        },
-    )
-    return record
-
-
 def opened_input_ids(events: list[dict]) -> set[str]:
     """The exact attention inputs recorded as entering a harness's context."""
     return {
@@ -1050,8 +1001,11 @@ def record_pickup(
     turn: str | None = None,
     failure: str | None = None,
     refs: dict[str, dict] | None = None,
+    reminder: bool = False,
 ) -> dict | None:
-    """Durably record one delivery transition for exact attention-bearing inputs.
+    """Durably record one delivery transition for exact attention-bearing inputs,
+    or (`reminder=True`) a ref-less `opened` reminder for owed updates and stalled
+    to-dos (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
     ``opened``, which the page shows as Delivered, means the batch was handed into
@@ -1071,15 +1025,18 @@ def record_pickup(
     owes, each with the claim the batch was captured under (`batch_refs`), which
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._receipt_bindings`). A
-    transition that carries no envelope, such as the prompt re-presenting debt an
-    earlier receipt recorded, passes none.
+    transition that carries no envelope, such as a prompt or Stop hook re-presenting
+    owed updates or stalled to-dos (`reminder=True`, skipping the user-attention
+    filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim
     if session is None and claim:
         session = claim["id"]
     if phase == "opened" and turn is None and claim and claim["id"] == session:
         turn = claim["turn"]
-    wanted = [event["id"] for event in events if requires_agent_attention(event)]
+    wanted = [
+        event["id"] for event in events if reminder or requires_agent_attention(event)
+    ]
     pickups = [event for event in page.events if event["kind"] == "pickup"]
     picked = {
         (event_id, event["phase"], event["session"], event["turn"])

@@ -274,7 +274,7 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
 
     def fake_popen(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        return SimpleNamespace(pid=12345)
+        return SimpleNamespace(pid=12345, returncode=0, communicate=lambda: (b"", b""))
 
     monkeypatch.setattr(subprocess, "Popen", fake_popen)
     assert harness.nudge(tmp_path, lambda: "“Please review”") is True
@@ -747,7 +747,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     class FailingProc:
         returncode = 1
 
-        def communicate(self, timeout=None):
+        def communicate(self):
             done.set()
             return b"", b"unauthenticated: invalid CSRF token\n"
 
@@ -783,7 +783,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     class OkProc:
         returncode = 0
 
-        def communicate(self, timeout=None):
+        def communicate(self):
             return b"", b""
 
     def ok_popen(cmd, **kw):

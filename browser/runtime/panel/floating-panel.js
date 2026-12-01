@@ -128,7 +128,11 @@
  *   reading; content alone reaches that size, and a thread's head carries Expand (hidden
  *   at narrow widths where the panel already spans the window) to widen the view to
  *   `--lf-fp-max`'s reading width and full viewport headroom without typing into the
- *   reply box, resetting when the panel closes.
+ *   reply box, resetting when the panel closes. Expanding moves the panel, so the
+ *   centred view widens both ways and a long thread grows upward, and Expand leaves
+ *   the pointer: a second press in the same spot doesn't collapse it. The user
+ *   accepted that jump, seeing the press as moving the panel rather than as a toggle
+ *   held under the pointer.
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
@@ -2431,7 +2435,7 @@ export function createFloatingPanel({
   // showed (`landing`); news that changed messages in place shows in place. The
   // presses beside it stay under the pointer.
   // A press on the name holds nothing, as words in the view don't, and Expand lets the
-  // view refit its height at the new width. Rejected: the news growing the view, which
+  // view refit its height at the new width, moving the panel as the header says. Rejected: the news growing the view, which
   // carried Resolve and Close up from beside the notice.
   head.addEventListener(
     "click",

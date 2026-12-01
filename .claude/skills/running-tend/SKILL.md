@@ -312,61 +312,10 @@ issues** leaves to the repository's instructions, cause issues included. Leave
 
 ## Nightly: model and harness releases
 
-Keep Leaf's model defaults current and find upstream capabilities worth adopting.
-Each nightly run, scan the
-[Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview),
-[OpenAI API changelog](https://developers.openai.com/api/docs/changelog),
-[Gemini API changelog](https://aistudio.google.com/docs/changelog.md),
-[Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md),
-[Codex releases](https://github.com/openai/codex/releases),
-[Codex product changelog](https://developers.openai.com/codex/changelog/),
-[Antigravity changelog](https://antigravity.google/docs/changelog.md), and
-[Pi releases](https://github.com/earendil-works/pi/releases).
-Read entries since the last successful `tend-nightly` run (1-day overlap; past
-week if none). Report unreadable sources in the summary, and skip changes
-already covered, adopted, or declined in issues or PRs.
-
-### Model defaults
-
-Compare defaults against each provider's current stable models (including
-[Antigravity models](https://antigravity.google/docs/models.md) for per-plan
-availability), even when a release predates the scan window. Update only the
-owners, not model names across the tree: `MODELS` in `dev/leaf_dev/arms.py`
-(eval agents, judges, simulated user), `src/leaf/agents/inference/` (each
-harness's cheap inference model), `worker/leaf_website/` (hosted default), and
-`.config/tend.yaml` (Tend).
-
-Open a PR upgrading a default to its suitable stable successor, preserving the
-role's purpose and weighing quality, latency and cost (a newer model in another
-tier is an evaluation candidate, not an automatic bump). Bump prospectively:
-verify the exact id on the provider's models page, run any eval or journey for
-that role this session can reach (including grading for judge changes), and land
-without waiting on checks needing a harness or login the session lacks — later
-role runs such as `publish-site` validate it and report failures to CI. Record
-old/new models, upstream sources, and validation run vs. deferred, and keep
-comparison arms on the same pins. Regenerate Tend workflows when Tend's default
-changes, follow **Landing** for control-plane changes, and report any material
-tradeoff that blocks a bump.
-
-### Harness opportunities
-
-Look for concrete, material opportunities or incompatibilities in Leaf's current
-code or agent workflow, including new capabilities that could simplify Leaf or
-improve its user experience, and check the affected implementation and upstream
-documentation before deciding. Releases touch Leaf's harness integration through
-hooks, waking agents, background work, plugins, MCP and permissions, but a release
-that mentions one does not by itself justify an issue.
-Claude Code's `asyncWake` is the calibration example: a harness capability that
-could improve Leaf's comment-to-agent wake loop warrants investigation. Routine
-fixes, cosmetic changes, and speculative relevance do not. Expect a qualifying
-finding on roughly 5% of days; this is a relevance threshold, not a quota or a reason
-to withhold an important finding, and it does not limit model-default bumps.
-
-For a qualifying finding, open an issue here rather than implementing it as part of
-the scan. Include the upstream version or date and source link, the affected Leaf
-code or workflow, the concrete benefit or breakage, and a proposed next step, and
-distinguish confirmed behavior from an integration hypothesis. When nothing
-qualifies, keep the result in the run summary; do not post a digest.
+Keep Leaf's model defaults current and watch upstream harness releases for
+capabilities or incompatibilities worth acting on. Read
+`references/model-releases.md` beside this skill for the release sources,
+model-default owners, and filing threshold.
 
 ## Nightly: Effect UI upgrade
 

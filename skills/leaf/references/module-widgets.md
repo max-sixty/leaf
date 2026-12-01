@@ -167,11 +167,10 @@ a shadow root.
 
 - **Subscription**: use for outside sources that need no DOM node and feed `update`
   (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). Conditional guards (like `beforeunload`
-  while unsaved) are Subscriptions returned only while that Model state holds. Because
-  custom-stream Subscriptions start after the first draw, any `pending-task` that must
-  hold first presentation belongs in a Mount (such as `HoldPresentation`;
-  `module-state.md`, "Asynchronous reads").
+  `Subscription.make(name, deps, build)` stream). Conditional guards and holds — such as
+  a `beforeunload` warning while unsaved, or `HoldPresentation` while a query loads
+  (`module-state.md`, "Asynchronous reads") — are Subscriptions returned only while that
+  Model or query state holds.
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading

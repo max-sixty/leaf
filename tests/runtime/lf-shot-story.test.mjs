@@ -101,26 +101,32 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
       story.queryInfo.find((query) => query.name === name)?.args?.sources?.after ??
       null;
     story.loaded("capture", captureOf(attrs()));
+    assert.deepEqual(story.subscriptions, []);
     assert.equal(reads("reading"), "/after.png");
     assert.equal(reads("mask"), null);
     story.loaded("reading", reading);
     story.send({ _tag: "ViewChosen", view: "pixels" });
     story.resolve(KeepInTab, Component.noop);
+    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("mask"), "/after.png");
     const mask = { url: "data:image/png;base64,bmV3", paper: null };
     story.loaded("mask", mask);
+    assert.deepEqual(story.subscriptions, []);
 
     // While a replacement's frames load, the reading and the mask still read the frames
     // drawn, and once they load, the replacement's.
     const revised = attrs("/revised.png");
     story.props(props(null, "slider", revised));
+    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
     assert.equal(reads("mask"), "/after.png");
     story.loaded("capture", captureOf(revised));
+    assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("reading"), "/revised.png");
     assert.equal(reads("mask"), "/revised.png");
     story.loaded("reading", reading).loaded("mask", mask);
+    assert.deepEqual(story.subscriptions, []);
 
     // A refused pair is reported as the widget's failure, and nothing reads it.
     story.props(props(null, "slider", attrs("/wide.png")));

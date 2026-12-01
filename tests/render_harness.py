@@ -53,7 +53,6 @@ import pytest
 from browser_sources import browser_function
 from click.testing import CliRunner
 from interact_support import (
-    PLUGIN_ROOT,
     STATED_TIMEOUT,
     append_carried_log_record,
     declare_work,
@@ -275,18 +274,6 @@ def wait_for_revision(page, revision: int) -> None:
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
-
-
-def spine_sidebar(sidebar: str = "main.layout-sidebar") -> str:
-    """The head of a page that narrows the sidebar `sidebar` selects to the contents
-    map's spine, by the rule `page-layout.md`, "A sidebar page", gives a page's `main`.
-    The rule is read from the reference, so a test of the spine holds the rule the
-    reference teaches."""
-    reference = PLUGIN_ROOT / "skills/leaf/references/page-layout.md"
-    section = reference.read_text(encoding="utf-8").split("\n## A sidebar page\n")[1]
-    rule = section.split("\n## ")[0].split("```css\n")[1].split("```")[0]
-    assert "main.layout-sidebar" in rule, rule
-    return f"<style>{rule.replace('main.layout-sidebar', sidebar)}</style>"
 
 
 # A long page, so the document scrolls, and nothing else — the panel is the subject.
@@ -2137,7 +2124,7 @@ def stance_exit(page):
 
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
-    than the latest and no other press stands there (panel/floating-panel.js, `OPEN_LATEST`)."""
+    than the latest and no other press stands there (panel/field-controller.ts, `OPEN_LATEST`)."""
     return field_press(page).filter(has_text="Open latest")
 
 
@@ -2416,7 +2403,7 @@ def expect_panel_offers(page, key, *, offered=True, at=None):
 def selection_field(page):
     """Return the page comment's box in the panel's field while it offers the words
     selected on the page: its placeholder quotes them, and a press on it comments on
-    them (panel/floating-panel.js, `selectedWords`). Nothing matches while no words are
+    them (panel/field-controller.ts, `selectedWords`). Nothing matches while no words are
     offered, so the locator reads as hidden then."""
     return page.locator(
         '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]'
@@ -2427,7 +2414,7 @@ def page_comment(page):
     """Return the page comment's box in the panel's field, focused.
 
     The field writes a page comment while no view stands open over it
-    (panel/floating-panel.js, `pageEditor`); a send opens the new thread's view there, the
+    (panel/field-controller.ts, `pageEditor`); a send opens the new thread's view there, the
     field becoming its reply, so this puts an open view away first, and unfolds a panel
     folded to the leaf."""
     host = page.locator(PANEL)

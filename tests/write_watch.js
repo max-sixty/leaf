@@ -232,7 +232,7 @@
     // while that target's label changes. A plan that swaps a target for another with
     // the same label, as a trace's playhead does on reaching another call of the same
     // method, draws a new press that looks like the one it replaces.
-    (what, node) => what === "children" && is(node, "div.lf-visual-actions > span"),
+    (what, node) => what === "children" && is(node, "div.lf-visual-actions"),
     // CodeMirror writes every attribute of its content element when it mounts a view,
     // the tab-size style that element already holds among them.
     (what, node) => what === "style" && is(node, "div.cm-content"),

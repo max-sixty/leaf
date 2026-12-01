@@ -108,7 +108,7 @@ import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   compareImagePixels,
@@ -530,21 +530,8 @@ const Comparison = Html.customElement({
   tag: "wa-comparison",
   properties: { position: Schema.Number },
 });
-// Effect UI types standard change payloads for built-in form tags only.
-const ListenViews = Mount.makeStream(
-  "WatchShotViews",
-  { args: {} },
-  (node: HTMLElementTagNameMap["wa-radio-group"]) =>
-    listenEvents<Msg>((send, signal) => {
-      node.addEventListener(
-        "change",
-        () => {
-          const view = node.value;
-          if (isView(view)) send(Message.ViewChosen({ view }));
-        },
-        { signal },
-      );
-    }),
+const ListenViews = watchWaRadioGroup("WatchShotViews", (view) =>
+  isView(view) ? Message.ViewChosen({ view }) : undefined,
 );
 export function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";

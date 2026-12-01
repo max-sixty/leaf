@@ -27,7 +27,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -40,6 +39,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenObligation } from "/runtime/widget-services.js";
 import {
   agentName,
@@ -83,15 +83,26 @@ const TOUCH_CONTROLS =
 const Card = Schema.instanceOf(HTMLElement);
 const Cards = Schema.Array(Card);
 type Held = ReturnType<typeof readObligations>["all"];
+type ObligationsById = ReadonlyMap<string, Held[number]>;
 const Held = Schema.declare<Held>(Array.isArray);
+const ObligationsById = Schema.declare<ObligationsById>(
+  (value): value is ObligationsById => value instanceof Map,
+);
+const RecapEntry = Schema.Struct({
+  name: Schema.String,
+  href: Schema.NullOr(Schema.String),
+});
 const CardReading = Schema.Struct({
   held: Held,
   waiting: Schema.optional(Schema.String),
+  waitingIds: Schema.optional(Schema.Array(Schema.String)),
+  recap: Schema.optional(Schema.NullOr(RecapEntry)),
   mark: Schema.String,
 });
 const Reading = Schema.NullOr(
   Schema.Struct({
     cards: Schema.Array(CardReading),
+    byId: Schema.optional(ObligationsById),
     count: Schema.String,
     agent: Schema.String,
   }),
@@ -101,19 +112,77 @@ type Reading = typeof Reading.Type;
 
 function readCard(card: HTMLElement): CardReading {
   const { all, user } = readObligations(card);
-  const { onUser, open, total } = tally(all);
-  const waiting = onUser ? user[0]?.id : undefined;
+  const { open, total } = tally(all, user);
+  const waitingIds = user.map((item) => item.id);
+  const waiting = waitingIds[0];
+  const first = all[0];
+  const recap = first
+    ? {
+        name: nameOf(first),
+        href: first.prompt.target ? `#${first.prompt.target}` : null,
+      }
+    : user[0]
+      ? {
+          name: nameOf(card) || nameOf(user[0]),
+          href: card.id ? `#${card.id}` : null,
+        }
+      : null;
   return {
     held: all,
     waiting,
-    mark: !total ? "" : waiting ? "waiting" : open ? "agent" : "done",
+    waitingIds,
+    recap,
+    mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
   };
 }
 
 const answersOf = (held: Held) =>
   JSON.stringify(held.map((item) => item.answer?.value ?? null));
-const answered = (held: Held) =>
-  held.length > 0 && held.every((item) => item.state === "done" && item.answered);
+const waitingIdsOf = (card: CardReading | undefined): readonly string[] =>
+  card ? (card.waitingIds ?? (card.waiting ? [card.waiting] : [])) : [];
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
+function isAnswered(id: string, card: CardReading, reading: NonNullable<Reading>) {
+  if (reading.byId) {
+    const record = reading.byId.get(id);
+    return Boolean(record && record.state === "done" && record.answered);
+  }
+  return (
+    card.held.length > 0 &&
+    card.held.every((item) => item.state === "done" && item.answered)
+  );
+}
+function isStillOpen(id: string, card: CardReading, reading: NonNullable<Reading>) {
+  if (reading.byId) {
+    const record = reading.byId.get(id);
+    return Boolean(record && record.state !== "done" && record.next_actor !== null);
+  }
+  return card.held.some((item) => item.state !== "done");
+}
+function nextWaited(
+  waitedIds: readonly string[],
+  card: CardReading,
+  reading: NonNullable<Reading>,
+): readonly string[] {
+  const current = waitingIdsOf(card);
+  // Keep every item currently waiting on the user plus any previously tracked item that
+  // is still open (e.g., handed to the agent while another item on the card still waits),
+  // dropping anything already done or cleared without a next actor.
+  const kept = waitedIds.filter(
+    (id) => !current.includes(id) && isStillOpen(id, card, reading),
+  );
+  const combined = kept.length ? [...kept, ...current] : current;
+  return sameIds(waitedIds, combined) ? waitedIds : combined;
+}
+function cardSettled(
+  waitedIds: readonly string[],
+  card: CardReading,
+  reading: NonNullable<Reading>,
+) {
+  if (!waitedIds.length || card.waiting) return false;
+  if (card.held.some((item) => item.state !== "done")) return false;
+  return waitedIds.every((id) => isAnswered(id, card, reading));
+}
 
 function recapWords({ held, waiting }: CardReading, agent: string) {
   if (waiting) return { words: "Still waiting", voice: "leaf" };
@@ -651,7 +720,7 @@ const DeckProps = Schema.Struct({
 const DeckModel = Schema.Struct({
   open: Index,
   defaulted: Schema.Boolean,
-  waited: Schema.Boolean,
+  waitedIds: Schema.Array(Schema.String),
   answers: Schema.String,
   aim: Schema.Number,
   drag: Schema.NullOr(Gesture),
@@ -679,7 +748,10 @@ const firstWaiting = (reading: Reading) => {
 
 function cardState(reading: Reading, open: number | null) {
   const card = open === null ? undefined : reading?.cards[open];
-  return { waited: !!card?.waiting, answers: card ? answersOf(card.held) : "" };
+  return {
+    waitedIds: [...waitingIdsOf(card)],
+    answers: card ? answersOf(card.held) : "",
+  };
 }
 
 function openCard($: DeckStep, open: number | null, reading: Reading) {
@@ -729,7 +801,7 @@ function requestMove(
 }
 
 function followReading($: DeckStep, props: Props) {
-  const { open, drag, defaulted, waited, answers, move } = $.model;
+  const { open, drag, defaulted, waitedIds, answers, move } = $.model;
   const { reading, cards } = props;
   if (open === null || !reading || drag?.moving || (move && move.next !== open))
     return $;
@@ -739,14 +811,15 @@ function followReading($: DeckStep, props: Props) {
     const first = firstWaiting(reading);
     if (first !== null) return showCard($, first, "waiting", props);
   }
-  if (waited && answered(current.held))
+  const nextIds = nextWaited(waitedIds, current, reading);
+  if (cardSettled(waitedIds, current, reading))
     return requestMove($, after(open, cards.length, reading, false), "right", true);
   const latest = answersOf(current.held);
-  const hasWaited = waited || !!current.waiting;
-  if (!defaulted && hasWaited === waited && latest === answers) return $;
+  const waitingChanged = nextIds !== waitedIds;
+  if (!defaulted && !waitingChanged && latest === answers) return $;
   return $.evolve({
     defaulted: false,
-    waited: hasWaited,
+    waitedIds: [...nextIds],
     answers: latest,
     // A margin control can answer part of the card from outside the deck.
     aim: $.model.aim + Number(!!current.waiting && !!answers && answers !== latest),
@@ -796,17 +869,18 @@ export const Deck = Html.component({
   },
   subscriptions: ({
     props: { reading, cards },
-    model: { open, defaulted, waited, answers, drag, move },
+    model: { open, defaulted, waitedIds, answers, drag, move },
   }) => {
     if (open === null || !reading || drag?.moving || (move && move.next !== open))
       return [];
     const card = reading.cards[open];
     if (!card) return [];
+    const nextIds = nextWaited(waitedIds, card, reading);
     const waiting = !!card.waiting;
     const latest = answersOf(card.held);
-    const settled = waited && answered(card.held);
-    if (!(defaulted || (!waited && waiting) || latest !== answers || settled))
-      return [];
+    const settled = cardSettled(waitedIds, card, reading);
+    const waitingChanged = nextIds !== waitedIds;
+    if (!(defaulted || waitingChanged || latest !== answers || settled)) return [];
     const next =
       defaulted && !waiting
         ? firstWaiting(reading)
@@ -816,7 +890,16 @@ export const Deck = Html.component({
     return [
       Subscription.make(
         "DeckReading",
-        [open, defaulted, waited, answers, waiting, latest, settled, next],
+        [
+          open,
+          defaulted,
+          waitedIds.join(","),
+          nextIds.join(","),
+          answers,
+          latest,
+          settled,
+          next,
+        ],
         () => Stream.make(Msg.ReadingChanged()),
       ),
     ];
@@ -856,7 +939,7 @@ export const Deck = Html.component({
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
       const { open } = $.model;
-      if (open === null) return $.run(HtmlCommand.focus(Again, () => Component.noop));
+      if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const waiting = $.props.reading?.cards[open]?.waiting;
       if (waiting) return $.run(OpenObligation.make({ id: waiting }));
       const card = $.props.cards[open];
@@ -998,16 +1081,21 @@ export const Deck = Html.component({
       open === null && reading
         ? reading.cards.flatMap((card, index) => {
             const first = card.held[0];
-            if (!first) return [];
-            const { target } = first.prompt;
+            const entry =
+              card.recap ??
+              (first
+                ? {
+                    name: nameOf(first),
+                    href: first.prompt.target ? `#${first.prompt.target}` : null,
+                  }
+                : null);
+            if (!entry) return [];
             const { words, voice } = recapWords(card, reading.agent);
             return [
               h.li
                 .key(String(index))
                 .children(
-                  h.a
-                    .attr("href", target ? `#${target}` : undefined)
-                    .children(nameOf(first)),
+                  h.a.attr("href", entry.href ?? undefined).children(entry.name),
                   h.span.attr("data-lf-voice", voice).children(words),
                 ),
             ];
@@ -1077,22 +1165,24 @@ defineWidget("lf-deck", Deck, {
     const cards = viewMembers(host).map((card) => {
       if (!(card instanceof HTMLElement))
         throw new Error("A deck card must be an HTML element");
-      return Equal.byReferenceUnsafe(card);
+      return card;
     });
     const agent = agentName();
     const opening = openingView(host, null);
+    const obligations = readObligations();
+    const hostObs = obligations.phase === "ready" ? readObligations(host) : null;
     return {
       host,
       cards,
       opening: opening instanceof HTMLElement ? cards.indexOf(opening) : -1,
-      reading:
-        readObligations().phase === "ready"
-          ? {
-              cards: cards.map(readCard),
-              agent,
-              count: tallyWords(tally(readObligations(host).all), agent),
-            }
-          : null,
+      reading: hostObs
+        ? {
+            cards: cards.map(readCard),
+            byId: obligations.byId,
+            agent,
+            count: tallyWords(tally(hostObs.all, hostObs.user), agent),
+          }
+        : null,
       arrows: rowArrows(host),
       exhibit: host.matches("[data-lf-exhibit] *"),
     };

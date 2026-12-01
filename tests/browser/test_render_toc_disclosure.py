@@ -11,7 +11,6 @@ from render_harness import (
     open_page,
     resized,
     rgb_pixels,
-    spine_sidebar,
     told,
 )
 
@@ -82,13 +81,12 @@ def test_contents_disclosure_keeps_its_links_focus_and_open_state(
 ):
     source = leaf_page(
         "adaptive contents",
-        '<aside><div class="layout-track"><lf-toc id="contents"'
+        '<h1>Report</h1><lf-toc id="contents"'
         + (" open" if initially_open else "")
-        + '></lf-toc></div></aside><div class="layout-column"><h1>Report</h1>'
+        + "></lf-toc>"
         '<section id="evidence"><h2>Evidence</h2><p>Read the counts.</p></section>'
-        '<section id="decision"><h2>Decision</h2><p>Choose the next step.</p></section></div>',
-        head=spine_sidebar(),
-        layout="sidebar",
+        '<section id="decision"><h2>Decision</h2><p>Choose the next step.</p></section>',
+        layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
     resized(page, 390, 844)
@@ -237,40 +235,33 @@ def test_contents_open_after_a_reload_as_the_reader_left_them(browser, serve):
     expect(disclosure).not_to_have_attribute("open", "")
 
 
-def test_a_spine_sidebar_draws_its_map_only_beside_the_body(browser, serve):
-    """Stacked above the body, the contents is the in-flow disclosure, since the map,
-    a window tall, would push the body's first words a screen down. Stacked, the aside and
-    `.layout-sidebar` are one width, but Chromium computed them a float rounding error
-    apart at some widths (a 960px window among them), so the test reads every width in
-    a band either side of the wrap."""
+def test_a_column_contents_draws_its_map_only_with_gutter_room(browser, serve):
+    """Below 880px the reading column lacks start-gutter room for the fixed spine, so
+    the contents stays an in-flow disclosure; at 880px and above it stands fixed in the
+    gutter without pushing the prose."""
     sections = "".join(
         f'<section id="s{n}"><h2>Section {n}</h2><p>{"Words. " * 80}</p></section>'
         for n in range(1, 5)
     )
     source = leaf_page(
         "margin contents",
-        '<aside id="rail"><div class="layout-track"><lf-toc id="contents"></lf-toc>'
-        f'</div></aside><div class="layout-column" id="body"><h1>Review</h1>{sections}</div>',
-        head=spine_sidebar(),
-        layout="sidebar",
+        f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{sections}',
+        layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
-    readings = page.evaluate("""() => {
-      const main = document.querySelector('main');
-      const rail = document.getElementById('rail'), body = document.getElementById('body');
-      const toc = document.getElementById('contents');
-      const readings = [];
-      for (let width = 760; width <= 960; width++) {
-        main.style.inlineSize = `${width}px`;
-        readings.push({width,
-          stacked: rail.getBoundingClientRect().bottom <= body.getBoundingClientRect().top,
-          map: getComputedStyle(toc.querySelector('.lf-toc-markers')).display === 'block'});
-      }
-      main.style.inlineSize = '';
-      return readings;
-    }""")
-    assert {r["stacked"] for r in readings} == {True, False}
-    assert [r["width"] for r in readings if r["map"] == r["stacked"]] == []
+    for width, expect_map in [(800, False), (879, False), (880, True), (1440, True)]:
+        resized(page, width, 900)
+        reading = page.evaluate("""() => {
+          const toc = document.getElementById('contents');
+          return {
+            pos: getComputedStyle(toc).position,
+            map: getComputedStyle(toc.querySelector('.lf-toc-markers')).display === 'block',
+          };
+        }""")
+        assert reading == {
+            "pos": "fixed" if expect_map else "static",
+            "map": expect_map,
+        }, (width, reading)
 
 
 SECTIONS = "".join(
@@ -339,31 +330,28 @@ def test_a_sidebar_the_page_leaves_alone_keeps_the_map_s_words_shown(
 def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     browser, serve, direction
 ):
-    """A sidebar the page narrows by the rule page-layout.md gives stands at the body's
-    inline start in either direction, its track sticking, and the prose
-    stands centred in the window, as a column page's does. At rest the map lays nothing
+    """A contents map in a reading column fixes itself in the start gutter in either
+    direction while the prose stays centred in the window. At rest the map lays nothing
     over the prose, and pointing at its spine shows its labels over the page past the
-    spine's track, inside the window. On paper, where nothing points at it, the rule
-    leaves the sidebar a column's room and the outline reads whole."""
+    spine, inside the window. On paper, where nothing points at it, the outline reads
+    whole in flow."""
     source = leaf_page(
         "contents spine",
-        f'<aside id="route">{MAP_TRACK}</aside><div class="layout-column" id="body">'
-        f"<h1>Review</h1>{SECTIONS}</div>",
-        head=spine_sidebar(),
-        layout="sidebar",
+        f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{SECTIONS}',
+        layout="column",
     ).replace('<html lang="en">', f'<html lang="en" dir="{direction}">')
     page = open_page(browser, live_url(serve(source)))
     resized(page, 1440, 900)
-    expect(page.locator("#route > .layout-track")).to_have_css("position", "sticky")
+    expect(page.locator("#contents")).to_have_css("position", "fixed")
     geometry = page.evaluate("""() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
-      const aside = box('#route'), prose = box('#body p'), rows = box('#contents .lf-toc-rows');
+      const toc = box('#contents'), prose = box('section p'), rows = box('#contents .lf-toc-rows');
       const rtl = getComputedStyle(document.body).direction === 'rtl';
       return {
         forward: rtl ? -1 : 1,
-        asideWidth: aside.width,
-        asideEnd: rtl ? aside.left : aside.right,
-        asideBeforeProse: rtl ? aside.left >= prose.right : aside.right <= prose.left,
+        tocWidth: toc.width,
+        tocEnd: rtl ? toc.left : toc.right,
+        tocBeforeProse: rtl ? toc.left >= prose.right : toc.right <= prose.left,
         proseStart: rtl ? prose.right : prose.left,
         proseOffCentre: Math.round((prose.left + prose.right) / 2 - innerWidth / 2),
         proseY: prose.top + prose.height / 2,
@@ -373,8 +361,8 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     }""")
     forward = geometry["forward"]
     assert forward == (-1 if direction == "rtl" else 1)
-    assert geometry["asideWidth"] <= 64, geometry
-    assert geometry["asideBeforeProse"], geometry
+    assert geometry["tocWidth"] <= 64, geometry
+    assert geometry["tocBeforeProse"], geometry
     assert abs(geometry["proseOffCentre"]) <= 1, geometry
     covered = page.evaluate(
         """([forward, proseStart, y]) => {
@@ -396,21 +384,21 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     label = page.locator("#contents").get_by_role("link", name="Section 2", exact=True)
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
     revealed = label.evaluate(
-        """(link, asideEnd) => {
+        """(link, tocEnd) => {
           const box = link.getBoundingClientRect();
           const rtl = getComputedStyle(link).direction === 'rtl';
           return {
             inWindow: box.left >= 0 && box.right <= innerWidth,
-            pastTrack: rtl ? box.left < asideEnd : box.right > asideEnd,
+            pastTrack: rtl ? box.left < tocEnd : box.right > tocEnd,
             scrollsSideways: document.documentElement.scrollWidth > innerWidth,
           };
         }""",
-        geometry["asideEnd"],
+        geometry["tocEnd"],
     )
     assert revealed == {"inWindow": True, "pastTrack": True, "scrollsSideways": False}
 
     page.emulate_media(media="print")
-    assert page.locator("#route").evaluate("node => node.offsetWidth") >= 200
+    expect(page.locator("#contents")).to_have_css("position", "static")
     expect(page.locator("#contents .lf-toc-start")).to_be_visible()
 
 
@@ -455,10 +443,8 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
     )
     source = leaf_page(
         "contents spine fade",
-        f'<aside id="route">{MAP_TRACK}</aside><div class="layout-column" id="body">'
-        f"<h1>Review</h1>{body}</div>",
-        head=spine_sidebar(),
-        layout="sidebar",
+        f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{body}',
+        layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
     resized(page, 1440, 900)
@@ -548,31 +534,25 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
     assert len(set(rgb_pixels(past_track))) > 1, label
 
 
-@pytest.mark.parametrize("body_class", ["layout-column", ""], ids=["column", "own"])
-def test_the_revealed_contents_spine_covers_every_box_the_body_paints(
-    browser, serve, body_class
-):
+def test_the_revealed_contents_spine_covers_every_box_the_body_paints(browser, serve):
     """On a window narrow enough that the prose stands just past the spine, the revealed
     map lies over the body's start edge and covers every box the body paints there: a
     table, which the theme makes a positioned scroll box, bullets the page draws in
-    positioned boxes, and a box the page lifts with its own z-index. The Layout lifts
-    every track narrowed beside the body this way, a document's column and a body the
-    page lays out itself alike (layouts.css)."""
+    positioned boxes, and a box the page lifts with its own z-index."""
     source = leaf_page(
         "contents spine over positioned boxes",
-        '<aside id="route"><div class="layout-track"><lf-toc id="contents"></lf-toc>'
-        f'</div></aside><div class="{body_class}" id="body"><h1>Review</h1>'
+        '<h1>Review</h1><lf-toc id="contents"></lf-toc>'
         '<section id="s1"><h2>Steps</h2><ul class="steps" id="steps">'
         "<li>Drain the queue</li><li>Rotate the key</li></ul></section>"
         '<section id="s2"><h2>Owners</h2><table id="owners"><tr><th>Step</th>'
         "<th>Owner</th></tr><tr><td>Drain</td><td>Payments</td></tr></table></section>"
         '<section id="s3"><h2>Notes</h2><p id="lifted">Check the replicas.</p>'
-        f"<p>{'Words. ' * 400}</p></section></div>",
+        f"<p>{'Words. ' * 400}</p></section>",
         head="<style>.steps li { position: relative; list-style: none; }"
         ' .steps li::before { content: ""; position: absolute; inset: 0.6em auto auto'
         " -1em; width: 0.4em; height: 0.4em; border-radius: 50%; background: currentColor; }"
-        " #lifted { position: relative; z-index: 3; }</style>" + spine_sidebar(),
-        layout="sidebar",
+        " #lifted { position: relative; z-index: 3; }</style>",
+        layout="column",
     )
     page = open_page(browser, live_url(serve(source)))
     resized(page, 960, 900)
@@ -581,12 +561,203 @@ def test_the_revealed_contents_spine_covers_every_box_the_body_paints(
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
     uncovered = page.evaluate("""() => {
       const toc = document.getElementById('contents');
-      const nav = toc.querySelector('.lf-toc-nav').getBoundingClientRect();
+      const map = toc.querySelector('.lf-toc-labels').getBoundingClientRect();
       return ['#steps li', '#owners td', '#lifted'].flatMap(selector => {
         const box = document.querySelector(selector).getBoundingClientRect();
         const x = box.left + 4, y = box.top + box.height / 2;
-        if (x > nav.right || y > nav.bottom) return [`${selector} lies outside the map`];
+        if (x > map.right || y > map.bottom) return [`${selector} lies outside the map`];
         return toc.contains(document.elementFromPoint(x, y)) ? [] : [selector];
       });
     }""")
     assert uncovered == []
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over_it_when_revealed(
+    request, serve, engine
+):
+    """At rest a later positioned `data-width="available"` breakout paints over the
+    spine and keeps pointer hits along its start edge; hovering an uncovered stretch,
+    tabbing into the map or arming Go-to lifts the map over the breakout, and the lift
+    holds until the label fade completes."""
+    source = leaf_page(
+        "contents spine behind available breakout",
+        '<h1>Study</h1><lf-toc id="contents"></lf-toc>'
+        '<section id="s1"><h2>Intro</h2>'
+        f"<p>{'Words. ' * 40}</p></section>"
+        '<section id="s2"><h2>Breakout</h2>'
+        '<div id="breakout" data-width="available" style="background: var(--lf-card);'
+        ' padding: 12px 16px; min-height: 220px;">'
+        '<button id="edge-action" type="button">Edge control</button>'
+        f"</div><p>{'More words. ' * 200}</p></section>",
+        layout="column",
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1280, 900)
+    button = page.locator("#edge-action")
+    btn_box = button.bounding_box()
+    toc_box = page.locator("#contents").bounding_box()
+    assert btn_box and toc_box
+    # Verify the button actually overlaps the spine's 40px resting strip (x = 32..72px).
+    overlap_x = max(btn_box["x"], toc_box["x"]) + 4
+    overlap_y = btn_box["y"] + btn_box["height"] / 2
+    assert overlap_x < min(
+        btn_box["x"] + btn_box["width"], toc_box["x"] + toc_box["width"]
+    )
+
+    def point_owner():
+        return page.evaluate(
+            """([x, y]) => {
+              const hit = document.elementFromPoint(x, y);
+              const toc = document.getElementById('contents');
+              return {
+                hitButton: hit?.id === 'edge-action',
+                hitToc: Boolean(hit && toc.contains(hit)),
+              };
+            }""",
+            [overlap_x, overlap_y],
+        )
+
+    # At rest, the breakout owns pointer hits along its start edge and clicking works.
+    assert point_owner() == {"hitButton": True, "hitToc": False}
+    page.mouse.click(overlap_x, overlap_y)
+    expect(button).to_be_focused()
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "0")
+
+    # Hovering an uncovered stretch of the spine above the breakout lifts it over the
+    # breakout, and leaving holds z-index: 5 during the label fade before dropping to 0.
+    breakout_box = page.locator("#breakout").bounding_box()
+    assert breakout_box and breakout_box["y"] > toc_box["y"] + 20
+    page.mouse.move(toc_box["x"] + 2, toc_box["y"] + 10)
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.evaluate("""() => {
+      const toc = document.getElementById('contents');
+      window.__heldZ = null;
+      toc.addEventListener('transitionstart', event => {
+        if (
+          event.target === toc &&
+          event.propertyName === 'z-index' &&
+          window.__heldZ === null
+        )
+          window.__heldZ = getComputedStyle(toc).zIndex;
+      });
+    }""")
+    page.mouse.move(900, 100)
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "0")
+    expect(page.locator("#contents")).to_have_css("z-index", "0")
+    assert page.evaluate("() => window.__heldZ") == "5"
+    assert point_owner() == {"hitButton": True, "hitToc": False}
+
+    # Tabbing back from the focused breakout button into the map lifts it over the breakout.
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#contents")).to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.keyboard.press("Escape")
+    expect(page.locator("#contents")).to_have_css("z-index", "0")
+
+    # Arming Go-to lifts the map immediately over the breakout.
+    page.keyboard.press("g")
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, engine):
+    """A single-heading part works in both fixed-spine and sidebar-outline forms, holds
+    still through scroll, and stays within the window on arrival without adding a page
+    scrollbar."""
+    source = leaf_page(
+        "single-heading parts",
+        '<header><h1>Study</h1></header><lf-parts id="parts">'
+        '<lf-part id="short-spine" label="Short spine">'
+        '<article class="layout-column"><lf-toc id="toc-short-spine"></lf-toc>'
+        '<h2 id="h-short">Only one heading</h2>'
+        "<p>Short paragraph.</p></article></lf-part>"
+        '<lf-part id="hidden-spine" label="Hidden spine">'
+        '<article class="layout-column"><lf-toc id="toc-hidden-spine"></lf-toc>'
+        "<p>Intro before details.</p>"
+        '<details id="hidden-details"><summary>More</summary>'
+        '<h2 id="h-hidden">Hidden single heading</h2>'
+        '<div style="height: 1200px"></div></details></article></lf-part>'
+        '<lf-part id="outline-part" label="Outline part">'
+        '<div class="layout-sidebar"><aside><div class="layout-track">'
+        '<lf-toc id="toc-outline"></lf-toc></div></aside>'
+        '<article class="layout-column"><h2 id="h-outline">Only outline heading</h2>'
+        f"<p>{'Paragraph. ' * 250}</p></article></div></lf-part></lf-parts>",
+        layout=None,
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1440, 900)
+
+    def read_spine(toc_id):
+        return page.evaluate(
+            """id => {
+              const tocEl = document.getElementById(id);
+              const toc = tocEl.getBoundingClientRect();
+              const labels = Array.from(
+                document.querySelectorAll(`#${id} .lf-toc-labels a`)
+              ).map(link => ({
+                text: link.textContent.trim(),
+                off: link.hasAttribute('data-lf-toc-off'),
+                current: link.getAttribute('aria-current'),
+              }));
+              return {
+                scrollHeight: document.documentElement.scrollHeight,
+                innerHeight: window.innerHeight,
+                position: getComputedStyle(tocEl).position,
+                tocWidth: toc.width,
+                tocTop: toc.top,
+                tocHeight: toc.height,
+                tocBottom: toc.bottom,
+                labels,
+              };
+            }""",
+            toc_id,
+        )
+
+    short = read_spine("toc-short-spine")
+    assert short["position"] == "fixed", short
+    assert short["tocWidth"] <= 64, short
+    assert short["tocTop"] == pytest.approx(24, abs=1), short
+    assert short["tocHeight"] >= 700, short
+    assert short["scrollHeight"] == short["innerHeight"], short
+    assert short["tocBottom"] <= short["innerHeight"], short
+    assert short["labels"] == [
+        {"text": "Short spine", "off": False, "current": None},
+        {"text": "Only one heading", "off": False, "current": "location"},
+    ], short
+
+    page.get_by_role("tab", name="Hidden spine").click()
+    hidden_heading = page.locator(
+        "#toc-hidden-spine .lf-toc-labels a", has_text="Hidden single heading"
+    )
+    expect(hidden_heading).to_have_attribute("data-lf-toc-off", "")
+    hidden = read_spine("toc-hidden-spine")
+    assert hidden["position"] == "fixed", hidden
+    assert hidden["tocWidth"] <= 64, hidden
+    assert hidden["scrollHeight"] == hidden["innerHeight"], hidden
+    assert hidden["tocBottom"] <= hidden["innerHeight"], hidden
+    assert hidden["labels"] == [
+        {"text": "Hidden spine", "off": False, "current": "location"},
+        {"text": "Hidden single heading", "off": True, "current": None},
+    ], hidden
+
+    page.locator("#hidden-details summary").click()
+    expect(hidden_heading).not_to_have_attribute("data-lf-toc-off", "")
+    expect(hidden_heading).to_have_attribute("aria-current", "location")
+    page.evaluate("window.scrollTo(0, 300)")
+    after_scroll = read_spine("toc-hidden-spine")
+    assert after_scroll["tocTop"] == pytest.approx(24, abs=1), after_scroll
+    assert after_scroll["labels"] == [
+        {"text": "Hidden spine", "off": False, "current": None},
+        {"text": "Hidden single heading", "off": False, "current": "location"},
+    ]
+
+    page.get_by_role("tab", name="Outline part").click()
+    expect(page.locator("#toc-outline .lf-toc-heading")).to_be_visible()
+    expect(
+        page.locator("#toc-outline .lf-toc-labels ol a[aria-current='location']")
+    ).to_have_text("Only outline heading")

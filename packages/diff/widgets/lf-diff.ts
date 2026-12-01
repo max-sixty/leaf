@@ -37,9 +37,11 @@
  * keeps by path (`rendered`) and the view draws. Each file's `DiffHunksRenderer` stays
  * cached beside its parse (`prepared`), so the Subscription that draws a file again
  * with more of its hidden lines re-slices the already highlighted rows rather than
- * highlighting them anew. A press on a separator leaves the user on what it showed once
- * those rows arrive, while the press's gesture still stands (`pressed`, held as a step's
- * is by `StepHold`). A revision keeps a
+ * highlighting them anew. Every line draws whole, so the reader, find in page and a
+ * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
+ * draws uncoloured, since highlighting a minified line can take seconds. A press on a
+ * separator leaves the user on what it showed once those rows arrive, while the press's
+ * gesture still stands (`pressed`, held as a step's is by `StepHold`). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
@@ -106,7 +108,6 @@ import {
   Component,
   Effect,
   Equal,
-  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -236,7 +237,6 @@ const hunkCounts = (hunks: FileDiffMetadata["hunks"]) =>
     { additions: 0, deletions: 0 },
   );
 
-/** @param {string} patch @param {string} path @param {string} [before] */
 function recordFile(patch: string, path: string, before?: string) {
   const [file, extra] = parsedFiles(patch);
   if (!file || extra || file.name !== path)
@@ -1072,6 +1072,10 @@ async function renderFile(
     theme: themeName,
     useTokenTransformer: false,
   });
+  // Pierre cuts a line longer than its tokenize limit and ends it with a "Show full
+  // line" button, which only Pierre's interaction manager answers, and Leaf draws
+  // without that manager (pierre.js).
+  renderer.getLineCutLength = () => Infinity;
   const expandedMap = toExpandedMap(file, expanded);
   renderer.setExpandedHunksMap(expandedMap);
   const highlighted = await renderer.asyncRender({ ...file, lang: lang ?? "text" });
@@ -2249,9 +2253,7 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const Itself = strictRef((_value): _value is unknown => true);
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // authored note named for the slot it shows in, or its lost address; each new failure
 // as the element's `error`; whether a refusal of the whole diff stands in the root,

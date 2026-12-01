@@ -261,11 +261,21 @@ export function focusDestination(
 // route after a press would land unseen in Firefox, as a composer return does, and a
 // press after a key would land ringed, as on the first reaction of a list a click
 // opens. A field that takes typing shows its focus however the user arrived, as the
-// platform's own rule has it.
+// platform's own rule has it. A press-led placement asks for unseen focus only where
+// the focus being left shows its ring: an explicit `focusVisible: false` holds through
+// later keys in both engines, so asking for it where the platform's guess is already
+// unseen would keep a key the user presses next from ringing the node, as Chromium's
+// own rule rings it.
 function placeOn(node: Element, itself = false): Element | null {
+  const visible =
+    !pressLed() || typesText(node)
+      ? true
+      : deepFocus()?.matches(":focus-visible")
+        ? false
+        : undefined;
   const options = {
     preventScroll: true,
-    focusVisible: !pressLed() || typesText(node),
+    ...(visible !== undefined && { focusVisible: visible }),
   };
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
@@ -1975,16 +1985,27 @@ export function letGo(from: Element | null = focused()) {
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
 let landingReading = false;
+// A landing names no current location, but it does name where the user reads: the block
+// Tab now starts from, or the body where none took focus. Readers of where the user reads,
+// rather than where they stand, hear it (readings/reading-regions.js, `actedAt`).
+const landingReaders: Set<(at: Element) => unknown> = new Set();
+export const onLanding = (read: (at: Element) => unknown) => {
+  landingReaders.add(read);
+  return () => landingReaders.delete(read);
+};
 export function landAtReading(from: Element | null = null) {
   const held = focused() as HTMLElement | null;
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.
+  let landedAt: Element = document.body;
   landingReading = true;
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) nativeFocusTarget(landed).blur();
-    else releaseFocus();
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block!;
+    } else releaseFocus();
     // A page an open modal holds inert takes no focus, so the landing above moved nothing.
     held?.blur();
   } finally {
@@ -1992,6 +2013,7 @@ export function landAtReading(from: Element | null = null) {
   }
   placements += 1;
   lastLocation = null;
+  for (const read of landingReaders) read(landedAt);
   publish(null, "move");
 }
 

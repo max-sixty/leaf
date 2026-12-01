@@ -96,3 +96,248 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     s.send(Msg.SwitchedCard({ id }));
     assert.equal(s.model.open, 1);
   }));
+
+test("A prose-only card advances on reply, and an earlier answer never makes a later withdrawal advance", () => {
+  const proseWaiting = {
+    held: [],
+    waiting: "message:e1",
+    waitingIds: ["message:e1"],
+    recap: { name: "Rollout window", href: "#c0" },
+    mark: "waiting",
+  };
+  const proseDone = { held: [], waitingIds: [], recap: null, mark: "" };
+  const twoWaiting = {
+    held: [{ id: "widget:a", state: "waiting", answered: false, answer: null }],
+    waiting: "widget:a",
+    waitingIds: ["widget:a", "message:b"],
+    recap: { name: "Keep?", href: "#keep" },
+    mark: "waiting",
+  };
+  const aAnsweredBWaiting = {
+    held: [
+      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+    ],
+    waiting: "message:b",
+    waitingIds: ["message:b"],
+    recap: { name: "Keep?", href: "#keep" },
+    mark: "waiting",
+  };
+  const bWithdrawn = {
+    held: [
+      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+    ],
+    waitingIds: [],
+    recap: { name: "Keep?", href: "#keep" },
+    mark: "done",
+  };
+  Effect.gen(function* () {
+    const host = document.createElement("lf-deck");
+    const cards = ["c0", "c1"].map((id) => {
+      const el = document.createElement("section");
+      el.id = id;
+      return el;
+    });
+    const s = yield* Story.make(Deck, {
+      host,
+      cards,
+      opening: 0,
+      reading: {
+        cards: [proseWaiting, twoWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "waiting", answered: false }],
+          ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "3 left to answer",
+        agent: "Leaf",
+      },
+      arrows: ["ArrowLeft", "ArrowRight"],
+      exhibit: false,
+    });
+    s.resolve(s.pending[0].command, Component.noop);
+    // Prose-only card answered -> advances to card 1 and remembers prose card by card id.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [proseDone, twoWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "2 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    const id = switchCard(s, 1, "right", true);
+    s.send(Msg.FinishedMotion({ id }));
+
+    // Card 1 starts with widget:a and message:b waiting. Answering widget:a narrows
+    // waitedIds to ["message:b"] without advancing.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [proseDone, aAnsweredBWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "done", answered: true }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "1 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    assert.equal(s.model.move, null);
+    assert.deepEqual(s.model.waitedIds, ["message:b"]);
+
+    // Withdrawing message:b later (answered: false) must NOT advance even though
+    // widget:a was answered earlier on the same card.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [proseDone, bWithdrawn],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "done", answered: true }],
+          ["message:b", { id: "message:b", state: "done", answered: false }],
+        ]),
+        count: "Answered",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    assert.equal(s.model.move, null);
+    s.expectNone();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("A card retains an item passed to the agent while another waits, and does not advance when one item is answered while another resolves unanswered", () => {
+  const rec = (id, next_actor, state, answered) => ({
+    id,
+    next_actor,
+    state,
+    answered,
+  });
+  Effect.gen(function* () {
+    const host = document.createElement("lf-deck");
+    const cards = ["c0", "c1"].map((id) => {
+      const el = document.createElement("section");
+      el.id = id;
+      return el;
+    });
+    const waitingCard1 = {
+      held: [rec("widget:c", "user", "waiting", false)],
+      waiting: "widget:c",
+      waitingIds: ["widget:c"],
+      recap: { name: "Second", href: "#c1" },
+      mark: "waiting",
+    };
+    const s = yield* Story.make(Deck, {
+      host,
+      cards,
+      opening: 0,
+      reading: {
+        cards: [
+          {
+            held: [rec("widget:a", "user", "waiting", false)],
+            waiting: "widget:a",
+            waitingIds: ["widget:a", "message:b"],
+            recap: { name: "First", href: "#c0" },
+            mark: "waiting",
+          },
+          waitingCard1,
+        ],
+        byId: new Map([
+          ["widget:a", rec("widget:a", "user", "waiting", false)],
+          ["message:b", rec("message:b", "user", "waiting", false)],
+          ["widget:c", rec("widget:c", "user", "waiting", false)],
+        ]),
+        count: "3 left to answer",
+        agent: "Leaf",
+      },
+      arrows: ["ArrowLeft", "ArrowRight"],
+      exhibit: false,
+    });
+    s.resolve(s.pending[0].command, Component.noop);
+    // Widget A passes to agent while message B still waits on user: keep A tracked.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [
+          {
+            held: [rec("widget:a", "agent", "waiting", false)],
+            waiting: "message:b",
+            waitingIds: ["message:b"],
+            recap: { name: "First", href: "#c0" },
+            mark: "waiting",
+          },
+          waitingCard1,
+        ],
+        byId: new Map([
+          ["widget:a", rec("widget:a", "agent", "waiting", false)],
+          ["message:b", rec("message:b", "user", "waiting", false)],
+          ["widget:c", rec("widget:c", "user", "waiting", false)],
+        ]),
+        count: "2 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    assert.deepEqual(s.model.waitedIds, ["widget:a", "message:b"]);
+    assert.equal(s.model.move, null);
+
+    // Answer B while A is still with agent -> B leaves waitedIds, A stays tracked.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [
+          {
+            held: [rec("widget:a", "agent", "waiting", false)],
+            waitingIds: [],
+            recap: { name: "First", href: "#c0" },
+            mark: "agent",
+          },
+          waitingCard1,
+        ],
+        byId: new Map([
+          ["widget:a", rec("widget:a", "agent", "waiting", false)],
+          ["message:b", rec("message:b", null, "done", true)],
+          ["widget:c", rec("widget:c", "user", "waiting", false)],
+        ]),
+        count: "1 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    assert.deepEqual(s.model.waitedIds, ["widget:a"]);
+    assert.equal(s.model.move, null);
+
+    // Now answer A -> card settles and advances to card 1.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [
+          {
+            held: [rec("widget:a", null, "done", true)],
+            waitingIds: [],
+            recap: { name: "First", href: "#c0" },
+            mark: "done",
+          },
+          waitingCard1,
+        ],
+        byId: new Map([
+          ["widget:a", rec("widget:a", null, "done", true)],
+          ["message:b", rec("message:b", null, "done", true)],
+          ["widget:c", rec("widget:c", "user", "waiting", false)],
+        ]),
+        count: "1 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    const id = switchCard(s, 1, "right", true);
+    s.send(Msg.FinishedMotion({ id }));
+  }).pipe(Effect.scoped, Effect.runSync);
+});

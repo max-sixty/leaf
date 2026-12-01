@@ -5,6 +5,7 @@ from journeys.test_render_controls import (
     LIVE_SAMPLE_PAGE,
 )
 from playwright.sync_api import expect
+from render_cases_layout import token_colour
 from render_harness import (
     Traffic,
     holding,
@@ -234,6 +235,159 @@ def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
         counted=True,
     )
     assert beside == alone
+
+
+def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
+    browser, serve, subtests
+):
+    """A margin entry's count badge wears accent blue for threads and agent workflows,
+    user green (`--lf-ok-ink`, matching the leaf's On Me count) when any item awaits
+    the user, and neutral ink otherwise. It stands on the top-right corner across rail,
+    pin, and leaf, keeping clear of the window's edge on a flush 390px block."""
+    source = leaf_page(
+        "Count colours and corner",
+        '<p id="fyi">Two non-obligation threads.</p>'
+        '<p id="owed">Two threads, one waiting on me.</p>'
+        '<p id="custom">A custom counted contribution.</p>'
+        '<div id="flush" style="margin-inline: calc(50% - 50vw); padding: 8px">'
+        "Edge-to-edge card.</div>",
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "FYI note 1.",
+            "anchor": {"section": "fyi"},
+        },
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "FYI note 2.",
+            "anchor": {"section": "fyi"},
+        },
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "ask-owed",
+            "text": "Should we ship this now?",
+            "anchor": {"section": "owed"},
+        },
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "parent": "ask-owed",
+            "responds": "ask-owed",
+            "obligation": True,
+            "text": "Yes, once you pick the rollout target.",
+        },
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "Second note on the same paragraph.",
+            "anchor": {"section": "owed"},
+        },
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "Edge note 1.",
+            "anchor": {"section": "flush"},
+        },
+        {
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "text": "Edge note 2.",
+            "anchor": {"section": "flush"},
+        },
+    ]
+    page = open_page(browser, serve(source, events=events))
+    page.evaluate(
+        """async () => {
+          const { registerContribution } = await window.__lfCheckApi();
+          registerContribution({
+            key: 'counted-custom',
+            target: document.querySelector('#custom'),
+            read: () => ({
+              entries: [{ key: 'batch', glyph: 'B', label: 'Batch', count: 2 }],
+            }),
+            activate: () => {},
+          });
+        }"""
+    )
+
+    leaf_count = page.locator(".lf-fp-leaf .lf-fp-badge")
+    leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
+    custom_face = page.locator(
+        '[data-lf-margin-for="custom"] [data-lf-margin-entry-key="batch"]'
+    )
+    custom_count = custom_face.locator("> .lf-badges > .lf-badge-count")
+    expect(leaf_count).to_be_visible()
+    expect(leaf_dot).to_be_visible()
+    expect(custom_count).to_have_text("2")
+
+    # Geometry: count sits right of dot across leaf, rail, and pin, and stays clear of
+    # the 390px right edge including its 2px paper ring.
+    assert leaf_count.bounding_box()["x"] > leaf_dot.bounding_box()["x"]
+    for width, place in ((1440, "rail"), (700, "pin")):
+        resized(page, width, 900)
+        for target_id in ("fyi", "owed"):
+            cluster = page.locator(f'[data-lf-margin-for="{target_id}"]')
+            expect(cluster).to_have_attribute("data-lf-place", place)
+            count = cluster.locator(".lf-margin-marker > .lf-badges > .lf-badge-count")
+            dot = cluster.locator(".lf-margin-marker > .lf-badges > .lf-unread-dot")
+            expect(count).to_have_text("2")
+            expect(dot).to_be_visible()
+            assert count.bounding_box()["x"] > dot.bounding_box()["x"], (
+                place,
+                target_id,
+            )
+
+    resized(page, 390, 844)
+    flush = page.locator('[data-lf-margin-for="flush"]')
+    expect(flush).to_have_attribute("data-lf-place", "pin")
+    flush_count = flush.locator(".lf-margin-marker > .lf-badges > .lf-badge-count")
+    expect(flush_count).to_have_text("2")
+    c_box = flush_count.bounding_box()
+    assert c_box["x"] + c_box["width"] + 2 <= 390, c_box
+
+    # Colours across both schemes: neutral ink, accent blue (threads and agent
+    # workflow), and user green (On Me overriding thread and workflow).
+    resized(page, 1440, 900)
+    for scheme in ("light", "dark"):
+        with subtests.test(scheme=scheme):
+            page.emulate_media(color_scheme=scheme)
+            accent = token_colour(page, "--lf-accent")
+            ok_ink = token_colour(page, "--lf-ok-ink")
+            ink = token_colour(page, "--lf-ink")
+
+            expect(leaf_count).to_have_css("background-color", ok_ink)
+            expect(
+                page.locator('[data-lf-margin-for="fyi"] .lf-badge-count')
+            ).to_have_css("background-color", accent)
+            expect(
+                page.locator('[data-lf-margin-for="owed"] .lf-badge-count')
+            ).to_have_css("background-color", ok_ink)
+
+            custom_face.evaluate(
+                "el => { delete el.dataset.lfAgentWorkflow; delete el.dataset.lfTurn; }"
+            )
+            expect(custom_count).to_have_css("background-color", ink)
+            custom_face.evaluate("el => { el.dataset.lfAgentWorkflow = 'working'; }")
+            expect(custom_count).to_have_css("background-color", accent)
+            custom_face.evaluate("el => { el.dataset.lfTurn = 'user'; }")
+            expect(custom_count).to_have_css("background-color", ok_ink)
 
 
 @pytest.mark.parametrize("width", [390])

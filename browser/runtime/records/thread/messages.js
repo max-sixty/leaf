@@ -219,7 +219,7 @@ export const threadName = (thread
 // the agent owes the thread work. A turn that ended, stalled or was never picked up
 // sends none. On a page nobody has claimed only an agent's reply names the thread, and
 // the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeading`).
+// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
   thread
 
@@ -386,15 +386,13 @@ export function threadPreview(
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone.
-export const draftWords = (draft             ) => {
-  const payload = draft.payload                                                        ;
-  return messageWords({
+export const draftWords = (draft             ) =>
+  messageWords({
     attempt: `draft:${draft.context}`,
     text: loadDraft(draft.context)?.text ?? "",
-    suggestion: Boolean(payload?.suggest),
-    drawing: payload?.drawing,
+    suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
+    drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
   });
-};
 // A listed draft's words as a preview reads them: a line of them, cut at its length.
 export const draftLine = (draft             ) =>
   excerptWords(draftWords(draft), PREVIEWED_LINE);

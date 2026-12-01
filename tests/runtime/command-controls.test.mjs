@@ -1464,14 +1464,14 @@ test("a painter projecting an equal command every frame asks for no next frame",
     );
   let frames = 0;
   const frame = () => new Promise((resolve) => nextRender(resolve));
-  mountRepaint({
+  mountRepaint([
     reflectFirstScopes,
-    paintCommandHints: () => {
+    () => {
       frames++;
       project();
     },
     reflectKeys,
-  });
+  ]);
   try {
     await frame();
     // One more frame asked for, as any change does.
@@ -1481,7 +1481,7 @@ test("a painter projecting an equal command every frame asks for no next frame",
     for (let turn = 0; turn < 3; turn++) await frame();
     assert.equal(frames, settled);
   } finally {
-    mountRepaint({});
+    mountRepaint([]);
     projectCommandScope(control, projector, null);
     control.remove();
   }

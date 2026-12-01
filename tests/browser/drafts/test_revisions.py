@@ -567,7 +567,7 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
     def hold_later_readings(route):
         later_readings.append(route)
 
-    # The interface event can precede Lit's editor paint. Hold its preparation until
+    # The interface event can precede the editor's paint. Hold its preparation until
     # that editor exists so the mechanical caret failure is installed before landing.
     page.evaluate(
         """() => document.addEventListener('lf-page-interface', event => {

@@ -18,6 +18,7 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
+import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
@@ -96,12 +97,11 @@ import { pointerAt } from "./runtime/base/pointer.js";
 import { createWritingResume } from "./runtime/records/drafts.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { anchorLabel } from "./runtime/records/thread/messages.js";
-import { createThreadAddress } from "./runtime/records/thread/address.js";
+import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
   landInThread,
   landSent,
-  scrollThreadIntoView,
   currentLocationThread,
 } from "./runtime/records/thread/landing.js";
 import { createFloatingPanel } from "./runtime/panel/floating-panel.js";
@@ -120,7 +120,6 @@ import {
   legendRoot,
 } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
-import { createPageLayout } from "./runtime/panel/page-layout.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import {
   annotationsHidden,
@@ -169,7 +168,7 @@ import {
   reflectFirstScopes,
   reflectKeys,
 } from "./runtime/dom/keyboard/scopes.js";
-import { mountRepaint, repaint, repaintPage } from "./runtime/dom/repaint.js";
+import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
 import {
   createNavigation,
@@ -236,8 +235,6 @@ async function boot() {
 
   /** @type {ReturnType<typeof mountApplication<ReturnType<typeof import("./runtime/annotations/annotation-overlay/index.js").createMarginProjection>>>} */
   let app;
-  /** @type {ReturnType<typeof createPageLayout>} */
-  let layout;
   /** @type {ReturnType<typeof createPageMapDialog>} */
   let pageMapDialog;
   /** @type {ReturnType<typeof createObligationView>} */
@@ -341,6 +338,8 @@ async function boot() {
     legendScrolled: designMode.legendScrolled,
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     refreshActionBar: () => responseSurface.refreshFab(),
+    scheduleThreadPreviewPosition: () => app.overlay?.scheduleThreadPreviewPosition(),
+    syncReactLayout: () => reactions.syncReactLayout(),
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
@@ -372,11 +371,14 @@ async function boot() {
   });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
-  // panel's thread, which a revision carries.
-  const captureChrome = () => {
-    const margin = app.overlay?.captureCurrentLocation() ?? null;
-    const panel = floatingPanel.captureCurrentLocation();
-    return margin || panel ? { margin, panel } : null;
+  // panel's thread, which a live revision carries across a patch.
+  /** @template T @param {() => T | null} capture @param {(snapshot: T, intent: import("./runtime/dom/user-intent.js").UserIntent) => unknown} restore */
+  const keepLocation = (capture, restore) => () => {
+    const snapshot = capture();
+    return snapshot !== null
+      ? (/** @type {import("./runtime/dom/user-intent.js").UserIntent} */ intent) =>
+          restore(snapshot, intent)
+      : null;
   };
 
   const version = createVersionController({
@@ -391,15 +393,17 @@ async function boot() {
     midComposition: (...args) => app.midComposition(...args),
     hasPending: () => app.hasPending(),
     readAndApply: (...args) => app.readAndApply(...args),
-    syncLayout: () => layout.syncLayout(),
-    captureRetainedCurrentLocation: captureChrome,
-    /** @param {ReturnType<typeof captureChrome>} location */
-    restoreRetainedCurrentLocation: async (location) => {
-      if (!location) return false;
-      const panel = floatingPanel.restoreCurrentLocation(location.panel);
-      const margin = app.overlay?.restoreCurrentLocation(location.margin) ?? false;
-      return (await margin) || (await panel);
-    },
+    syncLayout: () => pageGeometry.refreshLayout(),
+    patchLocations: [
+      keepLocation(
+        () => floatingPanel.captureCurrentLocation(),
+        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
+      ),
+      keepLocation(
+        () => app.overlay?.captureCurrentLocation() ?? null,
+        (snapshot, intent) => app.overlay?.restoreCurrentLocation(snapshot, intent),
+      ),
+    ],
     captureObligationCurrentLocation: () => items.captureCurrentLocation(),
     restoreObligationCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
@@ -463,7 +467,6 @@ async function boot() {
       openPageMap: (...args) => pageMapDialog.openPageMap(...args),
       pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
       renderPageMapDialog: (...args) => pageMapDialog.renderPageMapDialog(...args),
-      scrollThreadIntoView,
       openInPanel: (id) => floatingPanel.openThread(id),
       resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     },
@@ -637,14 +640,6 @@ async function boot() {
     visibleTargets: targets.visibleTargets,
     openComposerWithMedia: responseSurface.openComposerWithMedia,
   });
-
-  layout = createPageLayout({
-    scheduleThreadPreviewPosition: app.overlay?.scheduleThreadPreviewPosition,
-    syncReactLayout: reactions.syncReactLayout,
-    refreshFab: responseSurface.refreshFab,
-    pageShifted: pageGeometry.pageShifted,
-    repaintPage,
-  });
   // The sample host binds to this child's owners, rather than importing another
   // window's runtime. This capability is ready before the child presents.
   if (document.documentElement.lfSample) {
@@ -682,14 +677,10 @@ async function boot() {
 
   const writingResume = createWritingResume({
     arriveEditor: anchorTravel.arriveEditor,
-    revealInThread: (context, intent, route) =>
-      app.threadDestinations.openThreadDraft(context, intent, route),
-    holdsThreadDraft: (context) => app.threadDestinations.holdsThreadDraft(context),
   });
   const goToSequence = createGoToSequence({
     doors: floatingPanel.doors,
     heldByStance: floatingPanel.heldByStance,
-    confirmAnchor: floatingPanel.stanceAnchor,
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     directDestinations: () => [
       writingResume.command,
@@ -707,10 +698,13 @@ async function boot() {
     stepReading: navigation.stepReading,
     readingStepAt,
   });
-  const currentLocationPainters = {
-    markHere: items.markHere,
-    paintCurrentLocation: () => anchorPaint.paintCurrentLocation(),
-    paintSelectedMarginEntries: () =>
+  const liveRepaintPainters = [
+    // Head: reflect newly registered scopes before any register reader runs.
+    reflectFirstScopes,
+    // Current location, margin selection, touch stand-ins, close requests and status.
+    items.markHere,
+    () => anchorPaint.paintCurrentLocation(),
+    () =>
       app.overlay?.paintSelectedMarginEntries([
         { kind: "on-me", target: items.currentLocationIn() },
         {
@@ -720,14 +714,17 @@ async function boot() {
       ]),
     paintTouchControls,
     paintCloseRequests,
-    paintStatusContext: () => paintStatusContext(goToSequence.goToStatus),
-    paintGoToHints: goToSequence.paintGoToHints,
-    paintTargetPickerHints: targets.paintTargetPickerHints,
-    paintCommandHints: commandHints.paint,
+    () => paintStatusContext(goToSequence.goToStatus),
+    // Contextual entry hints and resting comment box.
+    inputs.publishInputHint,
+    responseSurface.restFab,
+    // Key chips and control bindings, ending with the page-wide key reflection tail.
+    goToSequence.paintGoToHints,
+    targets.paintTargetPickerHints,
+    commandHints.paint,
     paintCoreControls,
-    publishInputHint: inputs.publishInputHint,
-    restFab: responseSurface.restFab,
-  };
+    reflectKeys,
+  ];
 
   if (!offlineInteractive) {
     // A served page's bootstrap adopted the chrome's sheet for the first paint, with the
@@ -782,7 +779,6 @@ async function boot() {
       targetPickerHintLayer,
     );
     app.mountRead();
-    layout.mountLayoutObservers();
     goToSequence.mountGoToSequence();
     mountCommandReference({
       beforeOpening: () => {
@@ -790,13 +786,7 @@ async function boot() {
         reactions.setReact(false);
       },
     });
-    mountRepaint({
-      ...currentLocationPainters,
-      reflectFirstScopes,
-      reflectKeys,
-      syncLayout: layout.syncLayout,
-      pageShifted: pageGeometry.pageShifted,
-    });
+    mountRepaint(liveRepaintPainters);
   } else {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     chromeRoot.append(mediaViewer);
@@ -804,13 +794,13 @@ async function boot() {
     // Exports retain image inspection, but no page controls. Their other current location is
     // what a widget's own box shows, such as an options group's addition field, and a
     // widget's controls name the keys that reach them there as on a live page.
-    mountRepaint({
-      publishInputHint: inputs.publishInputHint,
-      paintCloseRequests,
-      paintCoreControls,
+    mountRepaint([
       reflectFirstScopes,
+      paintCloseRequests,
+      inputs.publishInputHint,
+      paintCoreControls,
       reflectKeys,
-    });
+    ]);
   }
   // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
   mountPreviews(chromeRoot);
@@ -863,19 +853,24 @@ async function boot() {
             ...(key.control && { control: key.control }),
           }),
   });
-  // The document's one arrival (records/history.js, `beginArrival`), whose intent every route
-  // it starts runs under, and which the handoff of a reload Leaf asked for joins
-  // (features/version.js, `installArrival`).
-  const restoration = offlineInteractive ? null : beginArrival();
+  // The document's one arrival (records/document-arrival.js; records/history.js,
+  // `beginArrival`), whose intent every route it starts runs under, and which the handoff
+  // of a reload Leaf asked for joins (features/version.js, `installArrival`).
+  const navigationKind = readNavigationKind();
+  const restoration = offlineInteractive ? null : beginArrival(navigationKind);
   // The address the document arrives at, read with its entry and before widgets add
   // their display fragment. Authored fragments take precedence, so a copied heading
   // still reaches its passage.
   const arrivalUrl = new URL(location.href);
   const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
-  const landFragment = version.aimArrival(arrivalIntent);
-  const { landArrival, savedView, restored } = restoration
-    ? version.installArrival(restoration)
-    : { landArrival: async () => {}, savedView: null, restored: false };
+  const { arrival, landFragment, landArrival } = version.installArrival({
+    offline: offlineInteractive,
+    navigation: navigationKind,
+    restoration,
+    url: arrivalUrl,
+    intent: arrivalIntent,
+    threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+  });
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
@@ -895,14 +890,7 @@ async function boot() {
     openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
   });
   threadAddress.followOpenThread();
-  // A reload, Leaf's own among them, or Back or Forward from another document,
-  // arrives at the entry's record, which returns the user where they left it
-  // (records/history.js, `arrive`); the handoff of a reload Leaf asked for adds only what the
-  // record doesn't hold (features/version.js). Only a visit the entry kept no record of travels
-  // to the thread its address names.
-  const threadArrive = restoration?.record
-    ? null
-    : threadAddress.arrive(arrivalUrl, arrivalIntent, { restored });
+  const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
   // The arrival holds its work until it has run (records/history.js, `run`).
   /** @param {() => PromiseLike<unknown>} work */
   const arriving = (work) => (restoration ? restoration.run(work) : work());
@@ -939,13 +927,12 @@ async function boot() {
     // The geometry readers PRESENTATION replaces run in the turn the stamp above opens
     // interaction, after the landing's synchronous part, rather than after an editor
     // the landing waits for: awaited first, a margin map presented its authored spans.
-    const arrival = deferredArrival(
+    const pendingArrival = deferredArrival(
       restoration ? arrive(restoration, landArrival) : landArrival(async () => {}),
     );
     document.dispatchEvent(new Event(PRESENTATION));
-    await arrival;
-    const currentRevision = runtime.currentRevision;
-    if (savedView && currentRevision !== null && savedView.revision < currentRevision)
+    await pendingArrival;
+    if (arrival.showsUpdatedNotice(runtime.currentRevision))
       notice(`Updated to ${runtime.currentLabel}`, { background: true });
   }
 
@@ -973,7 +960,6 @@ async function boot() {
       onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),
     });
     if (!offlineInteractive) {
-      layout.syncLayout();
       items.buildBulkAnswers();
       items.syncObligations();
     }
@@ -995,13 +981,7 @@ async function boot() {
     // Restoring an editor requires a visible destination. Its placement certifies
     // drawn content, so it cannot be a prerequisite for revealing the page itself.
     const draftOpened =
-      !offlineInteractive &&
-      // A thread address takes the reader to its destination, and an entry's record
-      // back where they were, which opens the draft only where they were writing it.
-      // The saved draft remains available through Resume writing, without taking that
-      // arrival's focus.
-      !threadArrive &&
-      !restoration?.record &&
+      arrival.opensSavedComposer &&
       recoverComposer() &&
       responseSurface.openDraft(savedComposer);
     if (draftOpened) {

@@ -1,9 +1,9 @@
 /* The floating panel's chrome view (panel/floating-panel.js): one Effect UI root
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
-   and hosts every panel view (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`,
-   `ThreadsList`, `QueueView`) and Threads' `NewsNotice` directly as Effect UI child
-   components.
+   and renders every panel view (`errorsListView`, `versionsListView`, `pagesListView`,
+   `menuView`, `threadsListView`, `queueView`) inline as plain view functions, alongside
+   Threads' `NewsNotice` component.
 
    It keeps no state of its own: `floating-panel.js` owns the panel's navigation trail,
    openings, holds, search query, expanded state and keyboard scopes, derives one props
@@ -26,16 +26,21 @@ import { voicedNodes } from "../base/voice.js";
 import { NewsNotice } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { Adopt, SameNode } from "../readings/effect-root.js";
-import { ErrorsList, ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
-import { MenuView, MenuViewEvents, MenuViewProps } from "./menu-view.js";
-import { PagesList, PagesListProps } from "./pages-list.js";
-import { actionSvg, iconSvg, VoiceWord } from "./panel-helpers.js";
-import { QueueView, QueueViewEvents, QueueViewProps } from "./queue-view.js";
-import { ThreadsList, ThreadsListEvents, ThreadsListProps } from "./threads-list.js";
+import { actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
+import { MenuViewEvents, MenuViewProps, menuView } from "./menu-view.js";
+import { PagesListProps, pagesListView } from "./pages-list.js";
+import { VoiceWord } from "./panel-helpers.js";
+import { QueueViewEvents, QueueViewProps, queueView } from "./queue-view.js";
 import {
-  VersionsList,
+  ThreadsListEvents,
+  ThreadsListProps,
+  threadsListView,
+} from "./threads-list.js";
+import {
   VersionsListEvents,
   VersionsListProps,
+  versionsListView,
 } from "./versions-list.js";
 
 const keepsFocus = { preventDefault: "always" } as const;
@@ -206,7 +211,7 @@ const PanelPeekProps = Schema.Union([
 type PanelPeekProps = typeof PanelPeekProps.Type;
 
 export interface PanelCallbacks {
-  readonly declareView?: (view: HTMLElement) => void;
+  readonly mountView?: (view: HTMLElement) => () => void;
   readonly leafPreview?: () => unknown;
   readonly onPagePreview?: (inMessage: boolean) => unknown;
   readonly tabPreview?: (label: string, command: string | null) => unknown;
@@ -216,8 +221,8 @@ const CallbacksSchema = strictRef<PanelCallbacks>(
   (value): value is PanelCallbacks => typeof value === "object" && value !== null,
 );
 
-const DeclareViewSchema = strictRef<(view: HTMLElement) => void>(
-  (value): value is (view: HTMLElement) => void => typeof value === "function",
+const MountViewSchema = strictRef<(view: HTMLElement) => () => void>(
+  (value): value is (view: HTMLElement) => () => void => typeof value === "function",
 );
 
 const FloatingPanelProps = Schema.Struct({
@@ -246,27 +251,6 @@ const FloatingPanelProps = Schema.Struct({
 });
 type FloatingPanelProps = typeof FloatingPanelProps.Type;
 
-const FloatingPanelMessage = UiSchema.TaggedEnum({
-  PressedBack: {},
-  PressedClose: {},
-  PressedShowOnPage: {},
-  ToggledExpand: {},
-  UpdatedQuery: { value: Schema.String },
-  PressedExit: {},
-  PressedLeaf: {},
-  PressedMinimize: {},
-  PressedTab: { tab: TabId },
-  SelectedArrangement: { value: Schema.String },
-  ToggledFind: {},
-  ErrorsEvent: { event: ErrorsListEvents },
-  VersionsEvent: { event: VersionsListEvents },
-  MenuEvent: { event: MenuViewEvents },
-  ThreadsEvent: { event: ThreadsListEvents },
-  QueueEvent: { event: QueueViewEvents },
-});
-type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
-type H = Html.H<FloatingPanelMessage>;
-
 const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedBack: {},
   PressedClose: {},
@@ -286,16 +270,29 @@ const FloatingPanelEvents = UiSchema.TaggedEnum({
   QueueEvent: { event: QueueViewEvents },
 });
 type FloatingPanelEvents = (typeof FloatingPanelEvents)["Type"];
+type H = Html.H<FloatingPanelEvents>;
+
+// Module-level event mappers so `h.lazy` inside stateless views keeps stable references.
+const onErrorsEvent = (event: ErrorsListEvents) =>
+  FloatingPanelEvents.ErrorsEvent({ event });
+const onVersionsEvent = (event: VersionsListEvents) =>
+  FloatingPanelEvents.VersionsEvent({ event });
+const onMenuEvent = (event: MenuViewEvents) => FloatingPanelEvents.MenuEvent({ event });
+const onThreadsEvent = (event: ThreadsListEvents) =>
+  FloatingPanelEvents.ThreadsEvent({ event });
+const onQueueEvent = (event: QueueViewEvents) =>
+  FloatingPanelEvents.QueueEvent({ event });
 
 // Applies the opening's held height through CSSOM (`style.height`) so synchronous
 // thread holds (`holdThread`) and view commits never fight over the `style` attribute,
-// and declares thread parts on the view before commit.
+// and binds view-scoped setup (thread parts, reading region, foot scroll, resize fit)
+// to the view element's mount lifetime.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
   {
     args: {
       room: Schema.NullOr(Schema.Number),
-      declareView: Schema.NullOr(DeclareViewSchema),
+      mountView: Schema.NullOr(MountViewSchema),
     },
     beforeCommit: true,
   },
@@ -303,19 +300,26 @@ export const PresentView = Mount.make(
     view: HTMLElement,
     args: {
       room: number | null;
-      declareView: ((view: HTMLElement) => void) | null;
+      mountView: ((view: HTMLElement) => () => void) | null;
     },
     changes: Stream.Stream<{
       room: number | null;
-      declareView: ((view: HTMLElement) => void) | null;
+      mountView: ((view: HTMLElement) => () => void) | null;
     }>,
   ) => {
-    args.declareView?.(view);
+    const unmount = args.mountView?.(view) ?? null;
     return Stream.runForEach(changes, ({ room }) =>
       Effect.sync(() => {
         view.style.height = room !== null ? `${room}px` : "";
       }),
-    ).pipe(Effect.as(Component.noop));
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          unmount?.();
+        }),
+      ),
+      Effect.as(Component.noop),
+    );
   },
 );
 
@@ -332,7 +336,7 @@ const viewCloseButton = (h: H, unoffered: boolean) =>
     .attr("data-lf-carry", "close")
     .attr("data-lf-unoffered", unoffered ? "" : undefined)
     .on("mousedown", () => undefined, keepsFocus)
-    .on("click", FloatingPanelMessage.PressedClose());
+    .on("click", FloatingPanelEvents.PressedClose());
 
 const headView = (
   h: H,
@@ -351,7 +355,7 @@ const headView = (
         head.backLabel !== null
           ? actionPress(h, "symbol", "lf-fp-back", head.backLabel, { action: "back" })
               .key("back")
-              .on("click", FloatingPanelMessage.PressedBack())
+              .on("click", FloatingPanelEvents.PressedBack())
           : null,
         h.h2
           .key("title")
@@ -394,7 +398,7 @@ const headView = (
                   .attr("data-lf-carry", "show")
                   .disabled(onPage.disabled)
                   .attr("data-lf-unoffered", onPage.disabled ? "" : undefined)
-                  .on("click", FloatingPanelMessage.PressedShowOnPage())
+                  .on("click", FloatingPanelEvents.PressedShowOnPage())
               : null,
             head.threadKey !== null
               ? actionPress(h, "symbol", "lf-fp-head-expand", undefined, {
@@ -404,7 +408,7 @@ const headView = (
                   .attr("data-lf-carry", "expand")
                   .attr("aria-pressed", expanded ? "true" : "false")
                   .on("mousedown", () => undefined, keepsFocus)
-                  .on("click", FloatingPanelMessage.ToggledExpand())
+                  .on("click", FloatingPanelEvents.ToggledExpand())
               : null,
             head.threadKey !== null
               ? h.span.key(`controls:${head.threadKey}`).class("lf-fp-thread-controls")
@@ -428,56 +432,19 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
     .onMount(
       PresentView({
         room: stage.room,
-        declareView: callbacks?.declareView ?? null,
+        mountView: callbacks?.mountView ?? null,
       }),
     );
   if (body.kind === "errors")
-    return base.children(
-      ErrorsList(h, {
-        key: `errors:${stage.openingKey}`,
-        props: body.props,
-        onEmit: (event) => FloatingPanelMessage.ErrorsEvent({ event }),
-      }),
-    );
+    return base.children(errorsListView(h, body.props, onErrorsEvent));
   if (body.kind === "versions")
-    return base.children(
-      VersionsList(h, {
-        key: `versions:${stage.openingKey}`,
-        props: body.props,
-        onEmit: (event) => FloatingPanelMessage.VersionsEvent({ event }),
-      }),
-    );
-  if (body.kind === "leaves")
-    return base.children(
-      PagesList(h, {
-        key: `leaves:${stage.openingKey}`,
-        props: body.props,
-      }),
-    );
-  if (body.kind === "menu")
-    return base.children(
-      MenuView(h, {
-        key: `menu:${stage.openingKey}`,
-        props: body.props,
-        onEmit: (event) => FloatingPanelMessage.MenuEvent({ event }),
-      }),
-    );
+    return base.children(versionsListView(h, body.props, onVersionsEvent));
+  if (body.kind === "leaves") return base.children(pagesListView(h, body.props));
+  if (body.kind === "menu") return base.children(menuView(h, body.props, onMenuEvent));
   if (body.kind === "threads")
-    return base.children(
-      ThreadsList(h, {
-        key: `threads:${stage.openingKey}`,
-        props: body.props,
-        onEmit: (event) => FloatingPanelMessage.ThreadsEvent({ event }),
-      }),
-    );
+    return base.children(threadsListView(h, body.props, onThreadsEvent));
   if (body.kind === "queue")
-    return base.children(
-      QueueView(h, {
-        key: `queue:${stage.openingKey}`,
-        props: body.props,
-        onEmit: (event) => FloatingPanelMessage.QueueEvent({ event }),
-      }),
-    );
+    return base.children(queueView(h, body.props, onQueueEvent));
   return base.children(
     h.div
       .key(`thread:${body.threadKey}`)
@@ -513,7 +480,7 @@ const controlsView = (
                   ? () => callbacks.tabPreview?.(tab.label, tab.command) ?? null
                   : null,
               )
-              .on("click", FloatingPanelMessage.PressedTab({ tab: tab.id }))
+              .on("click", FloatingPanelEvents.PressedTab({ tab: tab.id }))
               .children(
                 h.span.class("lf-fp-tab-words").children(
                   tab.label,
@@ -542,7 +509,11 @@ const controlsView = (
           ? actionPress(h, "symbol", "", "Find a thread or message", { action: "find" })
               .key("find")
               .attr("aria-pressed", controls.aux.pressed ? "true" : "false")
-              .on("click", FloatingPanelMessage.ToggledFind())
+              .attr(
+                "data-lf-command",
+                controls.aux.pressed ? undefined : "panel.floating.threads.find",
+              )
+              .on("click", FloatingPanelEvents.ToggledFind())
           : (() => {
               const chooser = controls.aux;
               return h.span
@@ -557,7 +528,7 @@ const controlsView = (
                     .attr("aria-label", chooser.label)
                     .value(chooser.current)
                     .on("change", ({ value }) =>
-                      FloatingPanelMessage.SelectedArrangement({ value }),
+                      FloatingPanelEvents.SelectedArrangement({ value }),
                     )
                     .children(
                       ...chooser.options.map((option) =>
@@ -589,30 +560,11 @@ export const FloatingPanelView = Html.component({
   name: "FloatingPanelView",
   props: FloatingPanelProps,
   model: Schema.Struct({}),
-  message: FloatingPanelMessage,
+  message: FloatingPanelEvents,
   events: FloatingPanelEvents,
 }).make({
   init: () => ({}),
-  update: {
-    PressedBack: ($) => $.emit(FloatingPanelEvents.PressedBack()),
-    PressedClose: ($) => $.emit(FloatingPanelEvents.PressedClose()),
-    PressedShowOnPage: ($) => $.emit(FloatingPanelEvents.PressedShowOnPage()),
-    ToggledExpand: ($) => $.emit(FloatingPanelEvents.ToggledExpand()),
-    UpdatedQuery: ($, { value }) => $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
-    PressedExit: ($) => $.emit(FloatingPanelEvents.PressedExit()),
-    PressedLeaf: ($) => $.emit(FloatingPanelEvents.PressedLeaf()),
-    PressedMinimize: ($) => $.emit(FloatingPanelEvents.PressedMinimize()),
-    PressedTab: ($, { tab }) => $.emit(FloatingPanelEvents.PressedTab({ tab })),
-    SelectedArrangement: ($, { value }) =>
-      $.emit(FloatingPanelEvents.SelectedArrangement({ value })),
-    ToggledFind: ($) => $.emit(FloatingPanelEvents.ToggledFind()),
-    ErrorsEvent: ($, { event }) => $.emit(FloatingPanelEvents.ErrorsEvent({ event })),
-    VersionsEvent: ($, { event }) =>
-      $.emit(FloatingPanelEvents.VersionsEvent({ event })),
-    MenuEvent: ($, { event }) => $.emit(FloatingPanelEvents.MenuEvent({ event })),
-    ThreadsEvent: ($, { event }) => $.emit(FloatingPanelEvents.ThreadsEvent({ event })),
-    QueueEvent: ($, { event }) => $.emit(FloatingPanelEvents.QueueEvent({ event })),
-  },
+  update: ($, event) => $.emit(event),
   view: (h) => {
     const props = h.props;
     const {
@@ -692,7 +644,7 @@ export const FloatingPanelView = Html.component({
                 .key("expand")
                 .attr("aria-pressed", expanded ? "true" : "false")
                 .on("mousedown", () => undefined, keepsFocus)
-                .on("click", FloatingPanelMessage.ToggledExpand()),
+                .on("click", FloatingPanelEvents.ToggledExpand()),
               h.div
                 .key("field")
                 .class("lf-fp-field")
@@ -743,9 +695,17 @@ export const FloatingPanelView = Html.component({
                           .attr("placeholder", searchPrompt)
                           .attr("data-lf-voice", "leaf")
                           .attr("aria-label", searchLabel)
+                          .attr(
+                            "data-lf-command",
+                            searchMode === "menu"
+                              ? "panel.floating.menu.find"
+                              : searchMode === "threads"
+                                ? "panel.floating.threads.find"
+                                : undefined,
+                          )
                           .value(query)
                           .on("input", ({ value }) =>
-                            FloatingPanelMessage.UpdatedQuery({ value }),
+                            FloatingPanelEvents.UpdatedQuery({ value }),
                           ),
                       );
                     return pageSearchInput
@@ -778,7 +738,7 @@ export const FloatingPanelView = Html.component({
                     .key("exit")
                     .disabled(exit.disabled)
                     .on("mousedown", () => undefined, keepsFocus)
-                    .on("click", FloatingPanelMessage.PressedExit())
+                    .on("click", FloatingPanelEvents.PressedExit())
                 : null,
               actionPress(h, "symbol", "lf-fp-leaf", leaf.name, { action: "menu" })
                 .key("leaf")
@@ -788,7 +748,7 @@ export const FloatingPanelView = Html.component({
                   leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
                 )
                 .prop("lfPreview", callbacks?.leafPreview ?? null)
-                .on("click", FloatingPanelMessage.PressedLeaf())
+                .on("click", FloatingPanelEvents.PressedLeaf())
                 .children(
                   h.span
                     .class("lf-badges")
@@ -833,7 +793,7 @@ export const FloatingPanelView = Html.component({
         .key("minimize")
         .attr("data-lf-corner", "")
         .attr("tabindex", "-1")
-        .on("click", FloatingPanelMessage.PressedMinimize()),
+        .on("click", FloatingPanelEvents.PressedMinimize()),
     );
   },
 });

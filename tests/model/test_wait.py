@@ -821,7 +821,7 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted: nudged.append(page) or True,
+        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
     )
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     assert hooks_model.cmd_watch("claude-code", stop) is None

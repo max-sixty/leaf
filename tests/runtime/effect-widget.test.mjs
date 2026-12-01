@@ -26,6 +26,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { RecordAction } from "/runtime/widget-services.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
@@ -133,8 +134,8 @@ test("a RecordAction Command is an lf-action on the element, in the protocol's s
     actions.push(/** @type {CustomEvent} */ (event).detail),
   );
   /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
-  // A Command runs in a microtask of the task that handled the click, so Leaf records
-  // the gesture before the browser's next frame.
+  // A Command starts in the task that handled the click, so Leaf records the gesture
+  // before the browser's next frame.
   await Promise.resolve();
   assert.deepEqual(actions, [
     { verb: "decide", detail: { value: "ship" }, says: "Chose Ship" },
@@ -2258,5 +2259,85 @@ test("inputs that reread or move the host during their first read mount one root
   } finally {
     movedEl.remove();
     target.remove();
+  }
+});
+
+test("teardown cancels pending Outputs microtasks and focus restoration", async () => {
+  const OutputWidget = Html.component({
+    name: "OutputWidget",
+    props: Schema.Struct({ ...widgetProps, note: Schema.String }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div
+        .onMount(Outputs({ note: h.props.note }))
+        .children(h.button.attr("type", "button").children(h.props.note)),
+  });
+  const note = signal("first");
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, OutputWidget, { inputs: () => ({ note: note.value }) });
+  const el = /** @type {HTMLElement & {note?: string}} */ (document.createElement(tag));
+  const elsewhere = document.createElement("button");
+  elsewhere.type = "button";
+  elsewhere.textContent = "Elsewhere";
+  let changes = 0;
+  el.addEventListener("change", () => {
+    changes += 1;
+  });
+  document.body.append(el, elsewhere);
+  try {
+    await settled();
+    assert.equal(el.note, "first");
+    assert.equal(changes, 1);
+
+    // Focus inside the widget, trigger a redraw (queuing both `keeper.drawn()` and
+    // `OutputsMount`'s microtask), then disconnect and settle teardown before the
+    // microtasks fire.
+    const inner = /** @type {HTMLButtonElement | null} */ (el.querySelector("button"));
+    inner?.focus();
+    note.value = "second";
+    el.remove();
+    elsewhere.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(el.note, "first");
+    assert.equal(changes, 1);
+    assert.equal(document.activeElement, elsewhere);
+  } finally {
+    el.remove();
+    elsewhere.remove();
+  }
+});
+
+test("mountChrome.send before the first draw resolves without arming a focus hold", async () => {
+  const host = document.createElement("div");
+  const elsewhere = document.createElement("button");
+  elsewhere.type = "button";
+  document.body.append(host, elsewhere);
+  const Ping = UiSchema.TaggedEnum({ Ping: {} });
+  const View = Html.component({
+    name: "IdleChrome",
+    props: Schema.Struct({ label: Schema.String }),
+    model: Schema.Struct({ pings: Schema.Number }),
+    message: Ping,
+  }).make({
+    init: () => ({ pings: 0 }),
+    update: { Ping: ($) => $.evolve({ pings: $.model.pings + 1 }) },
+    view: (h, model) => h.span.children(`${h.props.label}:${model.pings}`),
+  });
+  const view = mountChrome(View, host);
+  try {
+    elsewhere.focus();
+    await view.send(Ping.Ping());
+    assert.equal(host.childNodes.length, 0);
+    assert.equal(document.activeElement, elsewhere);
+    await view.draw({ label: "ok" });
+    assert.equal(host.textContent, "ok:0");
+  } finally {
+    view.close();
+    host.remove();
+    elsewhere.remove();
   }
 });

@@ -273,7 +273,14 @@ class ClaudeCodeHarness(EnvironmentHarness):
         ).get("name")
         return name if isinstance(name, str) and name else None
 
-    def nudge(self, page_dir: Path, quoted: Callable[[], str]) -> bool:
+    def nudge(
+        self,
+        page_dir: Path,
+        quoted: Callable[[], str],
+        *,
+        kind: str = "input",
+        on_failure: Callable[[int, str], None] | None = None,
+    ) -> bool:
         """The session's socket, or, for a background job no worker hosts, the job
         itself, resumed with the message as its prompt, which ends with the quote."""
         text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))

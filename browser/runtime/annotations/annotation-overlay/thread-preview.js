@@ -2,7 +2,7 @@
 
    One Floating UI driver follows this card across conversation changes and stops
    when the card closes. Each selected conversation owns its originating control,
-   reading region, pending placement/focus, and growth out of the comment box Send
+   reading region, pending placement, and growth out of the comment box Send
    replaced (`sent`). Replacing it retires that work before margin
    preparation can synchronously render again.
    A retained refresh preserves the selection's reading and draft continuity.
@@ -226,7 +226,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { openingPart, threadFocusDestination } from "../../records/thread/focus.js";
+import { threadFocusDestination } from "../../records/thread/focus.js";
 import { claimSeatReplies, pruneThreadSeat } from "../../records/thread/inline.js";
 import {
   dismissReply,
@@ -250,7 +250,7 @@ import { errorOver } from "../../transport/errors.js";
  * @typedef {Selection & {item: Item, preparing: boolean,
  * arriving: boolean, sent: Pick<Origin, "fromEnd" | "field" | "width"> | null, away: boolean,
  * positionFrame: number, positionResult: PromiseWithResolvers<boolean> | null,
- * focusPending: {holding: Element | null} | null, withheldFocus: ReturnType<typeof holdFocus>,
+ * withheldFocus: ReturnType<typeof holdFocus>,
  * transcript: HTMLElement | null, settled: (() => void) | null, answering: (() => boolean) | null,
  * placesEnd: ((before: import("../../dom/scrolling.js").BoxExtent) => boolean) | null,
  * bar: ((recount?: boolean) => void) | null, stopRegion: (() => void) | null, stopDraw: (() => void) | null, end: import("../../dom/scrolling.js").EndKeeper | null, side: ReturnType<typeof commentPlacement>,
@@ -272,7 +272,6 @@ const CUT_EDGES = [
 /** @param {{inventory: ReturnType<typeof import("../../features/annotation-inventory.js").createAnnotationInventory>,
  * renderMarginThread: (host: HTMLElement, thread: ThreadRecord, outlets: import("../../records/thread/thread-card.js").ViewOutlets) => {drawn: ReturnType<typeof import("../../records/thread/inline.js").renderMarginThread>, stop: () => void},
  * placedAt: ReturnType<typeof import("../anchor-placement.js").createAnchorPlacement>["placedAt"],
- * scrollThreadIntoView: typeof import("../../records/thread/reply-landing.js").scrollThreadIntoView,
  * scrollToElement: ReturnType<typeof import("../../features/anchor-travel.js").createAnchorTravel>["scrollToElement"],
  * openPageThread: ReturnType<typeof import("../../records/thread/destination.js").createThreadDestinations>["openPageThread"],
  * openInPanel: (id: string) => unknown, onClose: (selection: Selection | null) => void}} dependencies */
@@ -280,7 +279,6 @@ export function createThreadPreview({
   inventory,
   renderMarginThread,
   placedAt,
-  scrollThreadIntoView,
   scrollToElement,
   openPageThread,
   openInPanel,
@@ -645,23 +643,6 @@ export function createThreadPreview({
     preview.style.removeProperty("visibility");
     previewSession = null;
     tick(cardRevision);
-  }
-  // A card's focus waits for its placement; a newer input the user gave meanwhile, or
-  // focus they took elsewhere, keeps them where they went.
-  /** @param {Promise<boolean>} positioned @param {() => void} focus @param {Session} session */
-  function deferThreadPreviewFocus(positioned, focus, session) {
-    const mayFocus = retainUserIntent();
-    const pending = { holding: focused() };
-    session.focusPending = pending;
-    void positioned.then((placed) => {
-      if (previewSession !== session || session.focusPending !== pending) return;
-      session.focusPending = null;
-      const holdingGone =
-        focused() === document.body &&
-        (!pending.holding?.isConnected || !pending.holding.checkVisibility());
-      if (placed && (focused() === pending.holding || holdingGone))
-        mayFocus.handoff(focus);
-    });
   }
 
   // The line a card on `side` keeps still now (the header's rule): the edge it is
@@ -1210,7 +1191,6 @@ export function createThreadPreview({
       away: false,
       positionFrame: 0,
       positionResult: null,
-      focusPending: null,
       withheldFocus: null,
       transcript: null,
       settled: null,
@@ -1372,8 +1352,15 @@ export function createThreadPreview({
         after: [previewClose],
       }),
       // A send from the card is the user's change joining the stream the card shows
-      // (dom/box-motion.js, "send"), read before the send draws.
-      reply: { options: { sending: following.stream } },
+      // (dom/box-motion.js, "send"), read before the send draws. Draft edits — words,
+      // newlines, pasted pictures, or clearing the box — change `keptLine` and the
+      // card's cap in the same frame rather than waiting for ResizeObserver delivery.
+      reply: {
+        options: {
+          sending: following.stream,
+          onChange: scheduleThreadPreviewPosition,
+        },
+      },
       // The card caps its transcript, which scrolls the thread's messages.
       scroller: (transcript) => transcript,
       endNewsMoves: () => endNewsMoves(session),
@@ -1542,28 +1529,6 @@ export function createThreadPreview({
     onClose(closed);
   }
 
-  // The card a press on its marker opened takes the user where every opening does
-  // (records/thread/focus.js, `openingPart`): into its reply, or onto its thread. Either way the
-  // thread lands whole: landing on its reply box would take its transcript to its end,
-  // past the turn the card opened on (`showArrival`).
-  /** @param {Promise<boolean> | null} positioned @param {{cause?: import("../../dom/focus.js").PlacementCause}} [options] */
-  function focusThread(positioned, { cause = "move" } = {}) {
-    if (!positioned) return;
-    const session = previewSession;
-    if (!session) return;
-    deferThreadPreviewFocus(
-      positioned,
-      () => {
-        const thread = previewList.querySelector(".lf-page-thread");
-        if (!thread) return;
-        const target = threadFocusDestination(thread, { part: openingPart() });
-        focusDestination(target, cause);
-        scrollThreadIntoView(thread, thread);
-      },
-      session,
-    );
-  }
-
   /** @param {string} name @param {{part?: import("../../records/thread/destination.js").ThreadPart}} [options] */
   function focusTarget(name, { part = null } = {}) {
     const id = threadIdNamed(name);
@@ -1588,11 +1553,7 @@ export function createThreadPreview({
         scheduleThreadPreviewPosition();
       const row =
         left && under(left, preview) && closestAcross(left, ".lf-thread-reply");
-      if (row && !(node && under(node, row))) {
-        /** @type {HTMLTextAreaElement | null} */
-        const field = row.querySelector(REPLY_BOX);
-        if (!field?.value) scheduleThreadPreviewPosition();
-      }
+      if (row && !(node && under(node, row))) scheduleThreadPreviewPosition();
     });
     declareOffFlowSurface(preview, {
       standing: standingThreadPreview,
@@ -1622,7 +1583,6 @@ export function createThreadPreview({
     refresh,
     releaseLeft,
     close,
-    focusThread,
     focusTarget,
     openerKeys,
     thread: () => previewList.querySelector(".lf-page-thread"),

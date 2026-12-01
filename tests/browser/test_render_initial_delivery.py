@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_latest,
     open_page,
+    resized,
     stamp_page,
     told,
 )
@@ -37,6 +38,9 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     """Reading does not wait for modules; saved disclosure and live counts follow."""
     url = live_url(serve(_source()))
     page = open_page(browser, url)
+    # A phone's width keeps the contents an in-flow disclosure; a wide column fixes
+    # it as the reading map, which has no toggle (toc.css).
+    resized(page, 390, 844)
     page.locator("#feed .lf-activity-news").click()
     expect(page.locator("#feed .lf-activity-row")).to_have_count(1)
     boot = []

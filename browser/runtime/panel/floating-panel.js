@@ -203,30 +203,35 @@
  * leave the field behind the box widening around it. Rejected: revealing everything a
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
-import { Equal } from "/vendor/effect-ui.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { mountChrome } from "../readings/effect-root.js";
 import { FloatingPanelView } from "./panel-view.js";
 import { statusNodes } from "./panel-helpers.js";
-import { el } from "../lib/elements.js";
-import { actionName } from "../lib/icon-paths.js";
-import { canCopy } from "../transport/copy-control.js";
-import { atLayoutPrecision, keeps, keepsHidden } from "../lib/keeps.js";
+import { createOpeningFactory, FOLD, ON_DOORS, ON_TABS } from "./panel-routes.js";
+import {
+  contentTop,
+  createBoxMotionController,
+  heightOf,
+} from "./box-motion-controller.js";
+import { createMenuController } from "./menu-controller.js";
+import { createThreadsController } from "./threads-controller.js";
+import { createQueueController, tabLabel } from "./queue-controller.js";
+import {
+  createFieldController,
+  heldText,
+  PAGE_FIELD_NAME,
+  passing,
+  pressReading,
+} from "./field-controller.js";
+import { keeps, keepsHidden } from "../lib/keeps.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 import { keys, paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
-import {
-  advertisesKeys,
-  cycledRow,
-  parsed,
-  spell,
-  titleOf as rowTitle,
-} from "../dom/keyboard/bindings.js";
+import { cycledRow, parsed } from "../dom/keyboard/bindings.js";
 import { pageControls } from "../base/page-controls.js";
-import { findCommands } from "./page-keys/command-reference.js";
 import { readPlace } from "../records/history.js";
 import { readThreads, threadNamed } from "../records/thread/state.js";
 import {
@@ -235,43 +240,12 @@ import {
   newestFirst,
   threadCounts,
 } from "../state/thread/model.js";
-import {
-  RESOLVED,
-  threadAttention,
-  inHand,
-  todoWord,
-  workflowStep,
-  workflowWord,
-} from "../records/thread/workflow.js";
-import {
-  agentSays,
-  leafSays,
-  runOf,
-  saidBy,
-  voiceOf,
-  voicedNodes,
-  wordsText,
-  COMMENT_HINT,
-  REOPEN_HINT,
-  REPLY_HINT,
-} from "../base/voice.js";
-import { objectIds } from "../base/ids.js";
-import {
-  anchorLabel,
-  draftPreview,
-  draftWords,
-  messageReading,
-  messageText,
-  PREVIEWED_LINE,
-  threadHeadingWords,
-  threadName,
-  threadPassage,
-  threadPreview,
-} from "../records/thread/messages.js";
+import { threadAttention } from "../records/thread/workflow.js";
+import { leafSays, wordsText } from "../base/voice.js";
+import { threadHeadingWords, threadName } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { declareThreadParts } from "../records/thread/selectors.js";
 import { openingPart } from "../records/thread/focus.js";
-import { threadPlace } from "../records/thread/placement.js";
 import { dismissReply, releaseReplies } from "../records/thread/replies.js";
 import {
   BESIDE_PASSAGES,
@@ -280,139 +254,57 @@ import {
   wouldChoose,
 } from "../records/thread/threads-in-panel.js";
 import { landSent } from "../records/thread/landing.js";
-import {
-  PAGE_DRAFT,
-  draftAnchor,
-  draftSends,
-  draftsReading,
-  isComposerDraft,
-  loadDraft,
-  mirrorDraft,
-  saveDraft,
-  sendMessage,
-  tellDraft,
-} from "../records/drafts.js";
-import { textField } from "../annotations/composing/text-field.js";
-import { hint } from "../annotations/composing/field-frame.js";
-import {
-  draftOf,
-  standsAtItsBox,
-  syncInput,
-  writesIn,
-} from "../annotations/composing/input.js";
-import { TEXT_FIELD } from "../dom/control-selectors.js";
+import { draftsReading } from "../records/drafts.js";
+import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focusByKey, focusKey } from "../records/carry.js";
-import { focusPlace, holdPlaceOf, standsAt } from "../readings/user-place.js";
-import { onUserCount, readPlan, readQueues } from "../state/queue-api.js";
-import { queueTitle } from "./queue-title.js";
-import { groupingLabel, namedIn, ON_ME_GROUPINGS, queueStop } from "./queue-walk.js";
-import {
-  carriesObligation,
-  emptyOnList,
-  itemEnding,
-  itemNoun,
-  itemOutcome,
-  onList,
-} from "../state/queues.js";
-import { ago, clockTime, shortAgo } from "../state/presence.js";
-import { userChoice } from "../state/storage.js";
-import { obligationEnding } from "../records/obligations/answer.js";
-import { answeredInWords } from "../records/obligations/model.js";
+import { focusPlace } from "../readings/user-place.js";
+import { onUserCount, readQueues } from "../state/queue-api.js";
 import { obligationPlace, readObligations } from "../records/obligations/place.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import { declareSide, holdPagePlace } from "../records/current-target.js";
 import { versionPicker } from "../features/version-picker.js";
-import {
-  comparable,
-  comparisonBase,
-  comparisonChanges,
-  offeredVersion,
-  versionsReading,
-} from "../features/version.js";
+import { comparable, offeredVersion, versionsReading } from "../features/version.js";
 import { UPGRADE } from "../readings/presentation.js";
-import {
-  announce,
-  answeringStep,
-  gestureReading,
-  noticeReading,
-  noticeWords,
-} from "../transport/notifications.js";
-import {
-  dismissError,
-  dismissErrors,
-  errorsReading,
-  passErrors,
-  seeErrors,
-} from "../transport/errors.js";
-import { stanceWords, statusContextReading } from "./page-keys/status-context.js";
-import { passingWords, readField } from "./field-readings.js";
+import { announce, gestureReading, noticeWords } from "../transport/notifications.js";
+import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
-import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { pagePresented } from "../base/page-paint.js";
 import {
-  claimReleaseClick,
   focusDestination,
   focusElement,
   focused,
   holdFocus,
-  inputCount,
   letGo,
   onCurrentLocation,
   onPressAway,
   openLayer,
-  pressHolds,
   pressLed,
   pressRecords,
   currentLocationIn,
 } from "../dom/focus.js";
 import { rove } from "../lib/roving.js";
-import { rowWalk, walkWords } from "../records/walk-position.js";
-import { capitalized, counted, excerptWords } from "../lib/words.js";
+import { rowWalk } from "../records/walk-position.js";
+import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterScript, afterSettling, holdRendering } from "../base/rendering.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { boxMotion } from "../dom/box-motion.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import { landedBox, scrollIntoView } from "../readings/landing-scroll.js";
-import { gesturedOn, newsCount } from "../records/thread/held-news.js";
 import { keepFoot, moveScrollerBy, scrollToEnd } from "../dom/scrolling.js";
 import {
   readingIn,
   showReading,
   showReturnTurn,
 } from "../records/thread/reply-landing.js";
-import {
-  announceRoom,
-  covered,
-  declareCover,
-  hiddenByCovers,
-  placeBox,
-  placeHolder,
-  seenRect,
-} from "../dom/geometry.js";
+import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { overlaps } from "../dom/rect.js";
-import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
-import { sectionsInView } from "../readings/reading-place.js";
-import { agentName, documentChanged } from "../state/semantic-state.js";
+import { agentName } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
-import {
-  byRenderedOrder,
-  renderedUnder,
-  under,
-  closestAcross,
-} from "../lib/shadow-tree.js";
+import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
-import {
-  commandBindingsNow,
-  commandKeysNow,
-  commandSteps,
-} from "../dom/keyboard/control-keys.js";
-import {
-  escapeInvocation,
-  innermostStance,
-  pressCommand,
-} from "../dom/keyboard/dispatch.js";
+import { commandBindingsNow, commandSteps } from "../dom/keyboard/control-keys.js";
+import { innermostStance } from "../dom/keyboard/dispatch.js";
 import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
 import { rowArrows } from "../lib/keys.js";
 
@@ -450,140 +342,22 @@ const leafMarks = (onUser, news, kept) =>
   ]
     .filter(Boolean)
     .join(", ");
-// The page's field's name where no selection is offered, which the field the document
-// serves wears too (`panelProps(true)`, drawn by `FloatingPanelView`).
-const PAGE_FIELD_NAME = "Comment on the page";
-// The field's end at rest while On Me lists anything (`pageOffer`): the walk's route `m`
-// takes (queue-walk.js). No notice carries it, so it has no `stands`; `pageOffer`
-// decides when it stands.
-/** @typedef {Omit<import("../transport/notifications.js").NoticePress, "stands">} FieldPress */
-/** @type {FieldPress} */
-const NEXT_ON_ME = { action: "next-on-me", command: "queue.next" };
-/** @type {FieldPress} */
-const REOPEN_THREAD = { action: "reopen", command: "thread.resolution.reopen" };
-// The keys that would make the press's command (control-keys.js, `commandKeysNow`).
-// The field's end shows the press with them, and shows no press without them, as on
-// a touchscreen or with the caret in a box.
-/** @param {FieldPress} press */
-const pressKeys = (press) =>
-  press.command === null ? [] : commandKeysNow(press.command);
-// A notice's press, or a page's own (`pagePress`), as the field's end offers it
-// (annotations/composing/input.js, `BoxPress`): its action's word, its keys (`pressKeys`), read at
-// each ask, so a box standing it rechecks its keys without reading the field's words
-// again (annotations/composing/input.js, `pressing`), and what it does: its own `run`, else the
-// command it names.
-/** @param {FieldPress} press @returns {import("../records/composition-input.js").BoxPress} */
-const pressReading = (press) => ({
-  word: actionName(press.action),
-  get keys() {
-    return pressKeys(press);
-  },
-  run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
-});
-
 // What the field's own search box asks for, in each list it searches, in Leaf's words
 // as every search's prompt is (dom/control-labels.js, `searchField`).
 const SEARCH_PROMPTS = Object.freeze({
   menu: "Find a row, thread or version…",
   threads: "Find a thread or message…",
 });
-// The menu's groups, each a list of the page's controls declaring it, in the menu's place.
-const GROUPS = Object.freeze([
-  { name: "navigate", label: "Navigate" },
-  { name: "annotate", label: "Annotations" },
-]);
-// The On view's tabs, in their strip's order (`onTabs`), which ← and → turn (`turnTab`),
-// and the Go-to door to each list (page-keys/go-to-sequence.js), which its tab names.
-/** @type {readonly ("menu" | "you" | "agent" | "threads")[]} */
-const ON_TABS = Object.freeze(["menu", "you", "agent", "threads"]);
-const ON_DOORS = Object.freeze({
-  you: "navigation.panel.queue",
-  agent: "navigation.panel.agent",
-  threads: "navigation.panel.threads",
-});
-// Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
-const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 const LEAF = "panel.floating.leaf";
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
-const HELD_ELSEWHERE = Object.freeze(["keyboard", `command:${FOLD}`]);
-// A row the menu or a group lists: neither held elsewhere nor a stance's way out, at the
-// row's end.
-/** @param {ReturnType<typeof pageControls>[number]} entry */
-const listed = (entry) =>
-  !entry.exit &&
-  !HELD_ELSEWHERE.includes(entry.key) &&
-  (!entry.copies || (!copyRefused && canCopy()));
-// The menu offers a copy shortcut only where a copy can work (transport/copy-control.js,
-// `canCopy`). A clipboard may still refuse a write, after which the menu drops its copy
-// shortcuts (`copyItem`).
-let copyRefused = false;
-// Keyboard conveniences also stand under Navigate where a finger needs them.
-/** @param {ReturnType<typeof pageControls>[number]} entry */
-const groupOf = (entry) =>
-  entry.group === "keys" && coarsePointer.matches ? "navigate" : entry.group;
-// What passes in the panel's one seat for words that pass, as a surface of the panel
-// hears it (`passingFacts`), on the page, as field-readings.js orders it
-// (`passingWords`), or null. The user asked that whatever is not anchored to the page
-// stand at the panel rather than against the window.
-function passing() {
-  return passingWords({ thread: false, ...passingFacts(NO_STANDING) });
-}
-/** @type {ReadonlySet<string>} */
-const NO_STANDING = new Set();
-// What may pass in the panel's one seat, as a surface hears it: a notice while one
-// shows, the Go-to filter's word while its sequence waits for a key, and a walk's
-// position for a notice's moment after each step (transport/notifications.js, `answerStep`), in
-// the words the screen lacks (records/walk-position.js, `walkWords`). `says` is what the
-// surface's own words say of where the user stands: the page field's say each fact
-// `standing` does (`STANDING`), so a notice about one of them is left to those words,
-// unless the field's end shows its press, which those words don't say. The end shows it
-// only with a key that would make it now (control-keys.js, `commandKeysNow`), so never on
-// a touchscreen. A walk over its list says its
-// place alone; the folded leaf's peek and a thread's field say none.
-/** @param {ReadonlySet<string>} says */
-function passingFacts(says) {
-  const notice = noticeReading();
-  const { goTo, walk } = statusContextReading();
-  const offers = notice.press !== null && pressKeys(notice.press).length > 0;
-  const said = notice.about !== null && !offers && says.has(notice.about);
-  return {
-    notice: notice.visible && !said ? notice : null,
-    goTo,
-    step: walk && answeringStep() ? walkWords(walk, says) : null,
-  };
-}
-// Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
-// the panel's signal effect so clock ticks stay subscribed.
-/** @param {string} ts @param {{long?: boolean}} [options] @returns {import("./panel-helpers.js").AgeProps} */
-const ageProps = (ts, { long = false } = {}) => ({
-  datetime: ts,
-  text: long ? ago(ts) : shortAgo(ts),
-});
-// What a row whose face ends in a word and an age adds to its preview: the word and
-// the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
-// the face says only how long ago (browser/AGENTS.md, "A preview says what its target
-// doesn't"). The keyboard reads it at the row, where it can't point at the age.
-/** @param {import("../base/voice.js").Words} word @param {string} ts */
-const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
-
-/** @typedef {(typeof GROUPS)[number]} MenuGroup */
-/** @typedef {({view: "thread", thread: string} | {view: "group", group: MenuGroup} |
- * {view: "errors", errors: readonly import("../transport/errors.js").RaisedError[]} |
- * {view: "menu"} | {view: "threads"} | {view: "queue"} | {view: "leaves"} |
- * {view: "versions"}) & {
- * thread?: string, group?: MenuGroup, errors?: readonly import("../transport/errors.js").RaisedError[]}} PanelRoute */
-/** @template {PanelRoute["view"]} K @typedef {Extract<PanelRoute, {view: K}>} RouteFor */
-/** @template {PanelRoute} R @typedef {{
- * title: (route: R) => string,
- * key?: (route: R) => string, quiet?: (route: R) => boolean,
- * nominate?: (route: R, collection: import("../records/thread/primary-reader.js").PrimaryCollection, parts: import("../records/thread/primary-reader.js").NominationParts) => unknown,
- * over?: readonly ("threads" | "queue" | "menu")[], rows?: string, at?: string,
- * row?: PanelRoute, launcher?: boolean,
- * keys?: readonly import("../dom/keyboard/bindings.js").Command[],
- * claims?: (binding: string) => boolean}} PanelView */
-/** @typedef {{[K in PanelRoute["view"]]: PanelView<RouteFor<K>>}} PanelViews */
+const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
+/** @typedef {import("./panel-routes.js").Opening} Opening */
+/** @typedef {import("./panel-routes.js").PanelRoute} PanelRoute */
+/** @template {PanelRoute["view"]} K @typedef {import("./panel-routes.js").RouteFor<K>} RouteFor */
+/** @template {PanelRoute} R @typedef {import("./panel-routes.js").PanelView<R>} PanelView */
+/** @typedef {import("./panel-routes.js").PanelViews} PanelViews */
 
 /** @typedef {FloatingPanel} FloatingPanelElement For its generated tag. */
 class FloatingPanel extends HTMLElement {}
@@ -622,120 +396,6 @@ export function createFloatingPanel({
   host.className = "lf-ui lf-floating-panel";
   // A public part a theme restyles (`layer.chrome_restyle`), as its ground is below.
   host.setAttribute("part", "panel");
-  // The panel's durations and curves, which its stylesheet declares on it and says why
-  // each is what it is (floating-panel.css, "The panel's motion"), read live as every
-  // `--lf-motion-*` is.
-  const ease = () => motionEasing("--lf-motion-ease", host);
-  const foldEase = () => motionEasing("--lf-motion-panel-fold-ease", host);
-  const resizeMs = () => motionTime("--lf-motion-box-resize", host);
-  const foldMs = () => motionTime("--lf-motion-panel-fold", host);
-  const viewResizeMs = () => motionTime("--lf-motion-disclosure", host);
-  const fadeMs = () => motionTime("--lf-motion-view-in", host);
-  // The leaf answers the moments transport/notifications.js passes on (`gesture`) with a motion
-  // each, once per moment, its length on the panel's sheet (`--lf-motion-leaf-nod` and
-  // its siblings, named for each motion). A new one takes over from one still playing,
-  // which stops where it is rather than carrying on once the new one ends. Each
-  // turns, lifts or scales the mark about its centre and comes back to rest, every
-  // stretch with its own easing, so it plays over the pose the tone holds
-  // (floating-panel.css, `data-lf-tone="away"`). The nod answers the user's own key, so
-  // a press shows it landed although the field's words, quiet and already standing on a
-  // repeat, may not; the user picked it over the words brightening
-  // and the panel tinting, and picked each other moment's motion too,
-  // leaving the leaf still while the agent works. The leaf's personality is still
-  // evolving (browser/AGENTS.md, "Motion is brief and keeps the user oriented"). Each
-  // motion moves the whole mark, since the panel draws it as the layer's icon.svg
-  // masking a filled square (chrome.css), which leaves it no parts to move. Parts, such
-  // as a blade flexing on its stem, need icon.svg drawn as named shapes, where today it
-  // is one path, and the panel drawing the mark from them, as the tab already reads
-  // icon.svg's `lf-tone` element (page-status.js). A package's replacement mark without
-  // those shapes would move whole.
-  const MOTIONS = {
-    nod: [
-      { transform: "none", easing: "ease-out" },
-      { transform: "rotate(-12deg) scale(1.15)", offset: 0.35, easing: "ease-out" },
-      { transform: "rotate(6deg)", offset: 0.7, easing: "ease-out" },
-      { transform: "none" },
-    ],
-    // The nod's "no".
-    shake: [
-      { transform: "none", easing: "ease-in-out" },
-      {
-        transform: "translateX(-3px) rotate(-5deg)",
-        offset: 0.14,
-        easing: "ease-in-out",
-      },
-      {
-        transform: "translateX(3px) rotate(5deg)",
-        offset: 0.36,
-        easing: "ease-in-out",
-      },
-      {
-        transform: "translateX(-2px) rotate(-3deg)",
-        offset: 0.58,
-        easing: "ease-in-out",
-      },
-      { transform: "translateX(1px) rotate(1deg)", offset: 0.8, easing: "ease-in-out" },
-      { transform: "none" },
-    ],
-    perk: [
-      { transform: "none", easing: "ease-out" },
-      { transform: "translateY(-3px) scale(1.14)", offset: 0.4, easing: "ease-out" },
-      { transform: "translateY(0.5px) scale(0.98)", offset: 0.75, easing: "ease-out" },
-      { transform: "none" },
-    ],
-    // A leaf in a breeze: two swings, each smaller.
-    sway: [
-      { transform: "none", easing: "ease-in-out" },
-      { transform: "rotate(10deg)", offset: 0.22, easing: "ease-in-out" },
-      { transform: "rotate(-6deg)", offset: 0.55, easing: "ease-in-out" },
-      { transform: "rotate(2.5deg)", offset: 0.82, easing: "ease-in-out" },
-      { transform: "none" },
-    ],
-    twirl: [
-      { transform: "rotate(0deg)", easing: "ease-in" },
-      { transform: "rotate(180deg) scale(1.15)", offset: 0.5, easing: "ease-out" },
-      { transform: "rotate(360deg)" },
-    ],
-    beckon: [
-      { transform: "none", easing: "ease-in-out" },
-      {
-        transform: "rotate(14deg) translateX(1px)",
-        offset: 0.2,
-        easing: "ease-in-out",
-      },
-      { transform: "none", offset: 0.45, easing: "ease-in-out" },
-      {
-        transform: "rotate(14deg) translateX(1px)",
-        offset: 0.7,
-        easing: "ease-in-out",
-      },
-      { transform: "none" },
-    ],
-  };
-  /** @type {Record<import("../transport/notifications.js").Moment, keyof typeof MOTIONS>} */
-  const GESTURES = {
-    notice: "nod",
-    walk: "nod",
-    error: "shake",
-    pickup: "perk",
-    version: "sway",
-    reply: "sway",
-    "new-on-me": "beckon",
-    "on-me-empty": "twirl",
-  };
-  /** @type {Animation | null} */
-  let gesturing = null;
-  /** @param {import("../transport/notifications.js").Moment} moment */
-  const gestureLeaf = (moment) => {
-    const motion = GESTURES[moment];
-    const leaf = host.querySelector(".lf-fp-leaf > svg");
-    if (!leaf) return;
-    gesturing?.cancel();
-    gesturing = playMotion(leaf, MOTIONS[motion], {
-      duration: motionTime(`--lf-motion-leaf-${motion}`, host),
-      easing: "linear",
-    });
-  };
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Leaf");
   let threadExpanded = false;
@@ -755,8 +415,8 @@ export function createFloatingPanel({
   /** @type {import("./panel-view.js").PanelBadgesProps} */
   let heldBadges = { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 };
   /** @type {import("./panel-view.js").PanelCallbacks} */
-  const panelCallbacks = Equal.byReferenceUnsafe({
-    declareView: (view) => declareView(view),
+  const panelCallbacks = {
+    mountView: (view) => mountView(view),
     leafPreview: () => leafPreview(),
     onPagePreview: (inMessage) =>
       !inMessage && wouldChoose(false)
@@ -766,7 +426,7 @@ export function createFloatingPanel({
       const steps = command ? commandBindingsNow(command) : [];
       return steps.length ? { name: label, keys: [steps] } : null;
     },
-  });
+  };
   /** @param {import("./panel-view.js").FloatingPanelEvents} event */
   function heardPanel(event) {
     switch (event._tag) {
@@ -813,19 +473,9 @@ export function createFloatingPanel({
         refit();
         onTab(event.tab);
         return;
-      case "SelectedArrangement": {
-        const values = queueTab === "you" ? ON_ME_GROUPINGS : AGENT_LAYOUTS;
-        const option = values.find((value) => value === event.value);
-        if (option === undefined)
-          throw new Error("Panel arrangement selection has no declared option");
-        if (queueTab === "you")
-          onMe.choose(/** @type {(typeof ON_ME_GROUPINGS)[number]} */ (option));
-        else agentLayout.write(/** @type {(typeof AGENT_LAYOUTS)[number]} */ (option));
-        refit();
-        fromTop = true;
-        paint();
+      case "SelectedArrangement":
+        selectArrangement(event.value);
         return;
-      }
       case "ToggledFind":
         if (!searching) findThreads();
         else closeThreadSearch();
@@ -1071,7 +721,7 @@ export function createFloatingPanel({
     readCorner();
     // A press offered while the pointer stood on the panel stands once it leaves
     // (`pagePress`).
-    if (shownOffer !== pageOffer()) paint();
+    if (pageOfferChanged()) paint();
   });
   const leaf = shell("leaf");
   const field = shell("field");
@@ -1143,9 +793,7 @@ export function createFloatingPanel({
   // Exposure observer for agent status sentences (`panel-helpers.ts`, `ObserveFeedback`),
   // shared by the menu's state block, the field's placeholder and the leaf's preview.
   /** @type {import("./panel-helpers.js").ObserveFeedbackFn} */
-  const observeStatusFeedback = Equal.byReferenceUnsafe((node, feedback) =>
-    observeFeedback(node, feedback),
-  );
+  const observeStatusFeedback = (node, feedback) => observeFeedback(node, feedback);
   /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
    * @param {import("../state/activity-words.js").Words} words */
   const panelStatusNodes = (h, words) => statusNodes(h, words, observeStatusFeedback);
@@ -1230,445 +878,55 @@ export function createFloatingPanel({
   let landing = null;
 
   // ---------- one native editor per destination ----------
-  // The errors the field can say now, newest first (transport/errors.js): about nothing, not yet
-  // edited past, while the editor standing in the field is empty. An error about the
-  // editor covers it instead, as at any box (annotations/composing/input.js). A folded panel, or a
-  // view with no editor in the field, can say none. The editor is the one this paint
-  // stands in the field, whether or not it stands there yet: the paint that closes a
-  // thread's view reads before it moves the page's editor in, and read from the DOM,
-  // the error would go unsaid for that paint, and the leaf's dot would be set and
-  // cleared in one task.
-  function sayable() {
-    const input = host.dataset.lfRest === "mark" ? null : fieldInput();
-    if (!input || draftOf(input) !== "") return [];
-    return errorsReading().filter((error) => !error.passed && error.subject === null);
-  }
-  // The words selected on the page that a press on the page's field comments on, as
-  // the response surface offers them (annotations/composing/surface.js, `offerSelection`): their
-  // `quote`, and the `comment` that opens the comment on them. Null while none stand.
-  /** @typedef {{quote: string, comment: () => unknown}} SelectedWords */
-  /** @type {SelectedWords | null} */
-  let selectedWords = null;
-  // What the keys the bootstrap holds while the page loads say, until the runtime takes
-  // them (bootstrap.js, `holdEarlyKeys`), or null while none are shown. They are the
-  // user's latest keys and say what became of them, so the field says them in place of
-  // whatever else it would but an error, which says why the page may not get ready, and
-  // offers no press at its end while they wait, where a key would only join them. The
-  // mode chip says them where an error or a draft takes the field's words, and the
-  // folded leaf's peek as it says a notice.
-  // Before the panel stands, the row the document served shows them (`panelProps(true)`,
-  // drawn by `FloatingPanelView`), which goes as the panel offers its field (`mount`).
-  /** @type {import("@preact/signals-core").Signal<HeldWords | null>} */
-  const heldWords = signal(null);
-  /** @param {HeldWords} words */
-  const heldText = (words) =>
-    words.map((part) => (typeof part === "string" ? part : part.key)).join("");
-  // What the empty field says and what its end offers, as field-readings.js orders the
-  // readings, from the moment's facts for the field asked about: the page's
-  // (`key` null) or an open thread's reply box. `drawn` is the thread as its view draws
-  // it, which the reply box's words read (`replyOptionsFor`).
-  /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn] */
-  function fieldReading(key, input, drawn = null) {
-    const thread = key ? threadByKey(key) : null;
-    // A retained field can repaint between a thread leaving the reading and its
-    // route being retired. Its native row survives that interval, not its turn.
-    if (key && !thread) return ABSENT;
-    const held = heldWords.value;
-    const page = !key;
-    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING);
-    const error = fieldError();
-    return readField({
-      thread: !page,
-      keys: advertisesKeys(),
-      writing: writesIn(input),
-      error: error && {
-        message: error.message,
-        press: error.press?.stands() ? pressReading(error.press) : null,
-      },
-      held: held && heldText(held),
-      selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
-      notice: notice && {
-        message: notice.message,
-        press: notice.press ? pressReading(notice.press) : null,
-        news: notice.news,
-      },
-      goTo,
-      step,
-      still: stanceStands(),
-      standing: () => (page ? standing() : []),
-      destination: () => whereTo(drawn ?? thread),
-      status: () => status().summaryParts,
-      close: stanceClose,
-      pagePress,
-      threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
-    });
-  }
-  // Reopen (`R`) at a resolved thread's field end, offered only while focus stands in
-  // the panel so a resolved margin card open elsewhere on the page cannot lend its key
-  // or take the click.
-  /** @returns {import("../records/composition-input.js").BoxPress} */
-  const reopenPress = () => ({
-    word: actionName(REOPEN_THREAD.action),
-    get keys() {
-      return currentLocationIn(host) ? pressKeys(REOPEN_THREAD) : [];
+  const {
+    heldWords,
+    fieldReading,
+    stanceHolds,
+    errorsWaiting,
+    pageOfferChanged,
+    hasPageDraft,
+    pageEditor,
+    replyOutlet,
+    replyInput,
+    replyOptionsFor,
+    fieldInput,
+    pageComment,
+  } = createFieldController({
+    host,
+    field,
+    wireInput,
+    threadActions,
+    annotationsHidden,
+    observeFeedback: observeStatusFeedback,
+    getStatus: status,
+    getTop: () => trail.value.at(-1),
+    getTrailLength: () => trail.value.length,
+    hasPointer: () => pointer !== null,
+    isDrafted: () => drafted,
+    hasActiveSearch: () => Boolean(activeSearch()),
+    latestCommandId: LATEST_VERSION_COMMAND,
+    latestOffered: () => latestRow.when?.() ?? false,
+    streamSend: () => streamSend(),
+    open,
+    openPageField,
+    writeOnPage,
+    paint,
+    whenCommitted,
+    setCaretToField: () => {
+      caretToField = true;
     },
-    run: () => {
-      if (currentLocationIn(host) && REOPEN_THREAD.command !== null)
-        pressCommand(REOPEN_THREAD.command);
+    onReplySent: (key) => {
+      // The user's turn lets go of the height a press held (`pressAt`).
+      opening.room = null;
+      opening.rewriting = false;
+      landing = { key, end: true };
+      queueMicrotask(paint);
     },
   });
-  // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
-  // words (field-readings.js, `still`), as the stance's words in the repaint frame say
-  // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const stanceStands = () => statusContextReading().stance !== null;
-  // Whether the field takes no words now (`closed`), read from the dispatcher as the
-  // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
-  // destination's after `g i`, finds the field open before that frame paints it.
-  const stanceHolds = () => stanceWords(innermostStance()?.scope) !== null;
-  /** @type {ReturnType<typeof readField>} */
-  const ABSENT = Object.freeze({
-    says: "absent",
-    words: [],
-    lead: [],
-    end: "",
-    offers: false,
-  });
-  // The newest error the field can say, which it says where nothing newer claims it
-  // (field-readings.js, "error").
-  const fieldError = () => sayable()[0] ?? null;
-  // Whether an error waits unseen in the menu's Errors list: one the user hasn't opened
-  // the list on, which neither the field says now (`reading`) nor stands at its own box.
-  // The leaf and the Errors row wear the same dot for it, so the row a press on the
-  // dotted leaf opens to is the one dotted there.
-  /** @param {ReturnType<typeof fieldReading> | null} reading */
-  function errorsWaiting(reading) {
-    const said = reading?.says === "error" ? fieldError() : null;
-    return errorsReading().some(
-      (error) => !error.seen && error !== said && !standsAtItsBox(error),
-    );
-  }
-  // Where the user stands on the page, which leads the page field's words for as long
-  // as the user's own choice stands (field-readings.js, `lead`), each fact with its words
-  // in the order they are said (`STANDING_PARTS`): the version the
-  // page shows where it is older than the latest (features/version.js, `shownBehind`), how many
-  // changes the page marks since the version it compares with (features/version.js), whose
-  // bars say only that a block changed, and that the user hid the annotation layer (`g H`,
-  // annotations/annotation-layer.js), which a reload keeps, or a page whose marks are hidden would
-  // read as one with none. What passes on the page field leaves to these words the
-  // facts they say (`STANDING`, `passingFacts`). They stand in the field's words, so
-  // the field's width never follows them, and the status changing after them leaves
-  // them where they stand. Each part carries its separator in its own speaker's face,
-  // so words all Leaf's keep the native placeholder (`saying`). A stance is named in
-  // the row's mode chip (`stanceName`).
-  /** @type {readonly [string, () => ReturnType<typeof leafSays> | null][]} */
-  const STANDING_PARTS = [
-    [
-      "version",
-      () => {
-        const { shown } = versionsReading().latest;
-        return shown === null ? null : leafSays(shown);
-      },
-    ],
-    [
-      "comparison",
-      () => {
-        const base = comparisonBase();
-        return base
-          ? leafSays(
-              `${counted(comparisonChanges().length, "change")} since ${base.name}`,
-            )
-          : null;
-      },
-    ],
-    [
-      "annotations",
-      () => (annotationsHidden() ? leafSays("Annotations hidden") : null),
-    ],
-  ];
-  const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
-  function standing() {
-    return STANDING_PARTS.map(([, words]) => words())
-      .filter((part) => part !== null)
-      .map((part) => saidBy(part.voice, `${part.text} · `));
-  }
-  // The page's own press at the field's end: Open latest while the page shows an older
-  // version (`OPEN_LATEST`), else Next On Me while On Me lists anything, or null, where
-  // Comment and c stand (`pageOffer`). It comes and goes with the server's reading
-  // rather than with the user's input, so while the pointer rests on the panel the
-  // field's end keeps what it showed, and takes the change at the user's next input or
-  // once the pointer leaves: a press arriving there would stand where the user was
-  // about to press another (browser/AGENTS.md, "The page holds still under the user's
-  // aim"). A notice's press needs no such hold: it comes and goes with its words, which
-  // say why the end changed (transport/notifications.js, `showNotice`).
-  /** @returns {FieldPress | null} */
-  const pageOffer = () =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
-  /** @type {ReturnType<typeof pageOffer>} */
-  let shownOffer = null;
-  let offerShownAt = -1;
-  function pagePress() {
-    if (pointer === null || inputCount() !== offerShownAt) {
-      shownOffer = pageOffer();
-      offerShownAt = inputCount();
-    }
-    return shownOffer ? pressReading(shownOffer) : null;
-  }
-  // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/input.js, `hintLead`): the thread's word, as Threads says it, then a
-  // walk's position. The thread walk standing on this thread says only its place,
-  // "11 of 11", since the view names the thread; any other walk says what the screen
-  // lacks with no words standing before it (records/walk-position.js, `walkWords`), so a
-  // comparison's changes are named here, "Change 1 of 5 since v2". The agent's own
-  // line, a to-do's title or a start's, stays in the thread, where the working message
-  // says it. A notice or the Go-to word, which pass in a moment, take its place.
-  // The thread's word is the one its view draws (`drawn`), held news included, as its
-  // Resolve says it. The stance the user is in stands in the mode chip, beside its ✕
-  // (`panelProps`, drawn by `FloatingPanelView`).
-  // The editor draws it from its data (`leadNodes`); null, where the field says no
-  // turn, draws nothing.
-  /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread} drawn
-   * @returns {import("../records/composition-input.js").Hint | null} */
-  function turnLead(key, input, drawn) {
-    if (fieldReading(key, input).says !== "turn") return null;
-    const thread = threadByKey(key);
-    const { walk } = statusContextReading();
-    const position = !walk
-      ? ""
-      : walk.kind === "thread" && walk.target === thread?.id
-        ? walk.place
-        : walkWords(walk, NO_STANDING);
-    // A walk gone on to the page, leaving the thread's view open above the stop it
-    // reached (`clearFor`), names that stop alone: the user is at it now, not at this
-    // thread's turn.
-    const away = Boolean(position) && !currentLocationIn(host);
-    const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
-    const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
-    const lead = !word
-      ? position && leafSays(position)
-      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
-    return lead ? hint(leadNodes, lead) : null;
-  }
-  // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
-  // `turnLead`): each drawing is one function for the panel's life, so a paint that
-  // gives equal data draws nothing.
-  /** @type {import("../records/composition-input.js").HintView<import("../state/activity-words.js").Words>} */
-  const leadNodes = (h, lead) => voicedNodes(h, lead);
-  /** @type {import("../records/composition-input.js").HintView<HeldWords>} */
-  const heldNodes = (h, held) => {
-    /** @type {(string | import("@effect/ui").View.Content<never>)[]} */
-    const nodes = [];
-    for (const part of held)
-      if (typeof part === "string") nodes.push(...panelStatusNodes(h, leafSays(part)));
-      else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
-    return nodes;
-  };
-  /** @type {import("../records/composition-input.js").HintView<{standing: readonly (string | import("../base/voice.js").Said)[], rest: import("../state/activity-words.js").Words}>} */
-  const standingNodes = (h, { standing, rest }) => [
-    standing.length
-      ? h.span
-          .key("standing")
-          .class("lf-fp-standing")
-          .children(...panelStatusNodes(h, standing))
-      : null,
-    ...panelStatusNodes(h, rest),
-  ];
-  // What the focused field says: the word it says at rest, as every comment box does
-  // with the caret in, which the user chose over naming where the
-  // words go, which a box beside its target or in its card repeats and cuts short. A
-  // reply to a resolved thread still says that it reopens it (events.md), since the
-  // Resolved that says so at rest goes with the caret.
-  /** @param {{resolved: unknown} | null} thread */
-  const whereTo = (thread) =>
-    leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
-  // An editor's empty words, as its own paint draws them (annotations/composing/input.js, `hint`),
-  // which marks the editor with whose reading they are, so the face the theme gives that
-  // reading changes in the same paint as the words (floating-panel.css). Words all one
-  // speaker says, such as an error or Leaf's own state, mark the editor with that voice,
-  // which its placeholder's part wears whole (`voiceOf`).
-  /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn] */
-  function saying(key, input, drawn = null) {
-    const { says, words, offers } = fieldReading(key, input, drawn);
-    if (input) {
-      keeps(input, "data-lf-says", says);
-      keeps(input, "data-lf-voice", voiceOf(words));
-      keeps(input, "data-lf-offers", offers ? "" : null);
-    }
-    return wordsText(words);
-  }
-  // The empty words drawn as parts in the editor's light tree, in their speakers'
-  // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
-  // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree: held keys as
-  // chips, or the status, with where the user stands drawn apart before it, so the ink
-  // a status that asks wears stays the status's (floating-panel.css). The editor draws
-  // them from their data (`heldNodes`, `standingNodes`). Null, for no words, leaves the
-  // native placeholder.
-  /** @param {string | null} key @param {Element | null} input
-   * @param {import("../records/thread/thread-card.js").DrawnThread | null} [drawn]
-   * @returns {import("../records/composition-input.js").Hint | null} */
-  function fieldHint(key, input, drawn = null) {
-    const { says, words, lead } = fieldReading(key, input, drawn);
-    const held = heldWords.value;
-    if (says === "held" && held) return hint(heldNodes, held);
-    if (!wordsText(words)) return null;
-    const parts = [words].flat();
-    const standing = says === "status" ? lead : [];
-    return hint(standingNodes, { standing, rest: parts.slice(standing.length) });
-  }
-  // The page's own editor: the field where no thread is open.
-  /** @type {{box: HTMLDivElement, input: ReturnType<typeof textField>, sync: () => void} | null} */
-  let general = null;
-  function pageEditor() {
-    if (general) return general;
-    const input = textField();
-    input.name = "comment";
-    // Pointing at the field reads its words whole where it cuts them short (the
-    // header, "The row"); annotations/preview.js drops words the field shows whole (`beyondFace`).
-    // A draft hides the words, so the field previews nothing while it holds one.
-    input.lfPreview = () =>
-      input.value ? null : { name: wordsText(fieldReading(null, input).words) };
-    const box = el("div", "lf-fp-box");
-    box.append(input);
-    input.value = loadDraft(PAGE_DRAFT)?.text ?? "";
-    // The first render reads this editor through the panel's field selectors.
-    general = { box, input, sync: () => sync() };
-    const sync = wireInput(input, {
-      // The page's own field stands for the panel's life.
-      lasting: true,
-      hint: () => saying(null, input),
-      hintParts: () => fieldHint(null, input),
-      // The one press the moment offers at the field's end (field-readings.js, `end`).
-      enters: () => fieldReading(null, input).end,
-      // While a stance stands the field takes no words (field-readings.js, `still`).
-      closed: stanceHolds,
-      cornerAtRest: () => false,
-      // Named for what a press there does, as the field's reading says it, once the
-      // editor this builds is the one the reading reads.
-      accessibleName: () =>
-        general && fieldReading(null, input).says === "selection"
-          ? "Comment on the selection"
-          : PAGE_FIELD_NAME,
-      sends: "send",
-      sendClass: "lf-fp-send",
-      save: (text) => {
-        saveDraft(PAGE_DRAFT, text);
-        tellDraft(PAGE_DRAFT, text);
-        retype();
-      },
-      send: (_text, raw, owns) => {
-        streamSend();
-        // A page comment has no passage, so it records the sections on screen as the
-        // user sends it (readings/reading-place.js, `sectionsInView`).
-        const viewing = sectionsInView();
-        /** @type {PanelRoute | null} */
-        let route = null;
-        const handle = sendMessage(
-          PAGE_DRAFT,
-          owns,
-          (attempt) =>
-            threadActions.create({
-              attempt,
-              text: raw,
-              ...(viewing.length && { viewing }),
-            })?.delivery,
-          // A refusal takes back the thread the send drew, which the server never held,
-          // and its view goes with it (`paintPanel`); the words go back to the page's
-          // draft. Unless the user has opened another view since, the field stands for
-          // the page again holding them, and the user who has done nothing since in it
-          // (records/drafts.js, `sendMessage`).
-          () => {
-            if (trail.value.length && trail.value.at(-1) !== route) return;
-            caretToField = true;
-            paint();
-          },
-        );
-        if (!handle) return;
-        // The box empties as the send leaves; the row reads it again once it has.
-        queueMicrotask(paint);
-        // A page comment starts a thread, keyed by the attempt that sent it, which the
-        // panel opens, its reply in the same field, and the send lands the user on its
-        // view, as every send leaves its box for its thread (records/thread/landing.js,
-        // `landSent`).
-        route = { view: "thread", thread: handle.attempt };
-        open(route, { replace: true, part: "thread", travel: false });
-      },
-    });
-    sync();
-    // Resume writing (`g i`) comes back to the page's words here, in the panel.
-    mirrorDraft(input, sync, PAGE_DRAFT, {
-      retained: true,
-      resume: () => ({
-        where: input,
-        input: () => input,
-        open: openPageField,
-        present: whenCommitted,
-      }),
-    });
-    return general;
-  }
-  // A thread's reply is the reply box every thread view has (records/thread/replies.js), which
-  // the thread draws into the field where the panel gives it a place
-  // (`nominateThread`), so ↑ to the user's last message, the draft's editing session
-  // and Send work as in a card.
-  // The panel says what the empty box reads, and a send leaves the user on the view, as
-  // in a card (records/thread/landing.js, `landSent`), landing the view at its end. A resolved
-  // thread keeps its reply box, whose empty field says Resolved before Reply, and a
-  // reply reopens the thread, as the user expects and as every thread card does.
-  // Rejected: a field that takes no words there and says only Resolved, so writing in
-  // a resolved thread takes Reopen first.
-  const replyOutlet = el("div", "lf-fp-reply-outlet");
-  const replyInput = () => replyOutlet.querySelector(TEXT_FIELD);
-  /** @type {Map<string, import("../records/thread/thread-card.js").ThreadReplyOptions>} */
-  const replyOptions = new Map();
-  /** @param {string} key */
-  const replyOptionsFor = (key) => {
-    let options = replyOptions.get(key);
-    if (!options)
-      replyOptions.set(
-        key,
-        (options = {
-          // The thread's view hands its words the thread as it draws it (`drawn`).
-          hint: (drawn) => saying(key, replyInput(), drawn),
-          hintParts: (drawn) => fieldHint(key, replyInput(), drawn),
-          hintLead: (drawn) => turnLead(key, replyInput(), drawn),
-          // A notice passing over the thread's field offers its press at the field's
-          // end, as over the page's (field-readings.js, `end`).
-          enters: (drawn) => fieldReading(key, replyInput(), drawn).end,
-          closed: stanceHolds,
-          cornerAtRest: () => false,
-          accessibleName: () => `Reply to ${threadTitle(key)}`,
-          sending: streamSend,
-          // A turn the log refuses takes its room back from the view, and the words it
-          // hands back grow the field as typing does, so the view's head and the controls
-          // over the field move with them. The user chose this over holding
-          // the head and the field's height through the refusal: the words the
-          // user is about to send show whole first, the path is rare, and a hold for it
-          // costs code.
-          sent: () => {
-            // The user's turn lets go of the height a press held (`pressAt`).
-            opening.room = null;
-            opening.rewriting = false;
-            landing = { key, end: true };
-            queueMicrotask(paint);
-          },
-        }),
-      );
-    return options;
-  };
-  // The editor standing in the field now, the page's or the open thread's reply; none
-  // while search owns the field.
-  const fieldInput = () => {
-    if (activeSearch()) return null;
-    const top = trail.value.at(-1);
-    return top?.thread ? (threadOf(top) ? replyInput() : null) : pageEditor().input;
-  };
   // The way out between the field and the leaf: a search's, or a stance's while one
-  // stands, on the page and in a thread alike. An open view's Close stands on the view's own line
-  // (`closeAtFoot`); the menu's search, which holds the field while the menu stands, has
-  // no ✕ of its own. It asks the dispatcher whether a stance stands now
+  // stands, on the page and in a thread alike. An open view's Close stands on the
+  // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
+  // menu stands, has no ✕ of its own. It asks the dispatcher whether a stance stands now
   // (`innermostStance`), since the stance's words and its exit row are read in the
   // repaint frame: for the paint a search's close makes, they still name the search,
   // and the row would draw its ✕ for that paint and take it away in the next.
@@ -1686,64 +944,6 @@ export function createFloatingPanel({
     const exit = rows().find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
-  // A draft arriving in an empty field, or the last of it going, re-seats the row.
-  function retype() {
-    if (Boolean(draftOf(fieldInput())) !== drafted) paint();
-  }
-  field.addEventListener("input", retype);
-  // Holding the caret, the slot runs to the panel's edges and wears the ring there
-  // (floating-panel.css), so its padding reads as the field's: a press on it keeps the
-  // focus the words hold.
-  field.addEventListener("mousedown", (event) => {
-    if (event.target === event.currentTarget) event.preventDefault();
-  });
-  // A press on the page's editor while words stand selected on the page comments on
-  // them, as its placeholder says, rather than writing on the page (`selectedWords`).
-  // The words are the ones the field quotes as the press begins, so the press does what
-  // the field says (an error the field says instead hides the words, and the press
-  // writes on the page). The press's pointerdown is cancelled, so the editor never takes
-  // focus, a phone raises no keyboard for it, and the page's selection stands until the
-  // comment takes it. The comment opens as the press completes, since the press is
-  // still one away from whatever comment box stands open on the page, which goes as it
-  // completes (annotations/composing/surface.js, `standDown`). WebKit does not deliver a click
-  // after this cancelled touch pointerdown, so the release owns the handoff, and claims
-  // the click other engines deliver after it, which would land on the comment box the
-  // release opened under the pointer, as on its Other responses. A Tab
-  // through the row, or the runtime putting the caret there, writes on the page.
-  // The words are kept against the press (dom/focus.js, `pressing`), so a press that never
-  // completes, cancelled or let go elsewhere, leaves none behind for a later release.
-  const pressedWords = pressRecords();
-  const quotedWords = () =>
-    general &&
-    fieldInput() === general.input &&
-    fieldReading(null, general.input).says === "selection"
-      ? selectedWords
-      : null;
-  field.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!event.isPrimary || !general || !event.composedPath().includes(general.input))
-        return;
-      const words = quotedWords();
-      if (!words) return;
-      pressedWords.keep(event, words);
-      event.preventDefault();
-    },
-    true,
-  );
-  field.addEventListener("pointerup", (event) => {
-    const words = pressHolds(event) && pressedWords.kept();
-    if (!words || !general || !event.composedPath().includes(general.input)) return;
-    claimReleaseClick();
-    words.comment();
-  });
-  // The user's first edit in the field passes every error it could say to the menu's
-  // list, read before the edit changes what it could say. The user chose this.
-  field.addEventListener(
-    "beforeinput",
-    () => passErrors(sayable().map((error) => error.id)),
-    { capture: true },
-  );
 
   // ---------- readings ----------
   // The threads the page draws, this tab's sends among them while the saved ones are
@@ -1780,7 +980,7 @@ export function createFloatingPanel({
   // - `key`: what tells two routes of the view apart, where its name alone does not.
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `head` in its heading where that says more, as a thread's view does
-  //   (`viewHeading`), and `quiet` where something in view already says it, so the
+  //   (`viewHeadingNodes`), and `quiet` where something in view already says it, so the
   //   heading names it to assistive tech alone, as On's tabs do.
   // - `draw`: what it holds. `presses`: what stands on its head line after its name
   //   (`headTemplate`). `controls`: what stands at its foot (`controlsTemplate`):
@@ -1801,7 +1001,7 @@ export function createFloatingPanel({
   // finger's route.
   /** @type {import("../dom/keyboard/bindings.js").Command} */
   const latestRow = {
-    id: "panel.floating.versions.latest",
+    id: LATEST_VERSION_COMMAND,
     keys: ["l"],
     title: "latest version",
     touch: false,
@@ -1882,7 +1082,7 @@ export function createFloatingPanel({
       over: ["threads", "queue", "menu"],
     },
     queue: {
-      title: () => tabLabel(queueTab),
+      title: () => tabLabel(getQueueTab()),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
       // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
@@ -1971,50 +1171,7 @@ export function createFloatingPanel({
   // such as a thread opened from Threads or a list from the menu, so the leaf that opened
   // it closes it.
   const onViewStands = () => trail.value.some((level) => ON_VIEW.has(level.view));
-  // What one opening of the view over the row keeps, from the change that opens it to
-  // the one that puts it away, by its route's key (`transition`): a change of key,
-  // closing included, starts a fresh opening, so nothing one view held reaches the
-  // next, and a change that keeps the key keeps the opening. Within it, a field goes
-  // back only where what it holds lapses while the view stands: the user's turn, a
-  // tab, a list refitting. Each opening draws its view in a node of its own, so nothing
-  // the browser keeps on one view's node, such as how far it was scrolled, reaches the
-  // next. Each field is described where it is used.
-  /**
-   * @typedef {{
-   *   id: number,
-   *   drawn: boolean,
-   *   resolved: boolean | null,
-   *   room: number | null,
-   *   rewriting: boolean,
-   *   pressed: {
-   *     node: Element, at: number, height: number | null, holds: number, keep: () => void,
-   *   } | null,
-   *   drawnRows: Map<string, {section: string, at: number}> | null,
-   *   drawnDrafts: Set<string> | null,
-   *   onPageSeat: boolean,
-   *   openItem: string | null,
-   *   seatHeights: Map<string, number>,
-   *   menuSeats: import("./menu-view.js").MenuRowItem[] | null,
-   *   menuLines: { summary: number, explain: number } | null,
-   * }} Opening
-   */
-  let openingSeq = 0;
-  /** @returns {Opening} */
-  const freshOpening = () => ({
-    id: ++openingSeq,
-    drawn: false,
-    resolved: null,
-    room: null,
-    rewriting: false,
-    pressed: null,
-    drawnRows: null,
-    drawnDrafts: null,
-    onPageSeat: false,
-    openItem: null,
-    seatHeights: new Map(),
-    menuSeats: null,
-    menuLines: null,
-  });
+  const freshOpening = createOpeningFactory();
   let opening = freshOpening();
   /** @param {PanelRoute} route @returns {import("./panel-view.js").PanelStageProps} */
   function stageProps(route) {
@@ -2327,362 +1484,41 @@ export function createFloatingPanel({
   }
 
   // ---------- motion: everything follows the box ----------
-  // The box's layout changes in one step, whatever changed it: a view opening, a field
-  // growing a line, more room, folding to the leaf. Everything the user sees then moves
-  // from where it was drawn to where it stands, by one model (dom/box-motion.js): the
-  // surface draws the box's outline, and the field's ring while it moves; a part that
-  // kept its size is carried; one that changed size grows from where it stood; one that
-  // is new is revealed by the edges of what holds it. The first reading, and any under
-  // reduced motion, is taken as it is.
-  //
-  // Until when a change is a view opening or going (`transition`), which takes the
-  // shorter tween.
-  let viewMovingUntil = 0;
-  // Leaf's reader draws into the open thread's view on its own schedule, and its
-  // draw lands the view. That may change the box's size, and the browser
-  // delivers no observer a box shallower than the view later in the frame it resized,
-  // so the box is read again here, before that frame paints what moved.
-  const fit = sizeObserver(() => {
-    stood = heightOf(openView());
-    followBox();
-  });
-  const follow = sizeObserver(() => {
-    readCorner();
-    followBox();
-  });
-  const following = boxMotion({
-    root: host,
-    box: card,
-    // The surface the box stands on: a layer of its own over the whole window, with a
-    // ring a pixel outside the box's outline, cast at the height of what opens over
-    // the page, so its outline can move between two places without either box's
-    // layout moving.
-    surface: "lf-ui lf-fp-ground",
-    lift: 2,
-    outset: 1,
-    observer: follow,
-  });
-  const { ground } = following;
-  // The ground stands beside the panel rather than in it, so it carries the panel's
-  // part too, and the tokens a theme sets there colour both.
-  ground.setAttribute("part", "panel");
-  // The box stands over the window's foot, the row and any view open above it: what it
-  // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear of
-  // where it comes to rest (`footCover` there). It covers where its surface is drawn
-  // (dom/box-motion.js, `outline`): while the box moves, the card stands transparent at its
-  // rest and the surface carries the panel from where it stood. The card's own box is
-  // where that motion ends, which a landing about to show a place asks (`standsOver`).
-  declareCover(
+  const {
+    fadeMs,
+    gestureLeaf,
+    streamSend,
+    isSending,
+    extendViewMotion,
+    holdThread,
+    holdRoom,
+    refit,
+    observeThreadView,
+    mount: mountBoxMotion,
+  } = createBoxMotionController({
     host,
-    () => following.outline(),
-    () => card.getBoundingClientRect(),
-  );
-  // A send is the user's change joining the stream the box shows (dom/box-motion.js,
-  // "send"): the box reads where that stream stands before the send draws, and each
-  // reading until the send's rendering settles carries it on from where it last stood,
-  // on the box's own tween.
-  function streamSend() {
-    following.stream();
-  }
-  let roomFrame = 0;
-  /** @type {number | null} */
-  let reachStated = null;
-  function followBox() {
-    announceReach();
-    const compact = host.dataset.lfRest === "mark";
-    const duration = compact
-      ? foldMs()
-      : performance.now() < viewMovingUntil && following.theirs() !== "send"
-        ? viewResizeMs()
-        : resizeMs();
-    following.follow({ duration, easing: compact ? foldEase() : ease() }, compact);
-  }
-  // The box's cover changed height (`declareCover` above), which no scroll or resize
-  // tells the readings of what the user sees (dom/geometry.js, `watchRoom`).
-  function announceReach() {
-    const box = card.getBoundingClientRect();
-    const reach = atLayoutPrecision(
-      box.height > 0 ? ground.getBoundingClientRect().bottom - box.top : 0,
-    );
-    if (reach === reachStated) return;
-    reachStated = reach;
-    // This runs in the box's size delivery, which may write only what no one observes
-    // (page-layout.js). The margin hears the news of the room, and its pass places an
-    // open thread card in the same delivery, resizing a box shallower than any the
-    // delivery can still reach: a ResizeObserver loop. So the news waits for the frame.
-    roomFrame ||= nextRender(() => {
-      roomFrame = 0;
-      announceRoom();
-    });
-  }
-
-  // A view is as tall as what it holds, up to the panel card's cap (floating-panel.css,
-  // `--lf-fp-view-height`); what does not fit scrolls inside it. A thread's view follows
-  // its messages and every other fits what it shows (`VIEWS`); either way its top edge
-  // moves, carrying its head line, while a list's tabs at its foot stay put. What a list
-  // first holds is what it shows, and a message Leaf's reader has yet to draw into it is
-  // not yet held. A thread's reader holds back any news that would move what is read
-  // (records/thread/held-news.js) until the user asks for it. A reply the user sends grows the
-  // view to show it, and news they open from the head line shows inside the view the
-  // press holds (below).
-  //
-  // The agent's answer to the user's own last turn is the one news the reader hands the
-  // view at once (`answersAtOnce`): the user is waiting for it. The view grows to hold
-  // it, work under way included, up to its cap: the field stays
-  // put and the view's top edge rises, carrying its head line and the user's own turn
-  // up with it. Past its cap the thread follows the answer into sight or says New reply
-  // at the view's foot, the view being the box it names as its scroller
-  // (records/thread/thread-card.js). The user
-  // chose this growth, the one case where news may carry what a view shows
-  // without a gesture (`browser/AGENTS.md`, "The page holds still under the user's aim"), over the view
-  // holding its height while the user waits, which leaves a short thread's
-  // answer behind New reply in a view one message tall. Rejected too: holding
-  // the answer behind the reader's "1 new reply", which leaves the reply the user waits
-  // for unseen. The growth carries Resolve and a message's pencil from under a pointer
-  // resting on one, which the user called secondary and let move
-  // (`browser/AGENTS.md`); a hold built for that pointer, which keeps the answer behind
-  // the notice while it rests on a control, also holds replies that would move
-  // nothing and misses a pointer on Copy. Other news in an open thread is still held.
-  // A thread's view declares that it stands on its foot (`data-lf-rises`), which the
-  // shift watch credits for exactly this growth (tests/shift_watch.js, `appendGrowth`).
-  // Whether this opening of a thread has shown Show on page (`onPageSeat`), whose seat
-  // then stands while the view does, so a revision detaching the thread moves nothing
-  // beside it.
-  // A thread's view stands on its foot, so what grows in it carries its name, and all
-  // the view holds, up the window. That is the growth news and the user's own turns
-  // make (`answersAtOnce`), but a press keeps what it pressed under the pointer. So where
-  // what a press in the view grows would carry the pressed control away, as a quote's
-  // label opening it, Show on a fold that opens below it, or a rewrite's pencil would,
-  // the view holds the height it stood at as the press came (`judgePress`, before the
-  // frame shows the growth) until the user's next turn, and what the press grew goes on
-  // inside the view, revealed by scrolling. A press whose growth leaves it in place, as
-  // Show on progress, which opens above it, holds nothing, so the view grows to show what
-  // opened; nor does a press that grows nothing, so an answer the user waits for still
-  // grows the view. A press on the head line, which every growth carries, holds the
-  // view whatever it grows (below). The
-  // caret in a rewrite, which a key can open from the field, holds the view while it
-  // stays there, so typing carries none of the rewrite's own presses, the rewrite's
-  // lower lines revealed by scrolling (records/thread/reply-landing.js, `revealEditor`). A card
-  // grows down from the same press, so there the press stays put by itself. Rejected: a
-  // hold for each control that grows the view, which missed each one added after it, as
-  // the folds did; and every press in the view holding it, which kept an awaited answer
-  // from growing it after a click on the words.
-  //
-  // The height the open view holds, a list's or a thread's, or null where it fits what
-  // it holds (`room`), and whether the caret in a rewrite holds it (`rewriting`).
-  // The open thread's view's height as last drawn, which the caret entering a rewrite
-  // holds.
-  /** @type {number | null} */
-  let stood = null;
-  // The height a view stands at, which a hold writes back as its `height`: in the
-  // view's own layout pixels, fraction included (dom/element-axes.js,
-  // `elementBorderFrame`). The view stands on its foot, so a height off by any amount
-  // carries all it holds by that much as the hold takes: `offsetHeight`'s whole pixel
-  // by up to half of one, a device pixel on a screen of two to the CSS pixel, and a
-  // bounding rect's height by the page's `zoom`.
-  /** @param {Element | null} view */
-  const heightOf = (view) =>
-    view instanceof HTMLElement ? elementBorderFrame(view).height : null;
-  /** @param {number | null} height @param {{immediate?: boolean}} [options] */
-  const holdThread = (height, { immediate = false } = {}) => {
-    if (!trail.value.at(-1)?.thread || opening.room !== null || height === null)
-      return false;
-    opening.room = height;
-    if (immediate) {
-      const view = openView();
-      if (view) view.style.height = `${height}px`;
-    }
-    return true;
-  };
-  // The view's head line stands on the edge its growth carries, so a press on any of
-  // its controls holds the view's height as it comes, and what the press opens goes on
-  // inside the view, brought into sight as the press takes the user there: Next unread
-  // to a reply a summary held, and the held news's notice to the first message it
-  // showed (`landing`); news that changed messages in place shows in place. The
-  // presses beside it stay under the pointer.
-  // A press on the name holds nothing, as words in the view don't, and Expand lets the
-  // view refit its height at the new width, moving the panel as the header says. Rejected: the news growing the view, which
-  // carried Resolve and Close up from beside the notice.
-  head.addEventListener(
-    "click",
-    (event) => {
-      const press =
-        event.target instanceof Element ? event.target.closest("button") : null;
-      const route = trail.value.at(-1);
-      if (!press || !route?.thread || press.matches(".lf-fp-head-expand")) return;
-      const view = openView();
-      // Drawn once the script that made the press ends, still before the frame: a
-      // press that leaves the thread, as Back does, takes the hold with the view, so
-      // the hold never writes a height the view going away would lose in the same
-      // script.
-      if (holdThread(heightOf(view))) afterScript(paint);
-      if (press.closest(".lf-fp-news-outlet") && view)
-        landing = {
-          key: threadByKey(route.thread)?.key ?? route.thread,
-          end: false,
-          shown: new Set(
-            [...view.querySelectorAll(".lf-msg[data-lf-message]")].map(
-              (message) => /** @type {HTMLElement} */ (message).dataset.lfMessage ?? "",
-            ),
+    card,
+    head,
+    stage,
+    getTop: () => trail.value.at(-1),
+    getOpening: () => opening,
+    openView: () => openView(),
+    shownView: () => shownView(),
+    readCorner,
+    paint,
+    onNewsPress: (route, view) => {
+      landing = {
+        key: threadByKey(route.thread)?.key ?? route.thread,
+        end: false,
+        shown: new Set(
+          [...view.querySelectorAll(".lf-msg[data-lf-message]")].map(
+            (message) => /** @type {HTMLElement} */ (message).dataset.lfMessage ?? "",
           ),
-        };
+        ),
+      };
     },
-    { capture: true },
-  );
-  // The press being judged: the control pressed, where it stood in the view's content,
-  // how tall the view and what it holds stood, and its hold on screen (readings/user-place.js,
-  // `holdPlaceOf`). Once what the press changed has drawn, after the press's own
-  // handlers, and before the frame shows it, the press is put back where it stood on
-  // screen. A change below it would carry it as the view
-  // grows or shrinks from its top edge, so the view holds the height it stood at. A
-  // change above it, as progress opening over the answer whose head holds its
-  // disclosure, leaves it in place as far as the view's height takes the change up, so
-  // the view keeps growing or shrinking as it would, and scrolls by the rest. A press
-  // that changes the view leaves its opening, so the next view judges nothing
-  // (`pressed`).
-  /** @param {Element} node @param {HTMLElement} view */
-  const contentTop = (node, view) =>
-    node.getBoundingClientRect().top -
-    view.getBoundingClientRect().top +
-    view.scrollTop;
-  // How tall what the view holds stands, whatever height the view itself stands at.
-  /** @param {HTMLElement} view */
-  const holding = (view) =>
-    Math.max(
-      0,
-      ...[...view.children].map(
-        (child) => contentTop(child, view) + child.getBoundingClientRect().height,
-      ),
-    );
-  /** @param {EventTarget | null} node */
-  function pressAt(node) {
-    const top = trail.value.at(-1);
-    const view = openView();
-    if (!top?.thread || !view || !(node instanceof Element)) return;
-    if (!renderedUnder(node, view)) return;
-    opening.pressed = {
-      node,
-      at: contentTop(node, view),
-      height: heightOf(view),
-      holds: holding(view),
-      keep: holdPlaceOf(node),
-    };
-  }
-  function judgePress() {
-    const press = opening.pressed;
-    opening.pressed = null;
-    const view = openView();
-    if (!press || !view || !press.node.isConnected) return;
-    if (Math.abs(holding(view) - press.holds) < 0.5) return;
-    const above = contentTop(press.node, view) - press.at;
-    if (Math.abs(above) < 0.5) {
-      if (holdThread(press.height, { immediate: true })) paint();
-      return;
-    }
-    press.keep();
-  }
-  stage.addEventListener("click", (event) => pressAt(event.target), { capture: true });
-  stage.addEventListener("click", judgePress);
-  /** @param {Node | null} node */
-  const inRewrite = (node) =>
-    Boolean(
-      node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"),
-    );
-  // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
-  // is a layer the user steps into from the panel, which hands them back as it closes:
-  // standing in it leaves them rewriting, so the view keeps the height it holds for the
-  // rewrite behind the modal and on the way back.
-  /** @param {Element | null} node */
-  const overPanel = (node) =>
-    Boolean(node && nativeModalAdmits(node) && !nativeModalAdmits(host));
-  onCurrentLocation((node, cause) => {
-    const top = trail.value.at(-1);
-    if (!top?.thread || cause === "drop" || overPanel(node)) return;
-    const view = openView();
-    const writing = inRewrite(node) && Boolean(view) && renderedUnder(node, view);
-    if (writing === opening.rewriting) return;
-    if (writing) {
-      opening.rewriting = holdThread(stood, { immediate: true });
-      if (!opening.rewriting) return;
-    } else {
-      opening.rewriting = false;
-      opening.room = null;
-      if (view) view.style.height = "";
-    }
-    // At once, since the same move measures the view the hold sizes: entering a rewrite
-    // reveals it, and leaving one asks whether the view covers where focus returns.
-    paint();
+    onRefit: () => clearDrawn(),
   });
-  // The menu grows upward from the row, so news that adds a row to it, or takes one
-  // away, would carry every row above up or down the window under the reader: a row a
-  // revision offers, such as the newer version, or a status re-wrapping the head. So
-  // while one opening of it stands it holds what it showed with the first status it said
-  // (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row news
-  // takes off offer stands disabled, and one news offers joins at the next opening.
-  // Each part of its head keeps its lines (`menuLines`): a later status re-wraps inside
-  // them, ending in an ellipsis where it runs past them. Turning back to the menu shows
-  // everything as it is. Rejected: holding the head's height and scrolling what runs
-  // past it, which still moves the words a re-wrap carries across its edge.
-  function holdMenu() {
-    if (opening.menuLines || !showing({ view: "menu" }) || !statusReading())
-      return false;
-    const state = shownView()?.querySelector(".lf-fp-state");
-    if (!state) return false;
-    /** @param {string} part */
-    const lines = (part) => {
-      const line = state.querySelector(`.lf-fp-${part}`);
-      return line
-        ? Math.round(
-            line.getBoundingClientRect().height /
-              Number.parseFloat(getComputedStyle(line).lineHeight),
-          )
-        : 0;
-    };
-    opening.menuLines = { summary: lines("summary"), explain: lines("explain") };
-    return true;
-  }
-  // A list takes its room as soon as it stands at what it fits: in the paint that
-  // first draws it (`paintPanel`), the frame after a refit settles (`refit`), or once
-  // Leaf's reader has drawn the messages its cards ask (`present`). Taking it then
-  // writes only the height the list already stands at, and before news can arrive:
-  // Chromium suspends the view's scroll anchoring for a layout in which the view's
-  // `height` changes, even to the height it stands at, so the room written in the paint
-  // that adds a row above the rows in sight would move every row in sight by the row's
-  // height.
-  function holdRoom() {
-    const top = trail.value.at(-1);
-    if (!top || top.thread || opening.room !== null || refitting) return false;
-    if (!opening.drawn) return false;
-    const view = shownView();
-    if (!view || view.querySelector(".lf-fp-asked:empty")) return false;
-    opening.room = heightOf(view);
-    return true;
-  }
-  // A tab, filter or search the user presses changes what the list shows, which it
-  // then fits, moving as one opening does; each such press repaints. The list takes
-  // its room again in the next frame, once it stands at what it now fits.
-  let refitting = false;
-  // Each row standing Threads draws, by its thread's key, with its section and the
-  // change it is placed by (`drawnRows`), and each draft's row by its key
-  // (`drawnDrafts`); null while no list stands, so the next paint draws every row where
-  // it now belongs (`threadsListing`, `draftsListing`).
-  // The keys of the rows a notice's press lands on, while its paint draws them
-  // (`showJoined`).
-  // The outlet the view's fit watches (`afterCommit`).
-  /** @type {HTMLElement | null} */
-  let fitted = null;
-  function refit() {
-    opening.room = null;
-    opening.drawnRows = null;
-    opening.drawnDrafts = null;
-    viewMovingUntil = performance.now() + viewResizeMs();
-    if (refitting) return;
-    refitting = true;
-    nextRender(() => {
-      refitting = false;
-      if (holdRoom()) paint();
-    });
-  }
   /** @param {PanelRoute | null | undefined} before @param {{focus?: boolean, handedOn?: boolean, part?: "reply" | "thread"}} [options] */
   function transition(before, { focus = true, handedOn = false, part = "reply" } = {}) {
     const after = trail.value.at(-1);
@@ -2691,11 +1527,7 @@ export function createFloatingPanel({
     const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
     const reading = [before, after].some((route) => route?.thread);
     if (!after) threadExpanded = false;
-    if (after?.view !== "queue") seated = null;
-    // On Me, put away under a view opened over it, seats again what still waits on the
-    // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
-    if (before?.view === "queue" && trail.value.at(-2) === before && queueTab === "you")
-      seatOnMe(queueLists());
+    onQueueTransition(before, after, trail.value);
     const changed =
       (before ? routeKey(before) : null) !== (after ? routeKey(after) : null);
     if (changed) opening = freshOpening();
@@ -2711,7 +1543,7 @@ export function createFloatingPanel({
     // reply reorders Threads; kept as it last drew, it showed over the page past the
     // edge of the shrinking box; and a thread or On faded out empty, since the reader
     // takes back what it drew in them as the next view comes (`present`).
-    if (changed) viewMovingUntil = performance.now() + viewResizeMs();
+    if (changed) extendViewMotion();
     const targetOpening = opening;
     const byPress = pressLed();
     const intent = retainUserIntent();
@@ -2723,7 +1555,7 @@ export function createFloatingPanel({
       if (opening !== targetOpening) return;
       // A view a send opens rises with the box as the stream does (`streamSend`).
       const arriving = changed ? shownView() : null;
-      if (arriving && following.theirs() !== "send")
+      if (arriving && !isSending())
         playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
           duration: fadeMs(),
           easing: "linear",
@@ -2797,640 +1629,47 @@ export function createFloatingPanel({
   }
 
   // ---------- the leaf's menu ----------
-  // A page control as a MenuView row (`panel/menu-view.ts`): a copy shortcut becomes a
-  // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
-  // and whether pressing it opens a view over the menu.
-  /** @param {ReturnType<typeof pageControls>[number]} entry
-   * @returns {import("./menu-view.js").MenuRowItem} */
-  function menuControlRow(entry) {
-    if (entry.copies)
-      return {
-        kind: "copy",
-        key: entry.key,
-        row: entry.key,
-        label: entry.label,
-        copies: entry.copies,
-        disabled: entry.disabled,
-        title: entry.title || entry.value || null,
-      };
-    const route = OWN_VIEWS.find((candidate) => candidate.view === entry.key) ?? null;
-    const steps =
-      entry.shortcut.length || !entry.command
-        ? entry.shortcut
-        : commandSteps(entry.command);
-    return {
-      kind: "control",
-      key: entry.key,
-      row: entry.key,
-      label: entry.label,
-      value: entry.value ?? "",
-      shortcut: steps.length && advertisesKeys() ? [...steps] : [],
-      command: entry.command,
-      urgent: Boolean(entry.urgent),
-      disabled: entry.disabled,
-      opens: Boolean(route && viewOf(route).over?.includes("menu")),
-    };
-  }
-  // A seated row whose item left offer while the menu stayed open stays disabled in its
-  // seat (`opening.menuSeats`).
-  /** @param {import("./menu-view.js").MenuRowItem} row
-   * @returns {import("./menu-view.js").MenuRowItem} */
-  function disableMenuRow(row) {
-    if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
-    if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
-    if (row.kind === "control")
-      return {
-        ...row,
-        disabled: true,
-        shortcut: advertisesKeys() ? row.shortcut : [],
-      };
-    return row;
-  }
-  // The menu: the On view's first tab, either its state over seated rows or what its
-  // search finds while the field holds words (`panel/menu-view.ts`).
-  /** @returns {import("./menu-view.js").MenuViewProps} */
-  function menuProps() {
-    const words = query.trim();
-    if (words) {
-      /** @param {unknown} text */
-      const holds = (text) =>
-        String(text ?? "")
-          .toLocaleLowerCase()
-          .includes(words.toLocaleLowerCase());
-      const reached = rows().filter(
-        (entry) =>
-          !entry.exit &&
-          (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
-          (groupOf(entry) === "page" ||
-            GROUPS.some((group) => group.name === groupOf(entry))) &&
-          holds(entry.copies ? `Copy ${entry.label}` : entry.label),
-      );
-      const lists = GROUPS.filter(
-        (group) =>
-          holds(group.label) &&
-          rows().some((entry) => groupOf(entry) === group.name && listed(entry)),
-      );
-      const errors = holds("Errors") ? errorsReading() : [];
-      const named = threads().filter((thread) => holds(threadName(thread)));
-      const versions = versionsReading().rows.filter((entry) =>
-        holds(`${entry.name} ${entry.note ?? ""}`),
-      );
-      /** @type {import("./menu-view.js").MenuRowItem[]} */
-      const found = [
-        ...(errors.length
-          ? [
-              /** @type {const} */ ({
-                kind: "errors",
-                key: "errors",
-                count: errors.length,
-                unseen: errorsWaiting(fieldReading(null, fieldInput())),
-                disabled: false,
-              }),
-            ]
-          : []),
-        ...lists.map((group) => ({
-          kind: /** @type {const} */ ("group"),
-          key: `group:${group.name}`,
-          name: group.name,
-          label: group.label,
-          value: "",
-          disabled: false,
-        })),
-        ...reached.map(menuControlRow),
-        ...named.map((thread) => ({
-          kind: /** @type {const} */ ("thread"),
-          key: `thread:${thread.key}`,
-          threadKey: thread.key,
-          name: threadName(thread),
-        })),
-        ...versions.map((entry) => ({
-          kind: /** @type {const} */ ("version"),
-          key: versionKey(entry),
-          version: entry.version,
-          current: entry.current,
-          active: entry.active,
-          name: entry.name,
-          note: entry.note,
-        })),
-      ];
-      return {
-        status: null,
-        rows: found,
-        searchQuery: words,
-        observeFeedback: observeStatusFeedback,
-      };
-    }
-    const all = rows();
-    // The panel's own views lead, in the order the user reaches for them; the rest of
-    // the page's rows follow in their rank's order.
-    /** @type {readonly string[]} */
-    const lead = OWN_VIEWS.map((route) => route.view);
-    const page = all
-      .filter((entry) => groupOf(entry) === "page" && listed(entry))
-      .sort(
-        (a, b) =>
-          (lead.includes(a.key) ? lead.indexOf(a.key) : lead.length) -
-          (lead.includes(b.key) ? lead.indexOf(b.key) : lead.length),
-      );
-    const keyboard = all.find((entry) => entry.key === "keyboard");
-    const fold = all.find((entry) => entry.key === `command:${FOLD}`);
-    const groups = GROUPS.filter((group) =>
-      all.some((entry) => groupOf(entry) === group.name && listed(entry)),
-    );
-    const { summaryParts, adds, addsParts } = status();
-    const errors = errorsReading();
-    /** @type {import("./menu-view.js").MenuRowItem[]} */
-    const offered = [
-      ...(errors.length
-        ? [
-            /** @type {const} */ ({
-              kind: "errors",
-              key: "errors",
-              count: errors.length,
-              unseen: errorsWaiting(fieldReading(null, fieldInput())),
-              disabled: false,
-            }),
-          ]
-        : []),
-      ...page.map(menuControlRow),
-      ...groups.map((group) => ({
-        kind: /** @type {const} */ ("group"),
-        key: `group:${group.name}`,
-        name: group.name,
-        label: group.label,
-        value: groupValue(group.name),
-        disabled: false,
-      })),
-      { kind: "rule", key: "rule" },
-      ...(keyboard ? [menuControlRow(keyboard)] : []),
-      ...(fold ? [menuControlRow(fold)] : []),
-    ];
-    const now = new Map(offered.map((row) => [row.key, row]));
-    const seats = (opening.menuSeats ??= offered);
-    return {
-      status: {
-        summary: summaryParts,
-        explain: adds ? addsParts : [],
-        heldLines: opening.menuLines,
-      },
-      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
-      searchQuery: null,
-      observeFeedback: observeStatusFeedback,
-    };
-  }
-  /** @param {string} group */
-  const groupValue = (group) =>
-    group === "annotate"
-      ? rows().find((entry) => entry.key === "command:annotations.toggle")?.label ===
-        "Show annotations"
-        ? "Hidden"
-        : ""
-      : "";
-  /** @param {string} group @returns {import("./menu-view.js").MenuViewProps} */
-  function groupProps(group) {
-    return {
-      status: null,
-      rows: rows()
-        .filter((entry) => groupOf(entry) === group && listed(entry))
-        .map(menuControlRow),
-      searchQuery: null,
-      observeFeedback: observeStatusFeedback,
-    };
-  }
-  /** @param {import("./menu-view.js").MenuViewEvents} event */
-  function heardMenu(event) {
-    switch (event._tag) {
-      case "PressedErrors":
-        open({ view: "errors", errors: errorsReading() });
-        seeErrors();
-        return;
-      case "PressedGroup": {
-        const group = GROUPS.find((candidate) => candidate.name === event.name);
-        if (group) open({ view: "group", group });
-        return;
-      }
-      case "PressedControl": {
-        const route =
-          OWN_VIEWS.find((candidate) => candidate.view === event.key) ?? null;
-        if (route) open(route);
-        else {
-          const entry = rows().find((candidate) => candidate.key === event.key);
-          if (entry) putAwayThen(() => entry.press?.(heldCurrentLocation));
-        }
-        return;
-      }
-      case "Copied":
-        putAwayThen(() => {});
-        return;
-      case "CopyRefused":
-        copyRefused = true;
-        putAwayThen(() => {
-          const inspection = rows().find((row) => row.key === "inspection");
-          if (!inspection?.press)
-            throw new Error("Copy recovery requires page inspection");
-          inspection.press(null);
-        });
-        return;
-      case "PressedThread":
-        openRow(event.key);
-        return;
-      case "PressedVersion":
-        showVersion(event);
-        return;
-      case "PressedFindCommands":
-        putAwayThen(() => findCommands(event.query, leaf));
-        return;
-    }
-  }
-  // A version the user chose, by its row, its number or the menu's search, shows once
-  // the panel is put away.
-  /** @param {Parameters<typeof versionPicker.activate>[0]} entry */
-  const showVersion = (entry) => putAwayThen(() => versionPicker.activate(entry));
-  // Each row of Versions is named by the version it is (`rowKey`), so the row the
-  // user stood on comes back as they left it (records/history.js), whichever versions the list
-  // has gained since.
-  /** @param {ReturnType<typeof versionsReading>["rows"][number]} entry */
-  const versionKey = (entry) =>
-    `${entry.version === null ? "draft" : "version"}:${entry.revision}`;
-  // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
-  // it offers to compare with (features/version.js, `selection.offered`), else at the
-  // version shown.
-  /** @returns {import("./versions-list.js").VersionsListProps} */
-  function versionsProps() {
-    const { rows, picker, selection, latest } = versionsReading();
-    return {
-      failed: latest.failed
-        ? { label: latest.label ?? "", error: latest.error ?? "" }
-        : null,
-      rows: rows.map((entry) => ({
-        key: versionKey(entry),
-        version: entry.version,
-        active: entry.active,
-        name: entry.name,
-        note: entry.note,
-        current: entry.current,
-        at:
-          selection.offered === null
-            ? entry.current
-            : entry.comparable && entry.revision === selection.offered,
-        comparable: entry.comparable,
-        comparing: selection.on && selection.base === entry.revision,
-      })),
-      token: picker.token,
-    };
-  }
-  /** @param {import("./versions-list.js").VersionsListEvents} event */
-  function heardVersions(event) {
-    if (event._tag === "RequestedShow") showVersion(event);
-    else putAwayThen(() => versionPicker.compare(event.version));
-  }
-  // The errors the user has met, which the Errors list draws (panel/errors-list.ts) from
-  // the errors it opened with, each as it stands now, with what a copy adds after each:
-  // what About this page copies to say which page, Leaf and agent session the page runs
-  // as (page-about.js).
-  /** @param {RouteFor<"errors">} route @returns {import("./errors-list.js").ErrorsListProps} */
-  function errorsProps({ errors }) {
-    const live = new Set(errorsReading().map((error) => error.id));
-    const rows = errors.map((error) => ({
-      id: error.id,
-      message: error.message,
-      at: error.at,
-      revision: error.revision,
-      stack: error.stack,
-      press: error.press ? actionName(error.press.action) : null,
-      stands: Boolean(error.press?.stands()),
-      live: live.has(error.id),
-    }));
-    const details = canCopy()
-      ? pageControls()
-          .filter((entry) => entry.copies && entry.group === "about")
-          .map((entry) => entry.copies)
-          .join("\n\n")
-      : null;
-    return { rows, details };
-  }
-  // What the Errors list tells: an error's press, which puts the list away and runs it,
-  // and a dismissal, which the list stands without from then on.
-  /** @param {import("./errors-list.js").ErrorsListEvents} event */
-  function heardErrors(event) {
-    const route = trail.value.at(-1);
-    if (route?.view !== "errors") return;
-    if (event._tag === "Pressed") {
-      const press = route.errors.find((error) => error.id === event.id)?.press;
-      if (press) putAwayThen(() => pressReading(press).run());
-      return;
-    }
-    const { id } = event;
-    trail.value = [
-      ...trail.value.slice(0, -1),
-      {
-        view: "errors",
-        errors: id === null ? [] : route.errors.filter((error) => error.id !== id),
-      },
-    ];
-    if (id === null) dismissErrors();
-    else dismissError(id);
-  }
-
-  // The open threads, then the resolved ones folded under Resolved (`settledHeading`),
-  // as what left On Me stands under Done, each unread row marked. The user chose this,
-  // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
-  // which a second row of tabs would have to hold. Each group reads newest first
-  // (`threadsListing`). A search reads every thread's name, its messages and summaries
-  // as they read, and the words it is about, as its head quotes them (`threadPassage`),
-  // and lists matches as one list. The threads come in the log's order.
-  function shownThreads() {
-    const words = query.trim().toLowerCase();
-    return words
-      ? threads().filter((thread) =>
-          [
-            threadName(thread),
-            anchorLabel(threadPassage(thread), thread.root.about),
-            ...thread.msgs.map(messageText),
-            ...thread.summaries.map(messageText),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(words),
-        )
-      : threads();
-  }
-  // A row joining Threads while the list stands, a thread the agent starts, or a row
-  // changing section or place, one a reply reopens or moves up, or one resolved
-  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "News
-  // moves what the reader reads only in the thread they are in"). So the standing list
-  // draws each row in the section and the place it drew it in, and a thread new to it
-  // not at all, and says what joined or changed section in the notice a
-  // thread's held news uses (records/thread/held-news.js, `NewsNotice`) until the user
-  // presses it, which lets the list settle and lands on the first row it names. The
-  // notice stands over the list, in the view's head, which grows the panel upward by
-  // its line so no row moves, as a feed says "2 new posts" over its top. The user chose
-  // that over the notice in the controls after the tabs, which fill the
-  // start where a thread's held news stands and leave it "1 …+1" at a phone's width,
-  // and over the notice in the held row's own place, which a long list scrolls out of
-  // sight. The browser reads
-  // nothing ahead of the server: a held row draws the thread as the server now reads
-  // it, in its old place. A row the user's own gesture moves, as their reply, their
-  // resolve or its Undo, moves at once (`gesturedOn`), and a press that changes what
-  // the list shows, a tab or a search, or the next opening, draws it whole (`refit`,
-  // `transition`). A row news moves up within its section stays where it stood until
-  // then, and the notice doesn't count it: no row joined or left a section.
-  // Rejected: holding only rows that would
-  // land among the rows in sight, by their geometry, which a list whose rows change
-  // section rather than join would hold none of.
-  // The rows the list draws, each in its section with the change it is placed by
-  // (`at`), and the threads joining or changing section that it holds: `was` the
-  // section a moving row still stands in, null for one the list didn't draw. The rows
-  // read newest first, by each thread's last change (`lastChange`), so a resolved row's
-  // place agrees with the age it says, as Done's do in On Me. The user chose that over
-  // the page's order, the one the `t` walk steps through (records/thread/placement.js),
-  // down which Resolved's ages read out of order.
-  function threadsListing() {
-    const searched = Boolean(query.trim());
-    const drawn = opening.drawnRows;
-    const rows = [];
-    const joined = [];
-    for (const thread of shownThreads()) {
-      const now = searched ? "found" : thread.resolved ? "resolved" : "open";
-      const held = drawn?.get(thread.key);
-      const was = drawn ? (held?.section ?? null) : now;
-      const acted = gesturedOn(thread);
-      const at = held && !acted ? held.at : lastChange(thread);
-      if (was === now || acted) rows.push({ thread, section: now, at });
-      else {
-        joined.push({ thread, was, now });
-        if (held) rows.push({ thread, section: held.section, at });
-      }
-    }
-    return { rows: newestFirst(rows, (row) => row.at), joined, searched };
-  }
-  // After a paint: what the standing list drew, which the next paint holds to.
-  function noteDrawnRows() {
-    const stands = showing({ view: "threads" }) && inventoried();
-    opening.drawnRows = stands
-      ? new Map(
-          threadsListing().rows.map(({ thread, section, at }) => [
-            thread.key,
-            { section, at },
-          ]),
-        )
-      : null;
-    opening.drawnDrafts = stands
-      ? new Set(draftsListing().rows.map(({ key }) => key))
-      : null;
-  }
-  // What the notice says, a fact for each way a row joined.
-  /** @param {ReturnType<typeof threadsListing>["joined"]} joined */
-  function joinedFacts(joined) {
-    /** @param {string} kind @param {string} one @param {string} many */
-    const fact = (kind, one, many) => {
-      const count = joined.filter(
-        ({ was, now }) => (was === null && now !== "found" ? "new" : now) === kind,
-      ).length;
-      return count ? counted(count, one, many) : null;
-    };
-    return [
-      fact("new", "new thread", "new threads"),
-      fact("open", "thread reopened", "threads reopened"),
-      fact("resolved", "thread resolved", "threads resolved"),
-      fact("found", "new match", "new matches"),
-    ].filter((said) => said !== null);
-  }
-  // The notice's press: the list settles, and the first row it named, in the list's
-  // order, comes into sight with the walk standing on it, and focus too where the
-  // notice, the view or a row of its list held it, since the arrows walk from focus
-  // there (`inList`). A press from elsewhere, such as a pointer's while the caret is
-  // in the field, leaves focus where it is.
-  function showJoined() {
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined;
-    const keys = new Set([
-      ...drafts.map(({ key }) => key),
-      ...joined.map(({ thread }) => thread.key),
-    ]);
-    const carried = Boolean(focused()?.closest(".lf-fp-joined")) || inList();
-    // Where only resolved threads joined, the row it lands on stands under Resolved,
-    // which unfolds to show it (`settledHeading`).
-    if (
-      !drafts.length &&
-      joined.every(({ now }) => now === "resolved") &&
-      !unfolded.has("resolved")
-    ) {
-      unfolded.add("resolved");
-      refit();
-    }
-    opening.drawnRows = null;
-    opening.drawnDrafts = null;
-    // The paint stands the list's walk on the row it lands on: a rove after it would
-    // take back the stop the paint first gave another row, a write that changes nothing.
-    pendingLandingKeys = keys;
-    const targetOpening = opening;
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const row = threadRows().find((candidate) => {
-        const key = candidate.getAttribute("data-lf-key");
-        return key !== null && keys.has(key);
-      });
-      if (!row) return;
-      scrollIntoView(row, { block: "nearest" });
-      if (carried) focusDestination(row, "move");
-    });
-    return null;
-  }
-  const openJoined = Equal.byReferenceUnsafe(showJoined);
-  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
-  /** @returns {import("./panel-view.js").JoinedNoticeProps | null} */
-  function joinedNoticeProps() {
-    if (!showing({ view: "threads" })) return null;
-    const { joined } = threadsListing();
-    const drafts = draftsListing().joined.length;
-    const facts = [
-      ...(drafts ? [counted(drafts, "new draft")] : []),
-      ...joinedFacts(joined),
-    ];
-    if (!facts.length) return null;
-    return {
-      text: newsCount(joined.length + drafts),
-      label: facts.join(" · "),
-      open: openJoined,
-    };
-  }
-  // Every message the user has started and not sent stands under Drafts, over the
-  // threads, but the page's own, which the field under the list holds. A draft stays
-  // with what it is about (records/drafts.js, `draftSubject`), so this is where the user finds
-  // one whose box is out of sight, and a press resumes it in that box: its passage's
-  // comment box, or its thread's reply or rewrite. A row reads the draft's words, then
-  // what it is about, dim, as a menu row's note: the passage or element a comment is
-  // on, or the thread a reply or rewrite is in. Its end says what Send makes of it, and
-  // its preview reads both whole. The rows read in the page's order, each where the
-  // thread it starts or joins stands, and a search reads their subjects and words.
-  // The list reads the drafts list (records/drafts.js, `draftsReading`), which repaints it when
-  // a draft starts or stops holding words, not per keystroke. While the list stands, a
-  // draft that joins it, as one another tab writes or a refusal hands back, waits
-  // behind the notice that holds new threads (`joinedTemplate`), and its press draws
-  // it. The user asked for Drafts, in place of unsent words
-  // following the next Comment to another target, and for its rows to hold still as
-  // Threads' do; Drafts as a filter was rejected with the other filters,
-  // which a second row of tabs would have to hold.
-  function draftsListing() {
-    const words = query.trim().toLowerCase();
-    const rows = draftsReading().map((draft) => {
-      const inThread = draft.part === "reply" || draft.part === "rewrite";
-      const thread = inThread ? threadByKey(draft.name) : null;
-      const composed =
-        draft.part === "comment" && isComposerDraft(draft.payload)
-          ? draft.payload
-          : null;
-      const anchor = draftAnchor(draft);
-      return {
-        context: draft.context,
-        // A row's key among Threads' rows, which hold focus and land a notice's press
-        // by it, apart from any thread's.
-        key: `draft:${draft.context}`,
-        // A reply or rewrite whose thread the log no longer holds, as an undo takes
-        // one back, says so in Leaf's voice; a press moves its words to the page.
-        gone: inThread && !thread,
-        about: thread
-          ? threadName(thread)
-          : inThread
-            ? "Thread gone"
-            : anchorLabel(anchor, composed?.about) || "The page",
-        kind: draftSends(draft),
-        said: draftWords(draft),
-        listed: draft,
-        place: thread ?? { id: "", anchor },
-      };
-    });
-    const listed = byRenderedOrder(
-      words
-        ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))
-        : rows,
-      (row) => threadPlace(row.place, placedAt),
-    );
-    const drawn = opening.drawnDrafts;
-    return {
-      rows: drawn ? listed.filter(({ key }) => drawn.has(key)) : listed,
-      joined: drawn ? listed.filter(({ key }) => !drawn.has(key)) : [],
-    };
-  }
-  /** @type {import("./threads-list.js").ThreadsListCallbacks} */
-  const threadsCallbacks = Equal.byReferenceUnsafe({
-    previewDraft: (/** @type {string} */ context, /** @type {string} */ about) => {
-      const draft = draftsReading().find((entry) => entry.context === context);
-      return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
+  const {
+    holdMenu,
+    menuProps,
+    groupProps,
+    heardMenu,
+    showVersion,
+    versionsProps,
+    heardVersions,
+    errorsProps,
+    heardErrors,
+  } = createMenuController({
+    getQuery: () => query,
+    getOpening: () => opening,
+    getStatus: status,
+    observeFeedback: observeStatusFeedback,
+    unseenErrors: () => errorsWaiting(fieldReading(null, fieldInput())),
+    ownViews: OWN_VIEWS,
+    opensOverMenu: (route) => Boolean(viewOf(route).over?.includes("menu")),
+    open,
+    putAwayThen,
+    openRow,
+    getHeldCurrentLocation: () => heldCurrentLocation,
+    getLeaf: () => leaf,
+    runPress: (press) => {
+      pressReading(press).run();
     },
-    previewThread: (
-      /** @type {string} */ key,
-      /** @type {import("../base/preview-declaration.js").Route} */ route,
-    ) => {
-      const thread = threadByKey(key);
-      if (!thread) return null;
-      const attention = threadAttention(thread, agentName());
-      const resolved = thread.resolved?.ts;
-      const read = threadPreview(
-        [thread],
-        route === "focus" && attention ? wordsText(attention.word) : null,
-      );
-      return read && resolved
-        ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
-        : read;
+    getTop: () => trail.value.at(-1),
+    shownView: () => shownView(),
+    replaceErrorsRoute: (id) => {
+      const route = trail.value.at(-1);
+      if (route?.view !== "errors") return;
+      trail.value = [
+        ...trail.value.slice(0, -1),
+        {
+          view: "errors",
+          errors: id === null ? [] : route.errors.filter((error) => error.id !== id),
+        },
+      ];
     },
   });
-  /** @returns {import("./threads-list.js").ThreadsListProps} */
-  function threadsProps() {
-    const { rows, searched } = threadsListing();
-    const drafts = draftsListing().rows.map((draft) => ({
-      key: draft.key,
-      context: draft.context,
-      said: draft.said,
-      about: draft.about,
-      gone: draft.gone,
-      kind: draft.kind,
-    }));
-    /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
-    const threadRow = (thread) => {
-      const attention = threadAttention(thread, agentName());
-      const word = thread.resolved ? RESOLVED : (attention?.word ?? null);
-      const resolvedTs = thread.resolved?.ts ?? null;
-      return {
-        key: thread.key,
-        heading: threadHeadingWords(thread),
-        unread: isNews(thread),
-        resolved: Boolean(thread.resolved),
-        userTurn: attention?.turn === "user",
-        status: word,
-        resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
-          : null,
-      };
-    };
-    const open = rows
-      .filter(({ section }) => section !== "resolved")
-      .map(({ thread }) => threadRow(thread));
-    const resolvedOpen = unfolded.has("resolved");
-    const resolvedRows = rows.filter(({ section }) => section === "resolved");
-    const resolved = resolvedOpen
-      ? resolvedRows.map(({ thread }) => threadRow(thread))
-      : [];
-    return {
-      drafts,
-      open,
-      openCount: searched ? open.length : threadCounts(threads()).open,
-      resolved,
-      hasResolved: resolvedRows.length > 0,
-      resolvedCount: threads().filter((thread) => thread.resolved).length,
-      resolvedOpen,
-      searched,
-      phase:
-        readThreads().phase === "ready"
-          ? "ready"
-          : readThreads().phase === "offline"
-            ? "offline"
-            : "loading",
-      callbacks: threadsCallbacks,
-    };
-  }
+
   /** @param {string} key */
   function toggleFoldGroup(key) {
     if (unfolded.has(key)) unfolded.delete(key);
@@ -3438,21 +1677,28 @@ export function createFloatingPanel({
     refit();
     paint();
   }
-  /** @param {import("./threads-list.js").ThreadsListEvents} event */
-  function heardThreads(event) {
-    if (event._tag === "PressedDraft") {
-      putAwayThen(() => {
-        leavePageModes();
-        void resumeDraft(event.context);
-      });
-      return;
-    }
-    if (event._tag === "PressedThread") {
-      openRow(event.key);
-      return;
-    }
-    toggleFoldGroup(event.key);
-  }
+  const {
+    clearDrawn,
+    noteDrawnRows,
+    takeLandingKeys,
+    joinedNoticeProps,
+    threadsProps,
+    heardThreads,
+  } = createThreadsController({
+    getQuery: () => query,
+    getOpening: () => opening,
+    showingThreads: () => showing({ view: "threads" }),
+    unfolded,
+    toggleFoldGroup,
+    placedAt,
+    resumeDraft,
+    refit,
+    paint,
+    openRow,
+    putAwayThen,
+    inList: () => inList(),
+    threadRows: () => threadRows(),
+  });
 
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
   // registers as the page's primary thread presentation (host/application.js,
@@ -3672,622 +1918,67 @@ export function createFloatingPanel({
   // words move up with the field, as they do while the box has room. The user asked for
   // this over the view keeping its scroll and giving way at its foot, which lets a long
   // reply cover the agent's last line.
-  /** @type {Map<Element, () => void>} */
-  const viewRegions = new Map();
   let regionCount = 0;
-  function regionViews() {
-    for (const [view, stop] of viewRegions)
-      if (!view.isConnected) {
-        stop();
-        viewRegions.delete(view);
-      }
-    for (const view of /** @type {NodeListOf<HTMLElement>} */ (
-      stage.querySelectorAll(".lf-fp-view")
-    ))
-      if (!viewRegions.has(view)) {
-        const stopRegion = registerReadingRegion({
-          id: `floating-panel-view-${++regionCount}`,
-          host: view,
-          body: view,
-        });
-        const stopFoot = view.hasAttribute("data-lf-thread-view")
-          ? keepFoot(view)
-          : null;
-        viewRegions.set(view, () => {
-          stopRegion();
-          stopFoot?.();
-        });
-      }
+  /** @param {HTMLElement} view */
+  function mountView(view) {
+    declareView(view);
+    const stopRegion = registerReadingRegion({
+      id: `floating-panel-view-${++regionCount}`,
+      host: view,
+      body: view,
+    });
+    const isThread = view.dataset.lfRoute === "thread";
+    const stopFoot = isThread ? keepFoot(view) : null;
+    const outlet = isThread ? view.querySelector(".lf-fp-outlet") : null;
+    const stopFit = isThread ? observeThreadView(view, outlet) : null;
+    return () => {
+      stopRegion();
+      stopFoot?.();
+      stopFit?.();
+    };
   }
   declareView(head);
   declareView(replyOutlet);
 
   // ---------- On: obligations answered where they are read ----------
-  // The lists are the publisher's (`readQueues`): what waits on the user and on the
-  // agent, a tab each. The view has no name of its own: its title is the open tab's.
-  //
-  // On Me holds a card per item standing open, its answers on it, under the groups the
-  // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
-  // left the list under Done. A card says what the item is and where it stands, then
-  // its question and its answers, Discuss, Undo, and Show, which travels where `m`
-  // would. An item answered here keeps its seat, saying its answer, until the view
-  // closes. The user chose open cards, so answering what they already
-  // know about takes one press each, over one line per item that a press opens, which
-  // fits more items and hides every answer behind a press.
-  //
-  // On <agent> is the agent's work list: in hand, queued and done, a line each with its
-  // stage and age. The user chose this over saying how much in the status alone and
-  // over a trace of the turn, which needs facts the served state lacks. While the
-  // agent has a plan, its goals and steps head the list, and the list under them holds
-  // only what no step names, so each item stands once. The plan stands there without
-  // a press: behind one, as a disclosure at the view's foot, a returning user saw only
-  // its count. A chooser shows the work as this List or as a Summary in sentences: the
-  // user chose a menu of layouts for now, to live with several before settling one,
-  // against their rule that a layout is not picked from a menu.
-  //
-  // The opening keeps the item standing open, by its key (`openItem`), and the height
-  // each card first stood at, which it keeps while open, so an answer that shortens it
-  // moves nothing below (`seatHeights`). The items On Me seats, and what each card
-  // carries, stay out of it: a view opened over On Me seats again what still waits on
-  // the user (`seatOnMe`), so going back to On keeps those in their seats, one answered
-  // in that view included.
-  /** @type {"you" | "agent"} */
-  let queueTab = "you";
-  /** @type {PanelQueueItem[] | null} */
-  let seated = null; // On Me's item keys present in the open view
-  /** @type {Map<string, readonly string[]>} */
-  const carrying = new Map(); // what each card in the open On Me view carries (`also`)
-  const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" });
-  const AGENT_LAYOUTS = Object.freeze(["list", "summary"]);
-  const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
-  const layoutOf = () => agentLayout.read() ?? "list";
-  // Turning to another list seats its items afresh, in a view that fits it.
-  /** @param {"you" | "agent"} tab */
-  const chooseQueueTab = (tab) => {
-    if (tab === queueTab) return false;
-    queueTab = tab;
-    seated = null;
-    opening.openItem = null;
-    opening.seatHeights.clear();
-    refit();
-    fromTop = true;
-    return true;
-  };
-  // A press that changes what the list shows, a tab, a grouping or a layout, shows it
-  // from its top, where the plan and the first group stand, rather than where the view
-  // stood scrolled in what it showed before, which scroll anchoring would otherwise
-  // keep in view.
-  let fromTop = false;
-  function showFromTop() {
-    if (!fromTop) return;
-    fromTop = false;
-    const view = shownView();
-    if (view && trail.value.at(-1)?.view === "queue")
-      moveScrollerBy(view, -view.scrollTop);
-  }
-  // A list's door, as `g M` presses On Me's and `g A` On <agent>'s: the view on that
-  // list, turned to it where the view shows the other, else opened or closed. Turning
-  // lands the user on the list as opening it does (`focusView`), since the row they
-  // stood on went with the other list.
-  /** @param {"you" | "agent"} tab */
-  function openOnList(tab) {
-    const turned = chooseQueueTab(tab);
-    if (!turned || !showing({ view: "queue" })) {
-      open({ view: "queue" });
-      return;
-    }
-    const route = trail.value.at(-1);
-    const targetOpening = opening;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening === targetOpening && trail.value.at(-1) === route && intent())
-        focusView(route, null, null, "reply", byPress);
-    });
-  }
-  // An On list's empty text (state/queues.js, `emptyOnList`), a sentence but for the
-  // ellipsis of one still loading.
-  /** @param {string} name */
-  const emptyListText = (name) => {
-    const words = emptyOnList(readQueues().phase, name);
-    return words.endsWith("…") ? words : `${words}.`;
-  };
-  // Each list as served: On Me's grouped where it is drawn (`onMe.groups`), On
-  // <agent>'s strongest workflow first, and Done newest first.
-  const queueLists = () => {
-    // Page placement determines the list's order, including after a revision
-    // removes the element where an obligation stood.
-    documentChanged();
-    const reading = readQueues();
-    if (reading.phase !== "ready") return { you: [], agent: [], done: [] };
-    return {
-      you: reading.on_user,
-      agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === QUEUE_TABS[queueTab]),
-    };
-  };
-
-  // The undo list's entry for the gesture that answered an obligation, where it can still be
-  // taken back (records/undo.js).
-  /** @param {import("../state/semantic-application.js").ObligationRecord} item */
-  const answerGesture = (item) => {
-    const id = item.answer?.event?.id ?? item.answer?.event;
-    if (!id) return null;
-    const entry = runtime.undo.find(
-      ({ event }) => event.id === id || event.attempt === id,
-    );
-    return entry?.event ?? null;
-  };
-  /** @param {string} tab */
-  const tabLabel = (tab) => onList(tab === "agent" ? agentName() : "me");
-  // The stop the `m` walk stands on while the field says its position
-  // (page-keys/status-context.js): its row in On Me wears the ring a focused row
-  // wears, and the list brings it into view as the walk reaches it (`landWalked`), so
-  // the list follows the walk rather than standing where it was.
-  const walkedStop = () => {
-    const { walk } = statusContextReading();
-    return walk?.kind === "queue" ? walk.target : null;
-  };
-  /** @type {unknown} */
-  let walkedLanded = null;
-  function landWalked() {
-    const key = showing({ view: "queue" }) ? walkedStop() : null;
-    if (key === walkedLanded) return;
-    walkedLanded = key;
-    const view = shownView();
-    const card = key ? view?.querySelector(".lf-fp-on-item[data-lf-walked]") : null;
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
-  }
-  // The stop the walk reached stands at its ringed card while the panel hides it: On Me
-  // stays open over the stop it lists (`clearFor`), and a stop at the page's foot can't
-  // be scrolled clear of it, so the card is where the user sees where they are, and a
-  // key pressed there acts at the stop rather than letting it go (readings/user-place.js,
-  // `focusPlace`). A stop in sight is its own place, which a reading keeps still
-  // (readings/user-place.js, `holdUserPlace`).
-  standsAt("*", (node) =>
-    node === focused() &&
-    showing({ view: "queue" }) &&
-    walkedStop() &&
-    !seenRect(node, new Map())
-      ? (shownView()?.querySelector(".lf-fp-on-item[data-lf-walked]") ?? null)
-      : null,
-  );
-
-  // ---------- the plan ----------
-  // What each state reads as to assistive tech, which hears no mark.
-  // A step's face: where it stands, and for a done one how it ended.
-  /** @param {import("../../types/contract.js").ServedPlanStep} step */
-  const planFace = (step) =>
-    step.state === "done" ? (step.outcome ?? "done") : step.state;
-  const PLAN_STATES = Object.freeze({
-    waiting: "Not started",
-    running: "Under way",
-    done: "Done",
-    failed: "Failed",
-    dropped: "Dropped",
+  const {
+    getQueueTab,
+    chooseQueueTab,
+    openOnList,
+    queueLists,
+    afterCommit: afterQueueCommit,
+    foldItem,
+    showTodo,
+    selectArrangement,
+    queueControlsAux,
+    onTransition: onQueueTransition,
+    queueProps,
+    heardQueue,
+  } = createQueueController({
+    controls,
+    stage,
+    obligationView,
+    queueActions,
+    withdraw,
+    arrivesAt,
+    onMe,
+    unfolded,
+    toggleFoldGroup,
+    getTop: () => trail.value.at(-1),
+    getOpening: () => opening,
+    showingQueue: () => showing({ view: "queue" }),
+    shownView,
+    hasPrimaryReader: () => presentation?.primary !== false,
+    presentQueue: () => present({ release: true }),
+    open,
+    close,
+    openRow,
+    focusQueueView: (route, byPress) => focusView(route, null, null, "reply", byPress),
+    refit,
+    extendViewMotion,
+    paint,
+    whenCommitted,
   });
-  // A blocked step says why, and a waiting one what it waits on, in the word its item
-  // says on every other surface.
-  /** @param {import("../../types/contract.js").ServedPlanStep} step */
-  const planWord = (step) =>
-    step.state === "blocked" || step.waiting_on
-      ? todoWord(step).text
-      : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
-  const PLAN_MARKS = Object.freeze({
-    waiting: null,
-    done: "check",
-    running: "activity",
-    blocked: null,
-    failed: "cross",
-    dropped: "subtract",
-  });
-  // How far the plan has come: its goals' steps done, of all of them, counted as each
-  // goal counts its own (`plans.py`).
-  const planProgress = () => {
-    const goals = readPlan()?.steps ?? [];
-    return goals.length
-      ? {
-          done: goals.reduce((sum, goal) => sum + goal.done, 0),
-          total: goals.reduce((sum, goal) => sum + goal.total, 0),
-        }
-      : null;
-  };
-  /** @param {import("../../types/contract.js").ServedPlanStep} step @param {string} path @returns {import("./queue-view.js").PlanStepProps} */
-  function planStepProps(step, path) {
-    const face = planFace(step);
-    return {
-      key: path,
-      face,
-      word: planWord(step),
-      mark: PLAN_MARKS[face],
-      title: step.title ?? "",
-      onUser: step.next_actor === "user",
-      runningAge:
-        step.next_actor !== "user" && step.state === "running" && step.since
-          ? ageProps(step.since)
-          : null,
-      runningText: step.running ? step.running.text : null,
-      detail: step.running
-        ? null
-        : step.detail
-          ? [agentSays(step.detail)]
-          : step.waiting_on
-            ? runOf(todoWord(step))
-            : null,
-      steps: step.steps.map((child, i) => planStepProps(child, `${path}.${i}`)),
-    };
-  }
-  // Each goal of the plan: a heading over its steps, with how many are done, or a
-  // to-do or obligation at the top, drawn as a step is, its own steps under it.
-  /** @param {readonly import("../../types/contract.js").ServedPlanStep[]} goals @returns {import("./queue-view.js").PlanCardProps[]} */
-  const planCardsProps = (goals) =>
-    goals.map((goal, i) => ({
-      key: `goal:${i}`,
-      item: Boolean(goal.item),
-      title: goal.title ?? "",
-      done: goal.done,
-      total: goal.total,
-      steps: goal.item
-        ? [planStepProps(goal, `goal:${i}`)]
-        : goal.steps.map((child, j) => planStepProps(child, `goal:${i}.${j}`)),
-    }));
-  // ---------- an item's line, and its card ----------
-  // What the agent's list calls an item: a to-do, or the reply or answer it owes.
-  /** @typedef {ReturnType<typeof readQueues>["on_user"][number] | ReturnType<typeof readQueues>["done"][number]} PanelQueueItem */
-  /** @typedef {keyof ReturnType<typeof queueLists>} PanelQueueList */
-  /** @param {PanelQueueItem} item */
-  const agentNoun = (item) =>
-    item.kind === "todo" ? "To-do" : capitalized(itemNoun(item));
-  // What the agent is doing about an item on its list: the word for the stage it
-  // stands at, the line its running step wrote while one runs, each said by whoever
-  // says it, and since when.
-  /** @param {PanelQueueItem} item */
-  const workOn = (item) =>
-    item.obligation.source.kind === "todo"
-      ? {
-          word: todoWord(item.obligation),
-          line: item.obligation.line ? agentSays(item.obligation.line.text) : null,
-          since: item.obligation.line?.ts ?? item.obligation.ts ?? null,
-        }
-      : {
-          word: workflowWord(item.workflow, agentName()),
-          line: workflowStep(item.workflow),
-          since: item.workflow?.ts ?? null,
-        };
-  // A press on a line opens its card, or folds it; the view keeps its height where the
-  // list allows (`fitOpened`).
-  let fitting = false;
-  /** @param {string} key */
-  function toggleItem(key) {
-    if (opening.openItem) opening.seatHeights.delete(opening.openItem);
-    opening.openItem = opening.openItem === key ? null : key;
-    fitting = true;
-    paint();
-  }
-  // The open item goes when it leaves what the view lists, so nothing stands open that
-  // is not drawn.
-  /** @param {readonly PanelQueueItem[]} items */
-  function forgetOpened(items) {
-    if (opening.openItem && !items.some((item) => item.id === opening.openItem))
-      opening.openItem = null;
-  }
-  // Escape folds the open card back to its line, where it leaves the user.
-  /** @param {string} key */
-  function foldItem(key) {
-    toggleItem(key);
-    const targetOpening = opening;
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const line = shownView()?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
-      );
-      if (line) focusDestination(line, "return");
-    });
-  }
-  // A card opening or folding changes the view's height only by what the list makes
-  // it: opened, by what the card lacks below the view's foot, and folded, by the room
-  // the list then leaves empty. So the pressed line holds still unless the view must
-  // grow to show its card, and then rises only by the room the card needs.
-  // A card opened as the list refits, as one a promise opens from its thread does
-  // (`showTodo`), is fitted once the list holds its room again.
-  function fitOpened() {
-    if (!fitting) return;
-    const view = shownView();
-    const listed = trail.value.at(-1)?.view === "queue";
-    if (view && listed && opening.room === null) return;
-    fitting = false;
-    if (!view || !listed || opening.room === null) return;
-    // Measured on screen and held in the view's own pixels, which a page's `zoom`
-    // scales (`heightOf`).
-    const scale = elementMatrix(view).d;
-    const foot =
-      view.getBoundingClientRect().bottom -
-      scale * Number.parseFloat(getComputedStyle(view).paddingBottom);
-    const card = view.querySelector(".lf-fp-on-item[data-lf-open]");
-    const end = (card ?? view.lastElementChild)?.getBoundingClientRect().bottom;
-    const change =
-      (end === undefined
-        ? 0
-        : card
-          ? Math.max(0, end - foot)
-          : Math.min(0, end - foot)) / scale;
-    if (change) {
-      opening.room = Math.max(0, opening.room + change);
-      viewMovingUntil = performance.now() + viewResizeMs();
-      const targetOpening = opening;
-      void paint().then(() => {
-        if (opening === targetOpening && card?.isConnected && shownView() === view)
-          scrollIntoView(card, { block: "nearest", within: view });
-      });
-      return;
-    }
-    if (card) scrollIntoView(card, { block: "nearest", within: view });
-  }
-
-  // Stable string keys for On Me groups whose key from `onMe.groups` is a heading Element.
-  const groupKeyId = objectIds();
-  /** @param {string | Element} key */
-  const queueGroupKey = (key) =>
-    typeof key === "string" ? key : `el:${groupKeyId(key)}`;
-  /** @param {import("./queue-view.js").QueueViewEvents} event */
-  function heardQueue(event) {
-    switch (event._tag) {
-      case "PressedPlanOnMe": {
-        chooseQueueTab("you");
-        const targetOpening = opening;
-        const intent = retainUserIntent();
-        void paint().then(() => {
-          if (opening !== targetOpening || !intent()) return;
-          // The pressed step leaves with the plan, so focus moves to the list
-          // it turned to rather than falling to the page.
-          const tab = controls.querySelector('.lf-fp-filters [aria-pressed="true"]');
-          if (!tab) throw new Error("On Me has no active tab after selecting it");
-          focusDestination(tab, "move");
-        });
-        return;
-      }
-      case "ToggledGroup":
-        toggleFoldGroup(event.key);
-        return;
-      case "ToggledItem":
-        toggleItem(event.key);
-        return;
-      case "PressedDiscuss":
-        openRow(event.threadKey);
-        return;
-      case "PressedShow": {
-        const route = trail.value.at(-1);
-        void queueActions.open(event.key).then((arrived) => {
-          if (arrived && trail.value.at(-1) === route) close();
-        });
-        return;
-      }
-      case "PressedUndo": {
-        const record = readObligations().byId.get(event.key);
-        const gesture = record ? answerGesture(record) : null;
-        if (gesture) withdraw(gesture);
-        return;
-      }
-      case "PressedChoice": {
-        const record = readObligations().byId.get(event.key);
-        const choice = record
-          ? obligationView
-              .choicesOf(record)
-              ?.find((candidate) => candidate.key === event.choiceKey)
-          : null;
-        if (choice) {
-          choice.press();
-          paint();
-        }
-        return;
-      }
-    }
-  }
-  // One item's props for `QueueView` (`panel/queue-view.ts`): On Me's card standing open
-  // (`card`), else a line opened into its card while it is the open item. `says` names
-  // what the group's heading already says of it, which the card leaves out where that is
-  // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
-  // which alone wears the walk's ring. `drawing` collects the ids of the messages this
-  // paint's cards have drawn so far, so a later card doesn't draw one again (`nominateAsked`).
-  /** @param {PanelQueueItem} item @param {PanelQueueList} list
-   * @param {{card?: boolean, says?: "place" | "kind" | null, leads?: boolean,
-   * also?: readonly string[] | undefined, drawing?: Set<string>}} [options]
-   * @returns {import("./queue-view.js").QueueItemProps} */
-  function queueItemProps(
-    item,
-    list,
-    {
-      card = false,
-      says = null,
-      leads = true,
-      also = item.also,
-      drawing = new Set(),
-    } = {},
-  ) {
-    const record = carriesObligation(item) ? item.obligation : null;
-    const thread = item.thread ? threadByKey(item.thread) : null;
-    const inWords = record !== null && answeredInWords(record);
-    const asking =
-      inWords && thread
-        ? thread.msgs.find((candidate) => candidate.id === record.message)
-        : null;
-    const holding =
-      record?.source.kind === "widget" && thread
-        ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
-        : null;
-    const key = item.id;
-    const opened = opening.openItem === key;
-    const reader = presentation?.primary !== false;
-    // A question asked in words reads as its whole thread message (`nominateAsked`),
-    // images and all, when Leaf's reader owns conversations; otherwise its plain text
-    // stands under the thread's name. A widget asked in a thread lives in the document
-    // only while a drawing of its message holds it (`records/thread/messages.js`,
-    // `HOLDS`), so its card draws the message too (once per message across the view via
-    // `drawing`), and also draws its choices (`choicesOf`) which yield via CSS
-    // (`floating-panel.css`, `data-lf-holds`) while the card's own drawing holds the
-    // widget.
-    const message =
-      asking && thread && reader
-        ? { thread, reading: asking }
-        : holding && thread && reader && (card || opened) && !drawing.has(holding.id)
-          ? { thread, reading: holding }
-          : null;
-    if (message && (card || opened)) drawing.add(message.reading.id);
-    const title =
-      message && (asking || card)
-        ? (message.thread.title ??
-          (message.thread.root.id === message.reading.id
-            ? ""
-            : threadName(message.thread)))
-        : asking && thread
-          ? threadName(thread)
-          : queueTitle(item.obligation);
-    const said = message
-      ? ""
-      : asking
-        ? messageReading(asking, { workflows: [] }).body.plainText
-        : record?.prompt.text;
-    const prompt = said && said.trim() !== title.trim() ? said : "";
-    const carried = also.flatMap((id) => {
-      const other = readObligations().byId.get(id);
-      if (!other) return [];
-      const where = other.thread ? threadByKey(other.thread) : null;
-      if (!where) return [];
-      const asked = where.msgs.find((candidate) => candidate.id === other.message);
-      return asked ? [{ record: other, thread: where, message: asked }] : [];
-    });
-    const conversation = thread ?? carried[0]?.thread ?? null;
-    const waiting = carried.find(({ record: other }) => other.next_actor === "user");
-    /** @param {NonNullable<typeof thread>} t @returns {import("./queue-view.js").ItemHeadingProps} */
-    const threadHeadingProp = (t) => {
-      const words = threadHeadingWords(t);
-      return { kind: "thread", pending: words.pending, name: words.name };
-    };
-    /** @type {import("./queue-view.js").ItemHeadingProps} */
-    const heading =
-      thread && title === threadName(thread)
-        ? threadHeadingProp(thread)
-        : { kind: "text", text: title };
-    const answered = Boolean(record && record.state === "done");
-    const choices =
-      record && !answered && record.source.kind === "widget"
-        ? obligationView.choicesOf(record)
-        : null;
-    const gesture = answered && record ? answerGesture(record) : null;
-    const canShow = Boolean(arrivesAt(item));
-    /** @type {import("./queue-view.js").QueueItemProps["answers"]} */
-    let answers = { kind: "none" };
-    let discussHere = true;
-    const ending =
-      !record && item.obligation.state === "done" ? itemEnding(item) : null;
-    if (ending) {
-      if (card)
-        answers = {
-          kind: "ending",
-          outcome: runOf(itemOutcome(item)),
-          ended: ending.ended ? ageProps(ending.ended) : null,
-        };
-    } else if (list !== "you" && !answered) {
-      answers = { kind: "none" };
-    } else if (answered && record) {
-      discussHere = false;
-      answers = {
-        kind: "answered",
-        ending: runOf(obligationEnding(record)),
-        canUndo: Boolean(gesture),
-        waitingThreadKey: waiting ? waiting.thread.key : null,
-      };
-    } else if (choices?.length) {
-      answers = {
-        kind: "choices",
-        choices: choices.map((choice) => ({
-          key: choice.key,
-          label: choice.label,
-          chosen: Boolean(choice.chosen),
-          commits: Boolean(choice.commits),
-          recommended: Boolean(choice.recommended),
-          description: choice.description ?? null,
-        })),
-      };
-    } else if (inWords && thread) {
-      discussHere = false;
-      answers = { kind: "reply", threadKey: thread.key };
-    }
-    const stop = queueStop(item);
-    const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : onMe.place(item);
-    const walked = leads && queueTab === "you" && walkedStop() === stop.key;
-    const seatHeight = opening.seatHeights.get(key) ?? null;
-    /** @type {import("./queue-view.js").QueueItemProps["end"]} */
-    let end = { kind: "none" };
-    /** @type {string | null} */
-    let previewAt = null;
-    const work = !card && list === "agent" ? workOn(item) : null;
-    if (work) {
-      end = {
-        kind: "words",
-        words: runOf(work.word ?? ""),
-        age: work.since ? ageProps(work.since) : null,
-      };
-      if (work.since) previewAt = clockTime(work.since);
-    } else if (!card && ending) {
-      end = {
-        kind: "words",
-        words: runOf(itemOutcome(item)),
-        age: ending.ended ? ageProps(ending.ended) : null,
-      };
-      if (ending.ended) previewAt = clockTime(ending.ended);
-    } else if (!card && answered && record && !opened) {
-      end = { kind: "words", words: runOf(obligationEnding(record)), age: null };
-    } else if (!card && where) {
-      end = { kind: "where", text: where };
-    }
-    /** @type {import("./queue-view.js").ItemHeadingProps} */
-    const name =
-      heading.kind === "thread" || heading.text
-        ? heading
-        : thread
-          ? threadHeadingProp(thread)
-          : { kind: "text", text: queueTitle(item.obligation) };
-    return {
-      key,
-      list,
-      card,
-      opened,
-      obligationId: record?.id ?? null,
-      walked,
-      seatHeight,
-      where,
-      kind,
-      heading,
-      name,
-      title,
-      prompt,
-      message: message
-        ? { threadKey: message.thread.key, messageKey: message.reading.key }
-        : null,
-      carried: carried.map(({ thread: whereThread, message: asked }) =>
-        presentation?.primary !== false
-          ? {
-              kind: "outlet",
-              threadKey: whereThread.key,
-              messageKey: asked.key,
-            }
-          : {
-              kind: "prompt",
-              text: messageReading(asked, { workflows: [] }).body.plainText,
-            },
-      ),
-      canShow,
-      answered,
-      answers,
-      discussThreadKey: discussHere && conversation ? conversation.key : null,
-      end,
-      runningLine: work?.line ?? null,
-      previewAt,
-    };
-  }
 
   // A thread's view, its head and its reply stand at what the thread is about, and an On
   // card at the obligation it shows (records/current-target.js, `declareSide`), as the side
@@ -4312,226 +2003,9 @@ export function createFloatingPanel({
     { beside: true },
   );
 
-  /** @returns {import("./queue-view.js").QueueViewProps} */
-  function queueProps() {
-    const lists = queueLists();
-    return queueTab === "agent" ? workProps(lists) : onMeProps(lists);
-  }
-  // The items On Me seats: those it showed, still in the reading wherever they now
-  // stand, so an answered one stays, and any that joined the list since. They stand in
-  // the walk's groups and order, one joining included, so `m` reaches them down the
-  // list; one joining above the card being read moves nothing on screen, since the
-  // view's scroll anchoring holds that card where it was.
-  // A card carries the records it carried when the view opened or since (`also`)
-  // until the view closes, so where answering a decision leaves a thread's answer
-  // about it on a row of its own, the answer stays on the card the user pressed,
-  // which offers its reply, rather than moving to a card of its own.
-  // A record stays on the card that first carried it, though a later reading moves it
-  // to another, as a thread about two decisions moves to the second once the first is
-  // answered.
-  /** @param {ReturnType<typeof queueLists>} lists */
-  function seatOnMe(lists) {
-    const all = [...lists.you, ...lists.agent, ...lists.done];
-    const byKey = new Map(all.map((item) => [item.id, item]));
-    if (seated === null) carrying.clear();
-    for (const item of lists.you) {
-      const key = item.id;
-      const elsewhere = new Set(
-        [...carrying].flatMap(([other, ids]) => (other === key ? [] : ids)),
-      );
-      carrying.set(key, [
-        ...new Set([
-          ...(carrying.get(key) ?? []),
-          ...item.also.filter((id) => !elsewhere.has(id)),
-        ]),
-      ]);
-    }
-    const carried = new Set(
-      (seated ?? []).flatMap((item) => carrying.get(item.id) ?? []),
-    );
-    const retained = (seated ?? []).flatMap((previous) => {
-      const current = byKey.get(previous.id);
-      return current ? [current] : [];
-    });
-    const retainedKeys = new Set(retained.map((item) => item.id));
-    const items = [
-      ...retained,
-      ...lists.you.filter(
-        (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
-      ),
-    ];
-    seated = items;
-    return items;
-  }
-  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
-  function onMeProps(lists) {
-    const items = seatOnMe(lists);
-    const seatedKeys = new Set(items.map((item) => item.id));
-    /** @type {Set<string>} */
-    const drawing = new Set();
-    /** @param {PanelQueueItem} item @returns {PanelQueueList} */
-    const listOf = (item) =>
-      lists.you.some((current) => current === item)
-        ? "you"
-        : lists.agent.some((current) => current === item)
-          ? "agent"
-          : "done";
-    const grouping = onMe.grouping();
-    const says = grouping === "plan" ? null : grouping;
-    // A record a card carries stays on that card, ended or not, and is not duplicated in
-    // Done. Each group counts what still waits in it while answered cards keep their
-    // seats, and only Done's items open as lines while Done is unfolded.
-    const held = new Set(items.flatMap((item) => carrying.get(item.id) ?? []));
-    const finished = lists.done.filter(
-      (item) => !seatedKeys.has(item.id) && !held.has(item.id),
-    );
-    /** @param {PanelQueueItem} item */
-    const waits = (item) => lists.you.some((current) => current === item);
-    const doneOpen = unfolded.has("done:you");
-    forgetOpened(doneOpen ? finished : []);
-    /** @type {import("./queue-view.js").QueueGroupProps[]} */
-    const groups = onMe.groups(items, grouping, held).map((group) => ({
-      key: queueGroupKey(group.key),
-      title: group.title,
-      count: group.items.filter(waits).length,
-      folds: false,
-      open: true,
-      items: group.items.map((item) =>
-        queueItemProps(item, listOf(item), {
-          card: true,
-          says,
-          leads: group.leads.has(item),
-          also: carrying.get(item.id),
-          drawing,
-        }),
-      ),
-    }));
-    if (finished.length)
-      groups.push({
-        key: "done:you",
-        title: "Done",
-        count: finished.length,
-        folds: true,
-        open: doneOpen,
-        items: doneOpen
-          ? finished.map((item) => queueItemProps(item, "done", { drawing }))
-          : [],
-      });
-    return {
-      kind: "list",
-      plans: [],
-      empty: items.length ? null : emptyListText("me"),
-      groups,
-    };
-  }
-  // On <agent>: the work as the user chose to see it, a list or a summary. The list's
-  // groups are states, not places: what the agent has in hand, what is up next, what
-  // waits on something the agent named (`waiting_on`), and what it finished, folded
-  // under Done. While the agent has a plan, its goals head the list, which then holds
-  // only the items no step names.
-  /** @param {ReturnType<typeof queueLists>["agent"][number]} item */
-  const waits = (item) =>
-    "waiting_on" in item.obligation && Boolean(item.obligation.waiting_on);
-  /** @param {ReturnType<typeof queueLists>} lists @returns {import("./queue-view.js").QueueViewProps} */
-  function workProps(lists) {
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const held = (items) => items.filter((item) => inHand(item.obligation));
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const queued = (items) =>
-      items.filter((item) => !inHand(item.obligation) && !waits(item));
-    /** @param {ReturnType<typeof queueLists>["agent"]} items */
-    const waiting = (items) =>
-      items.filter((item) => !inHand(item.obligation) && waits(item));
-    if (layoutOf() === "summary") {
-      forgetOpened([]);
-      return {
-        kind: "summary",
-        summary: workSummaryProps(
-          held(lists.agent),
-          queued(lists.agent),
-          waiting(lists.agent),
-          lists.done,
-        ),
-      };
-    }
-    const goals = readPlan()?.steps ?? [];
-    const named = new Set(goals.flatMap(namedIn));
-    const agent = lists.agent.filter((item) => !named.has(item.id));
-    const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = unfolded.has("done:agent");
-    forgetOpened([...agent, ...(doneOpen ? done : [])]);
-    /** @type {import("./queue-view.js").QueueGroupProps[]} */
-    const groups = [
-      { key: "in-hand", title: "In hand", items: held(agent), folds: false },
-      { key: "queued", title: "Up next", items: queued(agent), folds: false },
-      { key: "waiting", title: "Waiting", items: waiting(agent), folds: false },
-      { key: "done:agent", title: "Done", items: done, folds: true },
-    ]
-      .filter((group) => group.items.length)
-      .map((group) => {
-        const open = !group.folds || doneOpen;
-        return {
-          key: group.key,
-          title: group.title,
-          count: group.items.length,
-          folds: group.folds,
-          open,
-          items: open
-            ? group.items.map((item) =>
-                queueItemProps(item, group.folds ? "done" : "agent"),
-              )
-            : [],
-        };
-      });
-    return {
-      kind: "list",
-      plans: planCardsProps(goals),
-      empty: goals.length || agent.length ? null : emptyListText(agentName()),
-      groups,
-    };
-  }
-  // The work said in a few sentences: how much the agent has in hand and for how long,
-  // what is queued or waiting, what its newest step says, how far the plan has come,
-  // and what it finished last. Leaf says them, around the agent's own line and an
-  // item's name.
-  /** @param {ReturnType<typeof queueLists>["agent"]} inHand @param {ReturnType<typeof queueLists>["agent"]} queued @param {ReturnType<typeof queueLists>["agent"]} waiting @param {ReturnType<typeof queueLists>["done"]} done @returns {import("./queue-view.js").WorkSummaryProps} */
-  function workSummaryProps(inHand, queued, waiting, done) {
-    const work = inHand.map(workOn);
-    const since = work
-      .map((each) => each.since)
-      .filter(Boolean)
-      .toSorted()[0];
-    const longest = since && shortAgo(since) !== "now" ? ageProps(since) : null;
-    const owed = [
-      queued.length ? `${queued.length} up next` : "",
-      waiting.length ? `${waiting.length} waiting` : "",
-    ]
-      .filter(Boolean)
-      .join(", ");
-    const now =
-      work.find((each) => each.line && each.line.text !== each.word?.text)?.line ??
-      null;
-    const progress = planProgress();
-    const [last] = done;
-    const lastEnded = last ? itemEnding(last).ended : null;
-    return {
-      inHandCount: inHand.length,
-      longest,
-      owed,
-      now,
-      progress,
-      lastDone: last
-        ? {
-            title: excerptWords(queueTitle(last.obligation), 60),
-            ended: lastEnded ? ageProps(lastEnded, { long: true }) : null,
-          }
-        : null,
-    };
-  }
-
   // ---------- All pages: the pages live on this machine ----------
   // Each page served on this machine now, this one first (`host/live-leaves.js`,
-  // `leavesRows`), drawn by `PagesList` (`panel/pages-list.ts`).
+  // `leavesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
   /** @returns {import("./pages-list.js").PagesListProps} */
   function pagesProps() {
     return { rows: leavesRows(runtime.state) };
@@ -4630,38 +2104,18 @@ export function createFloatingPanel({
    * @returns {import("./panel-view.js").PanelControlsProps} */
   function controlsProps(top, search) {
     const current =
-      top.view === "queue" ? queueTab : top.view === "threads" ? "threads" : "menu";
+      top.view === "queue"
+        ? getQueueTab()
+        : top.view === "threads"
+          ? "threads"
+          : "menu";
     /** @type {import("./panel-view.js").PanelControlsProps["aux"]} */
-    let aux = null;
-    if (top.view === "threads") {
-      aux = { kind: "find", pressed: searching };
-    } else if (top.view === "queue") {
-      if (queueTab === "you") {
-        const grouping = onMe.grouping();
-        aux = {
-          kind: "chooser",
-          label: "Group On Me",
-          current: grouping,
-          currentName: groupingLabel(grouping),
-          options: ON_ME_GROUPINGS.map((value) => ({
-            value,
-            label: groupingLabel(value),
-          })),
-        };
-      } else {
-        const currentLayout = layoutOf();
-        aux = {
-          kind: "chooser",
-          label: `Show On ${agentName()} as`,
-          current: currentLayout,
-          currentName: capitalized(currentLayout),
-          options: AGENT_LAYOUTS.map((value) => ({
-            value,
-            label: capitalized(value),
-          })),
-        };
-      }
-    }
+    const aux =
+      top.view === "threads"
+        ? { kind: "find", pressed: searching }
+        : top.view === "queue"
+          ? queueControlsAux()
+          : null;
     return {
       tabs: onTabsProps(current),
       aux,
@@ -4701,8 +2155,6 @@ export function createFloatingPanel({
   /** @type {{view: HTMLElement, restore: ReturnType<typeof holdFocus>} | null} */
   let pendingHold = null;
   let pendingLeaveReply = false;
-  /** @type {Set<string> | null} */
-  let pendingLandingKeys = null;
   /** @type {(() => void) | null} */
   let pendingHandoff = null;
   /** @type {(() => void) | null} */
@@ -4809,38 +2261,6 @@ export function createFloatingPanel({
       },
     );
   }
-  // A card's seat is the height it first stands at once its message is drawn; a card
-  // whose message Leaf's reader has not drawn yet asks it to (`nominate`), once, and
-  // releases what the reader holds back, since a thread it holds as news would leave the
-  // card standing without its question (records/thread/held-news.js).
-  const asked = new WeakSet();
-  function seatOnItems() {
-    if (!showing({ view: "queue" })) return;
-    let draw = false;
-    /** @type {NodeListOf<HTMLElement>} */
-    const cards = stage.querySelectorAll(
-      ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
-    );
-    for (const card of cards) {
-      const outlet = card.querySelector(".lf-fp-asked:empty");
-      if (outlet) {
-        draw ||= !asked.has(outlet);
-        asked.add(outlet);
-      } else {
-        const key = card.getAttribute("data-lf-key");
-        if (key === null) throw new Error("On Me card has no item key");
-        if (!opening.seatHeights.has(key))
-          opening.seatHeights.set(key, elementBorderFrame(card).height);
-      }
-    }
-    // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`).
-    if (draw)
-      void present({ release: true }).then(() => {
-        fitting = true;
-        paint();
-      });
-  }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   /** @param {ReturnType<typeof readThreads>["threads"][number]} thread @param {HTMLElement} view @param {HTMLElement} outlet
@@ -4908,7 +2328,7 @@ export function createFloatingPanel({
     const words = Boolean(draftOf(input));
     drafted = words;
     drawnWriting = writesIn(input);
-    if (fieldExpanded && !draftOf(general?.input)) fieldExpanded = false;
+    if (fieldExpanded && !hasPageDraft()) fieldExpanded = false;
     const wide = expandedNow(top, words);
     markRoom(top, words);
     keeps(host, "data-lf-expanded", wide ? "" : null);
@@ -4937,22 +2357,12 @@ export function createFloatingPanel({
     pendingHold = null;
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
     drawing.drawn = true;
-    regionViews();
-    const contents = viewContents();
-    const outlet = contents?.outlet ?? null;
-    if (outlet !== fitted) {
-      fit.disconnect();
-      if (contents)
-        for (const box of [contents.outlet, contents.view]) fit.observe(box);
-      fitted = outlet;
-    }
     const top = trail.value.at(-1) ?? null;
     const declaredAt = top ? viewOf(top).at : undefined;
     // A notice's landing outranks the focused row, so its paint stands the walk on the
     // landing in one write; `showJoined` then moves focus there where it stood in the
     // list or on the notice.
-    const landing = pendingLandingKeys;
-    pendingLandingKeys = null;
+    const landing = takeLandingKeys();
     const listed = roveTargets();
     rove(
       listed,
@@ -4981,63 +2391,8 @@ export function createFloatingPanel({
       paint();
       return;
     }
-    seatOnItems();
-    fitOpened();
-    showFromTop();
-    landWalked();
+    afterQueueCommit();
   }
-
-  // ---------- the field's presses ----------
-  // A notice's press, or the page's own (`pagePress`), stands at the field's end as
-  // `pressReading` reads it. The user chose that the right side of
-  // the box is for shortcuts, so a notice's press stands there with its key, in the
-  // face Comment and c wear, over the notice's own line with an inked Undo over the
-  // field's start, the one press in the row in a face of its own.
-  // The way out of the stance the user is in, as the field's end offers it while the
-  // stance stands, on the page and in a thread (field-readings.js, `still`): Close, a
-  // press that ends the stance at once, as the ✕ beside its name does
-  // (page-keys/touch-controls.js), with `esc`, the key that leaves it. It stands only
-  // while Escape takes the stance off now, as the dispatcher reads it
-  // (`escapeInvocation`): its step is the stance's exit, or one titled as that exit, the
-  // ladder's step for the stance. Where something stands over the stance, such as a
-  // thread opened inside it or a widget's comment box in Design mode, Escape closes that
-  // first, so Close leaves the end. A finger, shown no keys, has the ✕ as its way out,
-  // so Close stands only where the page shows keys. It asks the dispatcher whether a
-  // stance stands now (`innermostStance`), as `fieldExit` does.
-  /** @returns {import("../records/composition-input.js").BoxPress | null} */
-  function stanceClose() {
-    const held = innermostStance();
-    const exit = held ? rows().find((entry) => entry.exit) : null;
-    if (!held || !exit || !advertisesKeys()) return null;
-    return {
-      word: actionName("close"),
-      // Read at each ask, as a notice's press's key is (`pressReading`).
-      get keys() {
-        const escape = escapeInvocation();
-        const ends =
-          escape !== null &&
-          (escape.row === held.exit || rowTitle(escape.row) === rowTitle(held.exit));
-        return ends ? [spell("Escape")] : [];
-      },
-      run: () => exit.press?.(null),
-    };
-  }
-  // Open latest, which the field's end offers while the page shows an older version
-  // than the latest, as its words say first (`standing`), when no other press is
-  // offered there (`pagePress`). Its verb and its keys say it acts, as every other
-  // press at the field's end says its key: "Latest" alone, in the dim face every word
-  // at the field's end wears, read as a status. It names Versions' own `l`
-  // (`latestRow`), which opens the live page as the press does, where a version's digit
-  // there opens that version pinned. The menu's row that opens the latest offers it too.
-  /** @type {FieldPress} */
-  const OPEN_LATEST = {
-    action: "open-latest",
-    command: latestRow.id,
-    // The press puts nothing away: a revision installed under an open thread hands
-    // back the reply being written there (features/version.js, `restoreEditingContinuity`).
-    run: () => versionPicker.latest(),
-  };
-  const latestOffered = () => latestRow.when?.() ?? false;
 
   // ---------- gestures ----------
   // The leaf unfolds a folded panel, and otherwise opens the On view on the tab its
@@ -5238,7 +2593,7 @@ export function createFloatingPanel({
   const shownTab = () => {
     const top = trail.value.at(-1)?.view;
     return top === "queue"
-      ? queueTab
+      ? getQueueTab()
       : top === "menu" || top === "threads"
         ? top
         : null;
@@ -5613,8 +2968,8 @@ export function createFloatingPanel({
   const doorScope = (view, shows) =>
     Object.freeze({ rows: view.keys ?? [], at: shows });
   const threadsShown = () => showing({ view: "threads" });
-  const onMeShown = () => showing({ view: "queue" }) && queueTab === "you";
-  const agentShown = () => showing({ view: "queue" }) && queueTab === "agent";
+  const onMeShown = () => showing({ view: "queue" }) && getQueueTab() === "you";
+  const agentShown = () => showing({ view: "queue" }) && getQueueTab() === "agent";
   const leavesShown = () => showing({ view: "leaves" });
   const doors = Object.freeze({
     threads: {
@@ -5725,38 +3080,8 @@ export function createFloatingPanel({
       });
   }
 
-  // A promise's word in a message's head hands its to-do here (records/thread/messages.js):
-  // On <agent> opens at the to-do's row with its card open, which says what the agent
-  // is doing about it and where it stands among the rest. The keys land on the row's
-  // line, as `g M` lands on a list's first row; a pointer leaves focus on the view
-  // (`focusView`), and the card stands in view either way (`fitOpened`). Only the List
-  // layout draws rows, so the press turns a Summary to it, as its chooser would, and
-  // the chooser turns it back.
-  /** @param {string} todo */
-  function showTodo(todo) {
-    chooseQueueTab("agent");
-    if (layoutOf() !== "list") {
-      agentLayout.write("list");
-      refit();
-    }
-    if (!showing({ view: "queue" })) open({ view: "queue" }, { focus: false });
-    opening.openItem = todo;
-    fitting = true;
-    const targetOpening = opening;
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void paint().then(() => {
-      if (opening !== targetOpening || !intent()) return;
-      const view = shownView();
-      const line = view?.querySelector(
-        `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
-      );
-      if (view) focusDestination(byPress || !line ? view : line, "move");
-    });
-  }
-
   // A live revision carries the thread open here, and where its view was read to,
-  // across it (features/version.js, `captureRetainedCurrentLocation`): the reader is still at
+  // across it (features/version.js, `patchLocations`): the reader is still at
   // it, so the view comes back as they left it, with the user in it where they were,
   // and with the reply's own editing continuity handing back the field. A revision
   // installed in place keeps the view, which still shows the thread, so its restore
@@ -5785,19 +3110,20 @@ export function createFloatingPanel({
   // panel open the view in the task that asks (`reveal`), so the landing set after it
   // is the one the view's drawing lands at, and the user goes back to what they were on
   // in it once it is drawn.
-  /** @param {ReturnType<typeof captureCurrentLocation>} currentLocation */
-  async function restoreCurrentLocation(currentLocation) {
+  /** @param {ReturnType<typeof captureCurrentLocation>} currentLocation @param {import("../dom/user-intent.js").UserIntent} [intent] */
+  async function restoreCurrentLocation(currentLocation, intent = retainUserIntent()) {
     const thread = currentLocation && threadByKey(currentLocation.thread);
-    if (!thread) return false;
+    if (!thread || !intent()) return false;
     const { reading, focus } = currentLocation;
-    const intent = retainUserIntent();
     const returnFocus = () => {
       const view = openView();
       if (focus && view)
-        focusByKey(
-          focus,
-          () => view,
-          (target) => intent() && !currentLocationIn(target),
+        intent.handoff(() =>
+          focusByKey(
+            focus,
+            () => view,
+            (target) => intent() && !currentLocationIn(target),
+          ),
         );
     };
     if (trail.value.at(-1)?.thread === thread.key && openView()) {
@@ -5810,6 +3136,7 @@ export function createFloatingPanel({
       focus: false,
       travel: false,
       scroll: false,
+      intent,
     });
     landing = { key: thread.key, end: false, ...(reading && { reading }) };
     const shown = Boolean(await opened);
@@ -5817,35 +3144,13 @@ export function createFloatingPanel({
     return shown;
   }
 
-  // The page's comment box in this chrome, as `c`, `g C`, and Resume writing find it
-  // (annotations/composing/surface.js, `commentDestination`), and the selected words a press on it
-  // comments on (`offer`, `selectedWords`).
-  const pageComment = Object.freeze({
-    get box() {
-      return pageEditor().input;
-    },
-    open: writeOnPage,
-    close: () => {},
-    sync: () => pageEditor().sync(),
-    /** @param {SelectedWords | null} passage */
-    offer(passage) {
-      const moved = passage?.quote !== selectedWords?.quote;
-      selectedWords = passage;
-      if (moved) paint();
-    },
-  });
-
   /** @param {Element} parent */
   function mount(parent) {
     mounted = true;
     onPageModeEnter(({ keepsView }) => {
       if (!keepsView && trail.value.length) putAway();
     });
-    parent.append(ground, host);
-    follow.observe(card);
-    // The window changed size, which the box's motion takes as it stands
-    // (dom/box-motion.js). An export mounts no panel, so its root states no band.
-    addEventListener("resize", followBox);
+    mountBoxMotion(parent);
     presentation = registerChromeThreadPresentation(host, {
       render: nominate,
       // The view makes room for the agent's answer to the user's last turn itself
@@ -5997,30 +3302,18 @@ export function createFloatingPanel({
     // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
     // menu group or Errors, stays shut.
     shownThread: () => threadOf(trail.value.at(-1))?.id ?? null,
-    // Whether an element is part of the row a stance holds while it stands (**The
-    // row**): the field, whose end offers the stance's Close, and the ✕ that ends it,
-    // but not the leaf, and nothing while a search holds the field. Read from the
-    // dispatcher, as `stanceHolds` is, so it answers in the task that arms a stance,
-    // before the row draws it. Go-to, itself a stance, leaves these parts out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // Whether an element is one of the controls a stance puts in the row to close itself
+    // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
+    // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
+    // leaf, and nothing while a search holds the field. Read from the dispatcher, as
+    // `stanceHolds` is, so it answers in the task that arms a stance, before the row
+    // draws it. Go-to, itself a stance, leaves these controls out of its map
+    // (page-keys/go-to-sequence.js), since each would only end it.
     heldByStance: (/** @type {Element} */ element) =>
       stanceHolds() &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
-      element.closest(".lf-fp-leaf") === null,
-    // Where a stance's own label stands horizontally (the row's mode chip when expanded,
-    // else the folded panel itself) and the row's outer top edge so a chip-less Go-to
-    // chord floats clear of the panel border.
-    stanceAnchor: () => {
-      const row = host.querySelector(".lf-fp-row") ?? host;
-      const rowRect = row.getBoundingClientRect();
-      const mode = host.querySelector(".lf-fp-mode");
-      if (mode instanceof HTMLElement && mode.checkVisibility()) {
-        const modeRect = mode.getBoundingClientRect();
-        return new DOMRect(modeRect.left, rowRect.top, modeRect.width, rowRect.height);
-      }
-      return rowRect;
-    },
+      element.closest(".lf-fp-exit, .lf-compose-press") !== null,
     /** @param {import("../records/history.js").RecordList | null} list @param {string | null} from
      * @param {import("../dom/user-intent.js").UserIntent} intent */
     putThreadAway: (list, from, intent) => {
@@ -6047,7 +3340,11 @@ export function createFloatingPanel({
       const top = trail.value.at(-1);
       const place = top && placeOf(top);
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
-      return { view: top.view, tab: top.view === "queue" ? queueTab : null, ...place };
+      return {
+        view: top.view,
+        tab: top.view === "queue" ? getQueueTab() : null,
+        ...place,
+      };
     },
     // The anchored comment box opening in its home (`responseSeat`) clears the row for
     // it, where the composer then takes the caret (annotations/composing/surface.js,

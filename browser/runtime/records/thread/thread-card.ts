@@ -29,7 +29,7 @@
    notice and the settlement on its head line, which stands in the thread above its
    messages. The thread draws each of them there, so the panel's view and a card share
    one notice, one settlement and one reply box. Each head line holds the thread's
-   title, which its container draws (`viewHeading`, messages.js), and in both each
+   title, which its container draws (`viewHeadingNodes`, messages.js), and in both each
    message's head scrolls with its words. The user chose the card's title line over
    the name of the message in view pinned on the line of the card's presses, so the
    card and the panel draw a thread one way and the card keeps no code to pin names.
@@ -99,7 +99,6 @@
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
-import { Equal } from "/vendor/effect-ui.js";
 import { share } from "../../base/snapshot.js";
 import type { HintWords } from "../composition-input.js";
 import { turns, threadKey } from "../../state/thread/model.js";
@@ -118,6 +117,9 @@ import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { PRESS } from "../../lib/keys.js";
+import { offerAction } from "../../lib/controls.js";
+import { iconElement, showAction } from "../../lib/icon-paths.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import {
   createReplyView,
@@ -159,7 +161,7 @@ import { newsNotice, threadChange } from "./held-news.js";
 import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
-import { NextUnread, ThreadCardView, ThreadSettlement } from "./thread-view.js";
+import { ThreadCardView } from "./thread-view.js";
 import { partTrail } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
@@ -619,27 +621,6 @@ const CONTENT = ":scope > .lf-thread-view > .lf-thread-content";
 // The box the view keeps the reply row in, where the row stands in the thread.
 const REPLY_BOX = ".lf-thread-reply-box";
 
-// A prop holding nodes, which compares as itself: Effect UI compares a prop that
-// changed reference by `Equal.equals`, which would walk the nodes' fields.
-const itself = <T extends object>(held: T | null) =>
-  held && Equal.byReferenceUnsafe(held);
-
-// A part standing apart while it has props: a view in its box, drawn with each, and
-// closed once it has none.
-function standApart<P>(
-  view: ChromeView<P> | null,
-  props: P | null,
-  mount: () => ChromeView<P>,
-) {
-  if (!props) {
-    view?.close();
-    return null;
-  }
-  const standing = view ?? mount();
-  void standing.draw(props);
-  return standing;
-}
-
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
 const settlementProps = (
@@ -705,12 +686,11 @@ export class ThreadView {
   #view: ChromeView<ThreadCardProps> | null = null;
   #transcriptProps: TranscriptProps;
   #viewProps: Omit<ThreadCardProps, "transcript"> | null = null;
-  // The parts its container stands apart, each a root in its place while it shows
-  // (`#drawApart`).
-  #apartRoots: {
-    controls: ChromeView<SettlementProps> | null;
-    unread: ChromeView<{ left: boolean }> | null;
-  } = { controls: null, unread: null };
+  // Retained plain-DOM buttons for the head controls a container stands apart from the
+  // thread view (`#drawApart`), matching `#notice` (`newsNotice()`).
+  #apartControls: HTMLButtonElement | null = null;
+  #apartControlsKeys: DeclaredKeys | null = null;
+  #apartUnread: HTMLButtonElement | null = null;
   // The notice where the container stands it apart (`#drawApart`).
   #notice = newsNotice();
   #continuity;
@@ -996,7 +976,7 @@ export class ThreadView {
     if (!this.#view) {
       this.#viewProps = {
         ...this.#emptyView(),
-        line: itself(inLine),
+        line: inLine,
         scrolls: Boolean(scroller),
       };
       // A draw that takes away the control the user is on hands them on (`#handOn`),
@@ -1086,7 +1066,7 @@ export class ThreadView {
     this.#quote = quoteReading(model.source, this.#commands);
     this.#quoteEffect ??= this.#followQuote();
     this.#viewProps = {
-      line: itself(inLine),
+      line: inLine,
       scrolls: Boolean(scroller),
       ...this.#quoteProps(),
       news: head ? null : (model.news ?? null),
@@ -1096,7 +1076,7 @@ export class ThreadView {
         inLine && this.#unreadSeat
           ? { left: (threadNamed(model.key)?.unread.length ?? 0) > 0 }
           : null,
-      reply: replyApart ? null : itself(this.#reply.node),
+      reply: replyApart ? null : this.#reply.node,
       gap: this.#continuity.place,
     };
     this.#transcript.present(model, {
@@ -1187,10 +1167,10 @@ export class ThreadView {
   // The props the view draws from (thread-view.js): what this view last set, and what
   // the transcript last gave it.
   #props(): ThreadCardProps {
-    return Equal.byReferenceUnsafe({
+    return {
       ...(this.#viewProps ?? this.#emptyView()),
       transcript: this.#transcriptProps,
-    });
+    };
   }
 
   #emptyView() {
@@ -1213,28 +1193,61 @@ export class ThreadView {
   }
 
   // Each part the container stands apart on its own head line, outside the thread,
-  // while it shows (`ThreadOutlets`, `head`): the notice as the node a surface still
-  // drawn without Effect UI places (held-news.js, `newsNotice`), and the settlement and
-  // Next unread each a root of its component in its box.
+  // while it shows (`ThreadOutlets`, `head`): retained plain-DOM nodes updated in place
+  // so settling keeps focus on the control and unchanged paints write nothing.
   #drawApart(settlement: SettlementProps | null) {
     const { key, news } = this.#model;
-    const roots = this.#apartRoots;
     const { head } = this.#outlets;
     if (head && news) this.#notice.set(news);
     setChildren(this.#apart.news, head && news ? [this.#notice.node] : []);
-    roots.controls = standApart(roots.controls, settlement, () =>
-      mountChrome(ThreadSettlement, this.#apart.controls),
-    );
-    roots.unread = standApart(
-      roots.unread,
-      head && this.#unreadSeat
-        ? { left: (threadNamed(key)?.unread.length ?? 0) > 0 }
-        : null,
-      () =>
-        mountChrome(NextUnread, this.#apart.unread, {
-          onEmit: () => void this.#commands.read.firstUnread(this.#model.key),
-        }),
-    );
+    if (settlement) {
+      const { reopen, label, keys: declared } = settlement;
+      const action = reopen ? "reopen" : "resolve";
+      if (!this.#apartControls) {
+        const button = offerAction(
+          "symbol",
+          reopen ? "lf-reopen" : "lf-resolve",
+          label,
+          {
+            action,
+          },
+        );
+        button.setAttribute("data-lf-carry", "settlement");
+        button.setAttribute("data-lf-disc", "");
+        this.#apartControls = button;
+      }
+      const button = this.#apartControls;
+      button.classList.toggle("lf-reopen", reopen);
+      button.classList.toggle("lf-resolve", !reopen);
+      keeps(button, "aria-label", label);
+      keeps(button, "data-lf-tone", reopen ? "positive" : "ink");
+      showAction(button, action, "lf-action-icon");
+      setChildren(this.#apart.controls, [button]);
+      if (this.#apartControlsKeys !== declared) {
+        this.#apartControlsKeys = declared;
+        const { at, title, rows } = declared(button);
+        keys(at, title, rows);
+      }
+    } else {
+      this.#apartControlsKeys = null;
+      setChildren(this.#apart.controls, []);
+    }
+    if (head && this.#unreadSeat) {
+      const left = (threadNamed(key)?.unread.length ?? 0) > 0;
+      if (!this.#apartUnread) {
+        const button = offerAction("inline", "lf-next-unread");
+        button.append(iconElement("down", "lf-action-icon"), "Next unread");
+        button.addEventListener("click", () => {
+          void this.#commands.read.firstUnread(this.#model.key);
+        });
+        this.#apartUnread = button;
+      }
+      keeps(this.#apartUnread, "disabled", left ? null : "");
+      keeps(this.#apartUnread, "data-lf-unoffered", left ? null : "");
+      setChildren(this.#apart.unread, [this.#apartUnread]);
+    } else {
+      setChildren(this.#apart.unread, []);
+    }
   }
 
   // What the view tells this one: a press on its parts, and its transcript's events.
@@ -1696,8 +1709,9 @@ export class ThreadView {
     this.retire();
     this.#view?.close();
     this.#view = null;
-    for (const root of Object.values(this.#apartRoots)) root?.close();
-    this.#apartRoots = { controls: null, unread: null };
+    this.#apartControls = null;
+    this.#apartControlsKeys = null;
+    this.#apartUnread = null;
     this.#reply?.dispose();
     this.#reply = null;
   }

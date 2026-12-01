@@ -128,9 +128,11 @@ def test_motion_recordings_share_native_playback_and_a_sticky_transport(browser,
     page.wait_for_function(
         "[...document.querySelectorAll('video')].every(v => !v.paused)"
     )
+    # The widget's scope closes after the disconnect, so its recordings pause in a
+    # later task than the removal; wait for that pause rather than read before it.
     page.evaluate(
         "window.detachedStudy = document.getElementById('study'); detachedStudy.remove()"
     )
-    assert page.evaluate(
+    page.wait_for_function(
         "[...detachedStudy.querySelectorAll('video')].every(v => v.paused)"
     )

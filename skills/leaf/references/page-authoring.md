@@ -169,28 +169,26 @@ Give a long scrolling document a contents outline so the reader can move between
 sections and see where they are; a document short enough to take in at a glance needs
 none.
 
-Write the contents outline in the authored sidebar track, as its entry says. A reading
-page composes the route and its document as siblings:
+Place the contents outline right after the title inside a reading column:
 
 ```html
-<main class="layout-sidebar">
-  <aside id="contents-sidebar">
-    <div class="layout-track"><lf-toc id="contents"></lf-toc></div>
-  </aside>
-  <article id="document" class="layout-column">…</article>
+<main class="layout-column">
+  <h1>…</h1>
+  <lf-toc id="contents"></lf-toc>
+  <!-- sections -->
 </main>
 ```
 
-The browser places that route before JavaScript runs and wraps it with the document
-when narrow. Beside the body the map stands open as an outline, or, where the page
-narrows its sidebar, rests as its spine, whose labels show over the page when the
-reader points at it. Put a verdict or status the reader should see at once at the top of the
-body, and detailed evidence and history in the body or behind a disclosure. See
-`page-layout.md`, "A sidebar page", for the shared composition, the spine and the width
-contract.
+Under a mouse on desktop with room in the start gutter, it rests fixed along the margin
+as a reading map whose labels show over the page when the reader points at it; on a
+narrow window or under touch it stays in flow as a disclosure. Where an always-open
+outline column suits the document better, put it in a sidebar's `layout-track` instead
+(`page-layout.md`, "A sidebar page"). Put a verdict or status the reader should see at
+once at the top of the body, and detailed evidence and history in the body or behind a
+disclosure.
 
 Workspaces and root page tabs have their own navigation, and so does a
-page of parts, whose column parts each take their own outline.
+page of parts, whose column parts each take their own outline right after their title.
 
 ## Style the page
 

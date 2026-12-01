@@ -20,7 +20,6 @@ from render_harness import (
     resized,
     scroll_settled,
     show_changes,
-    spine_sidebar,
     told,
 )
 
@@ -32,15 +31,12 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def contents_page(title, body, *, toc_id="contents"):
-    """A native sidebar track beside the authored document column, narrowed to the
-    contents map's spine."""
+    """A reading column page whose contents map rests in the start gutter as a fixed
+    spine."""
     return leaf_page(
         title,
-        '<aside id="route"><div class="layout-track" id="route-track">'
-        f'<lf-toc id="{toc_id}"></lf-toc></div></aside>'
-        f'<div class="layout-column">{body}</div>',
-        head=spine_sidebar(),
-        layout="sidebar",
+        f'<lf-toc id="{toc_id}"></lf-toc>{body}',
+        layout="column",
     )
 
 
@@ -92,6 +88,7 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     )
     url = serve(source)
     page = open_page(browser, url)
+    resized(page, 760, 900)
     toc = page.get_by_role("navigation", name="On this page")
     toc.locator("summary").click()
 
@@ -353,16 +350,15 @@ def test_contents_with_every_destination_hidden_returns_when_the_disclosure_open
         """
 <details>
   <summary>Open the migration plan</summary>
-  <div class="layout-sidebar"><aside><div class="layout-track">
-    <lf-toc id="contents"></lf-toc>
-  </div></aside><div class="layout-column"><h1>Migration plan</h1>
+  <lf-toc id="contents"></lf-toc>
+  <h1>Migration plan</h1>
   <h2 id="prepare">Prepare the readers</h2>
   <div style="height: 110vh"></div>
   <h2 id="verify">Verify both copies</h2>
   <div style="height: 110vh"></div>
-</div></div></details>
+</details>
 """,
-        head=spine_sidebar(".layout-sidebar"),
+        layout="column",
     )
     page = open_page(browser, serve(source))
     resized(page, 1400, 900)
@@ -588,6 +584,7 @@ def test_a_table_of_contents_link_is_a_finger_s_aim(browser, serve):
     expect(links).to_have_count(2)
     assert all(h >= 43.9 for h in links.evaluate_all(heights))
     mouse = open_page(browser, url)
+    resized(mouse, 760, 900)
     mouse.locator("lf-toc summary").click()
     links = mouse.get_by_role("navigation", name="On this page").get_by_role("link")
     expect(links).to_have_count(2)
@@ -614,6 +611,7 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
 """,
     )
     page = open_page(browser, serve(source))
+    resized(page, 760, 900)
     toc = page.get_by_role("navigation", name="On this page")
     toc.locator("summary").click()
 
@@ -810,6 +808,7 @@ def test_an_eyebrow_and_heading_keep_one_title_rhythm_through_contents(browser, 
         "h3": {"outer": 32, "inner": 10, "between": []},
     }
 
+    resized(page, 760, 900)
     toc = page.get_by_role("navigation", name="On this page")
     toc.locator("summary").click()
     assert toc.get_by_role("link").evaluate_all(
@@ -915,7 +914,7 @@ def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve
         "hidden sidebar map",
         """
 <style>
-  @media (max-width: 1000px) { #route { display: none; } }
+  @media (max-width: 1000px) { #contents { display: none; } }
 </style>
 <h1>Migration plan for the readers already in flight</h1>
 
@@ -948,12 +947,12 @@ def test_the_reading_map_returns_when_a_hidden_sidebar_comes_back(browser, serve
     assert laid >= 3, f"the fixture laid only {laid} map rows to begin with"
 
     resized(page, 800, 900)
-    # The authored media rule hides the complete native navigation track.
-    expect(page.locator("#route")).to_have_css("display", "none")
+    # The authored media rule hides the contents element.
+    expect(toc).to_have_css("display", "none")
     expect(toc).to_be_hidden()
 
     resized(page, 1200, 900)
-    expect(page.locator("#route")).to_be_visible()
+    expect(toc).to_be_visible()
     expect(map_rows).to_have_css("display", "block")
     expect(heading).to_be_hidden()
     assert toc.bounding_box() == settled, (
@@ -1554,7 +1553,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     # map's row, the map stands open under the pointer again.
     toc.get_by_role("link", name="Ledger").focus()
     assert preview_parts(toc.get_by_role("link", name="Switch the services")) == [
-        "1 thread · 1 waiting on me · 1 change"
+        "1 waiting on me · 1 thread · 1 change"
     ]
     # A changed stretch is a change mark, so hiding annotations hides it, as it hides
     # the change's bar in the margin (toc.css).
@@ -1644,6 +1643,109 @@ def test_the_outline_beside_the_body_marks_its_introduction_on_its_label(
     assert toc.evaluate(ROW_MARKS) == {"Inputs": "thread"}
     assert toc.evaluate(MARKS_IN_WORDS) == []
     assert preview_parts(label) == ["Before the first section", "1 thread"]
+
+
+def test_an_anchored_on_me_thread_marks_its_contents_section_on_me(browser, serve):
+    """On Me is a higher level than threads: an anchored thread waiting on the user
+    marks its contents row with On Me's green halo and counts under waiting on me,
+    dropping down to a plain blue thread mark once the user answers it."""
+    source = leaf_page(
+        "anchored on me contents",
+        '<header><h1>Release check</h1></header><aside id="rail"><div class="layout-track">'
+        '<lf-toc id="contents"></lf-toc></div></aside><div id="body">'
+        '<section id="s-ask"><h2>Rollout</h2><p id="p-ask">Can we cut over tonight?</p></section>'
+        '<section id="s-mixed"><h2>Backups</h2><p id="p-mixed">Retention is thirty days.</p></section>'
+        '<section id="s-fyi"><h2>Notes</h2><p id="p-fyi">Logs rotate hourly.</p></section></div>',
+        layout="sidebar",
+    )
+    events = [
+        {
+            "id": "ask-thread",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-ask"},
+            "obligation": True,
+            "text": "Should we cut over tonight?",
+        },
+        {
+            "id": "mixed-ask",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-mixed"},
+            "obligation": True,
+            "text": "Keep thirty days or ninety?",
+        },
+        {
+            "id": "mixed-fyi",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-mixed"},
+            "text": "Snapshots passed last night.",
+        },
+        {
+            "id": "fyi-thread",
+            "kind": "comment",
+            "author": "agent",
+            "agent": "Claude",
+            "revision": 1,
+            "anchor": {"section": "p-fyi"},
+            "text": "FYI: log rotation is automatic.",
+        },
+    ]
+    page = open_page(clocked(browser), serve(source, events=events))
+    resized(page, 1440, 900)
+    toc = page.locator("lf-toc")
+    rollout = toc.locator("li", has_text="Rollout")
+    backups = toc.locator("li", has_text="Backups")
+    notes = toc.locator("li", has_text="Notes")
+    expect(rollout).to_have_attribute("data-lf-toc-mark", "on-me")
+    expect(backups).to_have_attribute("data-lf-toc-mark", "on-me")
+    expect(notes).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == {
+        "Rollout": "on-me",
+        "Backups": "on-me",
+        "Notes": "thread",
+    }
+    assert preview_parts(toc.get_by_role("link", name="Rollout"), route="focus") == [
+        "1 waiting on me"
+    ]
+    assert preview_parts(toc.get_by_role("link", name="Backups"), route="focus") == [
+        "1 waiting on me · 1 thread"
+    ]
+    assert preview_parts(toc.get_by_role("link", name="Notes"), route="focus") == [
+        "1 thread"
+    ]
+
+    # Answering the On Me thread leaves it open as an ordinary thread: the section drops
+    # from On Me's green halo to a plain blue thread mark.
+    append_command(
+        serve.page_dir,
+        {
+            "id": "ask-answer",
+            "kind": "reply",
+            "author": "user",
+            "parent": "ask-thread",
+            "revision": 1,
+            "text": "Yes, cut over tonight.",
+        },
+    )
+    told(page)
+    expect(rollout).to_have_attribute("data-lf-toc-mark", "thread")
+    assert toc.evaluate(ROW_MARKS) == {
+        "Rollout": "thread",
+        "Backups": "on-me",
+        "Notes": "thread",
+    }
+    page.keyboard.press("Escape")
+    assert preview_parts(toc.get_by_role("link", name="Rollout"), route="focus") == [
+        "1 thread"
+    ]
 
 
 def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, serve):

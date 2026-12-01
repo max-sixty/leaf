@@ -7,16 +7,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { MenuView } from "/runtime/panel/menu-view.js";
-import { PagesList } from "/runtime/panel/pages-list.js";
+import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";
+import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
-import { QueueView } from "/runtime/panel/queue-view.js";
-import { ThreadsList } from "/runtime/panel/threads-list.js";
+import {
+  QueueViewEvents,
+  QueueViewProps,
+  queueView,
+} from "/runtime/panel/queue-view.js";
+import {
+  ThreadsListEvents,
+  ThreadsListProps,
+  threadsListView,
+} from "/runtime/panel/threads-list.js";
 import { agePreview } from "/runtime/state/presence.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
 import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
+
+const identity = (event) => event;
+const wrapView = (name, props, events, render) =>
+  Html.component({
+    name,
+    props,
+    model: Schema.Struct({}),
+    message: events,
+    events,
+  }).make({
+    init: () => ({}),
+    update: ($, event) => $.emit(event),
+    view: (h) => render(h, h.props, identity),
+  });
+
+const PagesList = Html.component({
+  name: "PagesListTestHost",
+  props: PagesListProps,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) => pagesListView(h, h.props),
+});
+const MenuView = wrapView("MenuViewTestHost", MenuViewProps, MenuViewEvents, menuView);
+const ThreadsList = wrapView(
+  "ThreadsListTestHost",
+  ThreadsListProps,
+  ThreadsListEvents,
+  threadsListView,
+);
+const QueueView = wrapView(
+  "QueueViewTestHost",
+  QueueViewProps,
+  QueueViewEvents,
+  queueView,
+);
 
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>

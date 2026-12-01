@@ -174,6 +174,7 @@ import {
 } from "../../records/thread/focus.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
+import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { releaseReplies } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
@@ -225,7 +226,6 @@ export function createMarginProjection({
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  scrollThreadIntoView,
   renderMarginThread,
   placedAt,
   marksFor,
@@ -262,7 +262,6 @@ export function createMarginProjection({
     inventory,
     renderMarginThread,
     placedAt,
-    scrollThreadIntoView,
     scrollToElement,
     openPageThread,
     openInPanel,
@@ -1451,8 +1450,8 @@ export function createMarginProjection({
         if (
           owner &&
           !away &&
+          !selected.accompanies &&
           !owner.checkVisibility() &&
-          forcedKey !== fresh.key &&
           expandedOptionsKey !== fresh.key &&
           !hosts.get(fresh.key)?.more.hidden
         ) {
@@ -1635,11 +1634,16 @@ export function createMarginProjection({
     return positioned;
   }
 
-  // A press on a marker opens its card, or puts away the card it already shows. Where
-  // no card stands, as on a phone-width window or once the user has chosen
-  // the panel for threads (header), the thread opens where every other route opens it
-  // (records/thread/destination.js): the floating panel. Either
-  // way the user lands where every opening puts them (records/thread/focus.js, `openingPart`).
+  // A press on a marker puts away the card it already shows, or opens the thread through
+  // the shared destination owner (records/thread/destination.js). Where a card can stand
+  // under the user's current choice, `reader: "card"` opens the card directly (so a
+  // page-embedded primary reader such as Feed does not hijack a press on a margin marker)
+  // while synchronously dismissing any standing primary thread view and preserving
+  // last-resort fallback; otherwise the thread opens through the panel route. A card the
+  // press opened registers its thread's landing, so a card placed off screen is brought
+  // back and later fits keep it in view (records/thread/reply-landing.js,
+  // `keepThreadLanding`). Only this press registers it: a card a passage or a pointed row
+  // opens stays with its passage as the page scrolls.
   // A marker may stand for its thread's part rather than by it: by what a widget gives
   // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
   // on it asks for the part, so the thread opens by travel, which has the widget draw
@@ -1657,9 +1661,14 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    const positioned = showPreview(entry, choice, button);
-    if (positioned) card.focusThread(positioned);
-    else void openPageThread(id, { travel: false });
+    if (designModeActive() || !windowHoldsCard() || threadsInPanel()) {
+      void openPageThread(id, { travel: false });
+      return;
+    }
+    void openPageThread(id, { travel: false, reader: "card" }).then((target) => {
+      const thread = target && card.thread();
+      if (thread && under(target, thread)) scrollThreadIntoView(thread, thread);
+    });
   }
 
   // Closing the card hands a user who was in it on (dom/focus.js, `closeLayer`). A close
@@ -2259,24 +2268,28 @@ export function createMarginProjection({
       : null;
   }
 
-  /** @param {MarginLocation | null} currentLocation @returns {Promise<boolean>} */
-  async function restoreCurrentLocation(currentLocation) {
-    if (!currentLocation || typeof currentLocation.entry !== "string") return false;
+  /** @param {MarginLocation | null} currentLocation @param {import("../../dom/user-intent.js").UserIntent} [intent] @returns {Promise<boolean>} */
+  async function restoreCurrentLocation(currentLocation, intent = retainUserIntent()) {
+    if (!currentLocation || typeof currentLocation.entry !== "string" || !intent())
+      return false;
     const entry = pageInventory.find(
       (candidate) => candidate.key === currentLocation.entry,
     );
     if (!entry) return false;
     const shown = currentLocation.preview
-      ? restoreCard(entry, currentLocation.preview, currentLocation.focus)
+      ? restoreCard(entry, currentLocation.preview, currentLocation.focus, intent)
       : false;
-    return currentLocation.focus?.kind === "entry"
-      ? restoreEntryFocus(entry, currentLocation.focus)
-      : await shown;
+    if (currentLocation.focus?.kind === "entry") {
+      const focusedEntry = restoreEntryFocus(entry, currentLocation.focus, intent);
+      await shown;
+      return focusedEntry;
+    }
+    return await shown;
   }
 
-  /** @param {Entry} entry @param {SavedPreview} preview @param {SavedFocus | null} focus
+  /** @param {Entry} entry @param {SavedPreview} preview @param {SavedFocus | null} focus @param {import("../../dom/user-intent.js").UserIntent} intent
    * @returns {boolean | Promise<boolean>} */
-  function restoreCard(entry, { thread, accompanies }, focus) {
+  function restoreCard(entry, { thread, accompanies }, focus, intent) {
     const items = threadReading(entry)?.items ?? [];
     const item = items.find((candidate) => candidate.id === thread) ?? items[0];
     if (!item) return false;
@@ -2298,7 +2311,6 @@ export function createMarginProjection({
     // page under a reader who asked for nothing, and a card with no passage to stand
     // beside never places. A user who was in the card remains in the thread wherever it
     // opens.
-    const intent = retainUserIntent();
     const opened = openPageThread(id, {
       part: "thread",
       focus: inCard,
@@ -2307,18 +2319,21 @@ export function createMarginProjection({
       intent,
     });
     return opened.then((destination) => {
-      if (focus?.kind === "preview" && focus.key && destination)
-        focusByKey(
-          focus.key,
-          () => destination,
-          (named) => named !== destination && intent(),
+      const key = focus?.kind === "preview" ? focus.key : null;
+      if (key && destination)
+        intent.handoff(() =>
+          focusByKey(
+            key,
+            () => destination,
+            (named) => named !== destination && intent(),
+          ),
         );
       return Boolean(destination);
     });
   }
 
-  /** @param {Entry} entry @param {Extract<SavedFocus, {kind: "entry"}>} focus */
-  function restoreEntryFocus(entry, focus) {
+  /** @param {Entry} entry @param {Extract<SavedFocus, {kind: "entry"}>} focus @param {import("../../dom/user-intent.js").UserIntent} intent */
+  function restoreEntryFocus(entry, focus, intent) {
     const host = hosts.get(entry.key);
     const control = clusterMarginEntries(host).find(
       (candidate) =>
@@ -2329,7 +2344,7 @@ export function createMarginProjection({
     if (focused() === control) return true;
     // Roving tabindex is painted in the margin's next layout frame. The semantic
     // destination is already known here, so lend it a stop if that frame has not run.
-    focusDestination(control, "return");
+    intent.handoff(() => focusDestination(control, "return"));
     return true;
   }
 

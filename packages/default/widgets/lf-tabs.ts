@@ -116,11 +116,15 @@
  * resolved thread. Once every one is answered it shows a check, with the answer's own
  * words where the panel holds one obligation. So a queue shows each obligation's state
  * and how far the user has worked through it, and an undo that reopens an obligation
- * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`,
- * read from the admitted obligation inventory, so a tally of the queue counts the same
- * obligations. A row whose panel's markup asks the user something keeps the line's
- * room either way (`asks`), so an answer moves no row. While the version diff is on,
- * each tab counts the marked passages its panel holds, including inactive panels.
+ * puts On Me's symbol back. Which obligations a panel holds is `readObligations(panel)`:
+ * `all` holds its live widget obligations (keeping its answer line and counts stable),
+ * while `user` holds every actionable On Me queue row in the panel (live widgets plus
+ * open anchored threads and resends), so a tally of the queue counts the same waiting
+ * work. A row whose panel's markup asks the user something keeps the line's room either
+ * way (`asks`), so an answer moves no row; a row with no asking widget still shows On
+ * Me's symbol (`on-me`) while an anchored On Me row waits in its panel. While the
+ * version diff is on, each tab counts the marked passages its panel holds, including
+ * inactive panels.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
@@ -154,7 +158,7 @@ import { Keys, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
@@ -187,6 +191,7 @@ const TabsPanel = Schema.Struct({
   face: Schema.NullOr(Schema.String),
   changes: Schema.Number,
   asked: Schema.NullOr(TabsAsked),
+  onMe: Schema.Boolean,
 });
 type TabsPanel = typeof TabsPanel.Type;
 
@@ -523,6 +528,7 @@ export function rowFacts(
     group && `${group} group`,
     summarized ? "" : panel.summary,
     changes === 1 ? "1 change" : changes ? `${changes} changes` : "",
+    panel.onMe && !onUser ? "To answer" : "",
     !total
       ? ""
       : !answered
@@ -533,15 +539,27 @@ export function rowFacts(
           : said
             ? counted
             : `${turn}, ${counted}`
-        : only
-          ? answer && !said
-            ? `Answered: ${answer}`
-            : "Answered"
-          : `All ${total} answered`,
+        : panel.onMe
+          ? only
+            ? answer && !said
+              ? `Answered: ${answer}`
+              : ""
+            : `${total} widget questions answered`
+          : only
+            ? answer && !said
+              ? `Answered: ${answer}`
+              : "Answered"
+            : `All ${total} answered`,
   ]
     .filter(Boolean)
     .join(". ");
-  return { answer, answered, summarized, waiting: onUser > 0, description };
+  return {
+    answer,
+    answered,
+    summarized,
+    waiting: onUser > 0 || panel.onMe,
+    description,
+  };
 }
 
 // A run of neighbouring panels sharing a group, which a side list stands under its
@@ -624,12 +642,8 @@ function tabKeys(
 }
 
 // A symbol the strip shows, which is no press of its own.
-const Icon = (h: Html.H<TabsMessage>, action: string, className: string) => {
-  const icon = actionIcon(action);
-  return h.svg
-    .attrs(iconAttributes(icon, className))
-    .prop("innerHTML", iconMarkup(icon));
-};
+const Icon = (h: Html.H<TabsMessage>, action: string, className: string) =>
+  actionSvg(h, action, className);
 
 // A press at one edge of the strip, which pages the names that run past it (the
 // package theme shows it only while there is more that way; `PageStrip`). It takes no
@@ -702,7 +716,7 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
-      panel.asked
+      panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
             .attr("aria-hidden", "true")
@@ -956,6 +970,7 @@ export const tabSetInputs =
           ...tally(items),
           words: items.length === 1 ? answerWords(items[0]!) : "",
         },
+        onMe: Boolean(held?.user.length),
       };
     });
     return {

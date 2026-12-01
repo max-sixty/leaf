@@ -473,29 +473,29 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
    unread dot covered a margin entry's count.
 
    The row runs left to right whatever the page's direction, since its carriers stand
-   at the window's right and a pin keeps its count off the window's edge. A badge at
-   an end of the row stands centred on a corner of the box it marks, on the box's
-   outline halfway round the corner's curve, as a badge on an icon does, so it never
-   nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either meets
-   its edge or stands clear of it"). A carrier names the box's rounding
+   at the window's right and a pin's right padding and inset keep its count inside the
+   window. A badge at an end of the row stands centred on a corner of the box it marks,
+   on the box's outline halfway round the corner's curve, as a badge on an icon does, so
+   it never nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either
+   meets its edge or stands clear of it"). A carrier names the box's rounding
    (`--lf-badge-corner`) and stands the row out from the box's top corners by
    `--lf-badge-seat`, which centres a dot there, `--lf-badge-arc` in from each edge;
    the count reaches past the row's corner by half the difference in their heights
    (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
    from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
-   the folded leaf (floating-panel.css). A carrier whose frame would clip badges standing past its edge
-   stands them clear inside it instead, as the panel's row does (floating-panel.css). A
-   pin's count takes the left corner (annotation-theme.css). Each badge keeps its size.
-   Where the badges together are wider than their carrier, as a two-digit count, news
-   and an error are on the folded leaf, the row runs past its left end rather than
-   squeeze them.
+   the folded leaf (floating-panel.css). A carrier whose frame would clip badges standing
+   past its edge stands them clear inside it instead, as the panel's row does
+   (floating-panel.css). Each badge keeps its size. Where the badges together are wider
+   than their carrier, as a two-digit count, news and an error are on the folded leaf,
+   the row runs past its left end rather than squeeze them.
 
    Each badge wears one face whichever control carries it, since a count or a dot
    means the same on both: the folded leaf's, which the user chose in the panel's
    design review. A count is a 17px pill, a dot is a size up from a reply's so it
    reads beside a count, and a paper ring parts each from what it stands over. A count
-   is ink unless what it counts has a colour, as the folded leaf's count of what is On
-   me wears the user's turn (floating-panel.css). */
+   is ink unless what it counts has a colour, as a thread's count wears the thread's
+   accent blue, and a count that holds what waits on the user wears the user's turn in
+   green (below and floating-panel.css). */
 .lf-badges {
   --lf-badge-dot: 8px;
   --lf-badge-count: 17px;
@@ -1583,6 +1583,13 @@ wa-copy-button.lf-icon-action {
 .lf-page-map-action[data-lf-turn="user"]
   :is(.lf-margin-entry-icon, .lf-margin-entry-glyph, .lf-margin-kind) {
   color: var(--lf-ok-ink);
+}
+:where(.lf-margin-face[data-lf-agent-workflow]) > .lf-badges > .lf-badge-count,
+:where(.lf-margin-face[data-lf-kinds~="comment"]) > .lf-badges > .lf-badge-count {
+  background: var(--lf-accent);
+}
+.lf-margin-face[data-lf-turn="user"] > .lf-badges > .lf-badge-count {
+  background: var(--lf-ok-ink);
 }
 /* A row that says the thread's word at its end, in Threads and the Page Map, says the
    user's turn in the same colour. */

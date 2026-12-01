@@ -259,17 +259,28 @@ def in_hand(obligation: dict, state: dict) -> bool:
     )
 
 
-def left_owed(state: dict, reminded: Callable[[str], bool]) -> list[dict]:
+def update_progress_seq(obligation: dict) -> int:
+    """The newest `start` seq covering `obligation`, or 0 before any start."""
+    return max((start["seq"] for start in obligation["started_by"]), default=0)
+
+
+def todo_progress_seq(todo: dict) -> int:
+    """The newest progress seq on `todo`: its active/lapsed start, else its opening."""
+    return max(todo["seq"], todo["line"]["seq"] if todo.get("line") else 0)
+
+
+def left_owed(state: dict, reminded: Callable[[str, int], bool]) -> list[dict]:
     """The owed answers the claimant's turn left as it closed, which a turn of
     their own reminds the agent of where a watch follows the turn
-    (`hook_transport.stop_continues`, `session.watch_between_turns`): the blocking
+    (`hook_transport.stop_continues`, `session.watch_between_turns`) or where an
+    unwatched harness wakes on turn close (`wake.wake_pending_page`): the blocking
     ones no start holds (`in_hand`), with a ref the owner can use, that no prompt
-    has named since their delivery (`reminded`, with an update's id).
+    has named since their newest progress (`reminded(input_id, since_seq)`).
 
-    A prompt names them once, so an agent that leaves one unanswered is reminded
-    once for each delivery of it rather than after every turn. An update with no
-    usable ref is input again, which wakes a turn as input does
-    (`delivery.deliverable`)."""
+    A prompt names them once per progress point, so an agent that ignores one is
+    reminded once rather than after every turn, while a later `start` resets the
+    reminder if that work stalls again. An update with no usable ref is input again,
+    which wakes a turn as input does (`delivery.deliverable`)."""
     if not turn_closed(state):
         return []
     return [
@@ -277,7 +288,24 @@ def left_owed(state: dict, reminded: Callable[[str], bool]) -> list[dict]:
         for obligation in blocking_obligations(state)
         if "ref" in obligation["answer"]
         and not in_hand(obligation, state)
-        and not reminded(obligation["input"])
+        and not reminded(obligation["input"], update_progress_seq(obligation))
+    ]
+
+
+def stalled_todos(
+    state: dict, reminded: Callable[[str, int], bool] | None = None
+) -> list[dict]:
+    """The open to-dos whose `start` lease lapsed when their turn or background
+    work ended (`state == "blocked"` and `reason == "stopped"`).
+
+    When `reminded` is given (between-turn idle wakes), leaves out to-dos already
+    named to a prompt since their newest progress (`todo_progress_seq`)."""
+    return [
+        todo
+        for todo in state["activity"]["todos"]
+        if todo["state"] == "blocked"
+        and todo["reason"] == "stopped"
+        and (reminded is None or not reminded(todo["id"], todo_progress_seq(todo)))
     ]
 
 

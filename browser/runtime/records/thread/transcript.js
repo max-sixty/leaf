@@ -104,7 +104,7 @@ import { focusDestination, focused } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { Adopt, mountChrome } from "../../readings/effect-root.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
+import { iconSvg } from "../../lib/icon-paths.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
@@ -508,10 +508,7 @@ export const LandOnFoldToggle = Command.make(
 // The view
 // ---------------------------------------------------------------------------
 
-const icon = (h   , name        ) =>
-  h.svg
-    .attrs(iconAttributes(name, "lf-action-icon"))
-    .prop("innerHTML", iconMarkup(name));
+const icon = (h   , name        ) => iconSvg(h, name, "lf-action-icon");
 
 // When a message or a step's face was said (messages.js, `saidWhen`), which previews its
 // clock time (`agePreview`).
@@ -535,7 +532,7 @@ const spaced =    (parts                       ) =>
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
 // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
-// the to-do's row, its card open (panel/floating-panel.js, `showTodo`), since the row says
+// the to-do's row, its card open (panel/queue-controller.ts, `showTodo`), since the row says
 // what the agent is doing about it and where it stands among the rest; its Discuss
 // leads back here. The word is underlined, as a link is (`data-lf-link`), in the
 // head's ink (`data-lf-hint`), and is a Tab stop, since only a promise still open

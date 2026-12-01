@@ -586,3 +586,29 @@ test("a contribution reading keeps only the fields a reading declares", () => {
   );
   assert.deepEqual(reading.readings, [declared]);
 });
+
+test("Page Map orders waiting On Me items ahead of ordinary threads on the same target", () => {
+  const entry = inventory({
+    items: [
+      marker("fyi", "comment", { text: "FYI note" }),
+      marker("ask", "comment", {
+        text: "Question",
+        userAttention: {
+          word: { text: "Your turn", voice: "agent" },
+          reason: "obligation",
+        },
+      }),
+      marker("on-me:q", "on-me", { text: "Waiting on me" }),
+    ],
+  });
+  // Margin keeps comment disclosures ahead of on-me markers so threads never fold behind …
+  assert.deepEqual(
+    entry.items.map((item) => item.id),
+    ["fyi", "ask", "on-me:q"],
+  );
+  // Page Map lists every item and puts actionable On Me items ahead of ordinary threads.
+  assert.deepEqual(
+    map([entry])[0].actions.map((action) => action.item.id),
+    ["ask", "on-me:q", "fyi"],
+  );
+});

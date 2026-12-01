@@ -7,14 +7,16 @@
    page (`pageAges`) are read together in screen order and receive short prefix-free
    labels. A target
    that a key of its own presses wears that key instead, so the user learns the one key
-   (`namedKey`). That key may be one of the sequence's: a press that runs a named
-   destination below says so, as the floating panel's On Me tab runs `g M`'s
-   (`data-lf-command`, which the command reference's rows also carry), so On Me wears
-   M; and a jump to an edge of its box wears `g` or `G` while that key moves that box.
-   Or it may be the page's, a key that pressed the target from where the user stood as
+   (`namedKey`). That key may be one of the sequence's: a target that runs a named
+   destination below says so, as the floating panel's On Me tab runs `g M`'s and its
+   page comment field runs `g C`'s (`data-lf-command`, which the command reference's rows
+   also carry), so On Me wears `M` and the comment box wears `C`; and a jump to an edge
+   of its box wears `g` or `G` while that key moves that box.
+   Or it may be the page's, a key that reached the target from where the user stood as
    they pressed `g`, as `r` presses the Resolve of the thread the user is in and `/`
    runs a menu row's Search, so the chip teaches the key the user presses with no `g`
-   at all. Only a target that taking presses wears one, and one target each key. The
+   at all. Only a target that taking presses or enters wears a page key, and one target
+   each key. The
    map answers such a key as it answers a code, taking the target (`pageCodes`), so
    `g` and then the key does what a click on the target does, where the user stands
    now, and a key whose chip a filter or a typed letter hides takes nothing, as a
@@ -105,6 +107,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { TEXT_BOX } from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
+import { syncInput, takesNoWords } from "../../annotations/composing/input.js";
 import { el } from "../../lib/elements.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { offerAction } from "../../lib/controls.js";
@@ -148,7 +151,6 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
  * @typedef {Object} GoToOptions
  * @property {Pick<ReturnType<typeof import("../floating-panel.js").createFloatingPanel>["doors"], "threads" | "queue" | "agent" | "leaves">} doors
  * @property {(element: Element) => boolean} heldByStance
- * @property {() => Element | DOMRect | null} [confirmAnchor]
  * @property {() => unknown} openPageMap
  * @property {() => readonly Command[]} directDestinations
  * @property {ReturnType<typeof import("../../features/anchor-travel.js").createAnchorTravel>["scrollToElement"]} scrollToElement
@@ -162,7 +164,6 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 export function createGoToSequence({
   doors,
   heldByStance,
-  confirmAnchor,
   openPageMap,
   directDestinations,
   scrollToElement,
@@ -226,7 +227,9 @@ export function createGoToSequence({
   // Editable text fields — thread reply boxes, composers, search fields and authored
   // inputs — read from the canonical `typesText` contract, excluding nested
   // contenteditable descendants and read-only fields, so Go-to can land the caret
-  // directly in a reply or filter box.
+  // directly in a reply or filter box. A wired Leaf field temporarily closed by a
+  // stance (`takesNoWords`, such as the floating panel's comment or reply box while
+  // Go-to stands) stays in the map because taking it leaves the stance and opens it.
   const FIELD_SELECTOR =
     `${TEXT_BOX}, wa-input, input, ` +
     '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
@@ -235,7 +238,7 @@ export function createGoToSequence({
     field instanceof HTMLElement &&
     typesText(field) &&
     !(field.isContentEditable && field.parentElement?.isContentEditable) &&
-    !("readOnly" in field && field.readOnly) &&
+    (!("readOnly" in field && field.readOnly) || takesNoWords(field)) &&
     !field.hasAttribute("readonly") &&
     field.getAttribute("aria-readonly") !== "true";
   /** @returns {HTMLElement[]} */
@@ -328,6 +331,13 @@ export function createGoToSequence({
   }
   /** @param {HTMLElement} field */
   function enterField(field) {
+    const id = field.getAttribute("data-lf-command");
+    const destination = id && destinations.find((row) => row.id === id);
+    if (destination && live(destination)) {
+      commandRun(destination, bindings(destination)[0])?.();
+      return;
+    }
+    syncInput(field);
     scrollToElement(field, undefined, "nearest");
     focusDestination(field, "press");
     beginReplyAt(field);
@@ -429,11 +439,12 @@ export function createGoToSequence({
   const MARGIN_TARGET_KIND = "Margin entry";
   const EDGE_TARGET_KIND = "Page edge";
   /** @type {Set<unknown>} */
-  const PRESSING = new Set([press, followLink]);
+  const PRESSING = new Set([press, followLink, enterField]);
   /** Each declaration binds native activation to its actual selected element before
    * heterogeneous target families join the shared map. A member `presses` where taking
-   * it presses it, as a click does, so a page key that presses it can be its code
-   * (`namedKey`); a fold taken is only revealed and focused, and an age focused.
+   * it activates or enters it (a control, link, tab, or field), so a page key that
+   * reaches it can be its code (`namedKey`); a fold taken is only revealed and focused,
+   * and an age focused.
    * @template {Element} E @param {string} kind @param {() => E[]} list
    * @param {(element: E) => unknown} go @param {"self" | "across"} [exposure] */
   const targetKind = (kind, list, go, exposure = "across") => ({
@@ -686,17 +697,17 @@ export function createGoToSequence({
       ...scene.flatMap((one) => (one.named ? [{ ...one, code: one.named.code }] : [])),
     ].sort(screenOrder);
   }
-  // The key a target's press answers to, as its chip spells it, or null: the named
-  // destination or page edge it runs, which its own row answers; else, for a target
-  // whose taking presses it (`pressed`), the page's first key that reaches it
-  // (`wearable`), with that key's `binding`, which the map answers (`pageCodes`), and
-  // whether a row names the target its `control` (`presses`) rather than the target
-  // naming the key's command (`data-lf-command`). Each is read from what stood before
-  // the sequence took the keyboard, rather than from the keys reachable now, which a
-  // typed letter or a filter stands down, so reading the map again mid-route recodes
-  // nothing. A destination's key is a capital or one the generated alphabet leaves
-  // out, and a page's letter leaves it (`visibleCandidates`), so no generated code
-  // begins with one.
+  // The key a target answers to, as its chip spells it, or null: the named destination or
+  // page edge it runs, which its own row answers; else, for a target whose taking
+  // activates or enters it (`pressed`, including fields), the page's first key that
+  // reaches it (`wearable`), with that key's `binding`, which the map answers
+  // (`pageCodes`), and whether a row names the target its `control` (`presses`) rather
+  // than the target naming the key's command (`data-lf-command`). Each is
+  // read from what stood before the sequence took the keyboard, rather than from the keys
+  // reachable now, which a typed letter or a filter stands down, so reading the map again
+  // mid-route recodes nothing. A destination's key is a capital or one the generated
+  // alphabet leaves out, and a page's letter leaves it (`visibleCandidates`), so no
+  // generated code begins with one.
   /** @param {Element} member @param {boolean} pressed
    * @returns {{code: string, binding?: string, presses?: boolean} | null} */
   function namedKey(member, pressed) {
@@ -798,11 +809,10 @@ export function createGoToSequence({
     },
   };
   const hints = createHintSession(hintOptions);
+  // Highlight only a hint chip that was already visibly standing on screen.
   /** @param {string} binding */
   const confirmKey = (binding) => {
-    const spelled = spell(binding);
-    if (!hints.confirm(spelled))
-      hints.confirmChord([...sequencePrefix(), spelled], confirmAnchor?.() ?? null);
+    hints.confirm(spell(binding));
   };
 
   /** @param {boolean} on */
@@ -931,7 +941,6 @@ export function createGoToSequence({
         when: () => atGoToTargets() && Boolean(focusedThreadTarget()),
         runKey: (binding) => {
           const thread = focusedThreadTarget();
-          confirmKey(binding);
           setGoToSequence(false);
           placeThreadEdge(thread, binding === "k" ? "start" : "end");
         },
@@ -943,8 +952,7 @@ export function createGoToSequence({
         keys: PAGE_RETURN_KEYS,
         title: "page",
         when: () => atGoToTargets(),
-        runKey: (binding) => {
-          confirmKey(binding);
+        runKey: () => {
           setGoToSequence(false);
           letGo();
         },

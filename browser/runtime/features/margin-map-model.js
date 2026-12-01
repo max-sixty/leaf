@@ -72,7 +72,11 @@ export function marginMapGroups                 (
   return Object.freeze(
     entries.map((entry) => {
       const controls = entryControls(entry);
-      const items = annotationItems(entry);
+      const items = [...annotationItems(entry)].sort(
+        (left, right) =>
+          Number(Boolean(right.userAttention || right.kind === "on-me")) -
+          Number(Boolean(left.userAttention || left.kind === "on-me")),
+      );
       const actions                                       = [
         ...items.map((item)                => {
           const face = faceFor(item);

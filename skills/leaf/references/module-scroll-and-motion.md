@@ -40,12 +40,10 @@ padding as `--lf-pane-top`, which the workspace Layout reads to stick a header a
 body's edge where the body scrolls on its own. Generate plain boxes rather than `lf-pane` elements, which the render
 gate expects to find in the page's file.
 
-A module can generate a track beside its main content, such as a playground's controls
-beside its preview. Mark it `data-lf-track`, and the Layout keeps it visible while the
-window scrolls the taller content beside it, as with a sidebar page's track. When the
-module stacks the track with the content, as on a phone, it declares
-`--lf-track-scroll-behavior: flow` on the track's parent, and the track scrolls with
-the page. Mark the track as a reading region, since it may scroll.
+Leaf declares `--lf-track-scroll-behavior: flow` on each box marked `data-lf-scroll`
+(below) whose overflow lets it scroll down, so a Layout's track inside it scrolls with
+the box instead of holding a window's height. A widget that sticks a box of its own keys
+the sticking on `@container not style(--lf-track-scroll-behavior: flow)`.
 
 A horizontal scroll surface a module builds wears `data-lf-scroll` on its actual
 viewport and declares overflow in its CSS; the page's own markup says the same with

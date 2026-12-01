@@ -624,14 +624,12 @@ export function createObligationView({
     stopContextScopes = contextScopes("While answering", obligationContext);
     void syncObligations();
     document.addEventListener(PRESENTATION, actionsChanged);
-    addEventListener("resize", repaint);
   }
 
   function destroy() {
     if (mounted) {
       mounted = false;
       document.removeEventListener(PRESENTATION, actionsChanged);
-      globalThis.removeEventListener("resize", repaint);
     }
     stopContextScopes?.();
     stopContextScopes = null;

@@ -1210,10 +1210,15 @@ def _stale_keys(page):
     check does (`start_near_work`).
     It waits too for every fullscreen request the input made, which moves focus when
     the browser answers it, and for finite motion: a closing card hides its reply box
-    at the fade's end, changing which keys apply."""
+    at the fade's end, changing which keys apply. A widget's playback is such motion,
+    and one a press started stops at its last frame, where its keys for the next frame
+    no longer apply, so the reading waits until no element reports `playing`."""
     start_near_work(page)
     round_trip(page)
     page.wait_for_function("() => window.__lfFullscreenRequests === 0")
+    page.wait_for_function(
+        "() => ![...document.querySelectorAll('*')].some(el => el.playing === true)"
+    )
     page_at_rest(page)
     painted = page.evaluate_handle(_PAINTED_KEYS)
     # `paintKeys` reads every element's keys again (dom/keyboard/scopes.js). Saying an

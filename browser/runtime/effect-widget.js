@@ -309,7 +309,7 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit } from "./lib/effect-helpers.js";
+import { afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -322,9 +322,17 @@ import { drawsInto } from "./base/widget-roots.js";
 
 
 
+
+
+
+const isWidgetState = (value         )                       =>
+  value !== null && typeof value === "object";
+
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
-export const widgetProps = { state: Schema.optional(Schema.Unknown) };
+export const widgetProps = {
+  state: Schema.optional(strictRef             (isWidgetState)),
+};
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (readings/effect-root.ts).
@@ -1015,7 +1023,7 @@ export function defineWidget                                  (
           },
         });
     }
-    #state          = undefined;
+    #state                          = undefined;
     #properties                          = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended                    = undefined;
@@ -1074,7 +1082,7 @@ export function defineWidget                                  (
     get state() {
       return this.#state;
     }
-    set state(value) {
+    set state(value                         ) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       const phase = this.#phase;

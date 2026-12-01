@@ -157,6 +157,7 @@ import {
   Outlet,
   widgetProps,
 
+
 } from "/runtime/effect-widget.js";
 import { RecordAction, TakeBack } from "/runtime/widget-services.js";
 import {
@@ -474,25 +475,16 @@ function fieldOf(name        , controls               )        {
 // ---------- reading Leaf's state ----------
 
 /** A verb's reading off `state`, in the shape module-state.md gives. */
-function verbOf(state         , verb        ) {
-  if (!isRecord(state)) return null;
-  const reading = state[verb];
-  if (!isRecord(reading)) return null;
-  const detail = isRecord(reading.detail) ? reading.detail : {};
-  return {
-    inForce: Boolean(reading.action),
-    detail,
-    available: reading.available === true,
-    unavailable: typeof reading.unavailable === "string" ? reading.unavailable : null,
-    undoable: reading.undoable === true,
-  };
+function verbOf(state                         , verb                   ) {
+  const reading = state?.[verb];
+  return reading && "action" in reading ? reading : null;
 }
 
 // The settings the tune in force records, or null where the controls hold the authored
 // defaults.
-function tuneValues(state         ) {
+function tuneValues(state                         ) {
   const tune = verbOf(state, "tune");
-  return tune?.inForce && isRecord(tune.detail.values) ? tune.detail.values : null;
+  return tune?.action && isRecord(tune.detail.values) ? tune.detail.values : null;
 }
 
 // ---------- the component ----------
@@ -640,8 +632,7 @@ function restore(model       , props       )        {
 // records the whole configuration, the values awaiting a slice included.
 function commit(props       , model       ) {
   const stop = Command.interrupt(Pause);
-  if (!verbOf(props.state, "tune")?.available)
-    return { unsent: model.unsent, commands: [stop] };
+  if (!props.state?.tune?.available) return { unsent: model.unsent, commands: [stop] };
   const values = { ...model.pending, ...model.values };
   const recorded = tuneValues(props.state) ?? model.defaults;
   if (same(values, recorded)) return { unsent: [], commands: [stop] };
@@ -663,7 +654,7 @@ function commit(props       , model       ) {
 // neither the choice nor any control does, such as a field an earlier revision had.
 function isChosen(props       , model       , instruction        ) {
   const choice = verbOf(props.state, "choose");
-  if (!choice?.inForce || !isRecord(choice.detail.values)) return false;
+  if (!choice?.action || !isRecord(choice.detail.values)) return false;
   const recorded = choice.detail.values;
   const waiting = Object.entries(model.pending).filter(([name]) =>
     Object.hasOwn(recorded, name),
@@ -1515,7 +1506,7 @@ export const Playground = Html.component({
     ReadTune: ($) => {
       const next = restore($.model, $.props);
       const step = $.set(next);
-      return next.unsent.length && verbOf($.props.state, "tune")?.available
+      return next.unsent.length && $.props.state?.tune?.available
         ? step.run(Pause.make())
         : step;
     },
@@ -1631,7 +1622,7 @@ export const Playground = Html.component({
       "PlaygroundTune",
       [
         configurationJSON(tuneValues(props.state)),
-        Boolean(verbOf(props.state, "tune")?.available),
+        Boolean(props.state?.tune?.available),
       ],
       () => Stream.make(Message.ReadTune()),
     ),

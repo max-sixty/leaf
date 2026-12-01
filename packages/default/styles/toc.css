@@ -17,9 +17,13 @@
  * without core knowing about `lf-toc`, and fixed positioning holds it still through scroll
  * and macOS overscroll bounce. Rejected: placing the spine inside `.layout-sidebar > aside`,
  * which required core narrow-track overflow, stacking and fixed-track exceptions for one
- * widget. The user accepted that the 1px spine at `x = 32px` crosses 8px inside the start
- * border of `data-width="available"` blocks in exchange for removing all narrow-track code
- * from core.
+ * widget. At rest, the spine sits at `z-index: 0`, so a positioned block later in the
+ * source that reaches into the start gutter, such as a `data-width="available"`
+ * breakout, paints over it and takes the pointer where they overlap; revealed, the map
+ * paints over it. The user accepted two costs of that choice: a breakout earlier in the
+ * source than `lf-toc` still paints under the spine and takes no pointer there, and a
+ * breakout taller than the window takes every pointer hit along the spine, and hides it
+ * where the breakout has a background, until Tab or Go-to reveals the map.
  *
  * The start row names the document in that map, by its title or a part's label, and on
  * paper, where the outline is the one reading of the route and keeps every word the map
@@ -268,9 +272,10 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * and the negative start margin shifts the 40px spine to `--lf-sp-4 + --lf-focus-region-room`
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.
- * `z-index: 5` paints its revealed labels above page widgets while staying within the
- * page-layer cap (`tests/model/test_theme_tokens.py`) and below Leaf's chrome
- * (`--lf-z-page-paint`). */
+ * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
+ * (within `leaf-css/page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
+ * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
+ * they never clip behind a breakout mid-fade. */
 @media screen and (hover: hover) and (pointer: fine) and (min-height: 480px) {
   @container style(--lf-measure) and (not style(--lf-wide-page)) {
     @container (width >= 880px) and style(--lf-track-beside: 0) {
@@ -286,7 +291,12 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
           0;
         inline-size: 40px;
         height: var(--lf-toc-height);
+        z-index: 0;
+        transition: z-index var(--lf-motion-fold) step-end;
+      }
+      lf-toc:is(:hover, [data-lf-focus-within]) {
         z-index: 5;
+        transition: none;
       }
       /* The nav is the labels' measure, a short label to a line and a long one in two, and
      * the first and last labels extend past their markers into its padding. It takes no
@@ -431,6 +441,10 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         pointer-events: auto;
       }
       @scope (body[data-lf-go-to-active] lf-toc) {
+        :scope:is(lf-toc) {
+          z-index: 5;
+          transition: none;
+        }
         :scope:is(lf-toc) .lf-toc-labels {
           opacity: 1;
           transition: none;

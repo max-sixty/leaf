@@ -573,6 +573,98 @@ def test_the_revealed_contents_spine_covers_every_box_the_body_paints(browser, s
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over_it_when_revealed(
+    request, serve, engine
+):
+    """At rest a later positioned `data-width="available"` breakout paints over the
+    spine and keeps pointer hits along its start edge; hovering an uncovered stretch,
+    tabbing into the map or arming Go-to lifts the map over the breakout, and the lift
+    holds until the label fade completes."""
+    source = leaf_page(
+        "contents spine behind available breakout",
+        '<h1>Study</h1><lf-toc id="contents"></lf-toc>'
+        '<section id="s1"><h2>Intro</h2>'
+        f"<p>{'Words. ' * 40}</p></section>"
+        '<section id="s2"><h2>Breakout</h2>'
+        '<div id="breakout" data-width="available" style="background: var(--lf-card);'
+        ' padding: 12px 16px; min-height: 220px;">'
+        '<button id="edge-action" type="button">Edge control</button>'
+        f"</div><p>{'More words. ' * 200}</p></section>",
+        layout="column",
+    )
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1280, 900)
+    button = page.locator("#edge-action")
+    btn_box = button.bounding_box()
+    toc_box = page.locator("#contents").bounding_box()
+    assert btn_box and toc_box
+    # Verify the button actually overlaps the spine's 40px resting strip (x = 32..72px).
+    overlap_x = max(btn_box["x"], toc_box["x"]) + 4
+    overlap_y = btn_box["y"] + btn_box["height"] / 2
+    assert overlap_x < min(
+        btn_box["x"] + btn_box["width"], toc_box["x"] + toc_box["width"]
+    )
+
+    def point_owner():
+        return page.evaluate(
+            """([x, y]) => {
+              const hit = document.elementFromPoint(x, y);
+              const toc = document.getElementById('contents');
+              return {
+                hitButton: hit?.id === 'edge-action',
+                hitToc: Boolean(hit && toc.contains(hit)),
+              };
+            }""",
+            [overlap_x, overlap_y],
+        )
+
+    # At rest, the breakout owns pointer hits along its start edge and clicking works.
+    assert point_owner() == {"hitButton": True, "hitToc": False}
+    page.mouse.click(overlap_x, overlap_y)
+    expect(button).to_be_focused()
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "0")
+
+    # Hovering an uncovered stretch of the spine above the breakout lifts it over the
+    # breakout, and leaving holds z-index: 5 during the label fade before dropping to 0.
+    breakout_box = page.locator("#breakout").bounding_box()
+    assert breakout_box and breakout_box["y"] > toc_box["y"] + 20
+    page.mouse.move(toc_box["x"] + 2, toc_box["y"] + 10)
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.evaluate("""() => {
+      const toc = document.getElementById('contents');
+      window.__heldZ = null;
+      toc.addEventListener('transitionstart', event => {
+        if (
+          event.target === toc &&
+          event.propertyName === 'z-index' &&
+          window.__heldZ === null
+        )
+          window.__heldZ = getComputedStyle(toc).zIndex;
+      });
+    }""")
+    page.mouse.move(900, 100)
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "0")
+    expect(page.locator("#contents")).to_have_css("z-index", "0")
+    assert page.evaluate("() => window.__heldZ") == "5"
+    assert point_owner() == {"hitButton": True, "hitToc": False}
+
+    # Tabbing back from the focused breakout button into the map lifts it over the breakout.
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#contents")).to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.keyboard.press("Escape")
+    expect(page.locator("#contents")).to_have_css("z-index", "0")
+
+    # Arming Go-to lifts the map immediately over the breakout.
+    page.keyboard.press("g")
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    assert point_owner() == {"hitButton": False, "hitToc": True}
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_single_heading_parts_keep_their_contents_in_the_window(request, serve, engine):
     """A single-heading part works in both fixed-spine and sidebar-outline forms, holds
     still through scroll, and stays within the window on arrival without adding a page

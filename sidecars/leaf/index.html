@@ -7,41 +7,31 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="bar">
-      <span class="dot" id="dot" aria-hidden="true"></span>
-      <span class="brand">Leaf</span>
-      <select class="picker" id="picker" hidden aria-label="Select Leaf page"></select>
-      <span class="title" id="title"></span>
-      <span class="pill warn" id="on-me-pill" hidden></span>
-      <span class="pill accent" id="unread-pill" hidden></span>
-      <span class="spacer"></span>
-      <button class="action" id="list-btn" type="button" hidden>Pages</button>
-      <button
-        class="action"
-        id="reload-btn"
-        type="button"
-        hidden
-        title="Reload embedded page"
-      >
-        Reload
-      </button>
-      <button class="action" id="copy-btn" type="button" hidden title="Copy page URL">
-        Copy
-      </button>
-      <a
-        class="action"
-        id="open-link"
-        hidden
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Open in browser"
-      >
-        Open
-      </a>
+    <header class="bar" id="bar" hidden>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Leaf pages" hidden></div>
+      <div class="back-bar" id="back-bar" hidden>
+        <button class="action" id="back-btn" type="button">← Pages</button>
+        <span class="title" id="title"></span>
+        <a
+          class="action"
+          id="open-link"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open in browser"
+        >
+          Open
+        </a>
+      </div>
     </header>
 
     <main class="stage">
-      <iframe class="frame" id="frame" title="Leaf page" hidden></iframe>
+      <iframe
+        class="frame"
+        id="frame"
+        title="Leaf page"
+        allow="clipboard-write"
+        hidden
+      ></iframe>
 
       <div class="content" id="list-view">
         <section>
@@ -50,7 +40,6 @@
             No live Leaf page in this conversation. Ask the agent to present work on a
             Leaf page.
           </p>
-          <ul class="page-list" id="session-list" hidden></ul>
         </section>
 
         <section id="other-section" hidden>

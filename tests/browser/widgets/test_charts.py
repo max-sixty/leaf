@@ -692,6 +692,61 @@ def said(page):
     ]
 
 
+def record_presses(page, chart):
+    """Record, page-side and from now on, what each key press and focus move on the
+    page sets going for the chart `chart` names: whether the chart had keys bound as
+    the key arrived and whether a command took it, the chart's preview signals, and
+    each opening and closing of the preview with where it came from. `presses` reads
+    the record into a failing assertion's message."""
+    page.evaluate(
+        """id => {
+          const chart = document.getElementById(id);
+          const tip = document.getElementById('lf-preview');
+          const log = (window.__lfPresses = []);
+          const name = (t) => (t?.id ? '#' + t.id : (t?.nodeName ?? String(t)));
+          const note = (what) =>
+            log.push(`${performance.now().toFixed(1)} ${what}` +
+              ` open=${tip.matches(':popover-open')}`);
+          addEventListener('keydown', (e) => note(
+            `keydown ${e.key} on ${name(e.target)}` +
+            ` rows=${chart.lfCommands?.rows?.length ?? 'none'}`), true);
+          addEventListener('keydown', (e) =>
+            note(`keydown ${e.key} bubbled handled=${e.defaultPrevented}`));
+          addEventListener('focusin', (e) => note(`focusin ${name(e.target)}` +
+            ` visible=${e.target.matches?.(':focus-visible')}`), true);
+          document.addEventListener('lf-preview',
+            (e) => note(`lf-preview from ${name(e.target)} aim=${e.detail?.aim}`), true);
+          document.addEventListener('lf-preview-ended',
+            (e) => note(`lf-preview-ended at ${name(e.target)}`), true);
+          tip.addEventListener('toggle', (e) => note(`toggle ${e.newState}`));
+          for (const method of ['showPopover', 'hidePopover']) {
+            const own = tip[method];
+            tip[method] = function (...args) {
+              const from = (new Error().stack ?? '').split('\\n').slice(2, 7);
+              note(`${method} from ${from.map((line) => line.trim()).join(' < ')}`);
+              return own.apply(this, args);
+            };
+          }
+        }""",
+        chart,
+    )
+
+
+def presses(page, chart):
+    """What `record_presses` recorded, and where the chart stands as it is read."""
+    return page.evaluate(
+        """id => {
+          const chart = document.getElementById(id);
+          const now = `${performance.now().toFixed(1)} read: point=` +
+            `${chart.lfPreview?.()?.name ?? null}` +
+            ` rows=${chart.lfCommands?.rows?.length ?? 'none'}` +
+            ` focus=${document.activeElement?.id || document.activeElement?.nodeName}`;
+          return ['', ...(window.__lfPresses ?? ['nothing recorded']), now].join('\\n');
+        }""",
+        chart,
+    )
+
+
 def waited_out(page):
     """Wait until each preview decision the input so far set going has been made and
     drawn: the page's clock run past both waits a chart's preview decides after, a
@@ -1172,9 +1227,12 @@ def test_escape_takes_the_ring_off_whichever_route_read_the_point(
     ring = chart.locator(".lf-chart-at circle")
     expect(chart.locator("svg[role=img]")).to_be_visible()
     page.locator("#before").focus()
+    record_presses(page, "hours")
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
-    assert said(page) == ["week w1", "kind features", "hours 21"]
+    assert said(page) == ["week w1", "kind features", "hours 21"], presses(
+        page, "hours"
+    )
     page.mouse.move(*column(page, "hours", "w2", 0.2))
     page.mouse.move(*column(page, "hours", "w2", 0.15))
     expect(preview.locator(".lf-preview-detail")).to_have_text(
@@ -2503,11 +2561,12 @@ def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     page.locator("#before").focus()
+    record_presses(page, "p-dots")
     page.keyboard.press("Tab")
     page.keyboard.press("Tab")
     expect(chart).to_be_focused()
     page.keyboard.press("ArrowRight")
-    assert said(page) == ["week 2", "sessions 5,200"]
+    assert said(page) == ["week 2", "sessions 5,200"], presses(page, "p-dots")
     page.evaluate("hash => { location.hash = hash; }", f"#p-dots:{POINT_IDS['p-dots']}")
     expect(page).to_have_url(re.compile("#p-dots:"))
     expect(chart).to_be_focused()

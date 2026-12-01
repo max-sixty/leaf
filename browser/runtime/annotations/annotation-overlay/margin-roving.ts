@@ -369,7 +369,7 @@ export function createMarginRoving({
 
   let marginKeysAvailable = false;
   // The margin's keys are one scope on the projection, which holds every cluster in every
-  // lane (margin-layout.js, `laneFor`), so a press on any entry or marker reaches them and
+  // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
   // reflection reads them again on every focus move (dom/keyboard/scopes.js) and as the margin
   // renders, since which entries a cluster offers changes then (`drawnMargin`).

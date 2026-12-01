@@ -721,7 +721,7 @@ export function visibleFocus(node: Element | null = focused()) {
 // `node` names in `--lf-focus-box`, short of the document roots, or none. A name that
 // isn't a selector, such as a quoted one, is reported and names no box, so the rest of
 // the paint still runs.
-function focusBox(node: Element) {
+export function focusBox(node: Element) {
   const selector = getComputedStyle(node).getPropertyValue("--lf-focus-box").trim();
   if (!selector) return null;
   try {

@@ -22,7 +22,6 @@ from interact_support import (
     PLUGIN_ROOT,
     ROOT,
     SHIPPED_PACKAGES,
-    SKILL_ROOT,
     STATED_TIMEOUT,
     add_test_widget,
     available_loopback_port,
@@ -452,14 +451,18 @@ def test_the_skill_routes_every_reference_it_ships():
     The set comes from the directory rather than a list here, because a list is the
     second copy: adding a reference and forgetting to route it would leave it green.
     """
-    root = SKILL_ROOT
-    skill = (root / "SKILL.md").read_text()
-    references = sorted((root / "references").rglob("*.md"))
-
-    assert references, "no references read — an empty set routes itself"
-    for path in references:
-        relative = path.relative_to(root).as_posix()
-        assert relative in skill, relative
+    skill_dirs = sorted(p.parent for p in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
+    assert skill_dirs, "no shipped skills found"
+    for root in skill_dirs:
+        ref_dir = root / "references"
+        if not ref_dir.is_dir():
+            continue
+        skill = (root / "SKILL.md").read_text()
+        references = sorted(ref_dir.rglob("*.md"))
+        assert references, f"empty references dir under {root}"
+        for path in references:
+            relative = path.relative_to(root).as_posix()
+            assert relative in skill, f"{root.name}: {relative}"
 
 
 def test_the_root_instructions_name_every_directory_of_the_projects_own_tree():
@@ -919,6 +922,9 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-layout.md",
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
+        "skills/leaf-session-review/SKILL.md",
+        "skills/leaf-session-review/references/lenses-and-logs.md",
+        "skills/leaf-session-review/scripts/collect.py",
         "packages/default/registry.json",
         "packages/diagram/registry.json",
         "packages/diff/registry.json",

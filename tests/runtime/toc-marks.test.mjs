@@ -24,13 +24,27 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
   );
   const byId = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
-  const marks = sectionMarks(/** @type {Element} */ (main), sections, {
-    threads: threads.map(({ id, resolved, nextActor }) => ({
+  const threadPlaces = new Map();
+  const threadList = threads.map(({ id, resolved, nextActor }, index) => {
+    const threadId = `t-${index}`;
+    const element = document.getElementById(id);
+    if (element) threadPlaces.set(threadId, element);
+    return {
+      id: threadId,
       resolved,
-      anchor: { section: id },
       attention: nextActor === undefined ? null : { next_actor: nextActor },
-    })),
-    onMe: onMe.map((id) => ({ source: { id } })),
+    };
+  });
+  const onMePlaces = new Map();
+  const onMeList = onMe.map((id, index) => {
+    const itemId = `o-${index}`;
+    const element = document.getElementById(id);
+    if (element) onMePlaces.set(itemId, element);
+    return { id: itemId };
+  });
+  const marks = sectionMarks(/** @type {Element} */ (main), sections, {
+    threads: { threads: threadList, places: threadPlaces },
+    onMe: { user: onMeList, places: onMePlaces },
     changes: changes.map(({ blocks = [], at = blocks[0] ?? "", gap = null }) => ({
       blocks: blocks.map(byId),
       at: byId(at),
@@ -196,80 +210,73 @@ test("On Me counts come from grouped queue rows while ordinary open threads coun
     host,
     (/** @type {Element} */ heading) => heading.textContent ?? "",
   );
+  const byId = (/** @type {string} */ id) =>
+    /** @type {Element} */ (document.getElementById(id));
   const marks = sectionMarks(/** @type {Element} */ (main), sections, {
-    threads: [
-      {
-        id: "t-ask",
-        resolved: null,
-        anchor: { section: "ask-p" },
-        attention: { id: "message:e-ask", next_actor: "user" },
-      },
-      {
-        id: "t-join",
-        resolved: null,
-        anchor: { section: "join-w" },
-        attention: { id: "message:e-join", next_actor: "user" },
-      },
-      {
-        id: "t-two",
-        resolved: null,
-        anchor: { section: "two-p" },
-        attention: { id: "widget:tw-1", next_actor: "user" },
-      },
-      {
-        id: "t-inline",
-        resolved: null,
-        anchor: { section: "inline-p" },
-        attention: { id: "widget:inline-w", next_actor: "user" },
-      },
-      {
-        id: "t-mixed-ask",
-        resolved: null,
-        anchor: { section: "mixed-p" },
-        attention: { id: "message:e-mixed", next_actor: "user" },
-      },
-      {
-        id: "t-mixed-fyi",
-        resolved: null,
-        anchor: { section: "mixed-p" },
-        attention: null,
-      },
-      {
-        id: "t-agent",
-        resolved: null,
-        anchor: { section: "agent-p" },
-        attention: { id: "message:e-agent", next_actor: "agent" },
-      },
-    ],
-    onMe: [
-      {
-        id: "message:e-ask",
-        thread: "t-ask",
-        source: { kind: "message", id: "e-ask" },
-      },
-      { id: "widget:join-w", thread: null, source: { kind: "widget", id: "join-w" } },
-      { id: "widget:tw-1", thread: "t-two", source: { kind: "widget", id: "tw-1" } },
-      { id: "widget:tw-2", thread: "t-two", source: { kind: "widget", id: "tw-2" } },
-      {
-        id: "widget:inline-w",
-        thread: "t-inline",
-        source: { kind: "widget", id: "inline-w" },
-      },
-      {
-        id: "message:e-mixed",
-        thread: "t-mixed-ask",
-        source: { kind: "message", id: "e-mixed" },
-      },
-      {
-        id: "update:u-stuck",
-        thread: null,
-        source: {
-          kind: "update",
-          id: "u-stuck",
-          subject: { kind: "widget", id: "stuck-w" },
+    threads: {
+      threads: [
+        {
+          id: "t-ask",
+          resolved: null,
+          attention: { id: "message:e-ask", next_actor: "user" },
         },
-      },
-    ],
+        {
+          id: "t-join",
+          resolved: null,
+          attention: { id: "message:e-join", next_actor: "user" },
+        },
+        {
+          id: "t-two",
+          resolved: null,
+          attention: { id: "widget:tw-1", next_actor: "user" },
+        },
+        {
+          id: "t-inline",
+          resolved: null,
+          attention: { id: "widget:inline-w", next_actor: "user" },
+        },
+        {
+          id: "t-mixed-ask",
+          resolved: null,
+          attention: { id: "message:e-mixed", next_actor: "user" },
+        },
+        { id: "t-mixed-fyi", resolved: null, attention: null },
+        {
+          id: "t-agent",
+          resolved: null,
+          attention: { id: "message:e-agent", next_actor: "agent" },
+        },
+      ],
+      places: new Map([
+        ["t-ask", byId("ask-p")],
+        ["t-join", byId("join-w")],
+        ["t-two", byId("two-p")],
+        ["t-inline", byId("inline-p")],
+        ["t-mixed-ask", byId("mixed-p")],
+        ["t-mixed-fyi", byId("mixed-p")],
+        ["t-agent", byId("agent-p")],
+      ]),
+    },
+    onMe: {
+      user: [
+        { id: "message:e-ask" },
+        { id: "widget:join-w" },
+        { id: "widget:tw-1" },
+        { id: "widget:tw-2" },
+        { id: "widget:inline-w" },
+        { id: "message:e-mixed" },
+        { id: "update:u-stuck" },
+      ],
+      places: new Map([
+        ["message:e-ask", byId("ask-p")],
+        ["widget:join-w", byId("join-w")],
+        ["widget:tw-1", byId("two-p")],
+        ["widget:tw-2", byId("two-p")],
+        ["widget:inline-w", byId("inline-w")],
+        ["message:e-mixed", byId("mixed-p")],
+        ["update:u-stuck", byId("stuck-w")],
+      ]),
+    },
     changes: [],
   });
   assert.deepEqual(

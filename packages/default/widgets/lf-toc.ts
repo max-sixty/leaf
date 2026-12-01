@@ -1136,8 +1136,8 @@ defineWidget("lf-toc", Toc, {
     const marks =
       main && sections.length
         ? sectionMarks(main, sections, {
-            threads: readThreads().threads,
-            onMe: readObligations(main).user,
+            threads: readThreads(main),
+            onMe: readObligations(main),
             changes: comparisonChanges(main),
           })
         : new Map();

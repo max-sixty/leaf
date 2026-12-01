@@ -942,7 +942,7 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
                 break
         page.keyboard.press("Enter")
         expect(preview).to_be_hidden()
-    expect(reply).not_to_be_focused()
+    assert not preview.evaluate("card => card.contains(document.activeElement)")
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(shown).to_be_hidden()

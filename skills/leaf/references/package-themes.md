@@ -300,12 +300,12 @@ rules read them, and a theme restates one it wants otherwise:
 
 Leaf's own marks wear these roles rather than tokens of their own, so a theme recolours
 a mark by setting its role. The user's marks wear `--lf-ok`: focus, the location ring,
-the aim, a thread in their turn and what is On me, whose count on the folded leaf
-carries `--lf-paper` digits on `--lf-ok-ink`. The agent's wear `--lf-accent`: a
-thread's marker, the agent at work and a reply the user hasn't read. What changed since
-the version compared wears `--lf-muted`, and what the user chose or finished wears
-`--lf-ink-2`, with `--lf-ink` words on `--lf-chip`. A pin wears a margin entry's paper,
-`--lf-border` and the status inks.
+the aim, a thread in their turn, an unread dot on what waits on them, and what is On
+Me, whose count on the leaf carries `--lf-paper` digits on `--lf-ok-ink`. The agent's
+wear `--lf-accent`: a thread's marker, the agent at work and an unread dot for other
+agent news. What changed since the version compared wears `--lf-muted`, and what the
+user chose or finished wears `--lf-ink-2`, with `--lf-ink` words on `--lf-chip`. A pin
+wears a margin entry's paper, `--lf-border` and the status inks.
 
 Type, space and shape:
 
@@ -319,6 +319,7 @@ Type, space and shape:
 | Lift             | `--lf-raise-1`, `--lf-raise-2`, `--lf-raise-3`, the shadow of a box lying on the page, opening over it, or standing over it for a task, each cast in `--lf-shade`; `--lf-raise-1-drop` and `--lf-raise-1-blur`, how far the first falls and spreads: a theme changes that lift by setting them, and a box reads them to keep room for it                       |
 | Controls         | `--lf-line`, a one-line control's height; `--lf-aim-floor`, the smallest box a user aims at, larger under a finger; `--lf-reach-room`, the room a control's reach takes past its face; `--lf-choice-gap`, the room between a radio's or checkbox's mark and its words; `--lf-chooser`, the height of a radio group drawn as buttons, such as a choice of views |
 | Focus            | `--lf-focus-ring` as an outline and `--lf-focus-shadow` as a shadow, set together; where a ring stands is `--lf-ring-at` ("A theme change")                                                                                                                                                                                                                    |
+| Popovers         | `--lf-anchor-visible`, `position-visibility`'s engine-supported spelling for an anchored popover that hides when its anchor leaves view                                                                                                                                                                                                                        |
 | Page geometry    | `--lf-col`, the reading column; `--lf-wide`, a wide block; `--lf-sidebar` and `--lf-aside`, a sidebar's and a note's track; `--lf-page-pad-start` and `--lf-page-pad-end`, the room above and below the page; `--lf-view-height`, the window's height less `--lf-head-room`                                                                                    |
 | Motion           | `--lf-motion-fold`, the time a removed item's room takes to close or a frame takes to return from an editor to its reading; `--lf-motion-disclosure`, a disclosure opening or a control fading in; `--lf-motion-mark`, a mark moving to where it now stands; `--lf-motion-ease`, the curve a box that moves, grows or shrinks travels on                       |
 

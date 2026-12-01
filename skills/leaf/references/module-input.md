@@ -389,9 +389,7 @@ it current as the popover opens and closes, however it opened. To land the user 
 control inside the popover, call `focusDestination(control, "move")` from the
 popover's `toggle` event when its `newState` is `"open"`. The `lf-popover` class gives an open
 popover Leaf's raised surface and names it as the ground its controls paint; its own
-rule sets only its place, size and padding. An anchor-positioned popover that hides
-when its anchor leaves view sets `position-visibility: var(--lf-anchor-visible)` so
-each browser engine reads the spelling it supports without warnings.
+rule sets only its place, size and padding.
 
 ### Delayed work
 

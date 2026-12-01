@@ -97,67 +97,117 @@ test("A native reveal supersedes a move without starting motion for the reveal",
     assert.equal(s.model.open, 1);
   }));
 
-test("A prose-only card advances when its thread is answered, and a withdrawal beside an answered widget does not advance", () => {
+test("A prose-only card advances on reply, keeps only answered cards in recap, and an earlier answer never makes a later withdrawal advance", () => {
   const proseWaiting = {
     held: [],
     waiting: "message:e1",
     waitingIds: ["message:e1"],
-    recap: { name: "Rollout window", href: "#c0" },
+    recap: { name: "Rollout window", href: "#c0", ids: ["message:e1"] },
     mark: "waiting",
   };
   const proseDone = { held: [], waitingIds: [], recap: null, mark: "" };
-  const mixedWaiting = {
-    held: [{ state: "done", answered: true, answer: { value: "keep" } }],
-    waiting: "message:e2",
-    waitingIds: ["message:e2"],
+  const twoWaiting = {
+    held: [{ id: "widget:a", state: "waiting", answered: false, answer: null }],
+    waiting: "widget:a",
+    waitingIds: ["widget:a", "message:b"],
     recap: { name: "Keep?", href: "#keep" },
     mark: "waiting",
   };
-  const mixedCleared = {
-    held: [{ state: "done", answered: true, answer: { value: "keep" } }],
+  const aAnsweredBWaiting = {
+    held: [
+      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+    ],
+    waiting: "message:b",
+    waitingIds: ["message:b"],
+    recap: { name: "Keep?", href: "#keep" },
+    mark: "waiting",
+  };
+  const bWithdrawn = {
+    held: [
+      { id: "widget:a", state: "done", answered: true, answer: { value: "keep" } },
+    ],
     waitingIds: [],
     recap: { name: "Keep?", href: "#keep" },
     mark: "done",
   };
   Effect.gen(function* () {
     const host = document.createElement("lf-deck");
-    const cards = Array.from({ length: 2 }, () => document.createElement("section"));
+    const cards = ["c0", "c1"].map((id) => {
+      const el = document.createElement("section");
+      el.id = id;
+      return el;
+    });
     const s = yield* Story.make(Deck, {
       host,
       cards,
       opening: 0,
       reading: {
-        cards: [proseWaiting, mixedWaiting],
-        answeredIds: [],
-        count: "2 left to answer",
+        cards: [proseWaiting, twoWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "waiting", answered: false }],
+          ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "3 left to answer",
         agent: "Leaf",
       },
       arrows: ["ArrowLeft", "ArrowRight"],
       exhibit: false,
     });
     s.resolve(s.pending[0].command, Component.noop);
-    // Prose-only card answered -> advances to card 1 and remembers prose card for recap.
+    // Prose-only card answered -> advances to card 1 and remembers prose card by card id.
     s.props((props) => ({
       ...props,
       reading: {
-        cards: [proseDone, mixedWaiting],
-        answeredIds: ["message:e1"],
-        count: "1 left to answer",
+        cards: [proseDone, twoWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "waiting", answered: false }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "2 left to answer",
         agent: "Leaf",
       },
     }));
     s.send(Msg.ReadingChanged());
     const id = switchCard(s, 1, "right", true);
     s.send(Msg.FinishedMotion({ id }));
-    assert.deepEqual(s.model.seenRecap["0"], { name: "Rollout window", href: "#c0" });
+    assert.deepEqual(s.model.seenRecap["id:c0"], {
+      name: "Rollout window",
+      href: "#c0",
+      ids: ["message:e1"],
+    });
 
-    // Card 1 holds an already-answered widget + waiting thread; withdrawing the thread
-    // (absent from answeredIds) must NOT advance.
+    // Card 1 starts with widget:a and message:b waiting. Answering widget:a narrows
+    // waitedIds to ["message:b"] without advancing.
     s.props((props) => ({
       ...props,
       reading: {
-        cards: [proseDone, mixedCleared],
-        answeredIds: ["message:e1", "widget:keep"],
+        cards: [proseDone, aAnsweredBWaiting],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "done", answered: true }],
+          ["message:b", { id: "message:b", state: "waiting", answered: false }],
+        ]),
+        count: "1 left to answer",
+        agent: "Leaf",
+      },
+    }));
+    s.send(Msg.ReadingChanged());
+    assert.equal(s.model.move, null);
+    assert.deepEqual(s.model.waitedIds, ["message:b"]);
+
+    // Withdrawing message:b later (answered: false) must NOT advance even though
+    // widget:a was answered earlier on the same card.
+    s.props((props) => ({
+      ...props,
+      reading: {
+        cards: [proseDone, bWithdrawn],
+        byId: new Map([
+          ["message:e1", { id: "message:e1", state: "done", answered: true }],
+          ["widget:a", { id: "widget:a", state: "done", answered: true }],
+          ["message:b", { id: "message:b", state: "done", answered: false }],
+        ]),
         count: "Answered",
         agent: "Leaf",
       },

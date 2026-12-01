@@ -572,3 +572,53 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     document.body.replaceChildren();
   }
 });
+
+test("widgets rendered inside a Leaf thread surface appear in both their message region and their outer page anchor without duplication", () => {
+  document.body.innerHTML =
+    '<main id="page"><section id="outer"><p id="outer-p">Anchor.</p></section>' +
+    '<div data-lf-runtime><div id="msg-body"><div id="mw-1"></div><div id="mw-2"></div></div></div></main>';
+  const mw1 = served("mw-1", { thread: "t-surface" });
+  const mw2 = served("mw-2", { thread: "t-surface" });
+  const row = (item) => ({
+    id: item.id,
+    kind: "widget",
+    obligation: item,
+    thread: item.thread,
+    owner: "user",
+    subject: { kind: "thread", id: item.thread },
+    also: [],
+  });
+  publish(
+    [mw1, mw2],
+    [
+      servedThread(
+        [
+          {
+            id: "t-surface",
+            kind: "comment",
+            author: "agent",
+            agent: "Claude",
+            revision: 1,
+            text: "Choose.",
+            anchor: { section: "outer-p" },
+          },
+        ],
+        { anchor: { section: "outer-p" }, attention: mw1.id, resolved: null },
+      ),
+    ],
+    [row(mw1), row(mw2)],
+  );
+  const ids = (items) => items.map((item) => item.id);
+  try {
+    const msgObs = readObligations(document.getElementById("msg-body"));
+    const outerObs = readObligations(document.getElementById("outer"));
+    const pageObs = readObligations(document.getElementById("page"));
+    assert.deepEqual(ids(msgObs.all), ["widget:mw-1", "widget:mw-2"]);
+    assert.deepEqual(ids(msgObs.user), ["widget:mw-1", "widget:mw-2"]);
+    assert.deepEqual(ids(outerObs.user), ["widget:mw-1", "widget:mw-2"]);
+    // Shared ancestor (`#page`) sees each queue row once, not twice.
+    assert.deepEqual(ids(pageObs.user), ["widget:mw-1", "widget:mw-2"]);
+  } finally {
+    document.body.replaceChildren();
+  }
+});

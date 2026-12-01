@@ -186,23 +186,33 @@ function anchorPlace(anchor: Anchor | null | undefined): Element | null {
   return place?.isConnected && !leafSurface(place) ? place : null;
 }
 
-// Where an actionable On Me queue row stands on the page, or null for an unanchored
-// thread or page-wide item.
-function queueItemPlace(item: CurrentQueueItem): Element | null {
+// Where an actionable On Me queue row stands on the page: its mounted widget (including
+// inside a displayed message, so a tally inside that message sees its own widgets) and,
+// when the widget lives inside a Leaf surface, also its thread's anchor on the outer page.
+function queueItemPlaces(item: CurrentQueueItem): Element[] {
   const record = item.obligation;
   if (item.thread === null) {
-    if (item.kind === "widget") return obligationSource(record);
+    if (item.kind === "widget") {
+      const at = obligationSource(record);
+      return at ? [at] : [];
+    }
     if (item.kind === "update") {
       const at = subjectPlace(item.subject);
-      return at?.isConnected && !leafSurface(at) ? at : null;
+      return at?.isConnected && !leafSurface(at) ? [at] : [];
     }
-    return null;
+    return [];
   }
+  const places: Element[] = [];
   if (item.kind === "widget") {
     const mounted = obligationSource(record);
-    if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
+    if (mounted?.isConnected) {
+      places.push(mounted);
+      if (!leafSurface(mounted)) return places;
+    }
   }
-  return anchorPlace(threadNamed(item.thread)?.anchor);
+  const outer = anchorPlace(threadNamed(item.thread)?.anchor);
+  if (outer) places.push(outer);
+  return places;
 }
 
 // Each region's live page-widget list is handed to every reader of the region, so it is
@@ -216,7 +226,18 @@ const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
 // per queue/thread/page reading so every regional caller (`lf-tabs`, `lf-parts`,
 // `lf-tally`, `lf-deck`, `lf-toc`, `NextOnMe`) pays O(1) and agrees with the panel badge.
 const filedOnUser = kept(() => {
-  const filed = filedAbove(readQueues().on_user, queueItemPlace);
+  const filed = new Map<Node, CurrentQueueItem[]>();
+  for (const item of readQueues().on_user) {
+    const seen = new Set<Node>();
+    for (const place of queueItemPlaces(item))
+      for (let node: Node | null = place; node; node = composedParentNode(node)) {
+        if (seen.has(node)) continue;
+        seen.add(node);
+        const held = filed.get(node);
+        if (held) held.push(item);
+        else filed.set(node, [item]);
+      }
+  }
   const byRegion = new Map<Node, readonly ObligationRecord[]>();
   for (const [node, rows] of filed)
     byRegion.set(node, Object.freeze(rows.map(({ obligation }) => obligation)));

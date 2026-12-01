@@ -201,12 +201,15 @@ widget answer progress separate from actionable On Me work:
   so widget progress counts (`"2 of 3 answered"`) stay stable when a conversation opens
   or closes.
 - `user` holds the leading obligations of the region's actionable On Me queue rows
-  (`lf-tabs`, `lf-parts`, `lf-tally`, `lf-deck`, `lf-toc`, and `NextOnMe` all read it):
-  page widgets, mounted inline-message widgets, open anchored threads waiting on the user
-  (including failed updates in an anchored thread, placed by the thread's resolved anchor),
-  and page-widget failed-update resends. Because the server's On Me queue already groups
-  a conversational question onto its unanswered page widget while keeping independent
-  thread widgets separate, regional counts agree with the panel badge and On Me list.
+  (`lf-tabs`, `lf-parts`, `lf-tally`, `lf-deck`, and `NextOnMe` all read it; `lf-toc`
+  reads it for its document and places each row by mounted widget, subject, or
+  `anchor.section`): page widgets, mounted inline-message widgets (filed inside their
+  message region as well as their thread's outer page anchor), open anchored threads
+  waiting on the user (including failed updates in an anchored thread, placed by the
+  thread's resolved anchor), and page-widget failed-update resends. Because the server's
+  On Me queue already groups a conversational question onto its unanswered page widget
+  while keeping independent thread widgets separate, regional counts agree with the
+  panel badge and On Me list.
 - `asks` says whether the region's markup holds a widget declaring `awaits`, even one
   whose obligation has yet to arrive or was withdrawn, as a side list keeps a row's room
   for an answer through both.

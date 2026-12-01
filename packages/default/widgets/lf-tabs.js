@@ -544,7 +544,7 @@ export function rowFacts(
             ? answer && !said
               ? `Answered: ${answer}`
               : ""
-            : `All ${total} answered`
+            : `${total} widget questions answered`
           : only
             ? answer && !said
               ? `Answered: ${answer}`

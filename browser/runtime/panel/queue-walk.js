@@ -435,13 +435,12 @@ export function createQueueWalk({
   // it. `origin` names the user's place unless a walk supplies its own starting point;
   // only a current location can be on a stop, so a place they let go of or a reading in
   // the viewport starts a walk but selects no task to finish or count.
-  /** @param {readonly PlacedStop[]} list @param {Origin | null} [origin] @param {string | null} [stopKey] */
-  function currentLocationStop(list, origin = currentLocationOrigin(), stopKey = null) {
+  /** @param {readonly PlacedStop[]} list @param {Origin | null} [origin] */
+  function currentLocationStop(list, origin = currentLocationOrigin()) {
     if (origin?.kind !== "current-location") return null;
     const thread = drawnThreadId(threadIn(origin.node));
     const shown = cardItem(origin);
     return (
-      (stopKey && list.find((candidate) => candidate.key === stopKey)) ||
       (thread &&
         list.find(
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
@@ -491,11 +490,15 @@ export function createQueueWalk({
   // without stepping off it.
   /** @param {readonly PlacedStop[]} list @param {Step} dir @param {Element | null} region @param {Origin} origin @param {string | null} [stopKey] */
   function step(list, dir, region, origin, stopKey = null) {
+    if (stopKey) {
+      const pinned = list.find((candidate) => candidate.key === stopKey) ?? null;
+      if (pinned) return { current: pinned, next: cycledRow(list, pinned, dir) };
+    }
     // Outside the region nothing the user is on is one of its stops, even where the
     // press sits inside the group around an obligation.
     if (region && !under(origin.place, region))
       return { current: null, next: cycledRow(list, null, dir) };
-    const current = currentLocationStop(list, origin, stopKey);
+    const current = currentLocationStop(list, origin);
     if (current) return { current, next: cycledRow(list, current, dir) };
     const at =
       origin.kind !== "enter" && origin.thread
@@ -722,7 +725,7 @@ export function createQueueWalk({
       const list = stopsWithin(within);
       const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
       if (kept) {
-        const at = kept.place ?? within;
+        const at = kept.place && under(kept.place, within) ? kept.place : within;
         return walk(
           toward,
           within,

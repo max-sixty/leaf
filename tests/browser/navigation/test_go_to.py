@@ -1346,16 +1346,36 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
 
 
 def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
-    """On `g`, the floating panel's comment field wears `C`, and an open panel thread's
-    reply field enters the Go-to map so taking either unlocks the field and accepts
-    typing immediately."""
+    """On `g`, the floating panel's comment field wears `C`, and a thread's reply field
+    that `c` enters wears `c` through `comment.create`'s `target` (both in a focused
+    margin card and in an open panel thread), so taking either unlocks the field and
+    accepts typing immediately."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why forty?", {"section": "how-cap"})
     page = open_page(browser, url)
 
+    # On a focused margin card, `c` (the card's reply box, via `comment.create`'s
+    # non-gating `target`) and `C` (the floating panel's page comment box) coexist on `g`.
+    page.keyboard.press("t")
+    card_reply = page.locator(".lf-margin-preview leaf-text")
+    expect(card_reply).to_be_visible()
+    page.keyboard.press("g")
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="c"]')
+    ).to_be_visible()
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]')
+    ).to_be_visible()
+    page.keyboard.press("c")
+    expect(card_reply).to_be_focused()
+    page.keyboard.type("Card note")
+    expect(card_reply).to_have_js_property("value", "Card note")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+
     # In an open panel thread, the panel row holds the thread's reply field rather than
-    # the page comment field: it receives a generated Go-to hint (not `C`), and taking
-    # that hint unlocks the field and accepts typing at once.
+    # the page comment field: it wears `c` (not `C`), and `g c` unlocks it and accepts
+    # typing at once.
     open_panel_thread(page, root)
     panel_reply = page.locator(".lf-fp-reply-outlet leaf-text")
     expect(panel_reply).to_be_focused()
@@ -1363,20 +1383,15 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     expect(panel_reply).not_to_be_focused()
 
     page.keyboard.press("g")
+    expect(
+        page.locator(f'{CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="c"]')
+    ).to_be_visible()
     expect(page.locator(f'{CHIPS}[data-lf-hint-code="C"]')).to_have_count(0)
-    routes = heard_routes(page)
-    reply_code = next(
-        (code for label, code in routes.items() if label.startswith("Field, Reply")),
-        None,
-    )
-    assert reply_code, routes
-    page.keyboard.press("Escape")
-    page.keyboard.press("g")
-    page.keyboard.type(reply_code)
+    page.keyboard.press("c")
     expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
     expect(panel_reply).to_be_focused()
     page.keyboard.type("Fits the cache")
-    expect(panel_reply).to_have_js_property("value", "Fits the cache")
+    expect(panel_reply).to_have_js_property("value", "Card noteFits the cache")
 
     # Entering Draw mode still leaves `C` on the page comment field, and taking it
     # through Tab + Enter exits Draw mode and focuses it.

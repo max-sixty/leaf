@@ -526,7 +526,6 @@ async function boot() {
   createChangeWalk();
   const commandHints = createCommandHints({
     presentedControl,
-    coveredEntry: () => responseSurface.coveredEntry(),
   });
 
   const currentTarget = createCurrentTarget({

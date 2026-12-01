@@ -44,6 +44,7 @@ import {
   advertisesKeys,
   ariaBindings,
   bindings,
+  commandElement,
   commandEntries,
   declaredCommandAvailable,
   labelOf,
@@ -159,7 +160,7 @@ export function readReaching() {
         if (binding === undefined) continue;
         for (const { id, route } of commandEntries(row, [binding])) {
           add(commands, id, binding);
-          const control = word(route?.control ?? row.control);
+          const control = commandElement(row, route);
           if (!(control instanceof Element) || !control.isConnected) continue;
           if (control === on && activation?.(binding)) continue;
           add(controls, control, binding);

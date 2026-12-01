@@ -114,7 +114,10 @@ stays the control while it stands there and matches; and
 `when` may be the boolean the Model gives. A row declares at most one of `run`,
 `runKey` and `message`, and `Keys` reports one that declares two. A row with none names a press the browser or an outer handler makes, and
 one that names a `control` is pressed by a click on it. `control` is the visible
-element that activates it. `lands(from)` says
+element that activates it, gating availability when disconnected or disabled. Where a
+command acts on or enters an element when mounted without becoming unavailable when it is
+absent (such as jumping into an active reply box), declare `target` instead of `control`
+with a `run`, `runKey` or `message` (at most one of `control` and `target`). `lands(from)` says
 where a press takes the user, such as a step list's arrow to the new step's row, after
 Leaf runs the row for a key, a command-reference pick or a click on its `control`: Leaf
 calls it right after the run, so it reads the state the
@@ -205,7 +208,8 @@ nearby button.
 
 To show a command's key on the page, set `bindingBadge` on its row or route: an empty
 element the widget positions over its control, or beside it over a box that holds the
-element, or `null` for a badge at the control's corner. Where anything else stands at the
+element, `null` for a badge at the control's corner, or a function returning `undefined`
+when no badge is wanted. Where anything else stands at the
 element's place, the key shows as a chip there instead. Leaf gives the element the class
 `lf-binding-seat`, which positions it
 absolutely and has it take no pointer, so a press where it stands lands on what is under

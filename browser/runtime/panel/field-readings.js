@@ -1,4 +1,4 @@
-/* What the floating panel's comment field says while it is empty, and what its end
+/* Compiled from field-readings.ts by build/typescript.mjs; edit that file. */ /* What the floating panel's comment field says while it is empty, and what its end
  * offers: one reading at a time, the first in `FIELD_READINGS` that claims the field.
  * This is the rule's one home. The panel reads the moment's facts for the field it asks
  * about, the page's or an open thread's reply box (field-controller.ts, `fieldReading`),
@@ -80,50 +80,70 @@
  * says a stance's name, where the user stands and the words quoted, since the
  * interface's upright face would read as the agent's (the user's choice). A draft hides
  * whatever the field says, and the live region still hears what passes. */
-import { leafSays, wordsText, COMMENT_HINT } from "../base/voice.js";
+import {
+  leafSays,
+  wordsText,
+  COMMENT_HINT,
+
+
+} from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
 
-/** @typedef {import("../base/voice.js").Words} Words
- * @typedef {import("../base/voice.js").Said} Said
- * @typedef {import("../records/composition-input.js").BoxPress} BoxPress
- * @typedef {"key" | "comment" | "moment" | "none"} End
- */
+
+
 
 /** What the panel knows of the moment for the field it asks about. A function is read
- * only by the reading that says it, so asking costs only what the field says.
- * @typedef {object} FieldFacts
- * @property {boolean} thread whether the field is an open thread's reply box
- * @property {boolean} keys whether the field is shown keys, which a finger is not
- * (dom/keyboard/bindings.js, `advertisesKeys`)
- * @property {boolean} writing whether the user writes in the field: focus in it, or a
- * dictation running there (annotations/composing/input.js, `writesIn`)
- * @property {{message: string, press: BoxPress | null} | null} error the newest error
- * the field can say, with the press that recovers from it
- * @property {string | null} held keys pressed before the page was ready, which wait
- * @property {string | null} selected the words selected on the page, as quoted
- * @property {{message: Words, press: BoxPress | null, news: boolean} | null} notice a
- * notice while it shows, and whether it is news, which answers no gesture of the user's
- * @property {string | null} goTo the Go-to filter's word while its sequence waits
- * @property {string | null} step a walk's position for its step's moment, in the words
- * the field's own leave unsaid
- * @property {boolean} still whether a stance stands, so the field takes no words
- * @property {() => readonly (string | Said)[]} standing where the user stands on the
- * page, each part ending in its separator; nothing in a thread
- * @property {() => Words} destination where words typed in the field go
- * @property {() => Words} status the status's words
- * @property {() => BoxPress | null} close the stance's Close
- * @property {() => BoxPress | null} pagePress the page's own press
- * @property {() => BoxPress | null} [threadPress] the thread's own press (Reopen on a resolved thread)
- */
+ * only by the reading that says it, so asking costs only what the field says. */
 
-/** @typedef {"standing" | null} Lead
- * @typedef {{says: string, field?: "page" | "thread", claims: (f: FieldFacts) => Words | null,
- * lead?: Lead | ((f: FieldFacts) => Lead), press?: (f: FieldFacts) => BoxPress | null,
- * end: End, offers?: boolean}} FieldReading */
 
-/** The readings in the order they claim the field; each names how long it stands.
- * @type {readonly FieldReading[]} */
-export const FIELD_READINGS = Object.freeze([
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** The readings in the order they claim the field; each names how long it stands. */
+export const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (transport/errors.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
@@ -229,21 +249,22 @@ export const FIELD_READINGS = Object.freeze([
  * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply
  * instead (field-controller.ts, `turnLead`): the user asked for that, since "Thread 11 of
  * 11" in Reply's place leaves nothing saying how to reply to the thread they are
- * reading.
- * @param {Pick<FieldFacts, "thread" | "goTo" | "step"> & {notice: {message: Words} | null}} f
- * @returns {Words | null} */
-export const passingWords = (f) => f.notice?.message ?? navigation(f);
+ * reading. */
+export const passingWords = (
+  f
 
-/** The Go-to word or a walk's position, which selected words say before their quote.
- * @param {Pick<FieldFacts, "thread" | "goTo" | "step">} f */
-const navigation = (f) => f.goTo ?? (f.thread ? null : f.step);
+   ,
+)               => f.notice?.message ?? navigation(f);
+
+/** The Go-to word or a walk's position, which selected words say before their quote. */
+const navigation = (f                                              ) =>
+  f.goTo ?? (f.thread ? null : f.step);
 
 /** What the field says: which reading (`says`), its words with what leads them
  * (`lead`), what its end offers (`end`: a press, the word its key enters with, the key
  * alone as "", or null), and whether its words or the word at its end name what a
- * press on the field does (`offers`).
- * @param {FieldFacts} f */
-export function readField(f) {
+ * press on the field does (`offers`). */
+export function readField(f            ) {
   const field = f.thread ? "thread" : "page";
   for (const reading of FIELD_READINGS) {
     if (reading.field && reading.field !== field) continue;
@@ -268,10 +289,12 @@ export function readField(f) {
 
 /** While the page holds keys, every reading's end offers nothing (`held`), and while a
  * stance stands, its Close in place of what enters the field or the page's own press
- * (`still`).
- * @param {FieldReading} reading @param {FieldFacts} f
- * @param {readonly (string | Said)[]} words @returns {BoxPress | string | null} */
-function endOf(reading, f, words) {
+ * (`still`). */
+function endOf(
+  reading              ,
+  f            ,
+  words                            ,
+)                           {
   const kind = reading.end;
   if (kind === "none" || f.held) return null;
   const own = reading.press?.(f);

@@ -402,6 +402,41 @@ def test_a_contents_spine_rests_beside_the_prose_and_reveals_its_labels_over_it(
     expect(page.locator("#contents .lf-toc-start")).to_be_visible()
 
 
+def test_a_contents_map_label_keeps_a_long_unbroken_heading_on_its_paper(
+    browser, serve
+):
+    """A heading of one word wider than the map's labels, such as a long identifier,
+    wraps within the labels' paper rather than painting over the page past it, even
+    where the page keeps its own words from breaking."""
+    word = "lf_toc_" + "unbroken_identifier_" * 8
+    source = leaf_page(
+        "contents long label",
+        f'<h1>Review</h1><lf-toc id="contents"></lf-toc>{SECTIONS}'
+        f'<section><h2 id="long">{word}</h2><p>{"Words. " * 60}</p></section>',
+        head="<style>main { overflow-wrap: normal; }</style>",
+        layout="column",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1440, 900)
+    expect(page.locator("#contents")).to_have_css("position", "fixed")
+    page.locator("#contents").hover()
+    expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
+    fit = page.locator("#contents .lf-toc-labels a[href='#long']").evaluate(
+        """link => {
+          const paper = link.closest('.lf-toc-labels').getBoundingClientRect();
+          const words = document.createRange();
+          words.selectNodeContents(link);
+          const lines = [...words.getClientRects()];
+          return {
+            wraps: lines.length > 1,
+            onPaper: lines.every(line =>
+              line.left >= paper.left - 0.5 && line.right <= paper.right + 0.5),
+          };
+        }"""
+    )
+    assert fit == {"wraps": True, "onPaper": True}, fit
+
+
 # Pauses each CSS transition the next gesture starts, in the frame the browser starts
 # it, and collects them in `window.heldFades` until `window.stopHolding()`. A
 # transition's `transitionrun` event is dispatched in the frame after the style change

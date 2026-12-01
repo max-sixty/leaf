@@ -1,5 +1,4 @@
-// @ts-check
-/* A widget's failure: a box where the user is looking, and an `error` event its host
+/* Compiled from failure.ts by build/typescript.mjs; edit that file. */ /* A widget's failure: a box where the user is looking, and an `error` event its host
    hears.
 
    A widget calls `failSoft(el, err, source)` for an upgrade or a part of one that
@@ -23,17 +22,18 @@
    the box. */
 import { describeFailure, exceptionError } from "./exception.js";
 
-/** Show `err` where `el` stands and dispatch it as `el`'s `error` event.
- * @param {Element} el @param {unknown} err @param {string} [source] */
-export function failSoft(el, err, source) {
+
+
+
+/** Show `err` where `el` stands and dispatch it as `el`'s `error` event. */
+export function failSoft(el         , err         , source         ) {
   showFailure(el, err, source);
   reportFailure(el, err);
 }
 
 /** Dispatch `err` as `el`'s `error` event, on the window while `el` stands in no
- * document.
- * @param {Element} el @param {unknown} err */
-export function reportFailure(el, err) {
+ * document. */
+export function reportFailure(el         , err         ) {
   const event = Object.assign(
     new ErrorEvent("error", {
       error: exceptionError(err),
@@ -54,10 +54,10 @@ const FAILURE = Symbol("failure");
  * it, or, for one an element dispatched, that element, where the event began rather
  * than the shadow host it reached the document by, and the event's error, or its
  * message where it carries no error. Null for an error that is the window's own, such as
- * an exception. A package may send a plain `Event` named `error`, which has neither.
- * @param {Event & Partial<ErrorEvent> & {[FAILURE]?: {element: Element, reason: unknown}}} event
- * @returns {{element: Element, reason: unknown} | null} */
-export function failureOf(event) {
+ * an exception. A package may send a plain `Event` named `error`, which has neither. */
+export function failureOf(
+  event                                                             ,
+)                       {
   if (event[FAILURE]) return event[FAILURE];
   const [origin] = event.composedPath();
   return origin instanceof Element
@@ -66,15 +66,13 @@ export function failureOf(event) {
 }
 
 /** How a failure names its widget to the agent: by tag and id, since that is how the
- * agent finds it.
- * @param {Element} el */
-export function failureContext(el) {
+ * agent finds it. */
+export function failureContext(el         ) {
   const owner = widgetOf(el);
   return `<${owner.localName}${owner.id ? ` id="${owner.id}"` : ""}> failed`;
 }
 
-/** @param {Element} el */
-const widgetOf = (el) => {
+const widgetOf = (el         ) => {
   let owner = el;
   while (owner.parentElement && !owner.localName.includes("-"))
     owner = owner.parentElement;
@@ -90,41 +88,35 @@ const widgetOf = (el) => {
 // recovers. Next, a shadow host shows only what its stage holds, so the box stands
 // there (`stagesFailure`, which only Leaf's shadow stage registers), and the widget's
 // next stage replaces it. Otherwise the box replaces the element's children.
-/** @type {WeakMap<Element, (box: HTMLDivElement) => boolean>} */
-const placers = new WeakMap();
-/** @param {Element} el @param {(box: HTMLDivElement) => boolean} place */
-export const placesFailure = (el, place) => placers.set(el, place);
+const placers = new WeakMap                        ();
+export const placesFailure = (el         , place               ) =>
+  placers.set(el, place);
 /** Whether an owner places `el`'s box already, which a host that would place it for an
- * element it drives asks first, so the element's own placer stands.
- * @param {Element} el */
-export const failurePlaced = (el) => placers.has(el);
-/** @type {WeakMap<Element, (box: HTMLDivElement) => boolean>} */
-const stages = new WeakMap();
-/** @param {Element} host @param {(box: HTMLDivElement) => boolean} place */
-export const stagesFailure = (host, place) => stages.set(host, place);
+ * element it drives asks first, so the element's own placer stands. */
+export const failurePlaced = (el         ) => placers.has(el);
+const stages = new WeakMap                        ();
+export const stagesFailure = (host         , place               ) =>
+  stages.set(host, place);
 
-/** @typedef {{
- *   box: HTMLDivElement,
- *   message: string,
- *   source: string,
- *   placer: ((box: HTMLDivElement) => boolean) | null,
- *   parent: Node | null,
- * }} ShownFailure */
-/** @type {WeakMap<Element, ShownFailure>} */
-const shown = new WeakMap();
 
-/** Whether `prior`'s box still stands where `showFailure` placed it.
- * @param {Element} el @param {ShownFailure} prior */
-const stillShown = (el, prior) => {
+
+
+
+
+
+
+const shown = new WeakMap                       ();
+
+/** Whether `prior`'s box still stands where `showFailure` placed it. */
+const stillShown = (el         , prior              ) => {
   if (!prior.parent || prior.box.parentNode !== prior.parent) return false;
   return prior.placer ? true : el.childNodes.length === 1;
 };
 
 /** Show `err` where `el` stands, with `source` beneath it when given, and dispatch
  * nothing. Repeating the same failure while its box still stands leaves the box in
- * place so a re-running failure does not produce unchanged DOM writes.
- * @param {Element} el @param {unknown} err @param {string} [source] */
-export function showFailure(el, err, source) {
+ * place so a re-running failure does not produce unchanged DOM writes. */
+export function showFailure(el         , err         , source         ) {
   const message = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
   const detail = source || "";
   const placer = placers.get(el) ?? null;

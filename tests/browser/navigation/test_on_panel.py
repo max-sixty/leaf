@@ -308,7 +308,7 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
 
 
 def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, serve):
-    """Travel shows the place it takes the user to (panel/floating-panel.js, `clearFor`). `m`
+    """Travel shows the place it takes the user to (panel/panel-keyboard-controller.ts, `clearFor`). `m`
     from a thread the panel opened to a place the landing brings clear above the view
     leaves the thread open, and the field names the stop rather than the thread's turn;
     to one at the page's foot, which the view would stand over, it puts the view away."""
@@ -419,7 +419,7 @@ def test_travel_reads_the_landing_through_every_region_it_scrolls(browser, serve
 def test_on_me_stays_over_only_the_items_it_lists(browser, serve):
     """On Me stays open over a place `m` reaches, whose card it rings, and gives way to
     one it doesn't list: `t` to a thread at the page's foot, which On Me would stand
-    over, puts it away (panel/floating-panel.js, `clearFor`). Opened by a key, On Me stands on
+    over, puts it away (panel/panel-keyboard-controller.ts, `clearFor`). Opened by a key, On Me stands on
     its first row, the channel question, so `m` steps on from it to the second."""
     url = serve(UNDER_PANEL_PAGE, anchored=[("tail", "The notes go out")])
     page = open_page(browser, url)
@@ -949,7 +949,7 @@ def test_on_me_says_when_a_revision_removes_its_last_obligation(browser, serve):
 
 
 # The motion the panel's leaf plays, named by the turn it reaches first
-# (panel/floating-panel.js, `MOTIONS`).
+# (panel/box-motion-controller.ts, `MOTIONS`).
 LEAF_MOTIONS = {
     "rotate(-12deg) scale(1.15)": "nod",
     "translateX(-3px) rotate(-5deg)": "shake",

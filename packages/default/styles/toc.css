@@ -325,6 +325,10 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         /* A details element with display: contents gives percentages no height. */
         height: calc(var(--lf-toc-height) - 2 * var(--lf-sp-4));
         --lf-toc-spine-width: 1px;
+        /* Room from the spine to where a label's box, and so its focus ring, starts:
+         half the widest marker with its halo, so the spine, the lens and the markers,
+         which paint over the labels, leave the ring whole. */
+        --lf-toc-ring-room: 8px;
       }
       lf-toc .lf-toc-rows::before {
         content: "";
@@ -460,15 +464,20 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       lf-toc .lf-toc-labels :is(.lf-toc-start, ol, li) {
         display: contents;
       }
+      /* A label clips only its block axis, for its two-line clamp, so its pointer strip
+       (below) can reach back over the spine. So a word wider than the label, such as a
+       long identifier, breaks wherever it must, whatever wrapping the page sets, rather
+       than painting past the labels' paper over the page. */
       lf-toc .lf-toc-labels a {
         position: absolute;
         display: -webkit-box;
         top: calc(var(--lf-sp-4) + var(--lf-toc-at));
-        inset-inline: 0;
-        overflow: hidden;
+        inset-inline: var(--lf-toc-ring-room) 0;
+        overflow: visible clip;
+        overflow-wrap: anywhere;
         max-height: 2lh;
         padding-block: 0 2px;
-        padding-inline: calc(14px + var(--lf-toc-indent)) 2px;
+        padding-inline: calc(14px - var(--lf-toc-ring-room) + var(--lf-toc-indent)) 2px;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
         translate: 0 -0.5lh;
@@ -482,7 +491,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         content: "";
         position: absolute;
         inset-block: 0;
-        inset-inline-start: 0;
+        inset-inline-start: calc(-1 * var(--lf-toc-ring-room));
         inline-size: 40px;
         pointer-events: auto;
       }

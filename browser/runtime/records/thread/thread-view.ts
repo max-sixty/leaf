@@ -13,10 +13,9 @@
    their owners keep, the container's and the composer's (replies.js), so each stands in
    a box drawn for it alone (readings/effect-root.js, `Adopt`).
 
-   A part a container may stand apart, on a head line outside the thread, is a component
-   of its own, which this view draws as a child and the owner mounts as a root in the
-   container's place: the settlement (`ThreadSettlement`), the notice (`NewsNotice`,
-   held-news.js) and Next unread (`NextUnread`), so both draw it alike.
+   The settlement (`settlementView`), the notice (`newsNoticeView`, held-news.js) and
+   Next unread (`nextUnreadView`) are plain view functions drawn inline wherever the
+   thread keeps them.
 
    The owner gives what it sets as props, the thread's reading passed through as it is.
    The view keeps only what the user changes here alone: whether the quote stands open,
@@ -46,7 +45,7 @@ import {
   type TranscriptProps,
 } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
-import { NewsHeader, NewsNotice, type NewsNoticeProps } from "./held-news.js";
+import { NewsHeader, newsNoticeView, type NewsNoticeProps } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
 
 const isFunction = (value: unknown): value is (...args: never[]) => unknown =>
@@ -366,10 +365,12 @@ export const ThreadCardView = Html.component({
       // anchored to the header beside the controls' box at its end (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`); its words change in place.
       !line && news
-        ? NewsNotice(h, {
-            key: "news",
-            props: { news, primary: false, reflows: true, header: props.newsHeader },
-          })
+        ? newsNoticeView(h, {
+            news,
+            primary: false,
+            reflows: true,
+            header: props.newsHeader,
+          }).key("news")
         : null,
       !line && (news || settlement)
         ? h.div
@@ -395,15 +396,12 @@ export const ThreadCardView = Html.component({
                   h.h2.class(line.heading).children(...viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news
-                      ? NewsNotice(h, {
-                          key: "news",
-                          props: {
-                            news,
-                            primary: false,
-                            reflows: false,
-                            header: null,
-                          },
-                        })
+                      ? newsNoticeView(h, {
+                          news,
+                          primary: false,
+                          reflows: false,
+                          header: null,
+                        }).key("news")
                       : null,
                     props.unread ? nextUnreadView(h, props.unread.left) : null,
                     h.span

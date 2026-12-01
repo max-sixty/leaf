@@ -33,7 +33,8 @@ import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { threadNamed } from "../records/thread/state.js";
 import { threadPreview } from "../records/thread/messages.js";
-import { declareRanges, pointRange } from "./preview.js";
+import { pointRange } from "./preview.js";
+import { declareRanges } from "./preview-placement.js";
 import { holds } from "../dom/rect.js";
 import { shadowHost, upFrom, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
@@ -400,7 +401,7 @@ export function createAnchorPaint({
   }
   const markAt = (x: number, y: number) => markHit(x, y)?.id ?? null;
   // A mark under a point beneath a preview, which the preview keeps clear of as it does
-  // a control, since a press there opens its thread (preview.js, `declareRanges`): the
+  // a control, since a press there opens its thread (preview-placement.js, `declareRanges`): the
   // box of the mark's line there, across the line's leading (`lined`).
   function markBox(x: number, y: number, under: Element) {
     const where = markHit(x, y, under, true)?.where;

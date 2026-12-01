@@ -132,7 +132,9 @@
    outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
    `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
-   any other key. Each stands on the element until the root closes. A Mount on a node
+   any other key. Each stands on the element until the returned cleanup runs or the root
+   closes, and a cleanup withdraws only keys that call still owns, so an older Mount
+   closing after a replacement leaves the replacement intact. A Mount on a node
    the view drew for another widget, such as a child widget's element, declares for
    this widget. Each call says `lf-layout`, so Leaf reads them again, except
    `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
@@ -384,8 +386,9 @@ let mounts = 0;
 // Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap                   ();
-// The members each element's widget declared, which its root's close clears.
-const declaredOn = new WeakMap                          ();
+// Each declared member on an element to the token of the call that last installed it,
+// so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
+const declaredOn = new WeakMap                                       ();
 
 // Whether props `a` and `b` hold the same value in each field, which Effect UI,
 // comparing them field by field with `Equal.equals` (its Renderer's "compared
@@ -876,9 +879,11 @@ export function authoredChildren(element         )         {
   });
 }
 
-/** State `declarations` on the widget whose root drew `node`, until that root closes,
- *  and say them, so Leaf reads them again. */
-export function declare(node      , declarations              ) {
+/** State `declarations` on the widget whose root drew `node`, until the returned
+ *  cleanup runs or that root closes, and say them, so Leaf reads them again. Each key
+ *  the cleanup withdraws is cleared only if this call still owns it, so an older Mount
+ *  closing after a replacement leaves the replacement intact. */
+export function declare(node      , declarations              )             {
   const element = drawerOf(node.parentNode);
   if (!element) throw new Error("declare: the node stands in no widget's root");
   // Every own key, symbols included, since `Object.assign` copies those too.
@@ -889,10 +894,25 @@ export function declare(node      , declarations              ) {
   if (unread !== undefined)
     throw new TypeError(`declare: Leaf reads no ${String(unread)} off an element`);
   Object.assign(element, declarations);
-  const declared = declaredOn.get(element) ?? new Set();
-  for (const key of keys) declared.add(key          );
+  const declared = declaredOn.get(element) ?? new Map                     ();
+  const owner = Symbol("declare");
+  for (const key of keys) declared.set(key, owner);
   declaredOn.set(element, declared);
   if (keys.some((key) => key !== "lfPreview")) layoutChanged(element);
+  return () => {
+    const current = declaredOn.get(element);
+    if (!current) return;
+    const own = element                                           ;
+    let layout = false;
+    for (const key of keys) {
+      if (current.get(key) !== owner) continue;
+      current.delete(key);
+      own[key] = undefined;
+      if (key !== "lfPreview") layout = true;
+    }
+    if (current.size === 0) declaredOn.delete(element);
+    if (layout) layoutChanged(element);
+  };
 }
 
 /** Define `tag` as a widget that draws `component`, an Effect UI HTML component whose
@@ -1337,8 +1357,8 @@ export function defineWidget                                  (
       if (phase.mounted) this.#ended = phase.mounted.root.model();
       elementOf.delete(phase.container);
       phase.container.remove();
-      const own = this                                      ;
-      for (const key of declaredOn.get(this) ?? []) own[key] = undefined;
+      const own = this                                           ;
+      for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;
       declaredOn.delete(this);
       // Retire this owner before closing its scope and aborting its watch so a
       // reattachment during cleanup connects cleanly once old resources are released.

@@ -25,9 +25,7 @@ class DocumentReading(NamedTuple):
     floors: dict
 
 
-def read_document(
-    page: PageReading, threads: dict, owed: list[dict]
-) -> DocumentReading:
+def read_document(page: PageReading, threads: dict) -> DocumentReading:
     """Resolve a document's durable state and its user's outstanding obligations.
 
     `spoken` retains authored words because retractions and action ownership are
@@ -51,7 +49,6 @@ def read_document(
         dropped,
         threads,
         page.within,
-        owed,
         settled_away=set(passages.gone),
         prior=page.prior,
         revision=revision,

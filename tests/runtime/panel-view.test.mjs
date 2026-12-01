@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and hosts `NewsNotice`, how it adopts retained editor and search nodes,
+   `queueView`) and `newsNoticeView`, how it adopts retained editor and search nodes,
    and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
+import { PressNews } from "/runtime/records/thread/held-news.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { PresentCopy, WaCopyButton } from "/runtime/transport/copy-control.js";
 
@@ -56,7 +57,7 @@ test("initial drawing renders the served field, placeholder words, and dock row"
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("live drawing adopts editor, page search input, search controls, and composes NewsNotice and resolved mark", () => {
+test("live drawing adopts editor, page search input, search controls, and renders newsNoticeView and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
   const pageSearch = Equal.byReferenceUnsafe(document.createElement("input"));
   const control = Equal.byReferenceUnsafe(document.createElement("button"));
@@ -76,6 +77,7 @@ test("live drawing adopts editor, page search input, search controls, and compos
       const opened = s.get(Locator.attr("class", "lf-fp-opened"));
       assert.equal(opened.attrs["data-lf-resolved"], "");
       s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
+      s.expectMount(PressNews({ open: openJoined }));
       s.expectMount(Adopt({ nodes: [editor] }));
       s.expectMount(Adopt({ nodes: [pageSearch] }));
       s.expectMount(Adopt({ nodes: [control] }));
@@ -569,7 +571,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       });
     },
   );
-  // Mounted root renders PagesList, NewsNotice, and runs PresentView's mountView cleanup.
+  // Mounted root renders PagesList, newsNoticeView, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   const root = mountChrome(FloatingPanelView, host);
   let mountedViews = 0;

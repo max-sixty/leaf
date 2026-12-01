@@ -902,10 +902,20 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
     page = open_page(browser, live_url(url))
     marks = page.locator("#queue .lf-tab-answer")
     on_me = page.locator("#queue .lf-tab-btn .lf-tab-on-me")
-    # The user's turn ends each row's name in On Me's symbol and leaves the answer line
-    # empty; the tab's description says it in words.
+    # The user's turn ends each row's name in On Me's symbol in --lf-ok and leaves the
+    # answer line empty; the tab's description says it in words.
     expect(on_me).to_have_count(2)
     expect(on_me.nth(0)).to_be_visible()
+    assert on_me.nth(0).evaluate(
+        """el => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--lf-ok)';
+            el.parentElement.append(probe);
+            const expected = getComputedStyle(probe).color;
+            probe.remove();
+            return getComputedStyle(el).color === expected;
+        }"""
+    )
     expect(marks.nth(0)).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
     expect(page.get_by_role("tab").nth(0)).to_have_accessible_description(
         re.compile("To answer")

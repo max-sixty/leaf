@@ -184,8 +184,8 @@ export const takesNoWords = (
 // leave it room, over a key chip hung on the box's corner, which stood over the page
 // beside the box, and over a column kept for the key beside Send, which wrapped the
 // words sooner. This is the box's frame and the key it lends the key hints, while its
-// words cover its placeholder and the caret isn't in them. The key is the comment key
-// (annotations/composing/surface.js, `coveredEntry`); a box focus stands on lends it
+// words cover its placeholder and the caret isn't in them. The key is `comment.create`'s
+// `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
 // `text.enter`'s instead (below).
 export const coveredBox = (
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,

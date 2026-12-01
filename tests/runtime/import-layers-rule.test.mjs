@@ -88,7 +88,7 @@ const eslint = new ESLint({ cwd: fileURLToPath(new URL("../..", import.meta.url)
 test("ESLint lints every runtime module for its layer, .ts and .mjs among them, and ignores compiled .js", async () => {
   for (const file of [
     "browser/runtime/records/current-target.ts",
-    "browser/runtime/portable-api.js",
+    "browser/runtime/stray.js",
     "browser/runtime/stray.mjs",
     "browser/runtime/widget-api.ts",
   ]) {

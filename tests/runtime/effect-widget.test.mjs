@@ -133,8 +133,8 @@ test("a RecordAction Command is an lf-action on the element, in the protocol's s
     actions.push(/** @type {CustomEvent} */ (event).detail),
   );
   /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
-  // A Command runs in a microtask of the task that handled the click, so Leaf records
-  // the gesture before the browser's next frame.
+  // A Command starts in the task that handled the click, so Leaf records the gesture
+  // before the browser's next frame.
   await Promise.resolve();
   assert.deepEqual(actions, [
     { verb: "decide", detail: { value: "ship" }, says: "Chose Ship" },

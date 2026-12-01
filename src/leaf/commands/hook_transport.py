@@ -304,11 +304,7 @@ def read_plans(session_id: str) -> list[PagePlan]:
                 while True:
                     lifecycle = session_record(session_id)
                     work = read_work(page_dir, page.events)
-                    state: dict = {
-                        **work.presence,
-                        "activity": work.activity,
-                        "turn_ended": work.turn.ended,
-                    }
+                    state: dict = work.activity_state()
                     claim = page.active_claim
                     if session_record(session_id) == lifecycle:
                         break
@@ -511,11 +507,7 @@ def pick_up_acknowledged(
                 ):
                     continue
                 work = read_work(plan.page, page.events)
-                current = {
-                    **work.presence,
-                    "activity": work.activity,
-                    "turn_ended": work.turn.ended,
-                }
+                current = work.activity_state()
                 still_owed = {
                     item["input"]
                     for item in blocking_obligations(current)

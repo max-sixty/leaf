@@ -128,11 +128,7 @@ def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[d
     if not turn_closed(page.active_claim):
         return [], []
     work = work or read_work(page.page_dir, page.events)
-    state = {
-        **work.presence,
-        "activity": work.activity,
-        "turn_ended": work.turn.ended,
-    }
+    state = work.activity_state()
 
     def is_reminded(item_id: str, since_seq: int) -> bool:
         return reminded(page.events, item_id, since_seq=since_seq)

@@ -98,7 +98,7 @@ def cmd_idle(page_dir: Path) -> dict:
     with PageTransaction(page_dir) as page:
         events = page.events
         work = read_work(page_dir, events)
-        state: dict = {**work.presence, "activity": work.activity}
+        state: dict = work.activity_state()
         claim = page.active_claim
         harness = claim_harness(claim)
         pending = len(unacknowledged(events, page.cursor))

@@ -99,10 +99,21 @@
       }
     </style>
     <script type="module">
-      import { setChildren, whileInterfaceConnected } from "/runtime/widget-api.js";
-      import { offer, offerAction } from "/runtime/lib/controls.js";
-      import { once } from "/runtime/lib/once.js";
-      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+      import {
+        Command,
+        Component,
+        Effect,
+        Html,
+        HtmlCommand,
+        Mount,
+        Schema,
+        Stream,
+        Subscription,
+        UiSchema,
+      } from "/vendor/effect-ui.js";
+      import { defineWidget } from "/runtime/effect-widget.js";
+      import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+      import { noop } from "/runtime/lib/effect-helpers.js";
 
       const RELEASES = [
         { service: "Checkout", region: "europe", risk: 72, owner: "payments" },
@@ -119,6 +130,16 @@
         ],
         order: ["filter-1", "filter-2"],
       };
+      const FIELDS = [
+        ["region", "Region"],
+        ["risk", "Risk"],
+        ["owner", "Owner"],
+      ];
+      const OPERATORS = [
+        ["is", "is"],
+        ["above", "is above"],
+        ["contains", "contains"],
+      ];
 
       function matches(release, row) {
         const actual = release[row.field];
@@ -128,279 +149,334 @@
         return String(actual).toLowerCase() === row.value.toLowerCase();
       }
 
-      function labelledSelect(name, label, values, selected, changed) {
-        const wrapper = document.createElement("label");
-        wrapper.append(document.createTextNode(label));
-        const select = offer("select", "");
-        select.name = name;
-        for (const [value, words] of values) {
-          const option = document.createElement("option");
-          option.value = value;
-          option.textContent = words;
-          option.selected = value === selected;
-          select.append(option);
-        }
-        select.addEventListener("change", () => changed(select.value));
-        wrapper.append(select);
-        return wrapper;
+      function instructionText(filters, limit) {
+        const rows = filters.order.map((id) =>
+          filters.rows.find((row) => row.id === id),
+        );
+        const conditions = rows
+          .map((row) => `${row.field} ${row.operator} ${row.value}`)
+          .join(" and ");
+        const filterTask = conditions ? `Require ${conditions}` : "Apply no filters";
+        return `Implement the release query in release-report.sql. ${filterTask}. Return at most ${limit} matching releases in source order, and show the query plus its result-table test.`;
       }
 
-      customElements.define(
-        "release-query-explorer",
-        class extends HTMLElement {
-          #playground = null;
-          #instruction = null;
-          #rows = null;
-          #results = null;
-          #count = null;
-          #rowEls = new Map();
-          #listed = "";
+      const FilterRow = Schema.Struct({
+        id: Schema.String,
+        field: Schema.String,
+        operator: Schema.String,
+        value: Schema.String,
+      });
+      const Filters = Schema.Struct({
+        rows: Schema.Array(FilterRow),
+        order: Schema.Array(Schema.String),
+      });
+      const ElementNode = Schema.declare((value) => value instanceof Element);
+      const Props = Schema.Struct({
+        host: ElementNode,
+        playground: Schema.NullOr(ElementNode),
+        filters: Filters,
+        limit: Schema.Number,
+        ready: Schema.Boolean,
+      });
 
-          connectedCallback() {
-            if (!once(this)) return;
-            this.#build();
-            whileInterfaceConnected(this, {
-              connect: (signal) => this.#connect(signal),
-            });
-          }
+      const Msg = UiSchema.TaggedEnum({
+        Added: {},
+        Updated: { id: Schema.String, field: Schema.String, value: Schema.String },
+        Moved: { id: Schema.String, offset: Schema.Number },
+        Removed: { id: Schema.String },
+        FocusReady: {},
+      });
 
-          #build() {
-            const toolbar = document.createElement("div");
-            toolbar.className = "query-toolbar";
-            toolbar.append(
-              document.createTextNode("Releases must match every filter."),
+      const ValueInput = Html.ref("ReleaseQuery.value", "input");
+      const AddButton = Html.ref("ReleaseQuery.add", "button");
+
+      // Avoid writing `.value` when the field already matches, so typing keeps
+      // its native caret and browser undo stack across sibling reorders.
+      const SyncValue = Mount.make(
+        "ReleaseQuery.syncValue",
+        { args: { value: Schema.String } },
+        (input, _args, changes) =>
+          Stream.runForEach(changes, ({ value }) =>
+            Effect.sync(() => {
+              if (input.value !== value) input.value = value;
+            }),
+          ).pipe(Effect.as(Component.noop)),
+      );
+
+      const SetFilters = Command.make(
+        "ReleaseQuery.setFilters",
+        { args: { playground: Schema.NullOr(ElementNode), filters: Filters } },
+        ({ playground, filters }) =>
+          Effect.sync(() => {
+            if (playground) playground.values = { filters };
+            return Component.noop;
+          }),
+      );
+
+      const syncPlayground = (host, playground, text) =>
+        Subscription.make("release-query-sync", text, () =>
+          Stream.callback(() =>
+            Effect.sync(() => {
+              playground.instruction = text;
+              host.dispatchEvent(
+                new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+              );
+            }),
+          ),
+        );
+
+      const labelledSelect = (h, name, label, options, selected, onChange) =>
+        h.label.children(
+          label,
+          h.select
+            .attrs(offerAttributes("select", ""))
+            .attr("name", name)
+            .value(selected)
+            .on("change", ({ value }) => onChange(value))
+            .children(
+              ...options.map(([value, words]) =>
+                h.option.key(value).attr("value", value).children(words),
+              ),
+            ),
+        );
+
+      const ReleaseQueryExplorer = Html.component({
+        name: "ReleaseQueryExplorer",
+        props: Props,
+        model: Schema.Struct({ pendingFocus: Schema.NullOr(Schema.String) }),
+        message: Msg,
+      }).make({
+        init: () => ({ pendingFocus: null }),
+        subscriptions: ({ model, props }) => [
+          props.ready &&
+            props.playground &&
+            syncPlayground(
+              props.host,
+              props.playground,
+              instructionText(props.filters, props.limit),
+            ),
+          model.pendingFocus !== null &&
+            props.filters.order.includes(model.pendingFocus) &&
+            Subscription.make("release-query-focus", model.pendingFocus, () =>
+              Stream.make(Msg.FocusReady()),
+            ),
+        ],
+        update: {
+          Added: ($) => {
+            const state = $.props.filters;
+            const next =
+              Math.max(
+                0,
+                ...state.rows.map((row) => Number(row.id.split("-").at(-1))),
+              ) + 1;
+            const id = `filter-${next}`;
+            const filters = {
+              rows: [
+                ...state.rows,
+                { id, field: "owner", operator: "is", value: "platform" },
+              ],
+              order: [...state.order, id],
+            };
+            return $.evolve({ pendingFocus: id }).run(
+              SetFilters.make({ playground: $.props.playground, filters }),
             );
-            const add = offerAction("word", "query-add", "Add filter");
-            add.addEventListener("click", () => {
-              const state = this.#filters();
-              const next =
-                Math.max(
-                  0,
-                  ...state.rows.map((row) => Number(row.id.split("-").at(-1))),
-                ) + 1;
-              const id = `filter-${next}`;
-              this.#setFilters({
-                rows: [
-                  ...state.rows,
-                  { id, field: "owner", operator: "is", value: "platform" },
-                ],
-                order: [...state.order, id],
-              });
-              queueMicrotask(() =>
-                this.querySelector(`[data-filter-id="${id}"] input`)?.focus(),
-              );
-            });
-            toolbar.append(add);
-            this.#rows = document.createElement("div");
-            this.#rows.className = "query-rows";
-            this.#count = document.createElement("p");
-            this.#count.className = "query-result-count";
-            this.#count.setAttribute("aria-live", "polite");
-            this.#results = document.createElement("tbody");
-            const table = document.createElement("table");
-            table.className = "query-results";
-            table.innerHTML =
-              "<thead><tr><th>Service</th><th>Region</th><th class='lf-numeric'>Risk</th><th>Owner</th></tr></thead>";
-            table.append(this.#results);
-            const tableFrame = document.createElement("div");
-            tableFrame.className = "query-table-frame";
-            tableFrame.append(table);
-            // The module writes every word here: the filter rows label controls, and the
-            // rest is the explorer speaking.
-            for (const box of [toolbar, this.#count, tableFrame]) {
-              keeps(box, "data-lf-gen", "1");
-              box.toggleAttribute("data-lf-said", true);
-            }
-            keeps(this.#rows, "data-lf-gen", "1");
-            this.append(toolbar, this.#rows, this.#count, tableFrame);
-          }
-
-          // The playground's configuration holds the filters as one slice, which this
-          // explorer edits; each change draws the rows and results again.
-          #connect(signal) {
-            const playground = (this.#playground = this.closest("lf-playground"));
-            playground.addEventListener("change", () => this.#render(), { signal });
-            playground.slices = {
-              filters: { default: DEFAULT_FILTERS, editor: this.id },
-            };
-            this.#instruction = (values) => {
-              const rows = values.filters.order.map((id) =>
-                values.filters.rows.find((row) => row.id === id),
-              );
-              const conditions = rows
-                .map((row) => `${row.field} ${row.operator} ${row.value}`)
-                .join(" and ");
-              const filterTask = conditions
-                ? `Require ${conditions}`
-                : "Apply no filters";
-              return `Implement the release query in release-report.sql. ${filterTask}. Return at most ${values.limit} matching releases in source order, and show the query plus its result-table test.`;
-            };
-            this.#render();
-          }
-
-          #filters() {
-            return this.#playground?.values?.filters;
-          }
-
-          #setFilters(filters) {
-            this.#playground.values = { filters };
-          }
-
-          #update(id, field, value) {
-            const state = this.#filters();
-            this.#setFilters({
+          },
+          Updated: ($, { id, field, value }) => {
+            const state = $.props.filters;
+            const filters = {
               ...state,
               rows: state.rows.map((row) =>
                 row.id === id ? { ...row, [field]: value } : row,
               ),
-            });
-          }
-
-          #move(id, offset) {
-            const state = this.#filters();
+            };
+            return $.run(SetFilters.make({ playground: $.props.playground, filters }));
+          },
+          Moved: ($, { id, offset }) => {
+            const state = $.props.filters;
             const from = state.order.indexOf(id);
             const to = from + offset;
-            if (to < 0 || to >= state.order.length) return;
+            if (to < 0 || to >= state.order.length) return $;
             const order = [...state.order];
             [order[from], order[to]] = [order[to], order[from]];
-            this.#setFilters({ ...state, order });
-          }
-
-          #remove(id) {
-            const state = this.#filters();
+            return $.run(
+              SetFilters.make({
+                playground: $.props.playground,
+                filters: { ...state, order },
+              }),
+            );
+          },
+          Removed: ($, { id }) => {
+            const state = $.props.filters;
             const index = state.order.indexOf(id);
-            this.#setFilters({
+            const order = state.order.filter((rowId) => rowId !== id);
+            const filters = {
               rows: state.rows.filter((row) => row.id !== id),
-              order: state.order.filter((rowId) => rowId !== id),
-            });
-            queueMicrotask(() => {
-              const rows = this.querySelectorAll(".query-row");
-              const next = rows[Math.min(index, rows.length - 1)];
-              (
-                next?.querySelector("input") ?? this.querySelector(".query-add")
-              ).focus();
-            });
-          }
-
-          // Each filter keeps its row across renders, so the value being typed keeps its
-          // caret, and a render writes only what moved: a label, an end of the list, or
-          // the order.
-          #row(row) {
-            const known = this.#rowEls.get(row.id);
-            if (known) return known;
-            const { id } = row;
-            // The row is a named group, so its buttons need not repeat which filter
-            // they act on: "Move up" in the group "Filter 2".
-            const element = document.createElement("div");
-            element.className = "query-row";
-            element.dataset.filterId = id;
-            element.setAttribute("role", "group");
-            const field = labelledSelect(
-              `${id}-field`,
-              "Field",
-              [
-                ["region", "Region"],
-                ["risk", "Risk"],
-                ["owner", "Owner"],
-              ],
-              row.field,
-              (value) => this.#update(id, "field", value),
-            );
-            const operator = labelledSelect(
-              `${id}-operator`,
-              "Operator",
-              [
-                ["is", "is"],
-                ["above", "is above"],
-                ["contains", "contains"],
-              ],
-              row.operator,
-              (value) => this.#update(id, "operator", value),
-            );
-            const valueLabel = document.createElement("label");
-            valueLabel.className = "query-value";
-            valueLabel.append(document.createTextNode("Value"));
-            const input = offer("input", "", undefined, "text");
-            input.name = `${id}-value`;
-            input.value = row.value;
-            input.addEventListener("input", () =>
-              this.#update(id, "value", input.value),
-            );
-            valueLabel.append(input);
-            const actions = document.createElement("div");
-            actions.className = "query-row-actions";
-            const up = offerAction("word", "small", "Move up");
-            const down = offerAction("word", "small", "Move down");
-            const remove = offerAction("word", "small", "Remove");
-            up.addEventListener("click", () => this.#move(id, -1));
-            down.addEventListener("click", () => this.#move(id, 1));
-            remove.addEventListener("click", () => this.#remove(id));
-            actions.append(up, down, remove);
-            element.append(field, operator, valueLabel, actions);
-            const made = {
-              element,
-              field: field.querySelector("select"),
-              operator: operator.querySelector("select"),
-              input,
-              up,
-              down,
-              remove,
+              order,
             };
-            this.#rowEls.set(id, made);
-            return made;
-          }
-
-          #render() {
-            const state = this.#filters();
-            if (!state) return;
-            this.#playground.instruction = this.#instruction(this.#playground.values);
-            const byId = new Map(state.rows.map((row) => [row.id, row]));
-            const last = state.order.length - 1;
-            const shown = state.order.map((id, index) => {
-              const row = byId.get(id);
-              const made = this.#row(row);
-              if (made.field.value !== row.field) made.field.value = row.field;
-              if (made.operator.value !== row.operator)
-                made.operator.value = row.operator;
-              if (made.input.value !== row.value) made.input.value = row.value;
-              keeps(made.element, "aria-label", `Filter ${index + 1}`);
-              made.up.toggleAttribute("disabled", index === 0);
-              made.down.toggleAttribute("disabled", index === last);
-              return made.element;
-            });
-            for (const id of this.#rowEls.keys())
-              if (!byId.has(id)) this.#rowEls.delete(id);
-            setChildren(this.#rows, shown);
-            const values = this.#playground.values;
-            const filtered = RELEASES.filter((release) =>
-              state.order.every((id) => matches(release, byId.get(id))),
-            ).slice(0, values.limit);
-            const listed = JSON.stringify(filtered);
-            if (listed !== this.#listed) {
-              this.#listed = listed;
-              this.#results.replaceChildren(
-                ...filtered.map((release) => {
-                  const row = document.createElement("tr");
-                  for (const value of Object.values(release)) {
-                    const cell = document.createElement("td");
-                    cell.textContent = value;
-                    if (typeof value === "number") cell.className = "lf-numeric";
-                    row.append(cell);
-                  }
-                  return row;
-                }),
-              );
-            }
-            keepsText(
-              this.#count,
-              `${filtered.length} ${filtered.length === 1 ? "release" : "releases"} shown`,
+            const target = order[Math.min(index, order.length - 1)] ?? null;
+            return $.run(
+              SetFilters.make({ playground: $.props.playground, filters }),
+              target
+                ? HtmlCommand.focus(ValueInput.at(target), noop)
+                : HtmlCommand.focus(AddButton, noop),
             );
-            this.dispatchEvent(
-              new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+          },
+          FocusReady: ($) => {
+            const id = $.model.pendingFocus;
+            if (!id) return $;
+            return $.evolve({ pendingFocus: null }).run(
+              HtmlCommand.focus(ValueInput.at(id), noop),
             );
-          }
+          },
         },
-      );
+        view: (h) => {
+          const { filters, limit } = h.props;
+          const byId = new Map(filters.rows.map((row) => [row.id, row]));
+          const last = filters.order.length - 1;
+          const filtered = RELEASES.filter((release) =>
+            filters.order.every((id) => matches(release, byId.get(id))),
+          ).slice(0, limit);
+          // The module writes every word here: the filter rows label controls, and the
+          // rest is the explorer speaking.
+          return h.div.style({ display: "contents" }).children(
+            h.div
+              .class("query-toolbar")
+              .attr("data-lf-said", "")
+              .children(
+                "Releases must match every filter.",
+                h.button
+                  .ref(AddButton)
+                  .attrs(pressAttributes("word", "query-add"))
+                  .on("click", Msg.Added())
+                  .children("Add filter"),
+              ),
+            h.div.class("query-rows").children(
+              ...filters.order.map((id, index) => {
+                const row = byId.get(id);
+                // The row is a named group, so its buttons need not repeat which filter
+                // they act on: "Move up" in the group "Filter 2".
+                return h.div
+                  .key(id)
+                  .class("query-row")
+                  .attr("data-filter-id", id)
+                  .attr("role", "group")
+                  .attr("aria-label", `Filter ${index + 1}`)
+                  .children(
+                    labelledSelect(
+                      h,
+                      `${id}-field`,
+                      "Field",
+                      FIELDS,
+                      row.field,
+                      (value) => Msg.Updated({ id, field: "field", value }),
+                    ),
+                    labelledSelect(
+                      h,
+                      `${id}-operator`,
+                      "Operator",
+                      OPERATORS,
+                      row.operator,
+                      (value) => Msg.Updated({ id, field: "operator", value }),
+                    ),
+                    h.label.class("query-value").children(
+                      "Value",
+                      h.input
+                        .ref(ValueInput.at(id))
+                        .attrs(offerAttributes("input", "", { type: "text" }))
+                        .attr("type", "text")
+                        .attr("name", `${id}-value`)
+                        .onMount(SyncValue({ value: row.value }))
+                        .on("input", ({ value }) =>
+                          Msg.Updated({ id, field: "value", value }),
+                        ),
+                    ),
+                    h.div.class("query-row-actions").children(
+                      h.button
+                        .attrs(pressAttributes("word", "small"))
+                        .disabled(index === 0)
+                        .on("click", Msg.Moved({ id, offset: -1 }))
+                        .children("Move up"),
+                      h.button
+                        .attrs(pressAttributes("word", "small"))
+                        .disabled(index === last)
+                        .on("click", Msg.Moved({ id, offset: 1 }))
+                        .children("Move down"),
+                      h.button
+                        .attrs(pressAttributes("word", "small"))
+                        .on("click", Msg.Removed({ id }))
+                        .children("Remove"),
+                    ),
+                  );
+              }),
+            ),
+            h.p
+              .class("query-result-count")
+              .attr("aria-live", "polite")
+              .attr("data-lf-said", "")
+              .children(
+                `${filtered.length} ${filtered.length === 1 ? "release" : "releases"} shown`,
+              ),
+            h.div
+              .class("query-table-frame")
+              .attr("data-lf-said", "")
+              .children(
+                h.table
+                  .class("query-results")
+                  .children(
+                    h.thead.children(
+                      h.tr.children(
+                        h.th.children("Service"),
+                        h.th.children("Region"),
+                        h.th.class("lf-numeric").children("Risk"),
+                        h.th.children("Owner"),
+                      ),
+                    ),
+                    h.tbody.children(
+                      ...filtered.map((release) =>
+                        h.tr
+                          .key(release.service)
+                          .children(
+                            h.td.children(release.service),
+                            h.td.children(release.region),
+                            h.td.class("lf-numeric").children(String(release.risk)),
+                            h.td.children(release.owner),
+                          ),
+                      ),
+                    ),
+                  ),
+              ),
+          );
+        },
+      });
+
+      // The playground's configuration holds the filters as one slice, which this
+      // explorer edits; each change draws the rows and results again.
+      defineWidget("release-query-explorer", ReleaseQueryExplorer, {
+        inputs: (host, reread, signal) => {
+          const playground = host.closest("lf-playground");
+          if (playground) {
+            playground.addEventListener("change", reread, { signal });
+            document.addEventListener(
+              "lf-page-interface",
+              (event) => {
+                playground.slices = {
+                  filters: { default: DEFAULT_FILTERS, editor: host.id },
+                };
+                event.detail.present(Promise.resolve().then(reread));
+              },
+              { signal },
+            );
+          }
+          const values = playground?.values;
+          return {
+            host,
+            playground,
+            filters: values?.filters ?? DEFAULT_FILTERS,
+            limit: values?.limit ?? 4,
+            ready: Boolean(values?.filters),
+          };
+        },
+      });
     </script>
   </head>
   <body>

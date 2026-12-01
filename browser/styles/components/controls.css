@@ -86,15 +86,22 @@
    the response bar's choices, whose role keeps only its own resting ground (the
    response face, below). The margin draws a reaction as an entry (below). A reaction
    is named first at no weight, and the list after it keeps the rule's weight
-   (browser/AGENTS.md, "A rule costs only the elements it could style"). */
+   (browser/AGENTS.md, "A rule costs only the elements it could style").
+   Keyboard focus fills a reaction as the pointer does. Focus a pointer press placed
+   fills nothing, as on Web Awesome's dropdown items: a list opened by a press puts
+   focus on its first reaction, and a fill there would read as a reaction the user
+   already gave. */
 :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]),
 .lf-response-face[aria-pressed] {
   color: var(--lf-muted);
   border-color: transparent;
   background: transparent;
 }
-:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed])[data-lf-focus],
-.lf-response-face[aria-pressed][data-lf-focus] {
+:where(.lf-reaction):is(
+    .lf-reaction,
+    .lf-response-face[aria-pressed]
+  )[data-lf-focus-visible],
+.lf-response-face[aria-pressed][data-lf-focus-visible] {
   color: var(--lf-ink-2);
   border-color: var(--lf-border);
   background: var(--lf-chip);
@@ -116,7 +123,10 @@
   border-color: var(--lf-ink-2);
   background: var(--lf-chip);
 }
-:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"][data-lf-focus] {
+:is(
+    .lf-reaction,
+    .lf-response-face[aria-pressed]
+  )[aria-pressed="true"][data-lf-focus-visible] {
   background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
 }
 @media (hover: hover) {
@@ -255,7 +265,7 @@
 :where(:host .lf-ui *)::after {
   box-sizing: border-box;
 }
-/* Every Leaf icon (icons.js) is drawn the same way, whatever class its caller places it
+/* Every Leaf icon (icon-paths.js) is drawn the same way, whatever class its caller places it
    by: a round-capped stroke in the text's colour, unfilled, so no caller's class can
    leave one drawn as the browser's default black fill. */
 svg[data-lf-icon] {
@@ -453,12 +463,17 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   color: var(--lf-muted);
 }
 /* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the leaf and a margin entry. */
+   the leaf and a margin entry. Blue (`--lf-accent`) for agent news that needs no
+   move, and green (`--lf-ok`) where what is unread waits on the user
+   (tokens.css, "Leaf's own marks"). */
 .lf-unread-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--lf-accent);
+}
+.lf-unread-dot[data-lf-turn="user"] {
+  background: var(--lf-ok);
 }
 /* Where nothing has news, the leaf wears it in a faint grey for
    a draft the user put away (panel/floating-panel.js, `keptDrafts`; tokens.css,
@@ -476,29 +491,29 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
    unread dot covered a margin entry's count.
 
    The row runs left to right whatever the page's direction, since its carriers stand
-   at the window's right and a pin keeps its count off the window's edge. A badge at
-   an end of the row stands centred on a corner of the box it marks, on the box's
-   outline halfway round the corner's curve, as a badge on an icon does, so it never
-   nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either meets
-   its edge or stands clear of it"). A carrier names the box's rounding
+   at the window's right and a pin's right padding and inset keep its count inside the
+   window. A badge at an end of the row stands centred on a corner of the box it marks,
+   on the box's outline halfway round the corner's curve, as a badge on an icon does, so
+   it never nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either
+   meets its edge or stands clear of it"). A carrier names the box's rounding
    (`--lf-badge-corner`) and stands the row out from the box's top corners by
    `--lf-badge-seat`, which centres a dot there, `--lf-badge-arc` in from each edge;
    the count reaches past the row's corner by half the difference in their heights
    (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
    from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
-   the folded leaf (floating-panel.css). A carrier whose frame would clip badges standing past its edge
-   stands them clear inside it instead, as the panel's row does (floating-panel.css). A
-   pin's count takes the left corner (annotation-theme.css). Each badge keeps its size.
-   Where the badges together are wider than their carrier, as a two-digit count, news
-   and an error are on the folded leaf, the row runs past its left end rather than
-   squeeze them.
+   the folded leaf (floating-panel.css). A carrier whose frame would clip badges standing
+   past its edge stands them clear inside it instead, as the panel's row does
+   (floating-panel.css). Each badge keeps its size. Where the badges together are wider
+   than their carrier, as a two-digit count, news and an error are on the folded leaf,
+   the row runs past its left end rather than squeeze them.
 
    Each badge wears one face whichever control carries it, since a count or a dot
    means the same on both: the folded leaf's, which the user chose in the panel's
    design review. A count is a 17px pill, a dot is a size up from a reply's so it
    reads beside a count, and a paper ring parts each from what it stands over. A count
-   is ink unless what it counts has a colour, as the folded leaf's count of what is On
-   me wears the user's turn (floating-panel.css). */
+   is ink unless what it counts has a colour, as a thread's count wears the thread's
+   accent blue, and a count that holds what waits on the user wears the user's turn in
+   green (below and floating-panel.css). */
 .lf-badges {
   --lf-badge-dot: 8px;
   --lf-badge-count: 17px;
@@ -739,10 +754,8 @@ wa-input[data-lf-voice="leaf"]::part(input)::placeholder {
   ):dir(rtl)::before {
   rotate: -90deg;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .lf-disclosure-marker::before {
-    transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-  }
+.lf-disclosure-marker::before {
+  transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
  * role (`offerAction`), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
@@ -1589,6 +1602,13 @@ wa-copy-button.lf-icon-action {
   :is(.lf-margin-entry-icon, .lf-margin-entry-glyph, .lf-margin-kind) {
   color: var(--lf-ok-ink);
 }
+:where(.lf-margin-face[data-lf-agent-workflow]) > .lf-badges > .lf-badge-count,
+:where(.lf-margin-face[data-lf-kinds~="comment"]) > .lf-badges > .lf-badge-count {
+  background: var(--lf-accent);
+}
+.lf-margin-face[data-lf-turn="user"] > .lf-badges > .lf-badge-count {
+  background: var(--lf-ok-ink);
+}
 /* A row that says the thread's word at its end, in Threads and the Page Map, says the
    user's turn in the same colour. */
 :is(.lf-page-map-action, .lf-fp-thread)[data-lf-turn="user"] > .lf-row-end {
@@ -1767,7 +1787,7 @@ wa-copy-button.lf-icon-action {
    it to the toolbars' marks as well, over 26px with a quiet wash under the pointer, a
    second look for the same kind of press. A seat gives
    its marks only a place and a ground: a corner mark a patch of its own, a toolbar's
-   marks the toolbar. The icon says the meaning (icons.js): `subtract` folds, `cross`
+   marks the toolbar. The icon says the meaning (icon-paths.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
    words beside it either way. The reach is the aim floor on both axes (surfaces.css).
@@ -2001,8 +2021,8 @@ wa-copy-button.lf-icon-action {
    as a thread's held news, the activity feed's notice, the floating panel's Next
    unread. Its words take the accent ink at weight 600 and the
    line's own size, with no chip, fill or border, and an underline under a hovering
-   pointer. One announcing news waiting (`data-lf-news`) keeps the accent the
-   unread dot wears, as the user chose over the danger ink, which read
+   pointer. One announcing news waiting (`data-lf-news`) keeps the accent ink,
+   as the user chose over the danger ink, which read
    as an error. One whose words say a warning (`data-lf-tone="warn"`), as a file
    editor's conflict does, takes the warning's ink. The user chose this one face over
    a face for each (held news bold at 10px, the feed's notice underlined at rest,

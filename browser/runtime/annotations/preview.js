@@ -368,7 +368,12 @@ import {
 import { controlKeys } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
-import { focused, onCurrentLocation, typesText } from "../dom/focus.js";
+import {
+  focused,
+  onCurrentLocation,
+  onDocumentKeyboardFocus,
+  typesText,
+} from "../dom/focus.js";
 import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";
@@ -2626,6 +2631,14 @@ export function mountPreviews(chrome             ) {
     if (document.visibilityState === "hidden") {
       point(null);
       quieten();
+      endHold();
+    }
+  });
+  // Leaving keyboard focus puts away any open preview so stale key chips cannot linger;
+  // hovering again while unfocused reads the control without keys (`advertisesKeys`).
+  onDocumentKeyboardFocus((held) => {
+    if (!held && shown) {
+      hide();
       endHold();
     }
   });

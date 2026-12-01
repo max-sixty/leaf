@@ -123,7 +123,7 @@ def test_page_map_qualifies_only_duplicate_subjects_with_their_reading_region(
         "button", name="Open thread: Check this subject.", exact=True
     ).click()
     expect(dialog).to_be_hidden()
-    # A phone has no room for the rail, so the thread opens in the floating panel, the
+    # At phone width, the thread opens in the floating panel, the
     # user in its reply as in any thread the panel opens for a route naming no part.
     view = page.locator(".lf-fp-view")
     expect(
@@ -1172,6 +1172,9 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
     ).to_be_visible()
 
     before = page.evaluate("() => document.scrollingElement.scrollTop")
+    # The finger's route opens the leaf's menu first; that press says it ran the
+    # leaf's own command, so the reading starts at the menu's row.
+    row = panel_control(page, "map", at="navigate") if opener == "finger" else None
     page.evaluate(
         """() => {
           window.said = [];
@@ -1183,7 +1186,7 @@ def test_the_small_screen_map_is_a_complete_accessible_sheet(browser, serve, ope
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
     else:
-        press_visible(page, panel_control(page, "map", at="navigate"), touch=True)
+        press_visible(page, row, touch=True)
     dialog = page.locator(".lf-page-map-dialog")
     expect(dialog).to_be_visible()
     assert page.evaluate("window.said") == (

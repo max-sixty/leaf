@@ -133,15 +133,8 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import {
-  Component,
-  Effect,
-  Equivalence,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
@@ -214,8 +207,8 @@ function messageChange(prior                            , message               
 // each message's words (`messageChange`), each reaction put on a reply or taken off it,
 // each summary that comes or goes, and the thread's settlement.
 // `changed` the keys of the messages the news changes in place, every one where the
-// settlement changes, which moves the thread's controls into or out of its head row and
-// draws or folds its reaction strips; `folds` the keys of the messages a summary that
+// settlement changes, which moves the thread's controls into or out of its head row;
+// `folds` the keys of the messages a summary that
 // comes or goes covers, and the ids of those that go, whose checkpoints a summary's
 // change redraws from their tops. A step a new message ends, as the agent's answer
 // ends the step before it, is that message's news, so the notice does not count it;
@@ -258,16 +251,18 @@ export function threadChange(was               , now               ) {
       if (message.author === "agent") news.replies += 1;
       else news.messages += 1;
       news.appended = true;
-    } else if (change === "grew" || change === "rewritten") {
-      news[change === "grew" ? "replies" : "edits"] += 1;
-      changed.add(message.key);
-    } else if (settled) changed.add(message.key);
-    else if (message.reactions && prior?.reactions) {
-      const turned = inForceEmoji(prior.reactions).symmetricDifference(
-        inForceEmoji(message.reactions),
-      );
-      news.reactions += turned.size;
-      if (turned.size) changed.add(message.key);
+    } else {
+      if (change === "grew" || change === "rewritten") {
+        news[change === "grew" ? "replies" : "edits"] += 1;
+        changed.add(message.key);
+      } else if (settled) changed.add(message.key);
+      if (message.reactions && prior?.reactions) {
+        const turned = inForceEmoji(prior.reactions).symmetricDifference(
+          inForceEmoji(message.reactions),
+        );
+        news.reactions += turned.size;
+        if (turned.size) changed.add(message.key);
+      }
     }
   }
   const summaries = (reading               ) => {
@@ -462,8 +457,8 @@ const said = (news                      ) => {
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
  *  one whose words reflow with its row. It is an inline press that
- *  announces news waiting (`data-lf-news`, controls.css), in the accent the unread dot
- *  wears. It says one count of all
+ *  announces news waiting (`data-lf-news`, controls.css), in the accent ink.
+ *  It says one count of all
  *  that waits, "2 new", in every placement, which is its accessible name too, so a
  *  voice user saying the words they see reaches it; its preview says each fact, "1 new
  *  reply · 1 new message", and a screen reader hears that as its description while it
@@ -507,9 +502,7 @@ const PressNews = Mount.make(
   "NewsNotice.press",
   {
     args: {
-      open: Schema.declare(isOpen).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      open: strictRef(isOpen),
     },
     beforeCommit: true,
   },

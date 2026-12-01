@@ -2518,16 +2518,14 @@ def test_a_send_keeps_the_edge_its_card_holds(browser, serve, size, how):
     ],
     ids=["desktop", "tablet"],
 )
-def test_a_thread_card_reply_stays_in_the_visible_viewport(browser, serve, window):
-    """Zooming in, like a phone's software keyboard, shrinks the visible viewport without
-    resizing the window, and a card whose reply the user is writing stands inside what
-    is left, clear of the floating panel. The zoom stands in for the keyboard, which no
-    emulation raises; the card starts low in the window, where the shrunk viewport no
-    longer reaches."""
+def test_pinch_zoom_leaves_an_open_thread_card_in_place(browser, serve, window):
+    """Pinch-zooming magnifies part of the layout viewport without moving fixed chrome or
+    margin rows, so an open thread card stays where the page placed it instead of jumping
+    into and filling the zoomed viewport as the user zooms or pans."""
     filler = "".join(f"<p>Filler paragraph {i}.</p>" for i in range(14))
     after = "".join(f"<p>After {i}.</p>" for i in range(30))
     source = leaf_page(
-        "card in a shrunk viewport",
+        "card under pinch zoom",
         f'<h1 id="t">Card</h1>{filler}<p id="low">The paragraph a thread is on.</p>'
         f"{after}",
     )
@@ -2546,43 +2544,36 @@ def test_a_thread_card_reply_stays_in_the_visible_viewport(browser, serve, windo
     text_field(card, name="Reply", exact=True).click()
     expect(card.locator("leaf-text")).to_be_focused()
 
-    def stands_in_the_visible_viewport():
+    def card_state():
         rendered(page)
-        room = page.evaluate("""() => {
-          const panel = document.querySelector('.lf-floating-panel').getBoundingClientRect();
-          const v = visualViewport;
+        return page.evaluate("""() => {
           const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
-          const across = panel.left < card.right && card.left < panel.right;
           return {
-            card: card.toJSON(),
-            top: v.offsetTop,
-            bottom: Math.min(v.offsetTop + v.height, across ? panel.top : Infinity),
-            left: v.offsetLeft,
-            right: v.offsetLeft + v.width,
-            scrolled: [scrollY, v.offsetTop],
+            card: {
+              left: card.left,
+              top: card.top,
+              width: card.width,
+              height: card.height,
+            },
+            scrolled: [scrollY, visualViewport.offsetTop],
           };
         }""")
-        shown = room["card"]
-        assert shown["top"] >= room["top"], room
-        assert shown["bottom"] <= room["bottom"], room
-        assert shown["left"] >= room["left"], room
-        assert shown["right"] <= room["right"], room
-        return room
 
+    before = card_state()
     context.new_cdp_session(page).send(
         "Emulation.setPageScaleFactor", {"pageScaleFactor": 1.6}
     )
     page.wait_for_function("Math.abs(visualViewport.scale - 1.6) < 0.01")
-    before = stands_in_the_visible_viewport()
-    # A wheel over the page moves the visible viewport inside the window, which scrolls
-    # nothing the document hears. Chromium pans it by the wheel's delta, unscaled; a
-    # longer pan than this one moves the card, whose placement then makes its room by
-    # scrolling the document (comment-placement.js, `makeRoom`).
+    pinched = card_state()
+    assert pinched["card"] == before["card"], (before, pinched)
+
+    # Panning the zoomed visual viewport leaves both the document scroll and the card still.
     page.mouse.move(4, 150)
     page.mouse.wheel(0, 75)
     page.wait_for_function("visualViewport.offsetTop > 0")
-    after = stands_in_the_visible_viewport()
-    assert after["scrolled"][0] == before["scrolled"][0], (before, after)
+    panned = card_state()
+    assert panned["scrolled"][0] == before["scrolled"][0], (before, panned)
+    assert panned["card"] == before["card"], (before, panned)
 
 
 def test_resizing_a_focused_editor_keeps_the_pane_the_reader_scrolled_away(

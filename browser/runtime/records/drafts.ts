@@ -124,6 +124,7 @@ import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { focusDestination, readCaret, focused } from "../dom/focus.js";
 import { readAttachedMedia, writeAttachedMedia } from "./media.js";
+import { readNavigationKind } from "./document-arrival.js";
 import { nameIn, namedIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -573,12 +574,7 @@ addEventListener("pagehide", () => {
 function takeWaitingDrafts() {
   const left = tabStore.get(WAITING_DRAFTS);
   tabStore.set(WAITING_DRAFTS, null);
-  const reloaded =
-    (
-      performance.getEntriesByType("navigation")[0] as
-        | PerformanceNavigationTiming
-        | undefined
-    )?.type === "reload";
+  const reloaded = readNavigationKind() === "reload";
   if (!left || !reloaded) return;
   try {
     for (const [ctx, { attempts, copy }] of JSON.parse(left) as [

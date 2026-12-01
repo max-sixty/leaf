@@ -161,22 +161,23 @@ const standing = (block         , copy                     ) => {
     : copy?.previousSibling === block && copy.hasAttribute("data-lf-bar");
 };
 // A tap that stands the user on the block shows its toolbar under the finger; only a
-// press that began on the toolbar presses one of its marks, as with a lone Copy.
-const guardedBars = new WeakSet();
-function guardBar(bar             ) {
-  if (guardedBars.has(bar)) return;
-  guardedBars.add(bar);
-  bar.addEventListener(
-    "click",
-    (event) => {
-      if (pressedElsewhere(event, bar)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    },
-    { capture: true },
-  );
-}
+// press that began on the toolbar presses one of its marks, as with a lone Copy. The
+// guard hears the click on the document, ahead of every handler of a mark: a mark a
+// widget's view draws hears its own press, and Effect UI hears clicks on the root
+// element.
+const guardedBars = new WeakSet             ();
+document.addEventListener(
+  "click",
+  (event) => {
+    const bar = event.composedPath().find((node) => guardedBars.has(node));
+    if (bar instanceof Element && pressedElsewhere(event, bar)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  },
+  { capture: true },
+);
+const guardBar = (bar             ) => guardedBars.add(bar);
 function prepareDeclaredBlocks(blocks           ) {
   const prepared = blocks
     .filter((block) => !standing(block, controls.get(block)))

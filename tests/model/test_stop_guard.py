@@ -46,6 +46,7 @@ from interact_support import (
     receive_through,
     record_claim,
     response_reference,
+    served_thread,
     spawn_probe,
     stamp,
     state_json,
@@ -717,10 +718,12 @@ cli_model.cli()
     assert declared(page_dir)["state"] == "waiting"
 
 
-def test_a_reaction_lets_the_turn_end_unanswered(claimed, printing, capsys):
-    """A 👍 the user puts on the agent's answer reaches the agent but owes no answer,
-    so once delivered it lets the turn end with no reply, where words under the answer
-    would hold it."""
+def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
+    claimed, printing, capsys
+):
+    """A 👍 the user puts on the agent's answer is tracked like any other turn, so Stop
+    holds the turn until settled; `--no-reply` settles it without adding a visible
+    message or unread state."""
     session_model.cmd_waiting(claimed)
     session = service_model.page_claim(claimed)
     assert session is not None
@@ -738,14 +741,29 @@ def test_a_reaction_lets_the_turn_end_unanswered(claimed, printing, capsys):
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
 
-    append_carried_log_record(
+    nod = append_carried_log_record(
         claimed,
         {"kind": "reply", "author": "user", "parent": answer["id"], "emoji": "👍"},
     )
     sessions_model.prompt_turn("s1")
     receive_through(claimed, last_deliverable_seq(claimed))
     hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
+    assert "1 acknowledged user update with no answer" in capsys.readouterr().out
+
+    # Settle quietly via CLI --no-reply using the delivered ref.
+    [owed] = owed_answers(claimed)
+    ref = owed["answer"]["ref"]
+    settled = CliRunner().invoke(cli_model.cli, ["thread", "reply", ref, "--no-reply"])
+    assert settled.exit_code == 0, settled.output
+    record = json.loads(settled.output)
+    assert record["no_reply"] is True and record["responds"] == nod["id"]
+
+    # Stop now lets the turn end; no visible message or unread was added.
+    hooks_model.cmd_hook("claude-code", {"hook_event_name": "Stop", "session_id": "s1"})
     assert capsys.readouterr().out == ""
+    [thread] = served_thread(page_state(claimed)["browser"])["threads"]
+    assert all(msg["id"] != record["id"] for msg in thread["msgs"])
+    assert thread["unread"] == {}
 
 
 def _stop(capsys):

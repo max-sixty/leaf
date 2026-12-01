@@ -148,13 +148,12 @@ const ThreadRowView = (
     )
     .on("click", ThreadsListMessage.PressedThread({ key }))
     .children(
-      h.span
-        .class("lf-row-lead")
-        .children(
-          h.span
-            .class("lf-fp-news-mark lf-unread-dot")
-            .children(unread ? h.span.class("lf-quiet").children("New") : null),
-        ),
+      h.span.class("lf-row-lead").children(
+        h.span
+          .class("lf-fp-news-mark lf-unread-dot")
+          .attr("data-lf-turn", userTurn ? "user" : undefined)
+          .children(unread ? h.span.class("lf-quiet").children("New") : null),
+      ),
       h.span
         .class("lf-fp-label lf-row-main")
         .children(...threadHeadingNodes(h, { pending, name, titled: false })),

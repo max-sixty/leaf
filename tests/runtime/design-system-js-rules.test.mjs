@@ -7,6 +7,7 @@ import {
   controlsByRoleRule,
   kernelSelectorBoundariesJsRule,
   layoutStyleIsolationJsRule,
+  motionPlaysRule,
   pressRoleRule,
 } from "../../.config/eslint-js-rules.mjs";
 import { ruleReports } from "./lint-rule.mjs";
@@ -18,7 +19,6 @@ const pkgFile = file("packages/example/widgets/lf-example.js");
 test("press-role admits dressed presses and refuses undressed templates, DOM buttons, copy controls and Effect UI views", () => {
   const dressed = `
     { class M { #copyControl() { return copyControl("lf-x", { role: "symbol" }); } go() { this.#copyControl(); } } }
-    { html\`<button \${offeredAction("word", "lf-x")}>\`; }
     { offerActionElement(document.createElement("button"), "symbol"); }
     { copyControl("lf-x", { role: "symbol" }); }
     { copyControl("lf-x", { trigger: true }); }
@@ -119,6 +119,43 @@ test("layout-style-isolation refuses Layout and density classes outside their ow
         filename: runtimeFile,
       },
     ).length,
+    1,
+  );
+});
+
+test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gates through motionPlays()", () => {
+  assert.deepEqual(
+    ruleReports(motionPlaysRule, "function f() { if (!motionPlays()) return; }", {
+      filename: runtimeFile,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    ruleReports(
+      motionPlaysRule,
+      'const p = matchMedia("(prefers-reduced-motion: reduce)"); const r = reducedMotion();',
+      { filename: file("browser/runtime/dom/motion.js") },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    ruleReports(motionPlaysRule, "const state = { reduced_motion: reducedMotion() };", {
+      filename: file("browser/runtime/panel/user-view.js"),
+    }),
+    [],
+  );
+  assert.equal(
+    ruleReports(
+      motionPlaysRule,
+      'matchMedia("(prefers-reduced-motion: reduce)").matches;',
+      { filename: runtimeFile },
+    ).length,
+    1,
+  );
+  assert.equal(
+    ruleReports(motionPlaysRule, "function f() { if (reducedMotion()) return; }", {
+      filename: runtimeFile,
+    }).length,
     1,
   );
 });

@@ -407,13 +407,13 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         field = page.locator(".lf-fp-field leaf-text").first
         field.click()
     if case == "panel-more-room":
-        write(field, "Line 1\nLine 2\nLine 3\nLine 4")
-        page.locator(".lf-fp-expand").click()
+        page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
         at_rest(page, composer)
         field.click()
-        page.keyboard.press("ControlOrMeta+a")
-        page.keyboard.type("Short reply from More room.")
+        # A tall composer collapsing to one line while sending a one-line trimmed reply
+        # lowers the panel top without slicing the top turn under the header.
+        write(field, "Short reply from expanded view.\n\n\n\n\n\n")
     else:
         write(field, "First reply line.\nSecond reply line.\nThird reply line.")
     at_rest(page, composer)
@@ -464,6 +464,71 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
             and cut["firstMsgTop"] < cut["viewTop"] - SLACK
         ]
         assert not sliced, f"first message sliced above view top: {sliced[:5]}"
+        # Collapsing the expanded thread back to rest width while holding a wrapped
+        # draft pushes the transcript upward (both edges rising) while narrowing it:
+        # the scroller carries both its inline start edge and vertical shift so the
+        # top turn is never sliced and never drifts sideways from the outline.
+        field.click()
+        write(
+            field,
+            "A wrapped draft long enough to take an extra line once the panel narrows back to rest width.",
+        )
+        at_rest(page, composer)
+        page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
+        page.wait_for_function(frames_past, arg=2)
+        collapse_mark = page.evaluate("() => lfMotionFrames.inputs()")
+        page.locator(".lf-fp-head-expand").click()
+        page.locator(".lf-floating-panel:not([data-lf-expanded])").wait_for()
+        at_rest(page, composer)
+        page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
+        collapse_frames = page.evaluate("() => lfMotionFrames.end()")
+        collapse_before = [f for f in collapse_frames if f["inputs"] <= collapse_mark]
+        collapse_after = [f for f in collapse_frames if f["inputs"] > collapse_mark]
+        assert collapse_before and collapse_after
+        assert not jerks(collapse_frames, [collapse_mark])
+        stood_left = collapse_before[-1]["parts"]["outline left"]
+        last_left = collapse_after[-1]["parts"]["outline left"]
+        assert last_left > stood_left + 5, (
+            f"collapsing expanded thread did not narrow the panel: {stood_left} -> {last_left}"
+        )
+        collapse_stood_top = collapse_before[-1]["parts"]["outline top"]
+        collapse_last_top = collapse_after[-1]["parts"]["outline top"]
+        assert collapse_last_top < collapse_stood_top - 5, (
+            f"collapsing with wrapped draft did not raise the panel top: {collapse_stood_top} -> {collapse_last_top}"
+        )
+        collapse_sliced = [
+            (idx, scroller, cut["firstMsgTop"], cut["viewTop"])
+            for idx, frame in enumerate(collapse_after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgTop"] is not None
+            and cut["firstMsgTop"] < cut["viewTop"] - SLACK
+        ]
+        assert not collapse_sliced, (
+            f"first message sliced above view top during collapse: {collapse_sliced[:5]}"
+        )
+        rest_offset = next(
+            cut["firstMsgLeft"] - collapse_after[-1]["parts"]["outline left"]
+            for cut in collapse_after[-1]["cuts"].values()
+            if cut["firstMsgLeft"] is not None
+        )
+        drifted_x = [
+            (
+                idx,
+                scroller,
+                round(cut["firstMsgLeft"] - frame["parts"]["outline left"], 1),
+                round(rest_offset, 1),
+            )
+            for idx, frame in enumerate(collapse_after)
+            for scroller, cut in frame["cuts"].items()
+            if cut["firstMsgLeft"] is not None
+            and abs(
+                (cut["firstMsgLeft"] - frame["parts"]["outline left"]) - rest_offset
+            )
+            > SLACK
+        ]
+        assert not drifted_x, (
+            f"first message drifted sideways from outline during collapse: {drifted_x[:5]}"
+        )
     if case == "panel-capped" and engine == "firefox_browser" and page.lf_errors:
         # Gecko flags the view's send ride as scroll-linked when the capped scroller
         # scrolls to the new turn in the same frame. The frame checks above verify the

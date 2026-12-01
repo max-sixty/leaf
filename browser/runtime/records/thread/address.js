@@ -44,7 +44,7 @@
    focus, and where it names one of the thread's replies, lands on that reply rather
    than where opening the thread lands. Where the browser restored the page's place,
    as on a reload, the arrival is a return, which moves the page no further than the
-   browser put it, as a fragment's return doesn't (features/version.js, `aimArrival`):
+   browser put it, as a fragment's return doesn't (records/document-arrival.js):
    the thread opens where the page stands, with the user in it, so the next `t` goes
    on from it. Where the URL also names an
    element, which places the page, the thread opens beside it without focus. So a widget
@@ -62,20 +62,20 @@
 import { effect, untracked } from "/vendor/signals-core.js";
 import { replaceEntry } from "../history.js";
 import { raiseError } from "../../transport/errors.js";
-import { fragmentTarget } from "../../readings/anchor-resolution.js";
 import { threadNamed } from "./state.js";
 
 
 
 
+
 // The query parameter that names the thread an entry shows.
-const PARAMETER = "thread";
+export const THREAD_PARAM = "thread";
 
 // The link to the message `id` (the header): this page's address naming it, without
 // a fragment.
 export function messageLink(id        ) {
   const url = new URL(location.href);
-  url.searchParams.set(PARAMETER, id);
+  url.searchParams.set(THREAD_PARAM, id);
   url.hash = "";
   return url.href;
 }
@@ -97,7 +97,7 @@ export function createThreadAddress({
  ) {
   // The thread an entry's URL names, by its id, or null.
   const named = (url     ) => {
-    const name = url.searchParams.get(PARAMETER);
+    const name = url.searchParams.get(THREAD_PARAM);
     return name ? (threadNamed(name)?.id ?? name) : null;
   };
 
@@ -107,8 +107,8 @@ export function createThreadAddress({
     const open = untracked(shown)?.id ?? null;
     if (named(url) === open) return url;
     const renamed = new URL(url);
-    if (open) renamed.searchParams.set(PARAMETER, open);
-    else renamed.searchParams.delete(PARAMETER);
+    if (open) renamed.searchParams.set(THREAD_PARAM, open);
+    else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
   }
   // Each change of the thread that stands open renames the entry the user is on.
@@ -158,14 +158,14 @@ export function createThreadAddress({
     };
   };
 
-  // The arrival's route to the thread `url` names, under the arrival's intent
-  // (records/history.js, `beginRestoration`), or null where it names none. `restored` is an
-  // arrival whose place the browser restored, a reload's or a traversal's into the
-  // document.
-  function arrive(url     , intent            , { restored }                       ) {
-    const id = url.searchParams.get(PARAMETER);
-    if (!id) return null;
-    const beside = !restored && Boolean(fragmentTarget(url.hash));
+  // The arrival's route to the thread `plan` names, under the arrival's intent
+  // (records/history.js, `beginRestoration`), or null where document-arrival precedence
+  // assigns no thread arrival (records/document-arrival.js).
+  function arrive(intent            , plan               ) {
+    if (plan.kind === "none") return null;
+    const { id } = plan;
+    const restored = plan.kind === "restored";
+    const beside = plan.kind === "fresh" && plan.besideFragment;
     return async () => {
       if (!intent()) return null;
       const thread = threadNamed(id);

@@ -828,73 +828,14 @@
     max-inline-size: none;
     --lf-aside: calc(var(--lf-sidebar) - var(--lf-sp-4));
   }
-  /* A sidebar whose one aside comes before the body, on a screen where a fine pointer
-   * can reach into the aside, lets a track narrower than 128px lay what its
-   * element reveals over the body, as the contents map lays its
-   * labels from its spine (toc.css). What the element reveals spreads from the track
-   * toward the inline end, into the room before a column body's prose and, on a
-   * narrower window, over the body. The narrow track paints over the body, and the body
-   * is one stacking context, so nothing it holds paints over what the element reveals,
-   * whatever its z-index. A wider track takes no z-index, so a box the body fixes over
-   * it, such as a bar across the window's foot, stays on top. The narrow track doesn't
-   * clip, and so doesn't scroll: it suits an element that fits its height, as the map
-   * fills it (toc.css). It sticks as every track does (below), and wrapped above the
-   * body it keeps its place in flow. Every other track keeps clipping: one in an aside
-   * after the body, since what it revealed would spread past the window's edge; every
-   * track under touch, where nothing reaches in by pointing; and paper, where nothing
-   * reaches in at all. The width is in pixels, as the sidebar's own widths are, so the
-   * 240px sidebar a page leaves alone stays a scrolling track whatever the reader's
-   * text size. Rejected: 8rem, under which a 32px root font lifted that sidebar's track
-   * so it no longer scrolled.
-   * Rejected, by the user: fixing the narrow track in the window where the sidebar was
-   * the page's `main` with no header or footer, so the map held still through the
-   * rubber band past the page's ends, which moves a stuck sticky box with the page in
-   * Firefox and Chrome (notes/browser-support.md). It took four rules reading the
-   * page's header and footer, and held only the spine of a page that narrowed its own
-   * sidebar. Fixing the open outline as well stood it 40px above the page's first line
-   * as the page opened.
-   * The Layout narrows no sidebar itself: the aside is a size container and takes no
-   * width from its content, so a page that wants the map's spine narrows its own
-   * sidebar with `--lf-aside`, under a mouse, where a pointer rests on the spine
-   * (page-layout.md, "A sidebar page"). A sidebar the page leaves alone keeps a
-   * column's room, where the map stands open as an outline. Rejected, by the user: a
-   * `spine` declaration from which this rule narrowed a document's sidebar whose track
-   * held only such an element, which put a declaration key, the mark it painted and two
-   * theme names in the package interface for one widget's look. Rejected: narrowing
-   * every document sidebar. It broke a paragraph in one into a few letters a line, and
-   * the render check passed it. */
-  @media screen and (hover: hover) and (pointer: fine) {
-    .layout-sidebar:has(> aside:only-of-type ~ :not(header, footer)) {
-      & > aside > .layout-track {
-        @container (width < 128px) {
-          overflow: visible;
-          z-index: 1;
-        }
-      }
-    }
-    .layout-sidebar > aside ~ :not(header, footer) {
-      isolation: isolate;
-    }
-    /* A narrow track that doesn't stick is positioned, so its z-index holds. Where the
-     * track sticks, the sticking rule below, later in the same layer, sets its
-     * position instead. */
-    :where(.layout-sidebar > aside) > .layout-track {
-      @container (width < 128px) {
-        position: relative;
-      }
-    }
-  }
   /* The body's prose stands where a column page's would, centred in the Layout, and
    * moves toward the end only as far as a sidebar before it needs, so a page's prose
-   * stands in one place whether or not it has a contents map. Its padding on each side
+   * stands in one place whether or not it has a sidebar. Its padding on each side
    * holds the rest of the body's width, the room a breakout grows into. The body is the
    * whole flex item rather than a centred box, so its room is a length. The body's width
    * is what the flex row leaves it: the sidebar's, less the aside and the gap while the
    * aside stands beside it (the Layout's `--lf-aside` is a length here), and the whole of
-   * it once the aside wraps. Rejected: the prose at the body's start edge. Beside an
-   * outline column that reads as a route and its document, but with the contents map
-   * resting as a 56px spine it leaves the prose against the window's edge, half the
-   * window empty past it and the panel centred off it. */
+   * it once the aside wraps. */
   .layout-sidebar > .layout-column {
     flex: 1000000 1 var(--lf-col);
     min-inline-size: min(100%, var(--lf-col));

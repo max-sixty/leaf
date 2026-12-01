@@ -1,7 +1,7 @@
 /* Pure thread structure and turn-taking projected by the server.
 
-   A reaction is a message whose content is an emoji; the user's reaches the agent but
-   owes it no answer (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
+   A reaction is a message whose content is an emoji; the user's reaches the agent as
+   words do and can be settled quietly with `--no-reply` (events.md, "Reactions"). Every drawing of a thread, a card or the message parts a
    presentation names (records/thread/primary-reader.js), shows its turns: each message
    but the user's reactions on the agent's messages, which stand as chips in the strip
    of the message they are on. So a thread a reaction opened opens on its emoji, and an
@@ -670,7 +670,7 @@ const threadRecord = keptEach(
     );
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
-    const reacts = ready && emoji.length > 0 && !thread.resolved;
+    const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
       msgs.filter((message) => chip(message, thread)),

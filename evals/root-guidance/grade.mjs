@@ -25,6 +25,10 @@ export default async function grade(output, context) {
     ],
   });
   const reason = verdict.text.trim();
-  const pass = reason.toUpperCase().startsWith("PASS");
+  // The judge sometimes wraps its verdict in Markdown, as `**PASS**`.
+  const pass = reason
+    .replace(/^[^A-Za-z]+/, "")
+    .toUpperCase()
+    .startsWith("PASS");
   return { pass, score: pass ? 1 : 0, reason, metadata: { cost: verdict.cost } };
 }

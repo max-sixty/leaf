@@ -2507,7 +2507,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
 
     The widget is a wrapper round authored content: its declaration
     (`element_declaration`), a framed block in the theme and, for an upgraded widget,
-    a `LeafElement` module that draws nothing of its own. A test specializes the
+    a plain custom-element module that draws nothing of its own. A test specializes the
     declaration in `registry.json` and rewrites the module where its subject needs
     behavior of its own."""
     created = CliRunner().invoke(cli_model.cli, ["package", "init", str(package)])
@@ -2532,10 +2532,19 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { LeafElement } from "/runtime/lib/leaf-element.js";\n\n'
+            'import { once } from "/runtime/lib/once.js";\n'
+            'import { CONNECT } from "/runtime/lib/widget-events.js";\n\n'
             "customElements.define(\n"
             f'  "{tag}",\n'
-            "  class extends LeafElement {},\n"
+            "  class extends HTMLElement {\n"
+            "    connectedCallback() {\n"
+            "      if (once(this)) this.setup();\n"
+            "      this.dispatchEvent(\n"
+            "        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),\n"
+            "      );\n"
+            "    }\n"
+            "    setup() {}\n"
+            "  },\n"
             ");\n"
         )
     return declaration

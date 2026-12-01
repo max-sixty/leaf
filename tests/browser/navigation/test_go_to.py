@@ -29,7 +29,6 @@ from render_harness import (
     resized,
     scroll_settled,
     shown,
-    spine_sidebar,
     tab_onto,
     told,
 )
@@ -166,16 +165,15 @@ def test_generated_hints_include_links_revealed_by_a_page_widget(browser, serve)
             leaf_page(
                 "generated page links",
                 """
-<aside><div class="layout-track"><lf-toc id="contents"></lf-toc></div></aside>
-<div class="layout-column"><h1>Migration plan</h1>
+<h1>Migration plan</h1>
+<lf-toc id="contents"></lf-toc>
 <section><h2>Prepare</h2><p>Take a snapshot.</p></section>
 <div style="height: 700px"></div>
 <section><h2 id="move">Move</h2><p>Shift one cohort at a time.</p></section>
 <div style="height: 700px"></div>
-<section><h2 id="verify">Verify</h2><p>Compare the totals.</p></section></div>
+<section><h2 id="verify">Verify</h2><p>Compare the totals.</p></section>
 """,
-                head=spine_sidebar(),
-                layout="sidebar",
+                layout="column",
             )
         ),
     )

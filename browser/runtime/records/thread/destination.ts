@@ -30,11 +30,11 @@
    nothing else will show the thread, so the floating panel takes any thread then; a
    second refusal leaves the thread unopened. These are the placements Leaf forces,
    whatever the user chose: a resolved thread, which no card draws; one whose passage
-   the page doesn't draw; and every thread about a passage on a window with no room for
-   the rail, where no margin card stands (margin-projection.js, the user's choice). A
+   the page doesn't draw; and every thread about a passage on a phone-width window,
+   where no margin card stands (margin-projection.js, the user's choice). A
    thread about the whole page always opens in the panel, which never declines one. The
    primary holds a forced thread only until
-   the page can draw it again, as when a wider window brings the rail, or shows the
+   the page can draw it again, as when a wider window holds cards, or shows the
    passage a narrow one hid: once a thread pass has drawn every surface, it goes back to
    the page, and the user in it goes with it, a reply they are writing carried with its
    caret and undo history (`returnToPage`), though only under the cards choice, since
@@ -187,7 +187,7 @@ type PrimaryRequest = {
 export type OpenPrimary = (
   key: string,
   request: PrimaryRequest,
-) => boolean | void | PromiseLike<boolean | void>;
+) => boolean | void | PromiseLike<void>;
 type Presentation = {
   owner: Element;
   open: OpenPrimary;
@@ -438,11 +438,10 @@ export function createThreadDestinations({
         .destination(thread.key, { part: "thread" })
         ?.checkVisibility();
       const result = selected.open(thread.key, request);
-      // A reader that declines at once is answered at once, leaving `lastResort` and any
-      // standing primary view unchanged, so the page's drawing opens in the gesture's own
-      // task (`onPage`), and a fallback to `last` transitions directly.
+      // Decline is synchronous, leaving `lastResort` and any standing primary view
+      // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
+      // and a fallback to `last` transitions directly.
       if (result === false && !drawn) return mayPresent() ? DECLINED : null;
-      const wasLastResort = lastResort.has(thread.key);
       if (resort) lastResort.add(thread.key);
       else if (!holds) lastResort.delete(thread.key);
       // The reader shows the thread, so the card standing beside another thread's
@@ -462,17 +461,13 @@ export function createThreadDestinations({
         partUndrawn()
       )
         void revealThread(id, intent);
-      return taken(result);
+      const ready =
+        result && typeof result === "object" && "then" in result ? result : null;
+      return taken(ready);
       // The reader takes the thread: its layout, then its drawing of it.
-      async function taken(result: ReturnType<OpenPrimary>) {
-        const selectedLayout =
-          result instanceof Promise ? await whileCurrent(result) : result;
+      async function taken(ready: PromiseLike<void> | null) {
+        if (ready) await whileCurrent(ready);
         if (!mayPresent()) return null;
-        if (selectedLayout === false && !drawn) {
-          if (wasLastResort) lastResort.add(thread.key);
-          else lastResort.delete(thread.key);
-          return DECLINED;
-        }
         await whileCurrent(selected.reader.update());
         if (!mayPresent()) return null;
         const destination = selected.reader.destination(thread.key, request);
@@ -659,8 +654,8 @@ export function createThreadDestinations({
     // A route to the page alone (`reader: "page"`), as Show on page and `returnToPage`
     // are, draws the thread on the page first and notifies the primary with
     // `request.page` once the page shows it, handing on the reply being written there.
-    // Where the page shows the thread's place but draws no view of it, as a window with
-    // no room for the rail does (margin-projection.js), a route that travels brings that
+    // Where the page shows the thread's place but draws no view of it, as a phone-width
+    // window does (margin-projection.js), a route that travels brings that
     // place into view and lands on the margin control standing for the thread, whose
     // focus traces the place (`refreshHighlight`) after a pointer's press as after a
     // key's, and from which a tap or Enter opens the thread again; with no margin, on the

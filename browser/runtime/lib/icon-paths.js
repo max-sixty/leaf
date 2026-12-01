@@ -1,9 +1,9 @@
 /* Compiled from icon-paths.ts by build/typescript.mjs; edit that file. */ /* Leaf's icons: one table of 16px strokes (`ICONS`, keyed by icon name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and a plain DOM drawing of one. It imports nothing, so a pure model
-   such as the margin's names a symbol without loading Lit; icons.js adds their Lit
-   templates. A press that shows a symbol names its action rather than an icon
-   (`offerAction` and `nameAction`, controls.js), so each action looks the same
+   such as the margin's names a symbol without pulling in a renderer. A press that shows
+   a symbol names its action rather than an icon (`offerAction` and `nameAction`,
+   controls.js), so each action looks the same
    wherever it is offered; an icon an action doesn't name marks what something is or
    holds, such as a kind or a state. */
 

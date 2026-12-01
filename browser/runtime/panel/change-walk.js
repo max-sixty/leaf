@@ -39,14 +39,14 @@ import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   currentLocationOrigin,
   stepFrom,
-  walkOrigin,
+  stepWalk,
 } from "../records/current-target.js";
 import { focusDestination } from "../dom/focus.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { scrollBehavior } from "../dom/motion.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { announce, notice } from "../transport/notifications.js";
-import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import { notice } from "../transport/notifications.js";
+import { listWalkPosition } from "../records/walk-position.js";
 
 /** @typedef {import("../features/version.js").Change} Change */
 // Where a change stands in the page's order.
@@ -69,30 +69,50 @@ const currentChange = (list, origin = currentLocationOrigin()) =>
 // "Change 1 of 5 since v2". The changes are the comparison's (`about`), which the
 // panel's field says while it stands, "5 changes since v2" (floating-panel.js,
 // `standing`), so the field says the walk's place alone, "1 of 5".
+const changeQualifier = () => {
+  const base = comparisonBase();
+  return base ? `since ${base.name}` : "";
+};
 const position = () => {
   const list = comparisonChanges();
-  const base = comparisonBase();
   return listWalkPosition(list, currentChange(list), {
     identity: landing,
-    qualifier: base ? `since ${base.name}` : "",
+    qualifier: changeQualifier(),
   });
 };
+
+const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
 
 /** @param {import("../dom/keyboard/bindings.js").Step} dir */
 function step(dir) {
   const list = comparisonChanges();
-  const origin = walkOrigin();
-  const current = currentChange(list, origin);
-  const change = current
-    ? cycledRow(list, current, dir)
-    : stepFrom(list, origin, dir, start);
-  if (!change) return;
-  // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
-  if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
-    scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
-  focusDestination(landing(change), "move");
-  const said = beginWalk("change", "Change", position, { about: "comparison" });
-  if (said) announce(said);
+  void stepWalk({
+    walk: "change",
+    keys: CHANGE_WALK_KEYS,
+    dir,
+    stops: list,
+    identity: landing,
+    resolveSettled: (origin) => {
+      const current = currentChange(list, origin);
+      const next = current
+        ? cycledRow(list, current, dir)
+        : stepFrom(list, origin, dir, start);
+      return { current, next };
+    },
+    arrive: (change) => {
+      // A gap's stand-in brings the gap into view as it takes focus (features/margin-bars.js).
+      if (change.blocks.length && !alreadyShown(change.at, { block: "start" }))
+        scrollIntoView(change.at, { behavior: scrollBehavior(), block: "start" });
+      focusDestination(landing(change), "move");
+      return true;
+    },
+    position: {
+      noun: "Change",
+      read: position,
+      about: "comparison",
+      qualifier: changeQualifier(),
+    },
+  });
 }
 
 export function createChangeWalk() {
@@ -105,7 +125,7 @@ export function createChangeWalk() {
         id: "change.walk",
         ready: () => selectedBase() === comparisonBase(),
         touch: false,
-        keys: ["h", "Shift+h"],
+        keys: CHANGE_WALK_KEYS,
         routes: [
           { id: "change.next", binding: "h", title: "Next change" },
           { id: "change.previous", binding: "Shift+h", title: "Previous change" },

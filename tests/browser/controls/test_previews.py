@@ -165,11 +165,13 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
 
 # A widget's worded control that `f` presses, as its command row names it (`lfCommands`,
 # `control`).
-KEYED = """import { nothing } from "/vendor/lit.js";
-import { LeafElement } from "/runtime/lib/leaf-element.js";
+KEYED = """import { once } from "/runtime/lib/once.js";
+import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
 import { offerAction } from "/runtime/lib/controls.js";
-customElements.define("lf-keyed", class extends LeafElement {
-  setup() {
+customElements.define("lf-keyed", class extends HTMLElement {
+  connectedCallback() {
+    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
+    if (!once(this)) return;
     const feedback = offerAction("word", "keyed-feedback", "Add feedback");
     this.append(feedback);
     this.lfCommands = {
@@ -177,10 +179,7 @@ customElements.define("lf-keyed", class extends LeafElement {
       rows: [{ id: "keyed.feedback", title: "Add feedback", keys: ["f"],
         control: feedback, run: () => {} }],
     };
-    this.dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
-  }
-  render() {
-    return nothing;
+    this.dispatchEvent(new CustomEvent(COMMANDS, { bubbles: true, composed: true }));
   }
 });
 """

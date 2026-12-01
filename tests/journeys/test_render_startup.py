@@ -315,42 +315,58 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     page.evaluate(
         """async () => {
           const {clockValue} = await window.__lfWidgetApi();
-          const {LeafElement} = await window.__lfLibImport('leaf-element.js');
-          const {noChange} = await window.__lfVendorImport('lit.js');
+          const {effect} = await window.__lfVendorImport('signals-core.js');
+          const {failSoft} = await window.__lfLibImport('failure.js');
+          const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.clockVersion = 0;
-          const probes = [];
           for (const stage of ['read', 'paint', 'async']) {
             const tag = `lf-clock-${stage}`;
-            customElements.define(tag, class extends LeafElement {
-              render() {
-                const version = clockValue(() => {
-                  if (stage === 'read' && window.clockVersion)
-                    throw new Error('read broke');
-                  return window.clockVersion;
+            customElements.define(tag, class extends HTMLElement {
+              #stop = null;
+              connectedCallback() {
+                this.#stop = effect(() => {
+                  try {
+                    const version = clockValue(() => {
+                      if (stage === 'read' && window.clockVersion)
+                        throw new Error('read broke');
+                      return window.clockVersion;
+                    });
+                    if (!version) return;
+                    if (stage === 'async') {
+                      const work = Promise.resolve().then(() => {
+                        throw new Error('async broke');
+                      });
+                      this.dispatchEvent(new PendingTaskEvent(
+                        work.then(() => undefined, (error) => failSoft(this, error)),
+                      ));
+                      return;
+                    }
+                    throw new Error('paint broke');
+                  } catch (error) {
+                    failSoft(this, error);
+                  }
                 });
-                this.failing = version && stage === 'async';
-                if (!version || this.failing) return noChange;
-                throw new Error('paint broke');
               }
-              async getUpdateComplete() {
-                const result = await super.getUpdateComplete();
-                if (this.failing) throw new Error('async broke');
-                return result;
+              disconnectedCallback() {
+                this.#stop?.();
+                this.#stop = null;
               }
             });
-            const probe = document.createElement(tag);
-            document.body.append(probe);
-            probes.push(probe);
+            document.body.append(document.createElement(tag));
           }
-          customElements.define('lf-clock-healthy', class extends LeafElement {
-            render() {
-              window.healthyClock = clockValue(() => window.clockVersion);
-              return noChange;
+          customElements.define('lf-clock-healthy', class extends HTMLElement {
+            #stop = null;
+            connectedCallback() {
+              this.#stop = effect(() => {
+                window.healthyClock = clockValue(() => window.clockVersion);
+              });
+            }
+            disconnectedCallback() {
+              this.#stop?.();
+              this.#stop = null;
             }
           });
-          const healthy = document.createElement('lf-clock-healthy');
-          document.body.append(healthy);
-          await Promise.all([...probes, healthy].map(probe => probe.updateComplete));
+          document.body.append(document.createElement('lf-clock-healthy'));
           window.clockVersion = 1;
         }"""
     )

@@ -3,14 +3,13 @@
    sets, and connect with the element's presentation region on each arrival. The
    returned disconnect releases that region's data hold.
    The widget itself reads ordinary properties and reports drawn marks; this owner
-   associates those drawings with the snapshots Leaf supplied, independently of Lit.
+   associates those drawings with the snapshots Leaf supplied.
 
    Bound values. A module reads each input (`inputs`) through the plain property its
    declaration names (`property`): as the input's delivery moves, Leaf sets that
    property on the element to the delivered value, or null while the source has none,
    so the widget reads `this.value` as it would anywhere else a host sets it, and draws
-   again as any element does when a host sets a property: in its setter, or, on Lit,
-   by declaring the property reactive. A widget whose body is data (`content: data`) takes its `<pre>` as its
+   again as any element does when a host sets a property. A widget whose body is data (`content: data`) takes its `<pre>` as its
    `value`, as a `<textarea>`'s text is: where the markup binds the input whose
    property is `value` to no source and no widget's output, Leaf sets `value` to the
    text the page wrote in its `<pre>` once, with its first sets, since the widget draws

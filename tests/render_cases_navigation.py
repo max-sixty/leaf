@@ -962,16 +962,24 @@ DATA_PROJECTION_PAGE = leaf_page(
 )
 
 DATA_PROJECTION_MODULE = """
-import { nothing } from '/vendor/lit.js';
 import { setChildren } from '/runtime/widget-api.js';
-import { LeafElement } from '/runtime/lib/leaf-element.js';
 import { offer } from '/runtime/lib/controls.js';
 import { keeps } from '/runtime/lib/keeps.js';
-customElements.define('lf-feed', class extends LeafElement {
-  static properties = { value: { attribute: false } };
-  render() {
-    this.show(this.value);
-    return nothing;
+import { CONNECT } from '/runtime/lib/widget-events.js';
+customElements.define('lf-feed', class extends HTMLElement {
+  #value = null;
+  get value() {
+    return this.#value;
+  }
+  set value(next) {
+    this.#value = next;
+    if (this.isConnected) this.show(next);
+  }
+  connectedCallback() {
+    const hosted = !this.dispatchEvent(
+      new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+    );
+    if (!hosted) this.show(this.#value);
   }
   show(value) {
     const rows = (value ?? []).map(({key, value: words}, index) => {

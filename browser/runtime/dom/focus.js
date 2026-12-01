@@ -242,16 +242,9 @@ export function focusDestination(
     throw new TypeError(`focusDestination: unknown options ${unexpected.join(", ")}`);
   if (!canPlaceFocus()) return null;
   const element = focusElement(destination);
-  // Firefox otherwise inherits a pointer arrival's invisible focus through a
-  // keyboard route, including a composer return. Ask the platform to show that
-  // destination; pointer routes keep its own visibility heuristic.
-  const options = {
-    preventScroll: true,
-    ...(!pressLed() && { focusVisible: true }),
-  };
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
-    return placeOn(element, options, itself);
+    return placeOn(element, itself);
   });
   if (caret && holdsCaret(element)) element.setSelectionRange(...caret);
   return landed;
@@ -262,15 +255,25 @@ export function focusDestination(
 // draws that takes them: where its content starts, past anything hidden or disabled.
 // With `itself`, the placement goes no further than `node`, for a caller that tries
 // another place where `node` takes no focus.
-function placeOn(node         , options              , itself = false)                 {
+//
+// Whether the node shows its focus follows the input that led here. Left to guess,
+// the platform carries over the visibility of the focus being left, so a keyboard
+// route after a press would land unseen in Firefox, as a composer return does, and a
+// press after a key would land ringed, as on the first reaction of a list a click
+// opens. A field that takes typing shows its focus however the user arrived, as the
+// platform's own rule has it.
+function placeOn(node         , itself = false)                 {
+  const options = {
+    preventScroll: true,
+    focusVisible: !pressLed() || typesText(node),
+  };
   nativeFocusTarget(node).focus(options);
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
   if (landedOn(node)) return node;
   let landed                 = null;
   if (boxless(node) && !itself)
     eachRenderedElement(node, (child) => {
-      if (!landed && placeable(child) && hasNativeFocus(child))
-        landed = placeOn(child, options);
+      if (!landed && placeable(child) && hasNativeFocus(child)) landed = placeOn(child);
     });
   return landed;
 }
@@ -478,6 +481,47 @@ export const focused = (tree              = null) => {
   const at = heldByLabel() ?? standingFor(deepFocus());
   return tree ? hostIn(at, tree) : at;
 };
+
+// Whether keyboard input currently reaches this document: the document holds focus and
+// focus is not inside a child frame, which takes keystrokes of its own. Surfaces that
+// advertise live keys read `documentHoldsKeys` (dom/keyboard/bindings.js,
+// `advertisesKeys`), and owners that clear or repaint key hints on departure subscribe
+// through `onDocumentKeyboardFocus`.
+const readsKeyboardFocus = () =>
+  document.hasFocus() && deepFocus()?.localName !== "iframe";
+const keyboardFocus = signal(readsKeyboardFocus());
+const keyboardFocusReaders                                     = new Set();
+export const onDocumentKeyboardFocus = (read                               ) => {
+  keyboardFocusReaders.add(read);
+  return () => keyboardFocusReaders.delete(read);
+};
+export const documentHoldsKeys = () => {
+  void keyboardFocus.value;
+  return readsKeyboardFocus();
+};
+function syncKeyboardFocus() {
+  const next = readsKeyboardFocus();
+  if (next === keyboardFocus.peek()) return;
+  keyboardFocus.value = next;
+  for (const read of keyboardFocusReaders) {
+    try {
+      read(next);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+}
+window.addEventListener("focus", (event) => {
+  if (event.target === event.currentTarget) syncKeyboardFocus();
+});
+window.addEventListener("blur", (event) => {
+  if (event.target !== event.currentTarget) return;
+  syncKeyboardFocus();
+  // Focus moving into a child frame, or leaving where `hasFocus()` updates after `blur`
+  // dispatches, settles by the next task.
+  setTimeout(syncKeyboardFocus);
+});
+document.addEventListener("visibilitychange", syncKeyboardFocus);
 
 // Holding the user's place across a change to the tree they are in. Moving a node
 // blurs whatever it holds to the body in the same call, and hiding one does the same a
@@ -807,6 +851,7 @@ function publish(node                , cause                      ) {
     returnPaintPending = false;
     queueFocusPaint();
   }
+  syncKeyboardFocus();
   if (node === (published?.deref() ?? null) && !departed) return;
   departed = false;
   const left = published?.deref() ?? null;
@@ -878,8 +923,9 @@ function readFocusEvent(event       ) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A closing layer’s temporary focus is not a new current location (`closeLayer`).
-  if (closing) return;
+  // A closing layer’s temporary focus is not a new current location (`closeLayer`), nor is
+  // the reading block briefly focused to set where Tab starts in `landAtReading`.
+  if (closing || landingReading) return;
   // A node briefly focused during a label press is not a new current location; a
   // runtime placement during the press ends it, as does focus reaching the label's
   // control, where the press lands.
@@ -1010,6 +1056,7 @@ watchCurrentLocationAround(deepFocus());
 document.addEventListener(
   "focusout",
   (event) => {
+    if (landingReading) return;
     // A component can forward entry and leave nobody focused, without a focusin.
     // The related target names an intended arrival; read where focus ended below.
     if (event.relatedTarget !== null) departed = true;
@@ -1927,16 +1974,37 @@ export function letGo(from                 = focused()) {
 // screen beside `from`, as a move, so no hold takes the node they left for a place a
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
+let landingReading = false;
+// A landing names no current location, but it does name where the user reads: the block
+// Tab now starts from, or the body where none took focus. Readers of where the user reads,
+// rather than where they stand, hear it (readings/reading-regions.js, `actedAt`).
+const landingReaders                                = new Set();
+export const onLanding = (read                          ) => {
+  landingReaders.add(read);
+  return () => landingReaders.delete(read);
+};
 export function landAtReading(from                 = null) {
   const held = focused()                      ;
   const block = readingBlock(from);
-  if (!block?.isConnected) releaseFocus();
-  else {
-    const landed = focusDestination(block, "move");
-    if (landed) nativeFocusTarget(landed).blur();
+  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
+  // nothing, as a move.
+  let landedAt          = document.body;
+  landingReading = true;
+  try {
+    const landed = block?.isConnected ? focusDestination(block, "move") : null;
+    if (landed) {
+      nativeFocusTarget(landed).blur();
+      landedAt = block ;
+    } else releaseFocus();
+    // A page an open modal holds inert takes no focus, so the landing above moved nothing.
+    held?.blur();
+  } finally {
+    landingReading = false;
   }
-  // A page an open modal holds inert takes no focus, so the landing above moved nothing.
-  held?.blur();
+  placements += 1;
+  lastLocation = null;
+  for (const read of landingReaders) read(landedAt);
+  publish(null, "move");
 }
 
 // Handing the user back when a layer closes with them inside it. The closer names where,

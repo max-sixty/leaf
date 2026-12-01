@@ -49,7 +49,7 @@ import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -201,10 +201,11 @@ const ReportDrawn = Mount.make(
 //   write (controls.js, `pressAttributes`), follows each root's fold, heard with
 //   `toggle`, and each commit, with no draw of the capture.
 // - The user on a row a capture moves into a folded root goes with it there: the mount
-//   hears each commit once its rows are patched, before defineWidget's hold puts the
-//   user back on the row by its key (effect-widget.js), and opens that root. It follows
-//   where the user is, except that a change removing or hiding their node leaves it on
-//   the node they lost.
+//   hears each capture as Effect UI patches the button, before the roots and before
+//   defineWidget's hold puts the user back on the row by its key (effect-widget.js),
+//   finds in the capture the root that will hold the user's row, and opens it. It
+//   follows where the user is, except that a change removing or hiding their node
+//   leaves it on the node they lost.
 const Folds = Mount.makeStream(
   "Folds",
   { args: { value: Schema.NullOr(Document) } },
@@ -259,21 +260,29 @@ const Folds = Mount.makeStream(
         );
         paint();
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, () =>
-            Effect.sync(() => {
-              // The folded root that now holds the row the commit took the user from.
-              const key = held?.isConnected
-                ? null
-                : held?.closest("[data-lf-datum]")?.getAttribute("data-lf-datum");
-              const root = key
-                ? box
-                    .querySelector(`[data-lf-datum="${CSS.escape(key)}"]`)
-                    ?.closest("details")
+          // Effect UI gives the button its args as it patches it, before the roots
+          // after it, and the hold puts the user back once the patch commits. So the
+          // root the capture moves the user's row into, which the new capture names,
+          // opens now, and the face counts the roots once they stand.
+          Stream.runForEach(changes, ({ value }) => {
+            const key =
+              held && box.contains(held)
+                ? held.closest("[data-lf-datum]")?.getAttribute("data-lf-datum")
                 : null;
-              if (root && !root.open) root.open = true;
-              paint();
-            }),
-          ),
+            const group =
+              key && value
+                ? recordsOf(value).groups.find(({ children }) =>
+                    children.some((record) => record.key === key),
+                  )
+                : undefined;
+            const root = group
+              ? box.querySelector<HTMLDetailsElement>(
+                  `details[data-lf-call-group="${CSS.escape(group.root.key)}"]`,
+                )
+              : null;
+            if (root && !root.open) root.open = true;
+            return Effect.andThen(afterCommit, Effect.sync(paint));
+          }),
         );
       }),
     ),

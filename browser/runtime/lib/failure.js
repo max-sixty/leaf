@@ -83,7 +83,7 @@ const widgetOf = (el) => {
 
 // Where the box goes, in this order. An owner that keeps the nodes it drew through a
 // failure places the box itself, beside them, rather than have them replaced by it:
-// LeafElement and native renderers retain nodes no later draw would make again. Each
+// Effect UI widgets and native renderers retain nodes no later draw would make again. Each
 // element has one such placer, and registering again replaces it, so an owner may
 // register on every connection. `place(box)` answers whether it placed the box; one that
 // declines leaves it to the rest, and the owner removes the box once the failed content
@@ -103,34 +103,59 @@ const stages = new WeakMap();
 /** @param {Element} host @param {(box: HTMLDivElement) => boolean} place */
 export const stagesFailure = (host, place) => stages.set(host, place);
 
+/** @typedef {{
+ *   box: HTMLDivElement,
+ *   message: string,
+ *   source: string,
+ *   placer: ((box: HTMLDivElement) => boolean) | null,
+ *   parent: Node | null,
+ * }} ShownFailure */
+/** @type {WeakMap<Element, ShownFailure>} */
+const shown = new WeakMap();
+
+/** Whether `prior`'s box still stands where `showFailure` placed it.
+ * @param {Element} el @param {ShownFailure} prior */
+const stillShown = (el, prior) => {
+  if (!prior.parent || prior.box.parentNode !== prior.parent) return false;
+  return prior.placer ? true : el.childNodes.length === 1;
+};
+
 /** Show `err` where `el` stands, with `source` beneath it when given, and dispatch
- * nothing.
+ * nothing. Repeating the same failure while its box still stands leaves the box in
+ * place so a re-running failure does not produce unchanged DOM writes.
  * @param {Element} el @param {unknown} err @param {string} [source] */
 export function showFailure(el, err, source) {
+  const message = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
+  const detail = source || "";
+  const placer = placers.get(el) ?? null;
+  const stage = stages.get(el) ?? null;
+  const prior = shown.get(el);
+  if (
+    prior &&
+    prior.message === message &&
+    prior.source === detail &&
+    prior.placer === (placer ?? stage) &&
+    stillShown(el, prior)
+  )
+    return;
   const box = document.createElement("div");
   box.className = "lf-error";
-  box.textContent = `<${widgetOf(el).localName}> failed: ${describeFailure(err)}`;
-  if (source) {
+  box.textContent = message;
+  if (detail) {
     const pre = document.createElement("pre");
-    pre.textContent = source;
+    pre.textContent = detail;
     box.append(pre);
   }
-  if (placers.get(el)?.(box) || stages.get(el)?.(box)) return;
-  const part = el._$litPart$;
-  if (!part) {
-    el.replaceChildren(box);
-    return;
-  }
-  // A template drawn into the element owns its children, so the box becomes that
-  // template's value, and the widget's next render replaces it as it replaces any value.
-  // Setting it clears the template's own value, which disconnects its directives. Lit
-  // keeps the part on the element under the name it pins for every copy of Lit to share,
-  // and has no public way to set the part's value from outside a directive, so this sets
-  // it as lit/directive-helpers.js's `setChildPartValue` does, by the name every
-  // production build of Lit 3 gives the setter (`_$AI`; a development build keeps
-  // `_$setValue`). Importing Lit's `render` instead would tie this module to one Lit.
-  // A native draw may have taken the part's marker
-  // since; the box stands after it, in the part's place.
-  el.replaceChildren(part.startNode);
-  (part._$AI ?? part._$setValue).call(part, box);
+  const placedBy = placer?.(box)
+    ? placer
+    : stage?.(box)
+      ? stage
+      : (el.replaceChildren(box), null);
+  shown.set(el, {
+    box,
+    message,
+    source: detail,
+    placer: placedBy,
+    parent: box.parentNode,
+  });
 }

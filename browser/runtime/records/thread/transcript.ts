@@ -672,6 +672,7 @@ function messageView(
       ? h.span
           .key("new")
           .class("lf-msg-new lf-unread-dot")
+          .attr("data-lf-turn", row.userTurn ? "user" : undefined)
           .children(h.span.class("lf-quiet").children("New"))
       : null,
     ...spaced([

@@ -6146,7 +6146,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     top edge, words and more-room mark together in the frame the key lands with no
     tween, as a textarea's would (dom/box-motion.js, "Whose change it is"). Narrowing
     the page menu by typing in its search lands in one frame too. The more-room mark
-    fades in with the fourth line and out with it."""
+    fades in with the fourth line and hides at once when the offer ends."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
     field(page).click()
@@ -6187,6 +6187,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     assert [drawn["words"], drawn["mark"]] == pytest.approx(
         [three["words"], three["mark"]], abs=1
     ), drawn
+    assert drawn["opacity"] == 0, drawn
     finish_held(page)
     rest = page.evaluate(BELOW_THE_EDGE)
     assert [rest["words"], rest["mark"]] == pytest.approx(
@@ -6208,6 +6209,72 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     )
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
     assert not has_held_motion(page)
+    finish_held(page)
+
+
+def test_more_room_keeps_short_draft_lines_unclipped_and_hides_mark_on_send(
+    browser, serve
+):
+    """Opening More room over a draft shorter than its 6-line min-height keeps every
+    line inside the editor's clip and overflow box on frame 1, and sending from More
+    room hides the expand mark at once with no exit transition."""
+    page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
+    page.emulate_media(reduced_motion="no-preference")
+    field(page).click()
+    page.keyboard.type("Line 1")
+    for line in ("Line 2", "Line 3", "Line 4"):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type(line)
+    settled(page)
+    hold_motion(page)
+    page.locator(".lf-fp-expand").click()
+    held_motion(page, ".lf-fp-ground")
+    frame = page.evaluate("""() => {
+      const host = document.querySelector('.lf-fp-field leaf-text');
+      const root = window.editorRoots.get(host);
+      const inner = root.querySelector('.lf-field');
+      const editor = root.querySelector('.cm-editor');
+      const lines = [...root.querySelectorAll('.cm-line')];
+      const lastLine = lines.at(-1).getBoundingClientRect();
+      const innerRect = inner.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(inner).overflowClipMargin) || 0;
+      const editorRect = editor.getBoundingClientRect();
+      const cut = /inset\\(([^)]*)\\)/.exec(getComputedStyle(editor).clipPath);
+      const insets = cut ? cut[1].trim().split(/\\s+/).map(parseFloat) : [0, 0, 0, 0];
+      const clipBottom = editorRect.bottom - (insets[2] ?? insets[0] ?? 0);
+      return {
+        lineCount: lines.length,
+        extra: host.getBoundingClientRect().height - host.naturalBlockSize,
+        lastLineBottom: lastLine.bottom,
+        overflowBottom: innerRect.bottom + margin,
+        clipBottom,
+      };
+    }""")
+    assert frame["lineCount"] == 4, frame
+    assert frame["extra"] > 10, frame
+    assert frame["lastLineBottom"] <= frame["overflowBottom"] + 0.5, frame
+    assert frame["lastLineBottom"] <= frame["clipBottom"] + 0.5, frame
+    finish_held(page)
+    before_send = page.evaluate("""() => {
+      const el = document.querySelector('.lf-fp-expand');
+      const style = getComputedStyle(el);
+      return {visibility: style.visibility, opacity: Number(style.opacity)};
+    }""")
+    assert before_send == {"visibility": "visible", "opacity": 1}, before_send
+    hold_motion(page)
+    field(page).click()
+    page.keyboard.press("Enter")
+    held_motion(page, ".lf-fp-ground")
+    mark = page.evaluate("""() => {
+      const el = document.querySelector('.lf-fp-expand');
+      const style = getComputedStyle(el);
+      return {
+        visibility: style.visibility,
+        opacity: Number(style.opacity),
+        transitions: el.getAnimations().filter(a => a instanceof CSSTransition).length,
+      };
+    }""")
+    assert mark == {"visibility": "hidden", "opacity": 0, "transitions": 0}, mark
     finish_held(page)
 
 
@@ -6660,6 +6727,174 @@ def test_an_answer_superseded_during_widget_preparation_keeps_its_arrival(
     settled(page)
     shown, box = view.locator(".lf-msg").last.bounding_box(), view.bounding_box()
     assert box["y"] <= shown["y"] < box["y"] + box["height"] - 40, (shown, box)
+
+
+def test_a_thread_view_expands_from_its_head_without_growing_the_reply_box(
+    browser, serve
+):
+    """A thread view's head carries Expand beside Resolve and Close on wide viewports:
+    pressing it widens and collapses the panel without moving focus out of the reply box
+    or forcing an empty reply box taller, keeps the row's duplicate expand mark hidden,
+    stays wide across sending a reply and advancing to the next thread, resets whenever
+    the panel closes (by Close or `c`), stays independent from a bare long draft's More
+    room state, and hides on narrow viewports where the panel already spans the window."""
+    url = serve(LONG_PAGE)
+    panel_comment(
+        serve.page_dir,
+        "First thread with a comparison table to read.",
+        anchor={"section": "p0"},
+    )
+    panel_comment(serve.page_dir, "Second thread in the queue.")
+    page = floating(browser, url)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    choose_threads_in_panel(page)
+    open_threads(page)
+    page.locator(".lf-fp-thread", has_text="First thread").click()
+    view = page.locator(panel_view("thread"))
+    expect(view).to_be_visible()
+    settled(page)
+
+    panel = page.locator(".lf-floating-panel")
+    on_page = page.locator(".lf-fp-head .lf-fp-on-page")
+    head_expand = page.locator(".lf-fp-head-expand")
+    row_expand = page.locator(".lf-fp-row > .lf-fp-expand")
+    resolve = page.locator(".lf-fp-head").get_by_role("button", name="Resolve thread")
+    close = page.locator(".lf-fp-head .lf-fp-close")
+    expect(on_page).to_be_visible()
+    expect(head_expand).to_be_visible()
+    expect(head_expand).to_have_attribute("aria-label", "Expand")
+    expect(head_expand).to_have_attribute("aria-pressed", "false")
+    expect(row_expand).to_be_hidden()
+
+    # Order: Show on page < Expand < Resolve < Close.
+    on_page_box = on_page.bounding_box()
+    exp_box = head_expand.bounding_box()
+    res_box = resolve.bounding_box()
+    cls_box = close.bounding_box()
+    assert on_page_box["x"] + on_page_box["width"] <= exp_box["x"] + 0.5, (
+        on_page_box,
+        exp_box,
+    )
+    assert exp_box["x"] + exp_box["width"] <= res_box["x"] + 0.5, (exp_box, res_box)
+    assert res_box["x"] + res_box["width"] <= cls_box["x"] + 0.5, (res_box, cls_box)
+
+    narrow_width = panel.bounding_box()["width"]
+    reply_height_before = field(page).bounding_box()["height"]
+
+    # Clicking Expand widens the panel, keeps focus in the reply box, switches to the
+    # collapse icon, and leaves the empty reply box at its one-line height.
+    field(page).click()
+    head_expand.click()
+    settled(page)
+    expect(field(page)).to_be_focused()
+    expect(head_expand).to_have_attribute("aria-label", "Collapse")
+    expect(head_expand).to_have_attribute("aria-pressed", "true")
+    expect(head_expand.locator("svg")).to_have_attribute("data-lf-icon", "collapse")
+    wide_width = panel.bounding_box()["width"]
+    assert wide_width > narrow_width + 200, (narrow_width, wide_width)
+    assert field(page).bounding_box()["height"] == pytest.approx(
+        reply_height_before, abs=1
+    )
+
+    # Pressing the head toggle a second time collapses back to narrow, then Expand widens
+    # it again for the rest of the session.
+    head_expand.click()
+    settled(page)
+    expect(head_expand).to_have_attribute("aria-label", "Expand")
+    expect(head_expand).to_have_attribute("aria-pressed", "false")
+    assert panel.bounding_box()["width"] == pytest.approx(narrow_width, abs=1)
+    head_expand.click()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+
+    # Typing a long reply draft does not reveal the duplicate row expand button, and
+    # sending the reply keeps the thread wide.
+    field(page).click()
+    for line in ("one", "two", "three", "four", "five"):
+        page.keyboard.type(line)
+        page.keyboard.press("Shift+Enter")
+    expect(row_expand).to_be_hidden()
+    page.keyboard.press("Enter")
+    round_trip(page)
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+    assert panel.bounding_box()["width"] == pytest.approx(wide_width, abs=1)
+
+    # Resolving to the next thread while open keeps it wide.
+    resolve.click()
+    round_trip(page)
+    settled(page)
+    expect(view).to_be_visible()
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+
+    # Going back to Threads renders narrow, and typing in the page field does not
+    # inherit the thread's expansion; reopening a thread while still open stays wide.
+    page.locator(".lf-fp-back").click()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    settled(page)
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    field(page).click()
+    page.keyboard.type("x")
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    page.keyboard.press("Backspace")
+    page.locator(".lf-fp-thread").first.click()
+    expect(view).to_be_visible()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+
+    # Closing the panel (via Close, or via `c` -> clearRow) resets thread expansion.
+    close.click()
+    settled(page)
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    page.locator(".lf-fp-thread").first.click()
+    expect(view).to_be_visible()
+    settled(page)
+    assert panel.bounding_box()["width"] == pytest.approx(narrow_width, abs=1)
+
+    head_expand.click()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+    page.locator(".lf-fp-back").click()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    page.keyboard.press("c")
+    settled(page)
+    expect(page.locator(panel_view("threads"))).to_be_hidden()
+    page.keyboard.press("Escape")
+    page.keyboard.press("t")
+    expect(view).to_be_visible()
+    settled(page)
+    assert panel.bounding_box()["width"] == pytest.approx(narrow_width, abs=1)
+
+    # A bare long draft expanded via More room stays independent of thread views: opening
+    # a thread does not inherit it or wipe it, and closing the thread restores it.
+    close.click()
+    settled(page)
+    field(page).click()
+    for line in ("a", "b", "c", "d", "e"):
+        page.keyboard.type(line)
+        page.keyboard.press("Shift+Enter")
+    expect(row_expand).to_be_visible()
+    row_expand.click()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+    page.keyboard.press("Escape")
+    page.keyboard.press("t")
+    expect(view).to_be_visible()
+    settled(page)
+    expect(panel).not_to_have_attribute("data-lf-expanded", "")
+    close.click()
+    settled(page)
+    expect(panel).to_have_attribute("data-lf-expanded", "")
+
+    # On narrow viewports (<= 600px), the head Expand button hides.
+    page.keyboard.press("Escape")
+    page.keyboard.press("t")
+    expect(view).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 800})
+    expect(head_expand).to_be_hidden()
 
 
 import pytest

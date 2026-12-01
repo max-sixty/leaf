@@ -215,7 +215,6 @@ function joinedWords(parts, visitorKeys, seen) {
 
 const ROLE_BUILDERS = new Set([
   "offerAction",
-  "offeredAction",
   "offerActionElement",
   "offerContentElement",
   "roleElement",
@@ -242,7 +241,7 @@ const SELECTABLE_FACE = new Map([
 ]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with offerAction, offeredAction, offerActionElement, pressAttributes, actionPress, copyControl's `role`, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, copyControl's `role`, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },
@@ -675,7 +674,7 @@ export const controlsByRoleRule = {
           const end = sourceCode.getLocFromIndex(match.index + match[0].length);
           context.report({
             loc: { start, end },
-            message: `Control face class \`${match[1]}\` belongs only in control-faces.js; build the control by role with offerAction, offeredAction, pressAttributes, or actionPress.`,
+            message: `Control face class \`${match[1]}\` belongs only in control-faces.js; build the control by role with offerAction, pressAttributes, or actionPress.`,
           });
         }
       },
@@ -755,9 +754,56 @@ export const layoutStyleIsolationJsRule = {
   },
 };
 
+// --- 5. architecture/motion-plays ---
+
+export const motionPlaysRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const file = relPosix(context.filename);
+    if (
+      file === "browser/runtime/dom/motion.ts" ||
+      file === "browser/runtime/dom/motion.js"
+    ) {
+      return {};
+    }
+    const allowRawPreference = file === "browser/runtime/panel/user-view.js";
+    const checkMedia = (node, value) => {
+      if (value.includes("prefers-reduced-motion")) {
+        context.report({
+          node,
+          message:
+            "Query `prefers-reduced-motion` only in `browser/runtime/dom/motion.ts`; gate runtime motion on `motionPlays()`.",
+        });
+      }
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") checkMedia(node, node.value);
+      },
+      TemplateElement(node) {
+        checkMedia(node, node.value.cooked ?? node.value.raw);
+      },
+      CallExpression(node) {
+        if (
+          !allowRawPreference &&
+          node.callee.type === "Identifier" &&
+          node.callee.name === "reducedMotion"
+        ) {
+          context.report({
+            node,
+            message:
+              "Call `motionPlays()` rather than `reducedMotion()` so pre-presentation first paint stays still.",
+          });
+        }
+      },
+    };
+  },
+};
+
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "controls-by-role": controlsByRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
   "layout-style-isolation": layoutStyleIsolationJsRule,
+  "motion-plays": motionPlaysRule,
 };

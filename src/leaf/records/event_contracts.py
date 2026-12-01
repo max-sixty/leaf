@@ -608,7 +608,9 @@ def _parent_error(event: dict, events: list) -> Finding | None:
         return None
     parent = event["parent"]
     if not any(
-        logged["id"] == parent and logged["kind"] in kinds_declaring("message")
+        logged["id"] == parent
+        and logged["kind"] in kinds_declaring("message")
+        and not logged.get("no_reply")
         for logged in events
     ):
         return Finding("unknown-parent", values={"parent": parent})
@@ -847,8 +849,7 @@ def settled_attention(event: dict, contract: dict) -> bool | None:
 
     A report or an error always wakes the agent, and a render reading does where it
     holds a failure; the agent's own events and the user's bookkeeping never do. A
-    message of the user's always does, a reaction included, which owes no answer
-    (`events.md`, "Reactions").
+    message of the user's always does, a reaction included (`events.md`, "Reactions").
     """
     if event["kind"] in {"report", "error"}:
         return True

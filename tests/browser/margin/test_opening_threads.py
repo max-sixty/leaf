@@ -440,7 +440,7 @@ def test_a_thread_whose_passage_stays_hidden_opens_in_the_panel(browser, serve):
 
 def test_a_thread_in_view_opens_and_leaves_the_tab_strip(browser, serve):
     """A thread whose passage is in view opens without moving the tab strip the user
-    scrolled: on a phone, which has no room for the rail, in the floating panel."""
+    scrolled: on a phone-width window, in the floating panel."""
     page = open_page(
         browser, serve(LONG_STRIP_PAGE, events=[_comment_on("open-words")])
     )
@@ -976,14 +976,14 @@ def test_a_card_opens_on_its_first_unread_reply(browser, serve, direction):
 
 @pytest.mark.parametrize(
     ("width", "threads_open", "card"),
-    [(760, False, False), (1000, True, True), (1440, False, True)],
+    [(600, False, False), (760, True, True), (1440, False, True)],
 )
 def test_a_new_anchored_comment_keeps_the_users_thread_view(
     browser, serve, width, threads_open, card
 ):
     """A send continues beside the passage, keeping the page put, whether or not the
     panel's Threads view stood open: the panel shows a passage's thread only where the
-    page draws it nowhere, as on a window narrower than `--lf-rail-room`."""
+    page draws it nowhere, as on a phone-width window (<= 640px)."""
     page = open_page(browser, serve(OBLIGATION_PAGE))
     resized(page, width, 900)
     if threads_open:
@@ -1604,8 +1604,8 @@ CELL_TARGET_PAGE = leaf_page(
 <table id="phases">
 <thead><tr><th>Phase</th><th>Contents</th><th>Choice</th></tr></thead>
 <tbody>
-<tr id="phase-1"><td>1</td><td>Maintainer instructions rewritten.</td><td>Committed</td></tr>
-<tr id="phase-2"><td>2</td><td>Agent instructions rewritten.</td><td>Delivery depth</td></tr>
+<tr id="phase-1"><td>1</td><td>Maintainer instructions rewritten, with every section read again against the code it describes and each stale passage cut.</td><td>Committed</td></tr>
+<tr id="phase-2"><td>2</td><td>Agent instructions rewritten.</td><td tabindex="0">Delivery depth</td></tr>
 </tbody>
 </table>
 """,
@@ -1613,9 +1613,12 @@ CELL_TARGET_PAGE = leaf_page(
 
 
 def test_resolving_a_cells_thread_rings_the_whole_cell(browser, serve):
-    """Resolving from the card hands the user to the thread's target, here a cell in
-    the table's last column. The table clips to its own edges, which that cell stands
-    flush with, so the ring it wears there has to be whole inside the table."""
+    """A user standing on a thread's target, here a cell in the table's last column,
+    stays on it when `r` resolves the thread. The table clips to its own edges, and
+    the long middle column stretches it so that cell stands flush with its right edge,
+    so the ring the cell wears has to be whole inside the table. The author's tab stop
+    puts the user on the cell, since the card's own Resolve lets the user go beside
+    the target rather than onto it."""
     page = open_page(
         browser,
         serve(
@@ -1624,16 +1627,15 @@ def test_resolving_a_cells_thread_rings_the_whole_cell(browser, serve):
         ),
     )
     resized(page, 1440, 900)
-    page.keyboard.press("Tab")  # keyboard modality, so the landing's ring is drawn
-    marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
-    marker.focus()
-    page.keyboard.press("Enter")
-    preview = page.locator(".lf-margin-preview")
-    expect(preview.locator(".lf-page-thread")).to_be_focused()
-
-    page.keyboard.press("r")
-    expect(preview).to_be_hidden()
+    page.keyboard.press("Shift")  # keyboard modality, so the cell's ring is drawn
     cell = page.locator("#phase-2 > td").last
+    cell.focus()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview.locator(".lf-page-thread")).to_be_visible()
+
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(preview).to_be_hidden()
     expect(cell).to_be_focused()
     ring = current_location_ring(page)
     assert ring, "the cell the user is located on wears no ring"

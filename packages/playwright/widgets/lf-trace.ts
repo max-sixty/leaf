@@ -94,7 +94,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -132,7 +131,8 @@ import {
   pressAttributes,
 } from "/runtime/lib/controls.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
-import { afterCommit } from "/runtime/lib/effect-helpers.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -807,16 +807,14 @@ const Model = Schema.Struct({
 });
 type Model = typeof Model.Type;
 
-const Itself = Schema.Unknown.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-const Host = Schema.declare(
+const Itself = strictRef((_value: unknown): _value is unknown => true);
+const Host = strictRef(
   (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const Delivery = Schema.declare(
+);
+const Delivery = strictRef(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.String,
@@ -1394,7 +1392,6 @@ const StageRef = Html.ref("Trace.stage", "div");
 const CanvasRef = Html.ref("Trace.canvas", "div");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
-const noop = () => Component.noop;
 
 type Update = Component.Update<Model, Msg, TraceEvent, Props>;
 type Issued = Command.Command<Msg | Component.Noop, LeafServices>;
@@ -2104,22 +2101,6 @@ const LandOnRow = Command.make(
 
 // The view ----------------------------------------------------------------------------
 
-const RadioGroup = Html.customElement({
-  tag: "wa-radio-group",
-  properties: {
-    label: Schema.String,
-    name: Schema.String,
-    size: Schema.Literal("s"),
-    orientation: Schema.Literal("horizontal"),
-    value: Schema.String,
-    disabled: Schema.Boolean,
-  },
-});
-const Radio = Html.customElement({
-  tag: "wa-radio",
-  properties: { value: Schema.String },
-});
-
 // The keys a press inside the timeline takes, which elsewhere in the recording the
 // page's scroll or the box under the user keeps.
 const inTimeline = () => !!document.activeElement?.closest(".lf-trace-timeline");
@@ -2133,17 +2114,25 @@ const PLAY_KEYS = timelineKeys([" "]);
 const FIRST_KEYS = timelineKeys(["Home"]);
 const LAST_KEYS = timelineKeys(["End"]);
 
+// A symbol press. One the view hears itself, whose key presses it too (`rows` in
+// `draw`), sends `pressed` and is live only while it has a message to send: unavailable,
+// it wears `aria-disabled`, which its key's availability reads (bindings.js,
+// `commandAvailable`). A quoted trace's presses are `disabled` and take no part.
 const symbol = (
   h: Html.H<Msg>,
   className: string,
   label: string,
   action: string,
   disabled: boolean,
-) =>
-  actionPress(h, "symbol", className, label, { action }).attr(
+  pressed?: Msg | null,
+) => {
+  const press = actionPress(h, "symbol", className, label, { action }).attr(
     "disabled",
     disabled ? "" : undefined,
   );
+  if (pressed === undefined || disabled) return press;
+  return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
+};
 
 const timelineMarks = new WeakMap<
   ScopeIndex,
@@ -2371,12 +2360,13 @@ function MomentList(
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
         // The spaces between the row's parts keep its words apart in the text its
         // `aria-label` must contain, as Label in Name asks.
-        const row = h.button
+        const drawn = h.button
           .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
           .attrs({
             hidden: shown.has(one) || !one.scope ? undefined : "",
             disabled: quoted ? "" : undefined,
+            "aria-disabled": one.scope || quoted ? undefined : "true",
             "aria-label": `Moment ${one.number} · ${one.label} · ${at}`,
             "aria-current": standing.has(one.index) ? "true" : undefined,
           })
@@ -2391,6 +2381,9 @@ function MomentList(
             " ",
             h.span.class("lf-trace-moment-time lf-row-end").children(at),
           );
+        const row = one.scope
+          ? drawn.on("click", Message.PressedMoment({ index: one.index }))
+          : drawn;
         return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));
       }),
       h.p
@@ -2417,8 +2410,6 @@ function momentKeys(one: Moment) {
             title: `moment ${one.number}${one.label ? `, ${one.label}` : ""}`,
             travels: true,
             control: ".lf-trace-bookmark",
-            when: !!one.scope,
-            message: Message.PressedMoment({ index: one.index }),
           },
         ],
       }),
@@ -2679,7 +2670,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
         .attr("hidden", choices.length < 2 ? "" : undefined)
         .onMount(ChooseScope({}))
         .children(
-          RadioGroup(h)
+          WaRadioGroup(h)
             .attrs(
               offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"),
             )
@@ -2692,7 +2683,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
             .value(model.scope ?? "")
             .children(
               ...choices.map(([value, label]) =>
-                Radio(h)
+                WaRadio(h)
                   .key(value)
                   .attrs(
                     offerAttributes(
@@ -2761,40 +2752,30 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       keys: ["ArrowLeft"],
       title: "previous timeline point",
       control: ".lf-trace-previous",
-      when: position > 0 || view.cursorTime !== null,
-      message: Message.Stepped({ delta: -1 }),
     },
     {
       id: "trace.next",
       keys: ["ArrowRight"],
       title: "next timeline point",
       control: ".lf-trace-next",
-      when: position < items.length - 1,
-      message: Message.Stepped({ delta: 1 }),
     },
     {
       id: "trace.zoom-in",
       keys: ZOOM_IN_KEYS,
       title: "zoom the timeline in",
       control: ".lf-trace-zoom-in",
-      when: !!marks_ && view.zoom < maxZoom(marks_.duration, model.width),
-      message: Message.PressedZoom({ kind: "in" }),
     },
     {
       id: "trace.zoom-out",
       keys: ZOOM_OUT_KEYS,
       title: "zoom the timeline out",
       control: ".lf-trace-zoom-out",
-      when: view.zoom > 1,
-      message: Message.PressedZoom({ kind: "out" }),
     },
     {
       id: "trace.zoom-fit",
       keys: FIT_KEYS,
       title: "show the whole recording",
       control: ".lf-trace-zoom-fit",
-      when: view.zoom > 1,
-      message: Message.PressedZoom({ kind: "fit" }),
     },
     {
       id: "trace.previous-event",
@@ -2825,8 +2806,6 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
       keys: FIRST_KEYS,
       title: "first capture",
       control: ".lf-trace-first",
-      when: items.length > 0,
-      message: Message.PressedFirst(),
     },
     {
       id: "trace.last",
@@ -2875,6 +2854,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           "Start",
                           "start",
                           quoted,
+                          items.length > 0 ? Message.PressedFirst() : null,
                         ),
                         actionPress(
                           h,
@@ -2913,6 +2893,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           "Previous capture",
                           "previous",
                           quoted,
+                          position > 0 || view.cursorTime !== null
+                            ? Message.Stepped({ delta: -1 })
+                            : null,
                         ),
                         symbol(
                           h,
@@ -2920,6 +2903,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                           "Next capture",
                           "next",
                           quoted,
+                          position < items.length - 1
+                            ? Message.Stepped({ delta: 1 })
+                            : null,
                         ),
                       ),
                       h.div.class("lf-trace-position-row").children(
@@ -2955,6 +2941,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Zoom out",
                             "zoom-out",
                             quoted,
+                            view.zoom > 1 ? Message.PressedZoom({ kind: "out" }) : null,
                           ),
                           symbol(
                             h,
@@ -2962,6 +2949,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Zoom in",
                             "zoom-in",
                             quoted,
+                            marks_ && view.zoom < maxZoom(marks_.duration, model.width)
+                              ? Message.PressedZoom({ kind: "in" })
+                              : null,
                           ),
                           symbol(
                             h,
@@ -2969,6 +2959,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                             "Whole recording",
                             "fit",
                             quoted,
+                            view.zoom > 1 ? Message.PressedZoom({ kind: "fit" }) : null,
                           ),
                         ),
                       h.label.class("lf-trace-pace").children(

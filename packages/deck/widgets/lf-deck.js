@@ -27,7 +27,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -40,6 +39,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenObligation } from "/runtime/widget-services.js";
 import {
   agentName,
@@ -856,7 +856,7 @@ export const Deck = Html.component({
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
       const { open } = $.model;
-      if (open === null) return $.run(HtmlCommand.focus(Again, () => Component.noop));
+      if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const waiting = $.props.reading?.cards[open]?.waiting;
       if (waiting) return $.run(OpenObligation.make({ id: waiting }));
       const card = $.props.cards[open];
@@ -939,6 +939,16 @@ export const Deck = Html.component({
         ? 0
         : (reading?.cards.slice(open + 1).filter((card) => card.waiting).length ?? 0);
     const pips = h.span.class("lf-deck-pips").attr("aria-hidden", "true");
+    // Back and Forward hear their own presses, which their keys make too. A quoted
+    // deck's take none, as it declares no keys.
+    const backPress = actionPress(h, "symbol", "lf-deck-back", "Back", {
+      action: "previous",
+    });
+    const forwardPress = actionPress(h, "symbol", "lf-deck-forward", word, {
+      action: open === null ? "start" : "next",
+    })
+      .attr("hidden", open === null ? "" : undefined)
+      .ref(Forward);
     const count = h.span.class("lf-deck-count").attr("role", "status");
     const bar = h.div
       .attrs(offerAttributes("div", "lf-deck-bar"))
@@ -952,7 +962,11 @@ export const Deck = Html.component({
         }),
       )
       .children(
-        actionPress(h, "symbol", "lf-deck-back", "Back", { action: "previous" }),
+        exhibit
+          ? backPress
+          : (open ?? cards.length) > 0
+            ? backPress.on("click", Msg.Back())
+            : backPress.attr("aria-disabled", "true"),
         h.span
           .class("lf-deck-status")
           .children(
@@ -978,11 +992,7 @@ export const Deck = Html.component({
               : count
             ).children(reading?.count ?? ""),
           ),
-        actionPress(h, "symbol", "lf-deck-forward", word, {
-          action: open === null ? "start" : "next",
-        })
-          .attr("hidden", open === null ? "" : undefined)
-          .ref(Forward),
+        exhibit ? forwardPress : forwardPress.on("click", Msg.Forward()),
       );
     const rows =
       open === null && reading
@@ -1045,8 +1055,6 @@ export const Deck = Html.component({
                 title: "Back",
                 control: ".lf-deck-back",
                 touch: false,
-                when: (open ?? cards.length) > 0,
-                message: Msg.Back(),
               },
               {
                 id: "deck.forward",
@@ -1054,7 +1062,6 @@ export const Deck = Html.component({
                 title: word,
                 control: ".lf-deck-forward",
                 touch: false,
-                message: Msg.Forward(),
               },
             ],
           },
@@ -1070,7 +1077,7 @@ defineWidget("lf-deck", Deck, {
     const cards = viewMembers(host).map((card) => {
       if (!(card instanceof HTMLElement))
         throw new Error("A deck card must be an HTML element");
-      return Equal.byReferenceUnsafe(card);
+      return card;
     });
     const agent = agentName();
     const opening = openingView(host, null);

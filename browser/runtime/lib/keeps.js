@@ -13,8 +13,8 @@
    force)` keeps it for a class, where `add` and `remove` rewrite the attribute whether
    or not the class changes. An inline style property set to the value and priority it
    holds, or removed where it is absent, is no write in Chromium, Firefox and WebKit, so
-   a style write needs no guard reading the property first. Lit writes a binding only
-   when its value moved. Leaf's suite fails a write that changes nothing
+   a style write needs no guard reading the property first. Effect UI writes a binding
+   only when its value moved. Leaf's suite fails a write that changes nothing
    (tests/write_watch.js).
 
    The comparison is against what the node would read back, not what the caller held:

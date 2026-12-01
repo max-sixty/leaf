@@ -62,12 +62,12 @@ test("the kernel preserves native packages and shared state", async () => {
     "widgets/custom.js":
       'import { state } from "/runtime/widget-api.js"; state.clicks += 1;',
     "vendor/example.js": 'export { state } from "/runtime/vendor-bridge.js";',
-    "vendor/lit.js": "export const html = (strings) => strings.join('');\n",
+    "vendor/effect-ui.js": "export const render = (strings) => strings.join('');\n",
     "vendor/signals-core.js": "export const signal = (value) => ({ value });\n",
     "runtime/records/framework.js":
       'export { rendered } from "./framework/render.js";\n',
     "runtime/records/framework/render.js":
-      'import { html } from "/vendor/lit.js";\nimport { signal } from "/vendor/signals-core.js";\nimport { state } from "../../state.js";\n\nexport const rendered = () => html([signal(state).value]);\n',
+      'import { render } from "/vendor/effect-ui.js";\nimport { signal } from "/vendor/signals-core.js";\nimport { state } from "../../state.js";\n\nexport const rendered = () => render([signal(state).value]);\n',
     ...Object.fromEntries(
       library.map((path) => [path, `export const home = ${JSON.stringify(path)};\n`]),
     ),
@@ -154,9 +154,9 @@ test("the kernel preserves native packages and shared state", async () => {
       .filter(([path]) => path.endsWith(".js"))
       .map(([, bytes]) => bytes)
       .join("\n");
-    // The framework shares the runtime's one state instance and the page's one Lit.
+    // The framework shares the runtime's one state instance and the page's one Effect UI.
     assert.equal(javascript.split("clicks: 0").length - 1, 1);
-    assert.match(javascript, /from "\/vendor\/lit\.js"/);
+    assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
     // A lazily imported kernel module is a chunk, and its vendor import stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
     assert.doesNotMatch(javascript, /from "[^"]*signals-core|bundle-[A-Z0-9]{8}/);

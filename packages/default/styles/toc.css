@@ -19,7 +19,22 @@
  * which required core narrow-track overflow, stacking and fixed-track exceptions for one
  * widget. The user accepted that the 1px spine at `x = 32px` crosses 8px inside the start
  * border of `data-width="available"` blocks in exchange for removing all narrow-track code
- * from core. */
+ * from core.
+ *
+ * The start row names the document in that map, by its title or a part's label, and on
+ * paper, where the outline is the one reading of the route and keeps every word the map
+ * says; the in-flow disclosure and the outline beside the body leave it out, since the
+ * title stands just above, below or beside them, and their head, the toggle or the "On
+ * this page" label, carries the marks of what stands before the first section instead.
+ * Rejected: a title row in the outline beside the body for those marks, a second title
+ * beside the first. It is still navigation apparatus, so weight and ink distinguish it
+ * within the same sans face as the section labels. The title and top-level sections use
+ * 9px and 7px rings; deeper sections use 3px dots. The current destination fills its
+ * marker. All markers share the spine's centre, while depth also changes the labels'
+ * inset. Labels stop at two lines, so prose never distorts the document-scale rows. The
+ * open and paper forms retain the complete words. A section's mark for its On Me items or
+ * threads is a haloed dot on the outline's rule, or a halo round its marker on the map's
+ * spine, and its changes are its stretch of that rule or spine; paper leaves them out. */
 lf-toc {
   display: block;
   margin: var(--lf-sp-4) 0 30px;

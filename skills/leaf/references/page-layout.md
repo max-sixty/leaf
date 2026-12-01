@@ -167,10 +167,9 @@ Use a `layout-column` body for a reading document with wider exhibits beside an
 always-open sidebar column. Its prose stands where a column page's would, moving toward
 the end only as far as the sidebar needs, and exhibits use the body's width on either
 side of it. Beside it, a contents map stands open as an outline in the sidebar's column,
-and wrapped above or below the body it shows as a disclosure. (When you want the quiet
-margin spine instead of an always-open sidebar column, write the contents map directly in
-a `layout-column` after its title with no sidebar wrapper; it fixes itself into the start
-gutter under a mouse and becomes a disclosure when narrow or under touch.) For a board or
+and wrapped above or below the body it shows as a disclosure. For the contents map's
+margin spine instead, leave out the sidebar (`page-authoring.md`,
+"Contents navigation"). For a board or
 dashboard, the body can instead be an ordinary `div` with the page's own layout; a
 `header` and `footer` on the outer Layout span both regions.
 

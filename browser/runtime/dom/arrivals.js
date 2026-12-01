@@ -93,7 +93,6 @@ import { scrollMoves } from "../lib/scroll-range.js";
 import {
   COMMANDS,
   CONNECT,
-  DEFER,
   HOLD,
   LAYOUT,
   PREVIEW,
@@ -389,7 +388,7 @@ export function watchArrivalsIn(stage            ) {
 // Only these trees are heard. An event that stays inside any other shadow root, one a
 // page's script attached or an element opened without saying `lf-connect`, reaches
 // neither Leaf nor this report.
-const BUBBLED = [COMMANDS, CONNECT, DEFER, HOLD, LAYOUT, WALK];
+const BUBBLED = [COMMANDS, CONNECT, HOLD, LAYOUT, WALK];
 function reportUnheardIn(root                       ) {
   const staged = root !== document;
   const report = (event       ) => {

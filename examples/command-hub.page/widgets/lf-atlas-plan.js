@@ -15,7 +15,7 @@ import {
 import { defineWidget } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
 import { ShowHeld } from "/runtime/widget-services.js";
-import { elementById, readWork, setChildren } from "/runtime/widget-api.js";
+import { elementById, readWork } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
 const ElementNode = Schema.instanceOf(HTMLElement);
@@ -81,23 +81,30 @@ function writeOverview({ host, label, overview }, held) {
   const shown = held.hold(latest);
   /** @type {typeof Stopped.Type} */
   const rows = JSON.parse(shown);
-  setChildren(
-    list,
-    rows.map(([id, title]) => {
-      const href = `#${id}`;
-      const row = existing.get(href);
-      if (row) {
-        keepsText(row.link, title);
-        return row.row;
-      }
-      const li = list.ownerDocument.createElement("li");
-      const link = list.ownerDocument.createElement("a");
-      link.setAttribute("href", href);
-      link.textContent = title;
-      li.append(link);
-      return li;
-    }),
-  );
+  const nextRows = rows.map(([id, title]) => {
+    const href = `#${id}`;
+    const row = existing.get(href);
+    if (row) {
+      keepsText(row.link, title);
+      return row.row;
+    }
+    const li = list.ownerDocument.createElement("li");
+    const link = list.ownerDocument.createElement("a");
+    link.setAttribute("href", href);
+    link.textContent = title;
+    li.append(link);
+    return li;
+  });
+  let cursor = list.firstChild;
+  for (const row of nextRows) {
+    if (row === cursor) cursor = cursor.nextSibling;
+    else list.insertBefore(row, cursor);
+  }
+  while (cursor) {
+    const drop = cursor;
+    cursor = cursor.nextSibling;
+    drop.remove();
+  }
   return shown !== latest;
 }
 

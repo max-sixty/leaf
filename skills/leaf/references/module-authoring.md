@@ -87,7 +87,7 @@ In [module-input.md](module-input.md):
 
 In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 
-- "Reading regions": `scrollerFor`, `preserveReadingRegions`, `showReadingSubject`.
+- "Reading regions": `scrollerFor`, `showReadingSubject`.
 - "Holding the reader's place": `holdPlace`, `HeldReading`.
 - "Scrolling to a destination": `scrollIntoView`, `alreadyShown`, `scrollersOf`,
   `landingInsets`, `shownWindow`.

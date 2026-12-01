@@ -64,10 +64,8 @@
    announced with `pending-task` is in. A `pending-task` the element dispatches on
    itself at any other time is a draw it started by itself. Every claim on the region
    waits for all the drawing the element has announced and not finished, so a later
-   pass never lets go of an earlier draw, and for the element's hold on its own
-   drawing (`lf-defer`) that stood when the claim's sets were made, under which it
-   draws nothing; a `pending-task` from a node inside the element is preparation
-   (widget-controller.js). A visual may have redrawn the parts
+   pass never lets go of an earlier draw; a `pending-task` from a node inside the element
+   is preparation (widget-controller.js). A visual may have redrawn the parts
    it marks by the time a pass's drawing is in, which the pass says with
    `layoutChanged` (state/visual-parts.js).
 
@@ -99,7 +97,6 @@ import {
   controllerOf,
   drawingOf,
   hearRecords,
-  holdsOn,
   isDrawing,
   takeDrawing,
   widgetMounted,
@@ -241,7 +238,7 @@ function host(element         ) {
         .present((reason) => {
           if (connection === current) showFailure(element, reason);
         })
-        .resolve(Promise.all([drawingOf(element), ...holdsOn(element)]));
+        .resolve(drawingOf(element));
     }
   });
   // One set the element is owed, made whether or not another threw. Report the pass's
@@ -344,7 +341,6 @@ function host(element         ) {
     current            ,
     drawing                           ,
     failures           ,
-    held                        ,
   ) => {
     if (visual && connection === current && element.isConnected) layoutChanged(element);
     if (failures.length) {
@@ -354,7 +350,7 @@ function host(element         ) {
     box?.remove();
     box = null;
     const drawn = drawingOf(element);
-    drawing?.resolve(Promise.all([drawn, ...held]));
+    drawing?.resolve(drawn);
     // The drawing under way may redraw the marks as it lands.
     if (visual && isDrawing(element))
       void drawn.then(
@@ -377,15 +373,12 @@ function host(element         ) {
     if (reconnecting) current.needsState = true;
     claim(current);
     const reading = controller?.read() ?? null;
-    // A hold the element has on its drawing now leaves this pass's sets undrawn until
-    // it ends; one that begins in the draw a set starts does not hold that draw.
-    const held = holdsOn(element);
     // A revision's replacement lacks its verbs until its document is adopted.
     if (
       (reading && !verbs.every((verb) => verb in reading.state)) ||
       data.awaitsDelivery()
     ) {
-      take(current)?.resolve(Promise.all([drawingOf(element), ...held]));
+      take(current)?.resolve(drawingOf(element));
       return;
     }
     const failures            = [];
@@ -397,7 +390,7 @@ function host(element         ) {
       if (connection !== current) return;
       const first = current.firstPass;
       current.firstPass = false;
-      settle(current, take(current), failures, held);
+      settle(current, take(current), failures);
       if (!first || !descriptor) return;
       const read = () =>
         void (connection === current && element.isConnected && widgetMounted());

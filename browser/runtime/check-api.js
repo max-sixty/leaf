@@ -64,6 +64,7 @@ export {
   readingRegion,
   unconcealedReadingRegions,
   regionScrollBehavior,
+  preserveReadingRegions,
   watchReadingRegionTransitions,
 } from "./readings/reading-regions.js";
 export { carriersOf } from "./readings/scroll-containers.js";

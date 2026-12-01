@@ -18,7 +18,6 @@ from leaf.source.structure import SourceDocument
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = """\
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { placesFailure } from "/runtime/lib/failure.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { once } from "/runtime/lib/once.js";
 import { CONNECT, DeferEvent, sendGesture } from "/runtime/lib/widget-events.js";
@@ -26,7 +25,6 @@ import { CONNECT, DeferEvent, sendGesture } from "/runtime/lib/widget-events.js"
 customElements.define("lf-local", class extends HTMLElement {
   #state;
   #hold = null;
-  #box = null;
   #button;
   #output;
 
@@ -39,14 +37,6 @@ customElements.define("lf-local", class extends HTMLElement {
     this.#button.addEventListener("click", () => this.choose());
     this.#output = document.createElement("output");
     this.shadowRoot.append(this.#button, this.#output);
-    placesFailure(this, placed => {
-      if (this.#box?.parentNode === this.shadowRoot && this.#box.textContent === placed.textContent)
-        return true;
-      this.#box?.remove();
-      this.#box = placed;
-      this.shadowRoot.append(placed);
-      return true;
-    });
   }
 
   get state() {
@@ -107,8 +97,6 @@ customElements.define("lf-local", class extends HTMLElement {
         Number(globalThis.__failedLocalRenders || 0) + 1;
       throw new Error("deliberate render failure");
     }
-    this.#box?.remove();
-    this.#box = null;
     const state = this.#state;
     keeps(this, "data-rendered-choice", state.choose.value);
     this.dataset.readings = String(Number(this.dataset.readings || 0) + 1);

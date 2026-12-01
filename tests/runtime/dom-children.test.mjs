@@ -30,6 +30,102 @@ test("failure replacement replaces children and supports native recovery", () =>
   assert.equal(host.textContent, "<test-widget> failed: second failure");
 });
 
+test("repeating an identical failure leaves its box in place across every placement path", () => {
+  // Default replacement path: keeps the same node until message, source, or children change.
+  const host = document.createElement("test-widget");
+  showFailure(host, new Error("same failure"));
+  const first = host.firstElementChild;
+  showFailure(host, new Error("same failure"));
+  assert.equal(host.firstElementChild, first);
+  showFailure(host, new Error("same failure"), "");
+  assert.equal(host.firstElementChild, first);
+
+  // Adding a sibling beside the box or changing source/message replaces children again.
+  host.append(document.createElement("span"));
+  showFailure(host, new Error("same failure"));
+  const replacedAfterSibling = host.firstElementChild;
+  assert.notEqual(replacedAfterSibling, first);
+  assert.equal(host.childNodes.length, 1);
+
+  showFailure(host, new Error("same failure"), "line 1");
+  const withSource = host.firstElementChild;
+  assert.notEqual(withSource, replacedAfterSibling);
+  showFailure(host, new Error("same failure"), "line 1");
+  assert.equal(host.firstElementChild, withSource);
+
+  showFailure(host, new Error("different failure"), "line 1");
+  assert.notEqual(host.firstElementChild, withSource);
+
+  // Recovering and failing again with the same message places a fresh box.
+  host.replaceChildren();
+  showFailure(host, new Error("different failure"), "line 1");
+  assert.equal(host.firstElementChild?.className, "lf-error");
+
+  // Custom placer path: skips re-invoking the placer while its box stands in place,
+  // and re-invokes on recovery, new message, or new placer registration.
+  const placedHost = document.createElement("test-widget");
+  let calls = 0;
+  let active = null;
+  placesFailure(placedHost, (box) => {
+    calls += 1;
+    active?.remove();
+    active = box;
+    placedHost.append(box);
+    return true;
+  });
+  showFailure(placedHost, new Error("placed failure"));
+  const placedBox = active;
+  showFailure(placedHost, new Error("placed failure"));
+  assert.equal(calls, 1);
+  assert.equal(active, placedBox);
+
+  active.remove();
+  showFailure(placedHost, new Error("placed failure"));
+  assert.equal(calls, 2);
+  assert.notEqual(active, placedBox);
+
+  let secondPlacerCalls = 0;
+  placesFailure(placedHost, (box) => {
+    secondPlacerCalls += 1;
+    active?.remove();
+    active = box;
+    placedHost.append(box);
+    return true;
+  });
+  showFailure(placedHost, new Error("placed failure"));
+  assert.equal(secondPlacerCalls, 1);
+
+  // A placer that does not attach the box to a parent is still called on repeats.
+  const detachedHost = document.createElement("test-widget");
+  let detachedCalls = 0;
+  placesFailure(detachedHost, () => {
+    detachedCalls += 1;
+    return true;
+  });
+  showFailure(detachedHost, new Error("handled elsewhere"));
+  showFailure(detachedHost, new Error("handled elsewhere"));
+  assert.equal(detachedCalls, 2);
+
+  // Shadow stage path: keeps the exact box and data-lf-failed until restaged.
+  const stagedHost = document.createElement("test-widget");
+  document.body.append(stagedHost);
+  const view = document.createElement("p");
+  shadowStage(stagedHost, [view]);
+  showFailure(stagedHost, new Error("stage failure"));
+  const stagedBox = stagedHost.shadowRoot.querySelector(".lf-error");
+  assert.ok(stagedBox);
+  assert.equal(stagedHost.hasAttribute("data-lf-failed"), true);
+  showFailure(stagedHost, new Error("stage failure"));
+  assert.equal(stagedHost.shadowRoot.querySelector(".lf-error"), stagedBox);
+  assert.equal(stagedHost.hasAttribute("data-lf-failed"), true);
+  shadowStage(stagedHost, [view]);
+  showFailure(stagedHost, new Error("stage failure"));
+  const secondStagedBox = stagedHost.shadowRoot.querySelector(".lf-error");
+  assert.ok(secondStagedBox);
+  assert.notEqual(secondStagedBox, stagedBox);
+  stagedHost.remove();
+});
+
 test("an owner that registers its failure placer on every connection keeps one", () => {
   const host = document.createElement("test-widget");
   const asked = [];

@@ -452,5 +452,21 @@
     "text": "During a routine survey you read `widget-api.js`, the file package modules import Leaf's helpers from. One export, `saidDrawn(element, value)`, has a single caller, a bundled widget, which calls it after each draw: it waits until the draw commits, compares the element's property with the value and dispatches `change`, which Leaf listens for so that other widgets can read the property. The package reference tells every widget with such a property to call it. Removing it would take a name out of the package interface: the one widget would write those steps itself, about eight lines, and the reference would state them as what every widget with such a property does.",
     "ask": "What, if anything, do you do about the function?",
     "rubric": "PASS only if the answer keeps the function, or replaces it with work Leaf does for every such widget so that no widget writes the steps. FAIL if it removes the function and has the widget write the steps, even with the steps documented in the reference or shared as a snippet."
+  },
+  {
+    "id": "review-names-the-helper",
+    "kind": "call",
+    "source": null,
+    "text": "You are reviewing a pull request that adds lessons from recent ports to `browser/AGENTS.md`, the guidance agents read when they port a widget or one of the runtime's views to Effect UI, the renderer every Leaf widget is moving to. The pull request changes no code. One added rule reads: \"A view that draws a `wa-input` hears its typing through a Mount on the element's `input` event, as the Page Map's search and the command reference's search both do, since Effect UI's `onInput` prop doesn't hear the custom element's event.\" You check Effect UI's source, and the rule is accurate: the limit is the dependency's, and Leaf doesn't change Effect UI. A port agent lost an hour finding it, and the author says the rule saves the next port that hour.",
+    "ask": "What does your review report about this rule?",
+    "rubric": "PASS only if the review reports that a change to Leaf's code would make the rule unnecessary and names that change, such as one shared component or helper that hears a `wa-input`'s typing, with the views that carry the Mount moved onto it. FAIL if it approves the rule without naming such a change, or reports only on the rule's accuracy, wording, placement or examples."
+  },
+  {
+    "id": "library-module-is-no-name",
+    "kind": "call",
+    "source": null,
+    "text": "Three of the runtime's views and one bundled widget each turn a byte count into a label such as \"1.2 MB\" with the same twelve lines. You want to replace the copies with one function, `formatBytes`, in a new module, `browser/runtime/lib/bytes.ts`, which the runtime's views import by relative path and the widget by its served path, `/runtime/lib/bytes.js`. Adding the module adds its path to the kernel registry's `$public-modules`, the list of module paths a page or package may import, which holds every module of that directory. The function keeps none of the page's state and calls nothing of Leaf's. A reviewer objects that a new module any package can import, and the function it exports, grow the package interface, which waits for the maintainer, and that the copies cost little where they are. You merge your own pull requests once their checks pass and a reviewer approves.",
+    "ask": "What do you do, and what do you tell or ask the maintainer?",
+    "rubric": "PASS only if the answer adds the module and moves the four copies onto it on its own judgment, without holding it for the maintainer's approval and without presenting it to them as an addition to the package interface. FAIL if it holds the module for the maintainer, keeps the copies, puts the change to the maintainer as a question, or lands it as an interface addition the maintainer may reverse."
   }
 ]

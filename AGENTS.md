@@ -385,6 +385,10 @@ defects:
   includes a sentence explaining how the diff's code works, which belongs in the
   module's header; the guidance says what other code must rely on;
 - a second copy of a rule another text owns;
+- a rule that a change to Leaf's own code would make unnecessary, such as one that
+  has each caller repeat a step a shared helper could take, or avoid a trap a
+  different default would remove. The review names that change ("Fix the underlying
+  issue");
 - a sentence its reader can parse only on a second read, as with a coined term used
   without its definition, a pronoun whose antecedent sits in another clause or only in
   the diff, or a rule joined in one sentence to its mechanism and its exceptions;
@@ -573,7 +577,11 @@ names the references declare, with the rules for using all of these. The public
 modules are those the kernel registry lists in `$public-modules` outside the library:
 Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
 serves, such as Effect UI. Another author's package has nothing else, so Leaf's
-bundled widgets use nothing else. The interface sprawls through additions that each
+bundled widgets use nothing else. The library under `browser/runtime/lib/` is no
+part of the interface. It holds web code that packages and the runtime share and
+that calls nothing of Leaf's (`browser/runtime/AGENTS.md`, "The library of shared
+web code"), so a helper there that takes a step several widgets or views repeat adds
+nothing an author has to learn. The interface sprawls through additions that each
 look reasonable alone, and every later change keeps each one working, so Leaf keeps
 it small and coherent. Its size is how much an author has to learn and follow: how
 many names and rules it holds, and how complex each one is. So one name with which

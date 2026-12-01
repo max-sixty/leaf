@@ -174,6 +174,7 @@ import {
 } from "../../records/thread/focus.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
+import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { releaseReplies } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
@@ -1638,7 +1639,11 @@ export function createMarginProjection({
   // under the user's current choice, `reader: "card"` opens the card directly (so a
   // page-embedded primary reader such as Feed does not hijack a press on a margin marker)
   // while synchronously dismissing any standing primary thread view and preserving
-  // last-resort fallback; otherwise the thread opens through the panel route.
+  // last-resort fallback; otherwise the thread opens through the panel route. A card the
+  // press opened registers its thread's landing, so a card placed off screen is brought
+  // back and later fits keep it in view (records/thread/reply-landing.js,
+  // `keepThreadLanding`). Only this press registers it: a card a passage or a pointed row
+  // opens stays with its passage as the page scrolls.
   // A marker may stand for its thread's part rather than by it: by what a widget gives
   // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
   // on it asks for the part, so the thread opens by travel, which has the widget draw
@@ -1656,11 +1661,14 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    const cardOpens = !designModeActive() && windowHoldsCard() && !threadsInPanel();
-    void openPageThread(
-      id,
-      cardOpens ? { travel: false, reader: "card" } : { travel: false },
-    );
+    if (designModeActive() || !windowHoldsCard() || threadsInPanel()) {
+      void openPageThread(id, { travel: false });
+      return;
+    }
+    void openPageThread(id, { travel: false, reader: "card" }).then((target) => {
+      const thread = target && card.thread();
+      if (thread && under(target, thread)) scrollThreadIntoView(thread, thread);
+    });
   }
 
   // Closing the card hands a user who was in it on (dom/focus.js, `closeLayer`). A close

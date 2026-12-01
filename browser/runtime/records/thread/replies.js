@@ -618,7 +618,7 @@ export const replyIsEditing = (key        ) => {
 // retires. Ordinary reload carries no editing capability and never enters this path.
 // A session that no longer stands, as one whose words another tab sent or cleared,
 // keeps nothing open, and `land` runs all the same, since it carries more of the
-// arrival than the session (features/version.js, `keepReplySession`).
+// arrival than the session (features/version-continuity.js, `keepReplySession`).
 export async function restoreReplyEditing(
   editing                                        ,
   land                               ,

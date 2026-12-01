@@ -2068,7 +2068,7 @@ def untouched_resize_findings(page):
     words at its landing edge (readings/reading-place.js), once the window narrows to a phone's:
     continuity keeps the page's own place, and a region the narrowing carries into the
     page, as a sidebar's track or a pane stacking under the one before, holds no place
-    of the reader's to take the page to (features/version.js, `placeFor`). Read on a page of its
+    of the reader's to take the page to (features/version-continuity.js, `placeFor`). Read on a page of its
     own, since every other journey scrolls the page it reads."""
     assert page.viewport_size["width"] == RESIZE_PATH[0]
     rendered(page)

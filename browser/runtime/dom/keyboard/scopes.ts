@@ -460,16 +460,22 @@ const saidOf = (
 // the press and the button is drawn available (`disabled` or `aria-disabled`, on the
 // button itself); where Leaf runs the button's press (`wireButton`, a contribution's
 // control), the press says what it made, and a press nothing takes says nothing. A
-// pointer press a view hears says nothing, and a key on a button whose view declines
-// the press while drawing it available says its row ran. Each command's words are read
-// as it starts, since its run changes them. `title` names a step the row takes in place
-// of its `run`, as a close request's `keep`.
+// pointer press a view hears is read in capture phase before the view acts (so a toggle
+// records its pre-press title) and reported once the click bubbles, unless an `invoke`
+// already recorded the gesture or a capture guard stopped it. A key on a button whose
+// view declines the press while drawing it available still says its row ran. Each
+// command's words are read as it starts, since its run changes them. `title` names a
+// step the row takes in place of its `run`, as a close request's `keep`.
+type PendingClick = { said: Said; travels: boolean; invoked: boolean };
+const pendingClicks = new WeakMap<Event, PendingClick>();
+const activeClicks: PendingClick[] = [];
 export function invoke(
   invocation: { id: string; row: Command; entry: { route: CommandRoute | null } },
   run: () => unknown,
   from: Element | null,
   { key, title = null }: { key?: string | undefined; title?: string | null } = {},
 ) {
+  for (const click of activeClicks) click.invoked = true;
   const { row } = invocation;
   const outer = gesture;
   const button = pressedButton(run);
@@ -509,6 +515,88 @@ function leafPresses(control: HTMLButtonElement) {
     availabilityOwners(control).some((owner) => owner !== BUTTON_AVAILABILITY)
   );
 }
+// The live view-handled command naming `control` along `path` or among page scopes.
+// Only runs on an enabled primary click outside `invoke`, so idle renders pay nothing.
+function viewedCommand(
+  control: HTMLButtonElement,
+  path: readonly EventTarget[],
+): { id: string; row: Command; entry: { route: CommandRoute | null } } | null {
+  const seen = new Set<Scope>();
+  const scopes: Scope[] = [];
+  for (const node of path) {
+    if (!(node instanceof Element)) continue;
+    for (const scope of scopesAt(node)) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const read of commandScopeReaders) {
+    for (const scope of read()) {
+      if (seen.has(scope)) continue;
+      seen.add(scope);
+      scopes.push(scope);
+    }
+  }
+  for (const scope of scopes) {
+    if (scope.contextual || scope.sequence || projectedOnto(control, scope)) continue;
+    if (scope.when && !scope.when()) continue;
+    for (const row of scope.rows) {
+      if (row.run || row.runKey) continue;
+      const routes = commandRoutes(row);
+      for (const entry of routes.length ? routes : [row]) {
+        if (word(entry.control ?? row.control) !== control) continue;
+        const route = entry === row ? null : entry;
+        if (commandAvailable(row, route))
+          return { id: entry.id, row, entry: { route } };
+      }
+    }
+  }
+  return null;
+}
+function releaseActiveClick(pending: PendingClick) {
+  const index = activeClicks.lastIndexOf(pending);
+  if (index !== -1) activeClicks.splice(index, 1);
+}
+function captureViewedClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || gesture) return;
+  const path = event.composedPath();
+  const control = path.find(
+    (node): node is HTMLButtonElement => node instanceof HTMLButtonElement,
+  );
+  if (
+    !control ||
+    !control.isConnected ||
+    control.disabled ||
+    control.getAttribute("aria-disabled") === "true" ||
+    leafPresses(control)
+  )
+    return;
+  const match = viewedCommand(control, path);
+  if (!match) return;
+  const pending: PendingClick = {
+    said: saidOf(match),
+    travels: Boolean(match.row.travels),
+    invoked: false,
+  };
+  pendingClicks.set(event, pending);
+  activeClicks.push(pending);
+  queueMicrotask(() => releaseActiveClick(pending));
+}
+function finishViewedClick(event: MouseEvent) {
+  const pending = pendingClicks.get(event);
+  if (!pending) return;
+  pendingClicks.delete(event);
+  releaseActiveClick(pending);
+  if (pending.invoked) return;
+  document.dispatchEvent(
+    new window.CustomEvent("lf-command-invoked", {
+      detail: { ...pending.said, binding: undefined, travels: pending.travels },
+    }),
+  );
+}
+document.addEventListener("click", captureViewedClick, { capture: true });
+document.addEventListener("click", finishViewedClick);
 // The command a press of `control` runs now: undefined where no row runs its press, and
 // null where the one that does is unavailable. A row that only presses the button asks
 // the same (`claimButton`).

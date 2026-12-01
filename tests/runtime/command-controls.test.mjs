@@ -689,7 +689,7 @@ test("a key that runs a command through another says once that the inner one ran
 // once, under that key and in the words the row had as the key ran it, while the button
 // is drawn available. A pointer's press of such a button says nothing, as the view runs
 // it, and Leaf writes nothing on the button.
-test("a key on a button its view hears says its row ran; a pointer's press says nothing", () => {
+test("a key or pointer press on a button its view hears says its row ran with its pre-press title", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
   const viewed = document.createElement("button");
@@ -721,14 +721,66 @@ test("a key on a button its view hears says its row ran; a pointer's press says 
     owner.focus();
     press();
     viewed.click();
-    assert.deepEqual(heard, ["view heard", "probe.viewed v open", "view heard"]);
+    assert.deepEqual(heard, [
+      "view heard",
+      "probe.viewed v open",
+      "view heard",
+      "probe.viewed undefined close",
+    ]);
     heard.length = 0;
     viewed.setAttribute("aria-disabled", "true");
     press();
-    assert.deepEqual(heard, []);
+    viewed.click();
+    assert.deepEqual(heard, ["view heard"]);
     viewed.removeAttribute("aria-disabled");
     assert.deepEqual([...viewed.attributes], []);
   } finally {
+    document.removeEventListener("lf-command-invoked", hear);
+    owner.remove();
+  }
+});
+
+test("a pointer press on a view-handled button emits travels, skips guarded taps, and never double-counts invoke", () => {
+  const owner = document.createElement("section");
+  owner.tabIndex = -1;
+  const travel = document.createElement("button");
+  const guarded = document.createElement("button");
+  const inner = document.createElement("button");
+  owner.append(travel, guarded, inner);
+  document.body.append(owner);
+  /** @type {Array<{id: string, binding: string | undefined, travels: boolean}>} */
+  const heard = [];
+  const hear = (/** @type {Event} */ event) => {
+    const { id, binding, travels } = /** @type {CustomEvent} */ (event).detail;
+    heard.push({ id, binding, travels });
+  };
+  const guard = (/** @type {Event} */ event) => {
+    if (event.composedPath().includes(guarded)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  inner.addEventListener("click", () => executeCommand("probe.inner-run"));
+  document.addEventListener("click", guard, { capture: true });
+  document.addEventListener("lf-command-invoked", hear);
+  keys(owner, "Pointer", [
+    { id: "probe.travel", title: "Jump", travels: true, control: travel },
+    { id: "probe.guarded", title: "Guarded", control: guarded },
+    { id: "probe.inner", title: "Inner", control: inner },
+    { id: "probe.inner-run", title: "Inner run", run: () => {} },
+  ]);
+  reflectFirstScopes();
+  try {
+    owner.focus();
+    travel.click();
+    guarded.click();
+    inner.click();
+    assert.deepEqual(heard, [
+      { id: "probe.travel", binding: undefined, travels: true },
+      { id: "probe.inner-run", binding: undefined, travels: false },
+    ]);
+  } finally {
+    document.removeEventListener("click", guard, { capture: true });
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
   }

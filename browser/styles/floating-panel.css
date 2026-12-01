@@ -268,7 +268,7 @@
     rotate: 18deg;
     scale: 0.92;
   }
-  /* An error waiting unseen in the leaf's menu (panel/floating-panel.js, `errorsWaiting`):
+  /* An error waiting unseen in the leaf's menu (panel/field-controller.ts, `errorsWaiting`):
      one dot, on the leaf's corner and at the corner of the menu's Errors, so the row
      the dotted leaf opens to is the one it marks. */
   .lf-fp-error-dot {
@@ -393,7 +393,7 @@
     font: var(--lf-font-small);
     white-space: nowrap;
   }
-  /* Keys held beside a draft (panel/floating-panel.js, `heldWords`) leave the draft at least
+  /* Keys held beside a draft (panel/field-controller.ts, `heldWords`) leave the draft at least
      half the field, their words cut short at the end. */
   .lf-fp-mode:has(> .lf-held-key) {
     display: block;
@@ -467,7 +467,7 @@
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
-     thread draws in the panel's place for it there (panel/floating-panel.js, `replyOutlet`).
+     thread draws in the panel's place for it there (panel/field-controller.ts, `replyOutlet`).
      Both stand alike: the frame, the inset and the focus wash a card gives its reply box
      are the card's, so the panel leaves them out, matching the card's own selectors. */
   .lf-fp-editors,
@@ -684,7 +684,7 @@
      dim face to ink and back. The face is the field's placeholder part, so it holds
      whether the words come with a key drawn beside them or alone. Whose reading the
      words are is the editor's own `data-lf-says`, written in the paint that writes the
-     words (panel/floating-panel.js, `saying`), so no face stands over another reading's words
+     words (panel/field-controller.ts, `saying`), so no face stands over another reading's words
      for a frame, as the notice's weight would over the status, carrying it sideways.
 
      Once the caret is in, the field's word stands dim with the key that sends them and
@@ -793,7 +793,7 @@
     leaf-text[data-lf-says="status"]::part(placeholder) {
     color: color-mix(in srgb, var(--lf-fp-asks) 84%, transparent);
   }
-  /* Where the user stands, before the status (panel/floating-panel.js, `fieldHint`), keeps
+  /* Where the user stands, before the status (panel/field-controller.ts, `fieldHint`), keeps
      the empty field's quiet face whatever ink the status wears: the user's own choices
      ask nothing of them. */
   .lf-fp-field leaf-text[data-lf-says="status"] .lf-fp-standing {

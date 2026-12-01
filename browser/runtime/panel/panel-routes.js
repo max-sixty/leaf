@@ -1,6 +1,7 @@
 /* Compiled from panel-routes.ts by build/typescript.mjs; edit that file. */ /* Shared route types, opening-record state, and view constants for the floating panel
    and its controllers (`floating-panel.js`, `box-motion-controller.ts`,
-   `menu-controller.ts`, `threads-controller.ts`, `queue-controller.ts`). */
+   `menu-controller.ts`, `threads-controller.ts`, `queue-controller.ts`,
+   `field-controller.ts`). */
 
 
 

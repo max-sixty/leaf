@@ -18,7 +18,7 @@
    while no command would make its press, as Undo names ⌘Z only while ⌘Z would take
    the gesture its notice reports (records/undo.js, `offerUndo`). The field shows the press
    with the keys that would make that command now, and only while some would
-   (panel/floating-panel.js, `pressReading`): so never on a touchscreen, where the panel's
+   (panel/field-controller.ts, `pressReading`): so never on a touchscreen, where the panel's
    menu and lists reach
    what it does. The live region hears the words alone, and a screen reader meets the
    press as the button it is, its key inside. So a notice's words name no key: one

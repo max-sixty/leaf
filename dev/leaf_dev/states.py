@@ -490,7 +490,7 @@ def message_copy_hover(page: Page) -> None:
 
 def panel_status_cut(page: Page) -> None:
     """The panel's field cutting the agent's long status short under a resting pointer,
-    which reads the status whole (panel/floating-panel.js, `pageEditor`). A runtime that
+    which reads the status whole (panel/field-controller.ts, `pageEditor`). A runtime that
     reads nothing there shows the row as it stands."""
     client = PageClient(served_page.get().address)
     asked = client.post(

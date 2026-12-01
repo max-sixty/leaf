@@ -270,30 +270,37 @@
 
       const Host = Schema.instanceOf(HTMLElement);
       const SameNode = Schema.instanceOf(Node);
+      const Values = Schema.Struct({
+        events: Schema.Number,
+        radius: Schema.Number,
+        compact: Schema.Boolean,
+        tone: Schema.String,
+        showOwner: Schema.Boolean,
+        accent: Schema.String,
+        title: Schema.String,
+      });
 
       const SyncSimulator = Mount.make(
         "SyncNotificationSimulator",
         {
           args: {
             host: Host,
-            tone: Schema.String,
-            compact: Schema.Boolean,
-            accent: Schema.String,
-            radius: Schema.Number,
-            events: Schema.Number,
-            title: Schema.String,
-            showOwner: Schema.Boolean,
+            values: Schema.NullOr(Values),
           },
         },
         (_node, { host }, changes) =>
-          Stream.runForEach(changes, ({ tone, compact, accent, radius }) =>
+          Stream.runForEach(changes, ({ values }) =>
             Effect.sync(() => {
+              if (!values) return;
               const simulator = host.closest("#notification-simulator");
               if (simulator instanceof HTMLElement) {
-                keeps(simulator, "data-tone", tone);
-                keeps(simulator, "data-compact", String(compact));
-                simulator.style.setProperty("--notification-accent", accent);
-                simulator.style.setProperty("--notification-radius", `${radius}px`);
+                keeps(simulator, "data-tone", values.tone);
+                keeps(simulator, "data-compact", String(values.compact));
+                simulator.style.setProperty("--notification-accent", values.accent);
+                simulator.style.setProperty(
+                  "--notification-radius",
+                  `${values.radius}px`,
+                );
               }
               host.dispatchEvent(
                 new CustomEvent("lf-layout", { bubbles: true, composed: true }),
@@ -354,13 +361,7 @@
           host: Host,
           format: Schema.String,
           label: Schema.Array(SameNode),
-          events: Schema.Number,
-          radius: Schema.Number,
-          compact: Schema.Boolean,
-          tone: Schema.String,
-          showOwner: Schema.Boolean,
-          accent: Schema.String,
-          title: Schema.String,
+          values: Schema.NullOr(Values),
         }),
         model: Schema.Struct({}),
         message: Schema.Never,
@@ -368,55 +369,41 @@
         init: () => ({}),
         update: {},
         view: (h) => {
-          const {
-            host,
-            format,
-            label,
-            events,
-            radius,
-            compact,
-            tone,
-            showOwner,
-            accent,
-            title,
-          } = h.props;
+          const { host, format, label, values } = h.props;
           const formatClass = format.replace(" ", "-");
-          const metric =
-            format === "banner"
-              ? `${events} cards · full detail`
-              : `${events} rows · compact summary`;
-          return h.div
-            .onMount(
-              SyncSimulator({
-                host,
-                tone,
-                compact,
-                accent,
-                radius,
-                events,
-                title,
-                showOwner,
-              }),
-            )
-            .children(
-              h.div
-                .class("notification-demo-caption")
-                .children(
-                  h.span.onMount(Outlet({ nodes: label })),
-                  h.span
-                    .class("notification-demo-metric")
-                    .attrs({ "aria-live": "polite", "data-lf-said": "" })
-                    .children(metric),
-                ),
-              h.div
-                .class(`notification-demo-feed notification-demo-${formatClass}`)
-                .attr("data-lf-said", "")
-                .children(
-                  ...EVENTS.slice(0, events).map((event, index) =>
-                    notification(h, event, format, index, title, showOwner),
-                  ),
-                ),
-            );
+          const metric = values
+            ? format === "banner"
+              ? `${values.events} cards · full detail`
+              : `${values.events} rows · compact summary`
+            : "";
+          return h.div.onMount(SyncSimulator({ host, values })).children(
+            h.div
+              .class("notification-demo-caption")
+              .children(
+                h.span.onMount(Outlet({ nodes: label })),
+                h.span
+                  .class("notification-demo-metric")
+                  .attrs({ "aria-live": "polite", "data-lf-said": "" })
+                  .children(metric),
+              ),
+            h.div
+              .class(`notification-demo-feed notification-demo-${formatClass}`)
+              .attr("data-lf-said", "")
+              .children(
+                ...(values
+                  ? EVENTS.slice(0, values.events).map((event, index) =>
+                      notification(
+                        h,
+                        event,
+                        format,
+                        index,
+                        values.title,
+                        values.showOwner,
+                      ),
+                    )
+                  : []),
+              ),
+          );
         },
       });
 
@@ -425,24 +412,24 @@
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });
-            document.addEventListener(
-              "lf-page-interface",
-              (event) => event.detail.present(Promise.resolve().then(reread)),
-              { signal },
-            );
+            document.addEventListener("lf-page-interface", reread, { signal });
           }
           const values = playground?.values;
           return {
             host,
             format: host.getAttribute("format") ?? "banner",
             label: authoredChildren(host),
-            events: Number(values?.events ?? 2),
-            radius: Number(values?.radius ?? 10),
-            compact: Boolean(values?.compact ?? false),
-            tone: String(values?.tone ?? "calm"),
-            showOwner: Boolean(values?.["show-owner"] ?? true),
-            accent: String(values?.accent ?? "#4f766f"),
-            title: String(values?.title ?? "Checkout deployed"),
+            values: values
+              ? {
+                  events: Number(values.events),
+                  radius: Number(values.radius),
+                  compact: Boolean(values.compact),
+                  tone: String(values.tone),
+                  showOwner: Boolean(values["show-owner"]),
+                  accent: String(values.accent),
+                  title: String(values.title),
+                }
+              : null,
           };
         },
       });

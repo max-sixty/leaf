@@ -219,12 +219,12 @@
             host: Host,
             playground: Schema.NullOr(Host),
             comparison: Comparison,
-            chosen: Schema.String,
-            width: Schema.Number,
+            chosen: Schema.NullOr(Schema.String),
+            width: Schema.NullOr(Schema.Number),
             ready: Schema.Boolean,
           },
         },
-        (_node, { host }, changes) =>
+        (_node, { host, playground }, changes) =>
           Effect.gen(function* () {
             for (const words of host.querySelectorAll(
               ".code-candidate-title, .code-measurement",
@@ -232,6 +232,15 @@
               keeps(words, "data-lf-gen", "1");
               words.toggleAttribute("data-lf-said", true);
             }
+            const declareSlices = () => {
+              if (!playground) return;
+              playground.slices = {
+                comparison: {
+                  default: DEFAULT_COMPARISON,
+                  editor: "code-comparison-toolbar",
+                },
+              };
+            };
             let frame = 0;
             const measure = () => {
               if (frame) return;
@@ -255,6 +264,15 @@
             yield* Effect.acquireRelease(
               Effect.sync(() => {
                 const controller = new AbortController();
+                if (playground?.values) declareSlices();
+                document.addEventListener(
+                  "lf-page-interface",
+                  (event) => {
+                    declareSlices();
+                    event.detail.present(Promise.resolve());
+                  },
+                  { signal: controller.signal },
+                );
                 host.addEventListener(
                   "lf-layout",
                   (event) => {
@@ -281,7 +299,7 @@
               changes,
               ({ playground, comparison, chosen, width, ready }) =>
                 Effect.sync(() => {
-                  if (!ready) return;
+                  if (!ready || chosen === null || width === null) return;
                   if (playground)
                     playground.instruction = instructionOf(comparison, chosen, width);
                   for (const [name, key] of [
@@ -312,8 +330,8 @@
           host: Host,
           playground: Schema.NullOr(Host),
           comparison: Comparison,
-          chosen: Schema.String,
-          width: Schema.Number,
+          chosen: Schema.NullOr(Schema.String),
+          width: Schema.NullOr(Schema.Number),
           ready: Schema.Boolean,
         }),
         model: Schema.Struct({}),
@@ -382,27 +400,15 @@
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });
-            document.addEventListener(
-              "lf-page-interface",
-              (event) => {
-                playground.slices = {
-                  comparison: {
-                    default: DEFAULT_COMPARISON,
-                    editor: "code-comparison-toolbar",
-                  },
-                };
-                event.detail.present(Promise.resolve().then(reread));
-              },
-              { signal },
-            );
+            document.addEventListener("lf-page-interface", reread, { signal });
           }
           const values = playground?.values;
           return {
             host,
             playground,
             comparison: values?.comparison ?? DEFAULT_COMPARISON,
-            chosen: String(values?.chosen ?? "A"),
-            width: Number(values?.width ?? 420),
+            chosen: values ? String(values.chosen) : null,
+            width: values ? Number(values.width) : null,
             ready: Boolean(values?.comparison),
           };
         },

@@ -225,7 +225,6 @@ import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF_PRESSES,
-
   ON_DOORS,
   ON_TABS,
   ON_VIEW,
@@ -250,12 +249,10 @@ import {
   passing,
   pressReading,
 } from "./field-controller.js";
-import {
-  createPanelThreadController,
-  nominatesView,
-} from "./panel-thread-controller.js";
+import { createPanelThreadController } from "./panel-thread-controller.js";
 import {
   createPanelKeyboardController,
+  createVersionsCommands,
   isLatestVersionOffered,
 } from "./panel-keyboard-controller.js";
 
@@ -363,6 +360,7 @@ const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 
 class FloatingPanel extends HTMLElement {}
 customElements.define("leaf-floating-panel", FloatingPanel);
+
 
 
 
@@ -960,6 +958,7 @@ export function createFloatingPanel({
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `quiet` where something in view already says it, so the heading names it to
   //   assistive tech alone, as On's tabs do.
+  // - `nominate`: the outlets in it Leaf's reader draws threads or messages into.
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
   // - `rows`: the rows of a list the arrows walk (`listRows`), and `at`, the one it opens
@@ -967,12 +966,28 @@ export function createFloatingPanel({
   // - `over`: the lists it opens over, which its way back returns to, the first where it
   //   was opened from anywhere else (`open`). A list the menu leads to, such as
   //   Versions, opens over the menu, so its way back returns there.
+  // - `keys`: the page's keys it acts on itself while it stands, and `claims`, those it
+  //   rests (`panel-keyboard-controller.ts`).
+  const versionsCommands = createVersionsCommands({
+    shownView: () => shownView(),
+    versionsShown: () => showing({ view: "versions" }),
+    putAwayThen,
+    showVersion: (entry) => showVersion(entry),
+  });
   const VIEWS             = Object.freeze({
     menu: {
       title: () => "Menu",
       quiet: () => true,
       launcher: true,
       rows: ".lf-fp-item:not(:disabled)",
+      keys: [
+        {
+          id: "panel.floating.menu.find",
+          keys: ["/"],
+          title: "search the menu",
+          run: () => focusDestination(threadSearchInput, "move"),
+        },
+      ],
     },
     threads: {
       title: () => "Threads",
@@ -981,15 +996,25 @@ export function createFloatingPanel({
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
       at: ".lf-fp-thread",
+      keys: [
+        {
+          id: "panel.floating.threads.find",
+          keys: ["/"],
+          title: "find a thread",
+          run: () => findThreads(),
+        },
+      ],
     },
     thread: {
       key: (route) => `thread:${route.thread}`,
       title: (route) => threadTitle(route.thread),
+      nominate: (route, collection, parts) => nominateThread(route, collection, parts),
       over: ["threads", "queue", "menu"],
     },
     queue: {
       title: () => tabLabel(getQueueTab()),
       quiet: () => true,
+      nominate: (_route, collection, parts) => nominateAsked(collection, parts),
       // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
       // folds (`BandedGroups`).
       rows: ".lf-fp-on-item[data-lf-card], .lf-fp-on-line, .lf-fp-settled",
@@ -1006,6 +1031,8 @@ export function createFloatingPanel({
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
       over: ["menu"],
+      keys: versionsCommands.keys,
+      claims: versionsCommands.claims,
     },
     errors: {
       title: () => "Errors",
@@ -1344,7 +1371,7 @@ export function createFloatingPanel({
     const painted = paint();
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
-    const needsPresent = Boolean(reading || nominatesView(before));
+    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
     const drawn = painted.then(() => {
       if (opening !== targetOpening) return;
       // A view a send opens rises with the box as the stream does (`streamSend`).
@@ -1425,6 +1452,8 @@ export function createFloatingPanel({
     openView,
     viewParts,
     mountView,
+    nominateAsked,
+    nominateThread,
     present,
     hasPrimaryReader,
     isPackageReader,
@@ -1457,6 +1486,7 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail: () => trail.value,
     getOpening: () => opening,
+    viewOf,
     open,
     back,
     close,
@@ -2154,13 +2184,14 @@ export function createFloatingPanel({
     threadSearchInput,
     placedAt,
     onMeLists: onMe.lists,
+    views: VIEWS,
+    viewOf,
     getTrail: () => trail.value,
     getOpening: () => opening,
     getQuery: () => query,
     clearQuery: () => {
       query = "";
     },
-    titleOf,
     shownView,
     listRows,
     roveTargets,
@@ -2170,11 +2201,8 @@ export function createFloatingPanel({
     onTab,
     back,
     close,
-    putAwayThen,
     setRest,
     foldItem,
-    showVersion,
-    findThreads,
     closeThreadSearch,
     leafOpensNow: () =>
       leafOpens(fieldReading(trail.value.at(-1)?.thread ?? null, fieldInput())),

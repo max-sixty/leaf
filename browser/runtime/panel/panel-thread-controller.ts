@@ -57,6 +57,7 @@ import {
   type RouteFor,
   threadByKey,
   threadOf,
+  type ViewLookup,
 } from "./panel-routes.js";
 
 type Application = NonNullable<ReturnType<typeof mountApplication>>;
@@ -67,9 +68,6 @@ type ThreadLanding = {
   shown?: Set<string>;
   reading?: ThreadReading;
 };
-
-export const nominatesView = (route: PanelRoute | null | undefined): boolean =>
-  route?.view === "thread" || route?.view === "queue";
 
 export interface PanelThreadControllerOptions {
   host: HTMLElement;
@@ -89,6 +87,7 @@ export interface PanelThreadControllerOptions {
   observeThreadView: (view: Element, outlet: Element | null) => () => void;
   getTrail: () => readonly PanelRoute[];
   getOpening: () => Opening;
+  viewOf: ViewLookup;
   open: (
     route: PanelRoute,
     options?: {
@@ -125,6 +124,7 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
+  viewOf,
   open,
   back,
   close,
@@ -339,8 +339,7 @@ export function createPanelThreadController({
 
   function nominate(collection: PrimaryCollection, parts: NominationParts) {
     const top = getTrail().at(-1);
-    if (top?.view === "thread") nominateThread(top, collection, parts);
-    else if (top?.view === "queue") nominateAsked(collection, parts);
+    if (top) viewOf(top).nominate?.(top, collection, parts);
   }
 
   // A deliberate view change shows the reader the whole current thread once the view
@@ -698,6 +697,8 @@ export function createPanelThreadController({
     openView,
     viewParts,
     mountView,
+    nominateAsked,
+    nominateThread,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),

@@ -3,7 +3,12 @@
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
+import type { Command } from "../dom/keyboard/bindings.js";
 import { threadName } from "../records/thread/messages.js";
+import type {
+  NominationParts,
+  PrimaryCollection,
+} from "../records/thread/primary-reader.js";
 import { threadNamed } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 import type { MenuRowItem } from "./menu-view.js";
@@ -74,16 +79,25 @@ export interface PanelView<R extends PanelRoute> {
   title: (route: R) => string;
   key?: (route: R) => string;
   quiet?: (route: R) => boolean;
+  nominate?: (
+    route: R,
+    collection: PrimaryCollection,
+    parts: NominationParts,
+  ) => unknown;
   over?: readonly ("threads" | "queue" | "menu")[];
   rows?: string;
   at?: string;
   row?: PanelRoute;
   launcher?: boolean;
+  keys?: readonly Command[];
+  claims?: (binding: string) => boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };
 
-export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
+export type ViewLookup = <K extends PanelRoute["view"]>(
+  route: RouteFor<K>,
+) => PanelView<RouteFor<K>>;
 
 export const threadByKey = (key: string | null | undefined) =>
   key ? threadNamed(key) : null;

@@ -3,7 +3,12 @@
    `box-motion-controller.ts`, `menu-controller.ts`, `threads-controller.ts`,
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
+
 import { threadName } from "../records/thread/messages.js";
+
+
+
+
 import { threadNamed } from "../records/thread/state.js";
 
 
@@ -52,6 +57,15 @@ export const HELD_ELSEWHERE                    = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
 ]);
+
+
+
+
+
+
+
+
+
 
 
 

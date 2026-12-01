@@ -47,7 +47,9 @@ import {
   type Opening,
   type PanelRoute,
   type PanelTabId,
+  type PanelViews,
   threadOf,
+  type ViewLookup,
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 import type { createQueueWalk } from "./queue-walk.js";
@@ -62,6 +64,108 @@ export function isLatestVersionOffered(): boolean {
   return latest.shown !== null && !latest.disabled;
 }
 
+// The version the user stands on in Versions: the row holding focus, else the one
+// Versions opened at (`versionsList`).
+const standingVersionIn = (view: HTMLElement | null) => {
+  const on = view && currentLocationIn(view) ? focused() : null;
+  return (
+    on?.closest(".lf-fp-version") ??
+    view?.querySelector(".lf-fp-version[data-lf-at]") ??
+    null
+  );
+};
+const standingCompareIn = (view: HTMLElement | null) =>
+  standingVersionIn(view)?.querySelector(":scope > .lf-fp-compare") ?? null;
+
+const numberedVersions = () =>
+  versionsReading()
+    .rows.flatMap((entry) =>
+      entry.version !== null && entry.version <= 9
+        ? [{ entry, version: entry.version }]
+        : [],
+    )
+    .toSorted((a, b) => a.version - b.version);
+
+export interface VersionsCommandsOptions {
+  shownView: () => HTMLElement | null;
+  versionsShown: () => boolean;
+  putAwayThen: (run: () => unknown) => void;
+  showVersion: (entry: VersionActivation) => void;
+}
+
+// Versions' own keys and character claims for its `VIEWS` entry: digits 1–9 show that
+// version pinned, `l` opens the live latest version, and `v` compares with the standing
+// version. Versions is a list for choosing, so while it stands the page's character keys
+// rest rather than move the page under it; two doors stay open: `?`, and Go-to, whose
+// `g V` puts Versions away as it opened it.
+export function createVersionsCommands({
+  shownView,
+  versionsShown,
+  putAwayThen,
+  showVersion,
+}: VersionsCommandsOptions): {
+  keys: readonly Command[];
+  claims: (binding: string) => boolean;
+} {
+  // Versions' key for the live page, from an older version: what Open latest does, where
+  // a version's digit opens that version pinned, so it stays as later versions land. It
+  // puts Versions away as a digit does (`showVersion`); its row in the list is a
+  // finger's route.
+  const latestRow: Command = {
+    id: LATEST_VERSION_COMMAND,
+    keys: ["l"],
+    title: "latest version",
+    touch: false,
+    when: isLatestVersionOffered,
+    run: () => putAwayThen(() => versionPicker.latest()),
+  };
+  // Versions' key that compares the version the user stands on, by pressing its
+  // Compare, so `g V v` marks what changed since the version Versions offers, and on a
+  // lit Compare takes the marks off. The Compare beside each row is a finger's route.
+  // While Versions stands, the row holding focus decides through `control`; before it
+  // opens, the version it opens at does (features/version.js, `offeredVersion`), so the keys of
+  // Show changes can say `g V v` (dom/keyboard/control-keys.js, `pressNow`).
+  const compareRow: Command = {
+    id: "panel.floating.versions.compare",
+    keys: ["v"],
+    title: "compare",
+    touch: false,
+    control: () => standingCompareIn(shownView()),
+    when: () => {
+      if (versionsShown()) return true;
+      const offered = offeredVersion();
+      return offered !== null && comparable(offered);
+    },
+  };
+  const pickRow: Command = {
+    id: "panel.floating.versions.pick",
+    keys: () => numberedVersions().map(({ version }) => String(version)),
+    label: () => {
+      const top = numberedVersions().at(-1)?.version;
+      return top !== undefined && top > 1 ? `1–${top}` : "1";
+    },
+    title: "show version",
+    when: () => numberedVersions().length > 0,
+    runKey: (binding) => {
+      const chosen = numberedVersions().find(
+        ({ version }) => String(version) === binding,
+      );
+      if (!chosen) throw new Error(`Version ${binding} is unavailable in the panel`);
+      showVersion(chosen.entry);
+    },
+  };
+  const claims = (binding: string) => {
+    const { key, mods } = parsed(binding);
+    return (
+      key.length === 1 &&
+      key !== " " &&
+      mods.every((mod) => mod === "Shift") &&
+      !pageDoor(binding)
+    );
+  };
+  return { keys: [pickRow, latestRow, compareRow], claims };
+}
+
 export interface PanelKeyboardControllerOptions {
   host: HTMLElement;
   opened: HTMLElement;
@@ -72,11 +176,12 @@ export interface PanelKeyboardControllerOptions {
   threadSearchInput: HTMLInputElement;
   placedAt: ReturnType<typeof createAnchorPlacement>["placedAt"];
   onMeLists: QueueWalk["onMe"]["lists"];
+  views: PanelViews;
+  viewOf: ViewLookup;
   getTrail: () => readonly PanelRoute[];
   getOpening: () => Opening;
   getQuery: () => string;
   clearQuery: () => void;
-  titleOf: (route: PanelRoute) => string;
   shownView: () => HTMLElement | null;
   listRows: (top?: PanelRoute) => HTMLElement[];
   roveTargets: (top?: PanelRoute) => HTMLElement[];
@@ -86,11 +191,8 @@ export interface PanelKeyboardControllerOptions {
   onTab: (tab: PanelTabId) => void;
   back: () => void;
   close: () => void;
-  putAwayThen: (run: () => unknown) => void;
   setRest: (rest: Parameters<ReturnType<typeof prefs>["setRest"]>[0]) => void;
   foldItem: (key: string) => void;
-  showVersion: (entry: VersionActivation) => void;
-  findThreads: () => void;
   closeThreadSearch: () => void;
   leafOpensNow: () => keyof typeof LEAF_PRESSES;
   focusListView: (route: PanelRoute | undefined, byPress: boolean) => void;
@@ -109,11 +211,12 @@ export function createPanelKeyboardController({
   threadSearchInput,
   placedAt,
   onMeLists,
+  views,
+  viewOf,
   getTrail,
   getOpening,
   getQuery,
   clearQuery,
-  titleOf,
   shownView,
   listRows,
   roveTargets,
@@ -123,11 +226,8 @@ export function createPanelKeyboardController({
   onTab,
   back,
   close,
-  putAwayThen,
   setRest,
   foldItem,
-  showVersion,
-  findThreads,
   closeThreadSearch,
   leafOpensNow,
   focusListView,
@@ -144,116 +244,7 @@ export function createPanelKeyboardController({
     getTrail().at(-1)?.view === "queue" && getQueueTab() === "agent";
   const leavesShown = () => getTrail().at(-1)?.view === "leaves";
   const onViewStands = () => getTrail().some((level) => ON_VIEW.has(level.view));
-
-  // Versions' key for the live page, from an older version: what Open latest does, where
-  // a version's digit opens that version pinned, so it stays as later versions land. It
-  // puts Versions away as a digit does (`showVersion`); its row in the list is a
-  // finger's route.
-  const latestRow: Command = {
-    id: LATEST_VERSION_COMMAND,
-    keys: ["l"],
-    title: "latest version",
-    touch: false,
-    when: isLatestVersionOffered,
-    run: () => putAwayThen(() => versionPicker.latest()),
-  };
-  // The version the user stands on in Versions: the row holding focus, else the one
-  // Versions opened at (`versionsList`).
-  const standingVersion = () => {
-    const view = shownView();
-    const on = view && currentLocationIn(view) ? focused() : null;
-    return (
-      on?.closest(".lf-fp-version") ??
-      view?.querySelector(".lf-fp-version[data-lf-at]") ??
-      null
-    );
-  };
-  const standingCompare = () =>
-    standingVersion()?.querySelector(":scope > .lf-fp-compare") ?? null;
-  // Versions' key that compares the version the user stands on, by pressing its
-  // Compare, so `g V v` marks what changed since the version Versions offers, and on a
-  // lit Compare takes the marks off. The Compare beside each row is a finger's route.
-  // While Versions stands, the row holding focus decides through `control`; before it
-  // opens, the version it opens at does (features/version.js, `offeredVersion`), so the keys of
-  // Show changes can say `g V v` (dom/keyboard/control-keys.js, `pressNow`).
-  const compareRow: Command = {
-    id: "panel.floating.versions.compare",
-    keys: ["v"],
-    title: "compare",
-    touch: false,
-    control: standingCompare,
-    when: () => {
-      if (versionsShown()) return true;
-      const offered = offeredVersion();
-      return offered !== null && comparable(offered);
-    },
-  };
-  const numbered = () =>
-    versionsReading()
-      .rows.flatMap((entry) =>
-        entry.version !== null && entry.version <= 9
-          ? [{ entry, version: entry.version }]
-          : [],
-      )
-      .toSorted((a, b) => a.version - b.version);
-
-  // Per-view keys and character claims: a key the page has acts on the view standing
-  // open where the view has that act of its own, as d and u already page the view the
-  // user is in (navigation.js): `/` in the menu or Threads searches it rather than the
-  // page's words, and a number in Versions shows that version. Versions is a list for
-  // choosing, so while it stands the page's character keys rest rather than move the
-  // page under it; two doors stay open: `?`, and Go-to, whose `g V` puts Versions away
-  // as it opened it.
-  const VIEW_KEYS: Partial<Record<PanelRoute["view"], readonly Command[]>> = {
-    menu: [
-      {
-        id: "panel.floating.menu.find",
-        keys: ["/"],
-        title: "search the menu",
-        run: () => focusDestination(threadSearchInput, "move"),
-      },
-    ],
-    threads: [
-      {
-        id: "panel.floating.threads.find",
-        keys: ["/"],
-        title: "find a thread",
-        run: () => findThreads(),
-      },
-    ],
-    versions: [
-      {
-        id: "panel.floating.versions.pick",
-        keys: () => numbered().map(({ version }) => String(version)),
-        label: () => {
-          const top = numbered().at(-1)?.version;
-          return top !== undefined && top > 1 ? `1–${top}` : "1";
-        },
-        title: "show version",
-        when: () => numbered().length > 0,
-        runKey: (binding) => {
-          const chosen = numbered().find(({ version }) => String(version) === binding);
-          if (!chosen)
-            throw new Error(`Version ${binding} is unavailable in the panel`);
-          showVersion(chosen.entry);
-        },
-      },
-      latestRow,
-      compareRow,
-    ],
-  };
-  const VIEW_CLAIMS: Partial<Record<PanelRoute["view"], (binding: string) => boolean>> =
-    {
-      versions: (binding) => {
-        const { key, mods } = parsed(binding);
-        return (
-          key.length === 1 &&
-          key !== " " &&
-          mods.every((mod) => mod === "Shift") &&
-          !pageDoor(binding)
-        );
-      },
-    };
+  const titleOf = (route: PanelRoute) => viewOf(route).title(route);
 
   // What stands open above the row, the menu as any view, is a step of the page's Escape,
   // taken wherever focus has fallen once the field has been left
@@ -425,12 +416,13 @@ export function createPanelKeyboardController({
         versionsShown() &&
         Boolean(
           focused()?.matches(".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)") &&
-          standingCompare(),
+          standingCompareIn(shownView()),
         ),
       runKey: (binding) => {
         const at = focused();
-        const [goBack, forward] = rowArrows(shownView() ?? host);
-        const row = standingVersion();
+        const view = shownView();
+        const [goBack, forward] = rowArrows(view ?? host);
+        const row = standingVersionIn(view);
         if (!at || !row) return;
         const target =
           binding === forward && at.matches(".lf-fp-item")
@@ -493,30 +485,29 @@ export function createPanelKeyboardController({
     () => menuSearching(),
   );
 
-  // Rooted at the view and its controls together, so the filters find too; the search
-  // box's own `/` is a character. An element holds one declaration
-  // (dom/keyboard/scopes.js), so every view's keys are this one, each standing while its
-  // view does.
-  const shownViewKeys = () => {
-    const view = getTrail().at(-1)?.view;
-    return view ? (VIEW_KEYS[view] ?? null) : null;
-  };
-  const shownViewClaims = () => {
-    const view = getTrail().at(-1)?.view;
-    return view ? (VIEW_CLAIMS[view] ?? null) : null;
+  // A key the page has acts on the view standing open where the view has that act of
+  // its own (`VIEWS`, `keys` and `claims`), as d and u already page the view the user is
+  // in (navigation.js): `/` in the menu or Threads searches it rather than the page's
+  // words, and a number in Versions shows that version. Rooted at the view and its
+  // controls together, so the filters find too; the search box's own `/` is a
+  // character. An element holds one declaration (dom/keyboard/scopes.js), so every view's
+  // keys are this one, each standing while its view does.
+  const shownViewDef = () => {
+    const top = getTrail().at(-1);
+    return top ? viewOf(top) : null;
   };
   keys(
     opened,
     "In the floating panel",
-    Object.entries(VIEW_KEYS).flatMap(([view, rows]) =>
-      (rows ?? []).map((row) => ({
+    Object.values(views).flatMap((view) =>
+      (view.keys ?? []).map((row) => ({
         ...row,
-        when: () => getTrail().at(-1)?.view === view && (row.when?.() ?? true),
+        when: () => shownViewDef() === view && (row.when?.() ?? true),
       })),
     ),
     {
-      when: () => Boolean(shownViewKeys()),
-      claims: (binding) => shownViewClaims()?.(binding) ?? false,
+      when: () => Boolean(shownViewDef()?.keys),
+      claims: (binding) => shownViewDef()?.claims?.(binding) ?? false,
     },
   );
 
@@ -581,8 +572,8 @@ export function createPanelKeyboardController({
     close();
     if (inside) focusDestination(leaf, "return");
   }
-  const doorScope = (view: PanelRoute["view"], shows: () => boolean) =>
-    Object.freeze({ rows: VIEW_KEYS[view] ?? [], at: shows });
+  const doorScope = (view: { keys?: readonly Command[] }, shows: () => boolean) =>
+    Object.freeze({ rows: view.keys ?? [], at: shows });
   const doors = Object.freeze({
     threads: {
       shows: threadsShown,
@@ -591,28 +582,28 @@ export function createPanelKeyboardController({
         refit();
         open({ view: "threads" });
       },
-      scope: doorScope("threads", threadsShown),
+      scope: doorScope(views.threads, threadsShown),
     },
     queue: {
       shows: onMeShown,
       press: () => openOnList("you"),
-      scope: doorScope("queue", onMeShown),
+      scope: doorScope(views.queue, onMeShown),
     },
     agent: {
       name: () => tabLabel("agent"),
       shows: agentShown,
       press: () => openOnList("agent"),
-      scope: doorScope("queue", agentShown),
+      scope: doorScope(views.queue, agentShown),
     },
     leaves: {
       shows: leavesShown,
       press: () => open({ view: "leaves" }),
-      scope: doorScope("leaves", leavesShown),
+      scope: doorScope(views.leaves, leavesShown),
     },
     versions: {
       shows: versionsShown,
       press: () => (versionsShown() ? putVersionsAway() : open({ view: "versions" })),
-      scope: doorScope("versions", versionsShown),
+      scope: doorScope(views.versions, versionsShown),
     },
   });
 

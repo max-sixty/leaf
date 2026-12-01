@@ -278,12 +278,52 @@ test("emits dock, tab, search, arrangement, and thread head events", () => {
       s.emitted({ _tag: "PressedTab", tab: "threads" });
       s.click(HtmlLocator.role("button", { name: "Show on page" }));
       s.emitted({ _tag: "PressedShowOnPage" });
+      s.click(HtmlLocator.role("button", { name: "Expand" }));
+      s.emitted({ _tag: "ToggledExpand" });
       s.type(Locator.attr("class", "lf-fp-search"), "beta");
       s.emitted({ _tag: "UpdatedQuery", value: "beta" });
       s.change(HtmlLocator.role("combobox", { name: "Group On Me" }), "kind");
       s.emitted({ _tag: "SelectedArrangement", value: "kind" });
     },
   );
+});
+
+test("expanded thread head and row expand controls both use the collapse icon", async () => {
+  const host = document.createElement("div");
+  const root = mountChrome(FloatingPanelView, host, { onEmit: () => {} });
+  try {
+    await root.draw(
+      baseProps({
+        expanded: true,
+        head: {
+          threadId: "t1",
+          backLabel: "Back to Threads",
+          title: "Discussion",
+          threadHeading: null,
+          quiet: false,
+          threadKey: "t1",
+          onPage: null,
+          showClose: true,
+          closeUnoffered: false,
+        },
+      }),
+    );
+    const headBtn = host.querySelector(".lf-fp-head-expand");
+    const rowBtn = host.querySelector(".lf-fp-row > .lf-fp-expand");
+    assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
+    assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      headBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      "collapse",
+    );
+    assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
+    assert.equal(
+      rowBtn?.querySelector("svg")?.getAttribute("data-lf-icon"),
+      "collapse",
+    );
+  } finally {
+    root.close();
+  }
 });
 
 test("mounted single root renders ErrorsList and VersionsList inline and preserves adopted editor", async () => {

@@ -407,13 +407,13 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
         field = page.locator(".lf-fp-field leaf-text").first
         field.click()
     if case == "panel-more-room":
-        write(field, "Line 1\nLine 2\nLine 3\nLine 4")
-        page.locator(".lf-fp-expand").click()
+        page.locator(".lf-fp-head-expand").click()
         page.locator(".lf-floating-panel[data-lf-expanded]").wait_for()
         at_rest(page, composer)
         field.click()
-        page.keyboard.press("ControlOrMeta+a")
-        page.keyboard.type("Short reply from More room.")
+        # A tall composer collapsing to one line while sending a one-line trimmed reply
+        # lowers the panel top without slicing the top turn under the header.
+        write(field, "Short reply from expanded view.\n\n\n\n\n\n")
     else:
         write(field, "First reply line.\nSecond reply line.\nThird reply line.")
     at_rest(page, composer)

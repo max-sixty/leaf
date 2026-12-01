@@ -153,7 +153,8 @@
      typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
      holds its last turn above the field) instead of lifting the panel top and dropping it
      back down on send. The 80dvh floor keeps short split-screen windows from squeezing
-     the stage under a multi-line draft. More room still uses the full viewport headroom. */
+     the stage under a multi-line draft. An expanded panel (thread Expand or More room)
+     still uses the full viewport headroom. */
   .lf-floating-panel[data-lf-open]:not([data-lf-expanded]) .lf-fp-card {
     max-height: min(
       calc(
@@ -235,7 +236,7 @@
     inset-block-start: var(--lf-thread-pad);
     inset-inline-end: var(--lf-thread-pad);
   }
-  .lf-floating-panel[data-lf-expanded] .lf-fp-row:has(> .lf-fp-expand) {
+  .lf-floating-panel[data-lf-expanded][data-lf-long] .lf-fp-row:has(> .lf-fp-expand) {
     min-height: calc(2 * var(--lf-line) + 2 * var(--lf-thread-pad) + 4px);
   }
   /* The leaf is a symbol (controls.css), a line tall, its mark a size up from an
@@ -426,14 +427,14 @@
   .lf-fp-actions .lf-icon-action {
     --lf-icon-action-face: calc(var(--lf-line) - 2 * var(--lf-clear));
   }
-  /* More room for a long draft (panel/floating-panel.js, `expand`): past three lines the
-     mark stands over the leaf, beside the field's first line, or at the end of an open
-     view's head, so it takes no room the panel had not already given it. Pressed, the
-     field stands at least six lines tall and grows with the words up to three quarters
-     of the window, or half while a view stands above it, whose messages keep the rest.
-     The panel widens to 61 of the field's ems, where the window holds it
-     (`--lf-fp-width`): a line of about 120 characters beside the leaf and Send, against
-     73 at rest. The measure is in the field's em rather than `ch`, the width of a 0,
+  /* Expanding the panel (panel/floating-panel.js, `expandedNow`): in a thread view,
+     Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
+     hidden at narrow widths where the panel already spans the window), widening the panel
+     to 61 of the message face's ems and unlocking full viewport headroom while keeping an
+     empty reply box one line tall. Outside a thread view, past three lines of a draft,
+     `.lf-fp-expand` stands over the leaf beside the field's first line; pressed with no
+     view open, the field stands at least six lines tall and grows up to three quarters of
+     the window. The measure is in the field's em rather than `ch`, the width of a 0,
      since the system sans sets a 0 a third wider than its average letter, so a width in
      `ch` holds about a third more characters than it names; in ems it follows the face,
      as under a finger, where it grows. The user found 760px barely more room; 1100px,
@@ -441,7 +442,7 @@
      beside the 73 at rest. The window's whole width is wider still.
      The user found that the field standing half the window tall however little it
      held left a thread's message above it too little room.
-     The mark stands in its corner whether or not it shows, and fades in and out in a
+     The row mark stands in its corner whether or not it shows, and fades in and out in a
      disclosure's time, as the fold's corner mark fades (`.lf-fp-minimize`), so the box's
      motion carries it with the corner it rides (dom/box-motion.js). Rejected: drawing it
      only once the draft ran long, when it was new to the box, which uncovered it where
@@ -461,13 +462,11 @@
   .lf-floating-panel[data-lf-expanded] {
     --lf-fp-max: calc(61 * var(--lf-msg-size));
   }
-  .lf-floating-panel[data-lf-expanded] .lf-fp-field .lf-compose-field > leaf-text {
-    min-height: calc(6lh + var(--lf-line) - 1lh);
-  }
   .lf-floating-panel[data-lf-expanded]:not([data-lf-open])
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
+    min-height: calc(6lh + var(--lf-line) - 1lh);
     max-height: 75dvh;
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
@@ -886,9 +885,16 @@
     flex: none;
   }
   /* A view's Close at the end of its head line or its tabs (panel/floating-panel.js,
-     `viewClose`) is a symbol a press tall, as the presses before it are. */
-  :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close {
+     `viewClose`) is a symbol a press tall, as the presses before it are. A thread's
+     Expand sits beside Resolve and hides when the viewport is too narrow to widen. */
+  :is(.lf-fp-head, .lf-fp-controls) > .lf-fp-aux > .lf-fp-close,
+  .lf-fp-head-expand {
     flex: none;
+  }
+  @media (width <= 600px) {
+    .lf-fp-head-expand {
+      display: none;
+    }
   }
 
   /* ---------- folded to the leaf, in the window's corner ---------- */

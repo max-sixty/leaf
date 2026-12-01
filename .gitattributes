@@ -10,11 +10,8 @@ browser/runtime/**/*.js linguist-generated=true
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
 browser/runtime/annotations/annotation-overlay/**/*.js linguist-generated=false
-browser/runtime/panel/floating-panel.js linguist-generated=false
 browser/runtime/panel/page-keys/go-to-sequence.js linguist-generated=false
 browser/runtime/portable-api.js linguist-generated=false
-browser/runtime/dom/box-motion.js linguist-generated=false
-browser/runtime/dom/css-anchors.js linguist-generated=false
 browser/runtime/lib/controls.js linguist-generated=false
 browser/runtime/lib/failure.js linguist-generated=false
 browser/runtime/lib/frame-pass.js linguist-generated=false

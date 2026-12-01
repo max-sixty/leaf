@@ -19,12 +19,7 @@ import {
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
-import {
-  foldThreads,
-  readThreadRecords,
-  threadNames,
-  threadsBySection,
-} from "./thread/model.js";
+import { foldThreads, readThreadRecords, threadNames } from "./thread/model.js";
 import {
   threadForAttempt,
   editForAttempt,
@@ -472,12 +467,9 @@ const obligationIndex = kept(
 const threadIndex = kept(
   (threads                                                         ) => {
     const placeOf = new Map(threads.map((thread, index) => [thread, index]));
-    return {
-      named: new Map(
-        [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread) ]),
-      ),
-      bySection: threadsBySection(threads),
-    };
+    return new Map(
+      [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread) ]),
+    );
   },
 );
 // The strongest workflow serving each record, the first in the published order, which
@@ -1204,7 +1196,7 @@ export function createSemanticApplication({
       markingRead,
       ready,
     );
-    const { named: threadsNamed, bySection } = threadIndex(threads);
+    const threadsNamed = threadIndex(threads);
     const selectedQueues = localQueues(
       ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
       workflows,
@@ -1232,7 +1224,6 @@ export function createSemanticApplication({
       widgets,
       thread: {
         named: threadsNamed,
-        bySection,
         collection: { phase, threads },
         // The threads the gestures this tab's ledger still holds concern, refused ones
         // included until the reading they restore is drawn, and those the adopted

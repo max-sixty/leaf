@@ -10,11 +10,8 @@
 
 # Hand-written JS modules remaining under browser/runtime/ (remove as each moves to .ts).
 !/browser/runtime/annotations/annotation-overlay/**/*.js
-!/browser/runtime/panel/floating-panel.js
 !/browser/runtime/panel/page-keys/go-to-sequence.js
 !/browser/runtime/portable-api.js
-!/browser/runtime/dom/box-motion.js
-!/browser/runtime/dom/css-anchors.js
 !/browser/runtime/lib/controls.js
 !/browser/runtime/lib/failure.js
 !/browser/runtime/lib/frame-pass.js

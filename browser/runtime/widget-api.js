@@ -56,7 +56,7 @@ export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
 export { placePageThreads, registerThreadPresentation } from "./host/application.js";
-export { readThreads } from "./records/thread/state.js";
+export { readThreads } from "./records/thread/placement.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 export { HeldReading } from "./records/thread/held-news.js";

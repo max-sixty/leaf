@@ -1369,6 +1369,9 @@ def test_code_copy_reads_sources_before_positioning_many_controls(browser, serve
         assert restyled, "the chrome insertion must exercise style invalidation"
         return sum(restyled)
 
+    # The panel's leaf settling into the agent's tone restyles itself each frame, which
+    # the count would take for the chrome insertion's.
+    panel_settled(page, open=False)
     rendered(page)
     many = restyled_on_chrome_insertion()
     page.locator("main pre").evaluate_all(

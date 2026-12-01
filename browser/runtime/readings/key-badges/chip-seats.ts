@@ -12,17 +12,13 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   The seats draw each chip with a view `mount` gives them for each seat (`draw`): a
-   seat holds one view for as long as it stands (readings/effect-root.js, `mountChrome`),
-   whose first draw draws at once and each later one in Effect UI's flush, a microtask
-   later, so a caller that measures what a later draw leaves waits on the promise `draw`
-   gives with the seat. One root over every chip
-   can't hold them, since a seat moves between the stands that carry it and out of the
-   document while its target is far (`paintSet`). A seat's root closes as the seat goes. */
+   The seats draw each chip synchronously in place through `paint` (`draw`), so a caller
+   measures what `draw` leaves in the same turn with no microtask wait. A seat moves
+   between the stands that carry it and out of the document while its target is far
+   (`paintSet`). */
 import { paintSet } from "../target-paint-geometry.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { keeps } from "../../lib/keeps.js";
-import type { ChromeView } from "../effect-root.js";
 import type { Box } from "../../base/box.js";
 
 let chipLevel = 0;
@@ -35,15 +31,13 @@ const plane = (target: Element | null) => {
   return !target || stackLevel(target) >= chipLevel ? "chrome" : "page";
 };
 
-// `mount(seat)` gives the view of a chip, drawn from its props alone, in `seat`.
+// `paint(seat, props)` updates the chip inside `seat` synchronously from `props`.
 export function chipSeats<Props>(
   root: HTMLElement,
-  mount: (seat: HTMLElement) => ChromeView<Props>,
+  paint: (seat: HTMLElement, props: Props) => void,
 ) {
   const set = paintSet(root);
   const seats = new Map<unknown, HTMLSpanElement>(); // key → seat
-  // seat → its chip's view
-  const drawn = new Map<HTMLElement, ChromeView<Props>>();
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
@@ -69,22 +63,12 @@ export function chipSeats<Props>(
     seat.style.visibility = !keys || keys.has(key) ? "" : "hidden";
   }
 
-  function remove(seat: HTMLElement) {
-    drawn.get(seat)?.close();
-    drawn.delete(seat);
-    seat.remove();
-  }
-
   return {
-    // The seat for `key`, its chip drawn from `props`, and the promise of that draw.
+    // The seat for `key`, with its chip painted synchronously from `props`.
     draw(key: unknown, props: Props) {
       const at = seat(key);
-      let view = drawn.get(at);
-      if (!view) {
-        view = mount(at);
-        drawn.set(at, view);
-      }
-      return { seat: at, drawn: view.draw(props) };
+      paint(at, props);
+      return at;
     },
     // The seat for `key`, if one is seated.
     seated(key: unknown) {
@@ -149,7 +133,7 @@ export function chipSeats<Props>(
         const hidden = kept.get(seat);
         if (hidden === undefined) {
           seats.delete(key);
-          remove(seat);
+          seat.remove();
         } else {
           show(seat, key, showing);
           keeps(seat, "data-lf-withheld", hidden ? "" : null);
@@ -158,7 +142,7 @@ export function chipSeats<Props>(
     },
     clear() {
       set.clear();
-      for (const seat of seats.values()) remove(seat);
+      for (const seat of seats.values()) seat.remove();
       seats.clear();
     },
   };

@@ -203,7 +203,7 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | Which member a widget shows of several, its name in the address, and the user's place in each         | `records/views.js` `keepView`, `entryView`                                             |
 | Where the user's caret stands, and its element, through open shadow trees                             | `dom/native-selection.js` `userCaret`                                                  |
 | The page place focus or the caret identifies, or none                                                 | `records/current-target.js` `currentLocationOrigin`                                    |
-| Where a page walk starts, whether the user is on a stop or at it, and which item it steps to          | `records/current-target.js` `walkOrigin`, `stepFrom`                                   |
+| Where a page walk starts, whether the user is on a stop or at it, and how each walk steps             | `records/current-target.js` `walkOrigin`, `stepFrom`, `stepWalk`                       |
 | The obligation the user is in, answered or not, and the question a thread's view asks them            | `records/current-target.js` `obligationIn`, `questionAsked`                            |
 | Which of two nodes the reader reaches first, across shadow trees, alone or in a sort                  | `lib/shadow-tree.js` `renderedOrder`, `renderedOrdering`, `byRenderedOrder`            |
 | What stands for a node in one tree: the node, or the host of the shadow tree holding it               | `lib/shadow-tree.js` `hostIn`                                                          |

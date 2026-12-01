@@ -14,7 +14,6 @@
 !/browser/runtime/annotations/annotation-overlay/**/*.js
 !/browser/runtime/panel/change-walk.js
 !/browser/runtime/panel/field-readings.js
-!/browser/runtime/panel/floating-panel.js
 !/browser/runtime/panel/names.js
 !/browser/runtime/panel/navigation.js
 !/browser/runtime/panel/page-about.js
@@ -29,5 +28,3 @@
 !/browser/runtime/panel/queue-title.js
 !/browser/runtime/panel/queue-walk.js
 !/browser/runtime/panel/user-view.js
-!/browser/runtime/dom/box-motion.js
-!/browser/runtime/dom/css-anchors.js

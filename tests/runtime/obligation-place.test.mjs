@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { effect } from "/vendor/signals-core.js";
 import {
   obligationsByRegion,
   obligationPlace,
   readObligations,
   subjectPlace,
 } from "/runtime/records/obligations/place.js";
+import { readThreads, setThreadPlacedAt } from "/runtime/records/thread/placement.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { pageReadingVersion } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -633,7 +635,169 @@ test("widgets rendered inside a Leaf thread surface appear in both their message
     document.getElementById("mw-2").remove();
     assert.deepEqual(ids(readObligations(msgBody).all), ["widget:mw-1"]);
     assert.deepEqual(ids(readObligations(msgBody).user), ["widget:mw-1"]);
+    assert.equal(
+      readObligations(msgBody).places.get("widget:mw-1"),
+      document.getElementById("mw-1"),
+    );
+    assert.equal(
+      readObligations(outer).places.get("widget:mw-1"),
+      document.getElementById("outer-p"),
+    );
+    assert.equal(
+      readObligations(page).places.get("widget:mw-1"),
+      document.getElementById("outer-p"),
+    );
   } finally {
+    document.body.replaceChildren();
+  }
+});
+
+test("readThreads(region) and readObligations(region).places share canonical resolved thread placement", () => {
+  document.body.innerHTML =
+    '<main id="doc"><section id="outer"><h2>Outer</h2><p id="outer-p">Intro words.</p>' +
+    '<section id="inner"><h3>Inner</h3><p id="inner-p">Distinct inner quote phrase.</p></section>' +
+    "</section></main>";
+  const broadAsk = {
+    id: "message:e-broad",
+    source: { kind: "message", id: "e-broad" },
+    thread: "t-broad",
+    message: "e-broad",
+    prompt: { text: "Check outer?", target: null },
+    answer: null,
+    end: null,
+    next_actor: "user",
+    state: "waiting",
+    reason: null,
+    outcome: null,
+    answered: false,
+  };
+  const quoteAsk = {
+    ...broadAsk,
+    id: "message:e-quote",
+    source: { kind: "message", id: "e-quote" },
+    thread: "t-quote",
+    message: "e-quote",
+  };
+  const row = (item) => ({
+    id: item.id,
+    kind: "message",
+    obligation: item,
+    thread: item.thread,
+    owner: "user",
+    subject: { kind: "thread", id: item.thread },
+    also: [],
+  });
+  publish(
+    [broadAsk, quoteAsk],
+    [
+      servedThread(
+        [
+          {
+            id: "t-broad",
+            kind: "comment",
+            author: "agent",
+            agent: "Claude",
+            revision: 1,
+            text: "Broader section + quote.",
+            anchor: { section: "outer", quote: "Distinct inner quote phrase." },
+          },
+        ],
+        {
+          anchor: { section: "outer", quote: "Distinct inner quote phrase." },
+          attention: broadAsk.id,
+          resolved: null,
+        },
+      ),
+      servedThread(
+        [
+          {
+            id: "t-quote",
+            kind: "comment",
+            author: "agent",
+            agent: "Claude",
+            revision: 1,
+            text: "Quote only.",
+            anchor: { quote: "Distinct inner quote phrase." },
+          },
+        ],
+        {
+          anchor: { quote: "Distinct inner quote phrase." },
+          attention: quoteAsk.id,
+          resolved: null,
+        },
+      ),
+    ],
+    [row(broadAsk), row(quoteAsk)],
+  );
+  try {
+    const doc = document.getElementById("doc");
+    const inner = document.getElementById("inner");
+    const innerP = document.getElementById("inner-p");
+    const docThreads = readThreads(doc);
+    const innerThreads = readThreads(inner);
+    const docObs = readObligations(doc);
+    assert.deepEqual(
+      docThreads.threads.map((t) => t.id),
+      ["t-broad", "t-quote"],
+    );
+    assert.deepEqual(
+      innerThreads.threads.map((t) => t.id),
+      ["t-broad", "t-quote"],
+    );
+    assert.equal(docThreads.places.get("t-broad"), innerP);
+    assert.equal(docThreads.places.get("t-quote"), innerP);
+    assert.equal(docObs.places.get("message:e-broad"), innerP);
+    assert.equal(docObs.places.get("message:e-quote"), innerP);
+
+    // When the mounted anchor-placement index tracks a thread, regional reads consult it
+    // instead of re-resolving quotes, and signal effects subscribed beforehand wake up.
+    const outerP = document.getElementById("outer-p");
+    const seenBroad = [];
+    const stop = effect(() => {
+      seenBroad.push(readThreads(doc).places.get("t-broad") ?? null);
+    });
+    setThreadPlacedAt((id) => (id === "t-broad" ? { place: outerP } : undefined));
+    stop();
+    assert.deepEqual(seenBroad, [innerP, outerP]);
+    const trackedDoc = readThreads(doc);
+    assert.deepEqual(
+      trackedDoc.threads.map((t) => t.id),
+      ["t-broad"],
+    );
+    assert.equal(trackedDoc.places.get("t-broad"), outerP);
+    assert.equal(readObligations(doc).places.get("message:e-broad"), outerP);
+    assert.equal(readObligations(doc).places.get("message:e-quote"), undefined);
+
+    // Moving a DOM subtree holding a placed thread between regions invalidates both
+    // `readThreads(region)` and `readObligations(region)` even when `placedAt` returns
+    // the exact same Element.
+    const moved = document.createElement("section");
+    moved.id = "moved";
+    doc.append(moved);
+    assert.deepEqual(readThreads(moved).threads, []);
+    assert.deepEqual(readObligations(moved).user, []);
+    moved.append(outerP);
+    assert.deepEqual(
+      readThreads(moved).threads.map((t) => t.id),
+      ["t-broad"],
+    );
+    assert.deepEqual(
+      readObligations(moved).user.map((item) => item.id),
+      ["message:e-broad"],
+    );
+
+    // A tracked thread whose anchor is detached falls back to its connected section,
+    // and leaves regional readings once that section is gone.
+    setThreadPlacedAt(() => undefined);
+    assert.equal(
+      readThreads(doc).places.get("t-broad"),
+      document.getElementById("outer"),
+    );
+    document.getElementById("outer").remove();
+    assert.equal(readThreads(doc).places.get("t-broad"), undefined);
+    assert.equal(readObligations(doc).places.get("message:e-broad"), undefined);
+  } finally {
+    setThreadPlacedAt(null);
     document.body.replaceChildren();
   }
 });

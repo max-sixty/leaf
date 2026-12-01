@@ -88,8 +88,9 @@
  * until the old document is discarded.
  *
  * `captureView` records a place (readings/reading-place.js) for the page and each reading
- * region, and the decision landmark. `restoreView` returns the user to them. A fresh
- * navigation aimed at an element keeps it landed while the page arrives (`aimArrival`).
+ * region, and the decision landmark. `restoreView` returns the user to them.
+ * `installArrival` resolves arrival precedence once (`records/document-arrival.js`) and
+ * keeps a fresh navigation aimed at an element landed while the page arrives (`landFragment`).
  * `landArrival` runs after presentation: a valid handoff restores its part;
  * unexpected mechanical failures report without blocking proved state or deferred
  * arrivals. A fresh navigation aimed nowhere arrives at a new entry, which holds no
@@ -249,6 +250,8 @@ import {
 import { byRenderedOrder, under } from "../lib/shadow-tree.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { pendingRestoration, reloadAt } from "../records/history.js";
+import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
+import type { NavigationKind } from "../records/document-arrival.js";
 import {
   blocksOnScreen,
   capturePlace,
@@ -3141,57 +3144,126 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
     );
   }
 
-  function installArrival(arrival: Restoration) {
-    installReadingContinuity();
+  function installArrival({
+    offline,
+    navigation,
+    restoration,
+    url,
+    intent,
+    threadId,
+  }: {
+    offline: boolean;
+    navigation: NavigationKind;
+    restoration: Restoration | null;
+    url: URL;
+    intent: UserIntent;
+    threadId: string | null;
+  }) {
+    // Document-arrival precedence is decided once in `records/document-arrival.js`.
     // A reload and Back or Forward from another document return to the entry's record
     // (records/history.js); a reload Leaf asked for adds its handoff (`captureHandoff`). Two
     // arrivals hold no record: a fresh URL aimed at a target a widget generates, hides,
-    // or moves (`aimArrival`), and a new navigation in this tab to a page that shows
+    // or moves (`landFragment`), and a new navigation in this tab to a page that shows
     // another revision since the tab last left it, whose new entry the view saved at
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
-    const navigationType = (
-      performance.getEntriesByType("navigation")[0] as
-        | PerformanceNavigationTiming
-        | undefined
-    )?.type;
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
     // a revision no newer than this one. One from a document whose runtime never
     // started, which no handoff had come to, names no revision: it carries only the
     // controls the user changed there.
-    const handoff = (() => {
-      const value = window.lfStorage.handoff as any;
-      const at = value?.revision;
-      return value &&
-        currentRevision !== null &&
-        (at === undefined || (Number.isInteger(at) && at <= currentRevision))
-        ? value
-        : null;
-    })();
+    const handoff = offline
+      ? null
+      : acceptHandoff(window.lfStorage.handoff as any, currentRevision);
+    // Unreadable saved JSON means no saved view; it must not prevent page startup.
+    const savedView = offline
+      ? null
+      : (() => {
+          try {
+            return JSON.parse(tabStore.get(VIEW_KEY) || "null");
+          } catch {
+            return null;
+          }
+        })();
+    const arrival = resolveDocumentArrival({
+      offline,
+      navigation,
+      hasEntryRecord: Boolean(restoration?.record),
+      hasHandoff: Boolean(handoff),
+      handoffPlacesUser: Boolean(handoff && window.lfStorage.placesUser()),
+      handoffHandedFocus: Boolean(window.lfStorage.handedFocus),
+      hasSavedView: Boolean(savedView),
+      savedViewRevision: savedView?.revision,
+      threadId,
+      hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
+    });
+
+    // A fresh URL aimed at an element stays landed while the page arrives. The browser
+    // lands it at parse time, before a widget hides the tabs around it, collapses a
+    // disclosure over it, or declares a strip that covers it, and before presentation
+    // adds controls above it; so the arrival lands it again at each step that changes
+    // the page's geometry: once widgets upgrade, before the first state read, once
+    // the page presents, and after declared deferred arrivals settle. Each landing is
+    // the browser's own rule (`scrollToFragment`), the target's start at its scroller's
+    // landing edge, taken in the geometry of that step, so a target nothing moved stays
+    // where it is. The fragment is read before widgets upgrade, since the page's open
+    // view is then named in the URL (records/views.js, as a root tab set's open panel), and that
+    // is display state, not a destination. A reload or history traversal returns to its
+    // entry's record instead (records/history.js), and input during the arrival ends it. However
+    // the page arrived, a URL naming a widget's key asks the widget to draw the key's
+    // part (`revealAddressed`) where the page doesn't show it once widgets upgrade
+    // (anchor-travel.js, `fragmentShown`), so the widget shows the state the URL names:
+    // the one a reload's restored offset was read over. The answer counts as a deferred
+    // arrival, and a fresh URL lands on the part once it is drawn, or on the widget where
+    // it draws none. A fragment followed once the page is here is travel's
+    // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
+    // hidden since (`returnToFragment`); both read the same destination and reveal it the
+    // same way.
+    const arrivedAt = url.hash;
+    let aimedAt: Element | false | null = null;
+    let drawing: PromiseLike<unknown> | null = null;
+    const land = () => {
+      const where = aimedAt && intent() && fragmentTarget(arrivedAt);
+      if (!where) return;
+      reveal(where, intent);
+      scrollToFragment(where);
+    };
+    function landFragment() {
+      const address = fragmentAddress(arrivedAt);
+      aimedAt ??= arrival.aimsFragment && (address?.element ?? null);
+      if (!intent()) return;
+      if (address?.key != null && !fragmentShown(address) && !drawing) {
+        const asked = revealAddressed(address.element, address.key);
+        if (asked?.then)
+          drawing = deferredArrival(Promise.resolve(asked).then(land, land));
+      }
+      land();
+    }
+
+    if (offline || !restoration) {
+      return {
+        arrival,
+        landFragment,
+        landArrival: async () => {},
+      };
+    }
+
+    installReadingContinuity();
     // Where it puts the user back (prepaint.js, `placesUser`).
-    const placed = handoff && window.lfStorage.placesUser() ? handoff : null;
+    const placed = arrival.handoffScope === "placed" ? handoff : null;
     // Printed keys typed while the user is put back wait until the arrival has done so
     // (records/history.js, `settled`), the entry's record's return and the handoff's restore
     // (`landArrival`) among its work, then run where it put the user; those typed for
     // the box they were writing in are its words already (bootstrap.js, `typeBack`). An
     // input of theirs meanwhile ended the arrival, and the hold let the waiting keys go
     // with it.
-    if (placed) {
+    if (arrival.holdsKeysUntilSettled) {
       handingBackPlace(true);
-      void arrival.settled.then(() => {
+      void restoration.settled.then(() => {
         handingBackPlace(false);
         paintKeys();
       });
     }
-    // Unreadable saved JSON means no saved view; it must not prevent page startup.
-    const savedView = (() => {
-      try {
-        return JSON.parse(tabStore.get(VIEW_KEY) || "null");
-      } catch {
-        return null;
-      }
-    })();
     addEventListener("pagehide", () => {
       if (anchoringIsReady() && !pendingRestoration()?.owes())
         tabStore.set(VIEW_KEY, JSON.stringify(captureView()));
@@ -3209,14 +3281,14 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
     // change, which is newer than anything the records carry, and is owed nothing of
     // where they were in it either, since their input ended the arrival's claim on the
     // place (base/document-inputs.js, `edited`); so its record goes unrestored.
-    const currentIntent = arrival.intent;
+    const currentIntent = restoration.intent;
     // What the document hands on as it goes (prepaint.js): the handoff as it came,
     // while it still owes this entry its place, until the arrival has put it back or
     // the user has acted within the entry (records/history.js, `owes`). Its values went into
     // the document as it arrived, so after then a reload Leaf asks for takes a fresh
     // handoff of what the document holds, and any other departure hands on nothing.
     window.lfStorage.handOnWith(() =>
-      placed && arrival.owes() ? handoff : leafReloads() ? captureHandoff() : null,
+      placed && restoration.owes() ? handoff : leafReloads() ? captureHandoff() : null,
     );
     const unchanged = (records: readonly CarryRecord[] | null | undefined) =>
       (records ?? []).filter(({ id }) => {
@@ -3256,17 +3328,14 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
             // put back, which it did as the document arrived (`restoreCarry`), not the
             // record's (records/history.js, `returnTo`).
             await keepReplySession(placed, async () => {
-              await returnToRecord(!window.lfStorage.handedFocus);
+              await returnToRecord(arrival.returnsRecordFocus);
               await restoreEditingContinuity(placed, currentIntent);
             });
-          } else await returnToRecord();
-          // A URL aimed somewhere has already landed there (`aimArrival`).
+          } else await returnToRecord(arrival.returnsRecordFocus);
+          // A URL aimed somewhere has already landed there (`landFragment`).
           if (
-            !handoff &&
-            navigationType === "navigate" &&
-            !aimedAt &&
             savedView &&
-            savedView.revision !== runtime.currentRevision
+            arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
           )
             restoreView(savedView, currentIntent);
         }
@@ -3276,59 +3345,9 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
           void showComparison(handoff.comparison);
       });
     return {
+      arrival,
+      landFragment,
       landArrival,
-      savedView,
-      restored: navigationType !== "navigate",
-    };
-  }
-
-  // A fresh URL aimed at an element stays landed while the page arrives. The browser
-  // lands it at parse time, before a widget hides the tabs around it, collapses a
-  // disclosure over it, or declares a strip that covers it, and before presentation
-  // adds controls above it; so the arrival lands it again at each step that changes
-  // the page's geometry: once widgets upgrade, before the first state read, once
-  // the page presents, and after declared deferred arrivals settle. Each landing is
-  // the browser's own rule (`scrollToFragment`), the target's start at its scroller's
-  // landing edge, taken in the geometry of that step, so a target nothing moved stays
-  // where it is. The fragment is read before widgets upgrade, since the page's open
-  // view is then named in the URL (records/views.js, as a root tab set's open panel), and that
-  // is display state, not a destination. A reload or history traversal returns to its
-  // entry's record instead (records/history.js), and input during the arrival ends it. However
-  // the page arrived, a URL naming a widget's key asks the widget to draw the key's
-  // part (`revealAddressed`) where the page doesn't show it once widgets upgrade
-  // (anchor-travel.js, `fragmentShown`), so the widget shows the state the URL names:
-  // the one a reload's restored offset was read over. The answer counts as a deferred
-  // arrival, and a fresh URL lands on the part once it is drawn, or on the widget where
-  // it draws none. A fragment followed once the page is here is travel's
-  // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
-  // hidden since (`returnToFragment`); both read the same destination and reveal it the
-  // same way.
-  let aimedAt: Element | false | null = null;
-  function aimArrival(currentIntent: UserIntent) {
-    const fresh =
-      (
-        performance.getEntriesByType("navigation")[0] as
-          | PerformanceNavigationTiming
-          | undefined
-      )?.type === "navigate";
-    const arrivedAt = location.hash;
-    let drawing: PromiseLike<unknown> | null = null;
-    const land = () => {
-      const where = aimedAt && currentIntent() && fragmentTarget(arrivedAt);
-      if (!where) return;
-      reveal(where, currentIntent);
-      scrollToFragment(where);
-    };
-    return function landFragment() {
-      const address = fragmentAddress(arrivedAt);
-      aimedAt ??= fresh && (address?.element ?? null);
-      if (!currentIntent()) return;
-      if (address?.key != null && !fragmentShown(address) && !drawing) {
-        const asked = revealAddressed(address.element, address.key);
-        if (asked?.then)
-          drawing = deferredArrival(Promise.resolve(asked).then(land, land));
-      }
-      land();
     };
   }
 
@@ -3352,7 +3371,6 @@ export function createVersionController<RetainedLocation, ObligationLocation>({
   return {
     PICKER,
     prepareActivation,
-    aimArrival,
     installArrival,
     mount,
   };

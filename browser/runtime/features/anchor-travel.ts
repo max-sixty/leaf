@@ -103,7 +103,7 @@ import type { Segment } from "../readings/passages.js";
 // The browser's rule for landing the element a fragment names: its start at its
 // scroller's landing edge, which a sticky header's stated height keeps clear. Travel
 // applies it where the browser's own landing does not reach the element: at an arrival
-// the page reshapes after the browser landed it (version.js, `aimArrival`), and at a
+// the page reshapes after the browser landed it (version.js, `installArrival`), and at a
 // traversal, where the browser restores an offset instead (`returnToFragment`).
 export function scrollToFragment(element: Destination) {
   scrollIntoView(element, { behavior: "auto", block: "start" });

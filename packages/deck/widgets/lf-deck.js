@@ -27,7 +27,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -40,6 +39,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenObligation } from "/runtime/widget-services.js";
 import {
   agentName,
@@ -856,7 +856,7 @@ export const Deck = Html.component({
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
       const { open } = $.model;
-      if (open === null) return $.run(HtmlCommand.focus(Again, () => Component.noop));
+      if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const waiting = $.props.reading?.cards[open]?.waiting;
       if (waiting) return $.run(OpenObligation.make({ id: waiting }));
       const card = $.props.cards[open];
@@ -1077,7 +1077,7 @@ defineWidget("lf-deck", Deck, {
     const cards = viewMembers(host).map((card) => {
       if (!(card instanceof HTMLElement))
         throw new Error("A deck card must be an HTML element");
-      return Equal.byReferenceUnsafe(card);
+      return card;
     });
     const agent = agentName();
     const opening = openingView(host, null);

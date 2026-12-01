@@ -1605,7 +1605,7 @@ export const Playground = Html.component({
         asides.length || !pageActions
           ? h.div
               .class("lf-playground-rail")
-              .attrs({ "data-lf-track": "", "data-lf-scroll": "rail" })
+              .attr("data-lf-scroll", "rail")
               .children(
                 asides.length ? controlsPane : null,
                 pageActions ? null : instructionPane,

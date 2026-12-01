@@ -4,7 +4,7 @@
    mounts the application before widget upgrade; exported functions are stable closures
    for the public widget API and fail clearly if invoked before that boundary. */
 import { effect, untracked } from "/vendor/signals-core.js";
-import { annotationMode, runtime } from "../state/context.js";
+import { annotationMode } from "../state/context.js";
 import {
   applicationState,
   setPresentationFailureReporter,
@@ -27,7 +27,7 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { draft, keepRefusedWords } from "../records/draft-delivery.js";
+import { draft } from "../records/draft-delivery.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";
@@ -56,13 +56,12 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
   placePageThreads as registerPageConsumer,
-  renderSurfaces,
   watchThreadSurfaces as watchSurfaces,
 } from "../records/thread/surfaces.js";
+import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
-import { raiseError } from "../transport/errors.js";
 import type { PrimaryRender } from "../records/thread/primary-reader.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import type { PageMapCommands } from "../features/annotation-inventory.js";
@@ -77,7 +76,6 @@ import type { MessageCommands } from "../records/thread/messages.js";
 import type { DraftRoute } from "../records/draft-editors.js";
 import type { DeliveryHandle } from "../records/pending/state.js";
 import type { CreateComment } from "../records/thread/actions.js";
-import type { landSent } from "../records/thread/landing.js";
 
 type ThreadPresentationOptions = Parameters<typeof createThreadPresentation>[0];
 type ThreadDestinations = ReturnType<typeof createThreadDestinations>;
@@ -147,9 +145,6 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   readThreadDraft: ThreadPresentationOptions["readDraft"];
   anchorTravel: ReturnType<typeof createAnchorTravel>;
   wireInput: WireInput;
-  landInThread: typeof import("../records/thread/landing.js").landInThread;
-  landSent: typeof landSent;
-  sendReaction: Parameters<typeof createThreadActions>[0]["sendReaction"];
   registerReactSurface: ReactionCommands["registerSurface"];
   compositionSurface: ThreadPresentationOptions["surfaceView"]["composition"];
   arriveAtQueueItem: Parameters<typeof createQueueActions>[0]["arrive"];
@@ -159,10 +154,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
     dir?: number;
   }) => Promise<boolean>;
   goToObligation: Parameters<typeof createAnnotationInventory>[0]["goToObligation"];
-  state: Pick<
-    Parameters<typeof createStateApplication>[0],
-    "prepareActivation" | "acceptData" | "notifyDataSubscribers"
-  >;
+  prepareActivation: Parameters<typeof createStateApplication>[0]["prepareActivation"];
   annotationCommands: PageMapCommands &
     Pick<
       MarginProjectionOptions,
@@ -314,7 +306,7 @@ function createApplication<Overlay extends MarginOverlay>(
     // than turning an accepted gesture into an apparent refusal, and it cannot strand
     // the gesture before transport or leave later sends behind an unanswered entry.
     try {
-      // A reaction announces its own emoji and place as it is sent (reactions.js).
+      // A reaction announces its own emoji and place as it is sent (records/thread/actions.js).
       if (isThreadEvent(entry.event) && !entry.event.emoji) announce("Message added");
       if (entry.event.kind === "edit") announce("Message edited");
     } catch (error) {
@@ -336,8 +328,6 @@ function createApplication<Overlay extends MarginOverlay>(
       });
     },
     withdraw: (candidate) => undo.withdraw(candidate),
-    onCollision: (attempt) =>
-      raiseError(`Couldn't send — attempt ${attempt} is already in use`),
     answered: widgetAnswered,
   });
 
@@ -379,8 +369,6 @@ function createApplication<Overlay extends MarginOverlay>(
   const threadActions = createThreadActions({
     post,
     withdraw: undo.withdraw,
-    sendReaction: dependencies.sendReaction,
-    currentRevision: () => runtime.currentRevision,
     open: openPageThread,
   });
   // A widget's `StartThread`: posts the comment, then lands the user on the thread it
@@ -402,8 +390,8 @@ function createApplication<Overlay extends MarginOverlay>(
   const replyView = {
     actions: threadActions,
     wireInput: dependencies.wireInput,
-    landSent: dependencies.landSent,
-    landInThread: dependencies.landInThread,
+    landSent,
+    landInThread,
   };
   const settlementView = {
     pendingEntries: ledger.snapshot,
@@ -420,7 +408,6 @@ function createApplication<Overlay extends MarginOverlay>(
     reaction: reactionView,
     read,
     openThread: openPageThread,
-    landInThread: dependencies.landInThread,
     // Where a promise's word in a message's head leads: its to-do's row in On <agent>.
     showTodo: dependencies.showTodo,
   };
@@ -430,7 +417,6 @@ function createApplication<Overlay extends MarginOverlay>(
   };
 
   const annotations = createAnnotationInventory({
-    readObligations,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
     resumeDraft: dependencies.annotationCommands.resumeDraft,
@@ -561,7 +547,6 @@ function createApplication<Overlay extends MarginOverlay>(
     pageGeometry: dependencies.pageGeometry,
     readDraft: dependencies.readThreadDraft,
     activeActionAnchor: dependencies.activeActionAnchor,
-    renderSurfaces,
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -591,9 +576,7 @@ function createApplication<Overlay extends MarginOverlay>(
   };
 
   const installedState = createStateApplication({
-    prepareActivation: dependencies.state.prepareActivation,
-    acceptData: dependencies.state.acceptData,
-    notifyDataSubscribers: dependencies.state.notifyDataSubscribers,
+    prepareActivation: dependencies.prepareActivation,
     accountPending,
   });
 
@@ -614,7 +597,6 @@ function createApplication<Overlay extends MarginOverlay>(
   delivery = createDelivery({
     ledger,
     applyAcceptedState: receiveState,
-    refusedWords: keepRefusedWords,
     settleRejected: async (entry, state) => {
       if (state)
         await receiveState(state).catch((error) =>
@@ -644,7 +626,7 @@ function createApplication<Overlay extends MarginOverlay>(
   });
 
   const feed = createStateFeed({
-    prepareActivation: dependencies.state.prepareActivation,
+    prepareActivation: dependencies.prepareActivation,
     stateInHand: installedState.stateInHand,
     stateApplying,
     invalidateDom,

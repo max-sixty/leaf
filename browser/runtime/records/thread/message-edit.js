@@ -119,6 +119,7 @@ import { messageWithId } from "./selectors.js";
 import { caretAtKey, focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
+import { landInThread, landSent } from "./landing.js";
 import { PENDING } from "../../state/thread/identity.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { announce, notice } from "../../transport/notifications.js";
@@ -259,11 +260,7 @@ export function threadRewrites({
   box,
   home,
   opening = () => {},
-  landInThread,
-  landSent,
 }
-
-
 
 
 

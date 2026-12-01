@@ -15,7 +15,7 @@ import {
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
-
+import { keepRefusedWords } from "../records/draft-delivery.js";
 
 
 
@@ -54,9 +54,7 @@ export function createDelivery({
   applyAcceptedState,
   settleRejected,
   settlementChanged,
-  refusedWords,
 }
-
 
 
 
@@ -183,7 +181,7 @@ export function createDelivery({
               ];
               void Promise.all(refused.map(({ answer }) => answer)).then(() =>
                 afterScript(() => {
-                  const { said, field, press } = refusedWords(
+                  const { said, field, press } = keepRefusedWords(
                     refused.map(({ attempt }) => attempt),
                   );
                   raiseError(said ? `${refusal}. ${said}` : refusal, {

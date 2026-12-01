@@ -31,6 +31,7 @@ import {
   messageText,
 } from "../records/thread/messages.js";
 import { keptEach } from "../state/kept.js";
+import { acceptData, notifyDataSubscribers } from "./data.js";
 import {
   combineSemanticNews,
   currentSemanticNews,
@@ -64,12 +65,8 @@ const writable =       (map                   , prior                   ) =>
 
 export function createStateApplication({
   prepareActivation,
-  acceptData,
-  notifyDataSubscribers,
   accountPending,
 }
-
-
 
 
  ) {

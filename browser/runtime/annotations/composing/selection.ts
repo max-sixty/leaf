@@ -80,6 +80,7 @@ import { textField } from "./text-field.js";
 import { raiseError } from "../../transport/errors.js";
 import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { landSent } from "../../records/thread/landing.js";
 import { PRESS, rowArrows } from "../../lib/keys.js";
 import type { ComposerDraft } from "../../records/drafts.js";
 import type { EventMap } from "../../../types/contract.js";
@@ -221,7 +222,6 @@ export type ComposerOptions = {
         ReturnType<ReturnType<typeof createThreadActions>["create"]>
       >["delivery"]
     | null;
-  landSent: (destination: Element) => unknown;
   refreshThread: () => Promise<unknown>;
   wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
   drawingEdits: {
@@ -264,7 +264,6 @@ export function createSelectionComposer({
   letGoOfFab,
   takeDownFab,
   createComment,
-  landSent,
   refreshThread,
   wireInput,
   drawingEdits,

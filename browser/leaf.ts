@@ -1,4 +1,10 @@
-/* Leaf runtime boot and application composition root. */
+/* Leaf runtime boot and application composition root.
+
+   The maintainer approved keeping the `data-annotations="page"` opt-out allocation
+   contract so custom annotation packages can supply their own annotation presentation
+   without loading the default overlay. That approval covers the authored opt-out
+   behavior and contract, not this boot wiring; a simpler implementation that preserves
+   the same contract can replace this code. */
 // Install the mover's focus accounting first before any module the boot loads can
 // move elements.
 import "./runtime/dom/move-focus.js";
@@ -73,7 +79,6 @@ import { createCurrentTarget } from "./runtime/annotations/composing/current-tar
 import {
   createReactionController,
   reactionEmoji,
-  sendReaction,
 } from "./runtime/annotations/reactions.js";
 import { createAnchorControls } from "./runtime/annotations/anchor-controls.js";
 import { createAnchorTravel } from "./runtime/features/anchor-travel.js";
@@ -101,8 +106,6 @@ import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/addr
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import {
   declareThreadKeys,
-  landInThread,
-  landSent,
   currentLocationThread,
 } from "./runtime/records/thread/landing.js";
 import { createFloatingPanel } from "./runtime/panel/floating-panel.js";
@@ -146,7 +149,6 @@ import { nativeLayers } from "./runtime/dom/keyboard/layer-stack.js";
 import { mountPreviews } from "./runtime/annotations/preview.js";
 
 import { leavesOffered } from "./runtime/host/live-leaves.js";
-import { acceptData, notifyDataSubscribers } from "./runtime/host/data.js";
 import {
   createGoToSequence,
   goToHintLayer,
@@ -441,10 +443,7 @@ async function boot() {
       restore: (...args) => responseSurface.restoreFab(...args),
       finishPlacement: () => responseSurface.finishPlacement(),
     },
-    landInThread,
-    landSent,
     registerReactSurface: (...args) => reactions.registerReactSurface(...args),
-    sendReaction,
     createMarginProjection: annotationRenderer?.createMarginProjection,
     annotationCommands: {
       designModeActive: designMode.active,
@@ -457,11 +456,7 @@ async function boot() {
       openInPanel: (id) => floatingPanel.openThread(id),
       resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
     },
-    state: {
-      prepareActivation: (state) => version.prepareActivation(state),
-      acceptData,
-      notifyDataSubscribers,
-    },
+    prepareActivation: (state) => version.prepareActivation(state),
   });
   if (offlineInteractive) applicationState.setHostAvailable(false);
 
@@ -544,7 +539,6 @@ async function boot() {
   responseSurface = createResponseSurface({
     rememberSelection: passageSelection.remember,
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
-    landInThread,
     threadHere: () => app.threadDestinations.threadHere(),
     threadAtCurrentLocation: () => app.threadDestinations.threadAtCurrentLocation(),
     threadTarget: (id) => app.threadDestinations.threadTarget(id),
@@ -571,7 +565,6 @@ async function boot() {
     responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
     createComment: (command) => app.threadActions.create(command)?.delivery ?? null,
-    landSent,
     wireInput: inputs.wireInput,
     drawingEdits,
   });

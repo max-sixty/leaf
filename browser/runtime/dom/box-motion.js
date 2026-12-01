@@ -43,8 +43,9 @@
  *   top edge, the box stops cutting them as far as they travel (`--lf-field-reach`). A
  *   stops scrolling carries its words by the scroll it gave up too. A part that
  *   scrolls and changed size shows what its scroll puts in it, which the reader
- *   landing in it measures mid-tween, so it only grows from where it stood; one that
- *   kept its size is carried.
+ *   landing in it measures mid-tween, so it grows vertically from where it stood while
+ *   carrying its inline start edge (and its top when the top moves down) to stay flush
+ *   with the frame; one that kept its size is carried whole.
  * - A part new to the box is revealed: cut to the frame it stands in, the surface or
  *   the part holding it, as that frame's edges reach it, and still new while that
  *   lasts. A side where it stands out of its frame, as the attachments hanging over the
@@ -169,7 +170,7 @@ function* stickers(scroller) {
  * @typedef {[number, number, number, number]} Insets
  * @typedef {{element: Element, style: CSSStyleDeclaration, box: Box, window: boolean,
  * parts: Part[], scrolls: boolean, whole: boolean, holdsWindow: boolean}} Part
- * @typedef {{from: Box, to: Box, carries?: [Edge, Edge], frames?: boolean,
+ * @typedef {{from: Box, to: Box, carries?: [Edge | null, Edge | null], frames?: boolean,
  * revealed?: boolean, gaveUp?: number}} Moving
  * @typedef {{child: Element, top: number, scroll: number}} StreamStart
  * @typedef {{child: Element, from: number, to: number}} Stream
@@ -626,7 +627,7 @@ export function boxMotion({
             carries: [x, y],
           } = moving;
           const now = between(from, to, progress);
-          offsets.set(up, (offset = [now[x] - to[x], now[y] - to[y]]));
+          offsets.set(up, (offset = [x ? now[x] - to[x] : 0, y ? now[y] - to[y] : 0]));
         }
         return offset;
       }
@@ -1071,35 +1072,54 @@ export function boxMotion({
       ]);
     }
 
-    // Drawn where its layout puts it, cut to its outline growing from where it stood.
-    // Cancel any carrying ancestor when the top stayed or rose: native scroll and landing
-    // already put its content where it belongs, so inheriting that carry would move it
-    // away and back. When a resizing scroller's top moved down (as a tall composer
-    // shrinking past a short sent turn does), carry its top from where it stood so its
-    // native overflow clip stays flush with the header above it instead of slicing the
-    // riding transcript.
+    // Drawn where its layout puts it vertically, carried by its inline start edge, and
+    // cut to its outline growing from where it stood. Cancel any carrying ancestor on
+    // the vertical axis when the top stayed or rose: native scroll and landing already
+    // put its content where it belongs, so inheriting that carry would move it away and
+    // back. When a resizing scroller's top moved down (as a tall composer shrinking past
+    // a short sent turn does), carry its top from where it stood so its native overflow
+    // clip stays flush with the header above it instead of slicing the riding
+    // transcript. Carrying the inline start edge keeps the scroller flush with the
+    // header and row as a box widens or narrows (such as More room opening or closing on
+    // send) instead of jumping sideways ahead of the frame.
     /** @param {Part} part @param {Box} from */
     const grow = (part, from) => {
       const to = part.box;
+      const xEdge = rtl ? "right" : "left";
+      const dx = from[xEdge] - to[xEdge];
       const carryTop = to.top > from.top + 0.5;
       const dy = carryTop ? from.top - to.top : 0;
-      const at = carryTop ? shifted(to, 0, dy) : to;
-      motions.set(part.element, { from: at, to });
-      carry(part, at);
+      const at = shifted(to, dx, dy);
+      const [carriedX, carriedY] = carriedBy(0)(part.element.parentElement);
+      if (!near(dx, carriedX) || !near(dy, carriedY)) move(part.element, dx, dy);
       // On a send in a foot-anchored box, the emptied composer below the scroller stays
       // pinned to the box's foot, so room the scroller gains at its bottom is already
       // open inside the box rather than growing outside it.
       const bottom =
         gesture === "send" &&
         near(boxFrom.bottom, boxAt.bottom) &&
-        to.bottom + dy <= boxFrom.bottom + 0.5
+        at.bottom <= boxFrom.bottom + 0.5
           ? 0
-          : to.bottom + dy - from.bottom;
+          : at.bottom - from.bottom;
+      const cutTop = Math.max(0, from.top - at.top);
+      const cutRight = Math.max(0, at.right - from.right);
+      const cutBottom = Math.max(0, bottom);
+      const cutLeft = Math.max(0, from.left - at.left);
+      // Record the exact visible clipped outline at t = 0 so a mid-tween interruption
+      // continues any active clip instead of snapping it open.
+      motions.set(part.element, {
+        from: {
+          top: at.top + cutTop,
+          right: at.right - cutRight,
+          bottom: at.bottom - cutBottom,
+          left: at.left + cutLeft,
+        },
+        to,
+        carries: [xEdge, carryTop ? "top" : null],
+      });
       cutFrom(
         part.element,
-        [from.top - at.top, to.right - from.right, bottom, from.left - to.left].map(
-          (inset) => Math.max(0, inset),
-        ),
+        [cutTop, cutRight, cutBottom, cutLeft],
         radiiOf(part.style),
       );
     };
@@ -1223,9 +1243,10 @@ export function boxMotion({
       // ride away frame by frame.
       hold(scroller, "overflowAnchor", "none");
       streams.set(scroller, { child: then.child, from: then.top, to });
-      const localDy = dy - carriedBy(0)(scroller)[1];
+      const [carriedX, carriedY] = carriedBy(0)(scroller);
+      const localDy = dy - carriedY;
       for (const child of scroller.children)
-        if (child.checkVisibility()) move(child, 0, dy);
+        if (child.checkVisibility()) move(child, carriedX, dy);
       for (const stuck of stickers(scroller)) {
         const style = getComputedStyle(stuck);
         for (const [side, against] of /** @type {const} */ ([

@@ -105,6 +105,7 @@
         bottom: round(bottom),
         viewTop: round(rect.top),
         firstMsgTop: firstMsg ? round(firstMsg.getBoundingClientRect().top) : null,
+        firstMsgLeft: firstMsg ? round(firstMsg.getBoundingClientRect().left) : null,
       };
     }
     for (const node of nodes(box)) {

@@ -157,22 +157,27 @@ function isAnswered(id        , card             , reading                      
     card.held.every((item) => item.state === "done" && item.answered)
   );
 }
+function isStillOpen(id        , card             , reading                      ) {
+  if (reading.byId) {
+    const record = reading.byId.get(id);
+    return Boolean(record && record.state !== "done" && record.next_actor !== null);
+  }
+  return card.held.some((item) => item.state !== "done");
+}
 function nextWaited(
   waitedIds                   ,
   card             ,
   reading                      ,
 )                    {
   const current = waitingIdsOf(card);
-  if (current.length) return sameIds(waitedIds, current) ? waitedIds : current;
-  // Keep still-open obligations (e.g., handed to the agent while waiting) so answering
-  // once they settle still advances; drop anything already done.
-  const kept = waitedIds.filter((id) => {
-    const record = reading.byId?.get(id);
-    return record
-      ? record.state !== "done"
-      : card.held.some((item) => item.state !== "done");
-  });
-  return sameIds(waitedIds, kept) ? waitedIds : kept;
+  // Keep every item currently waiting on the user plus any previously tracked item that
+  // is still open (e.g., handed to the agent while another item on the card still waits),
+  // dropping anything already done or cleared without a next actor.
+  const kept = waitedIds.filter(
+    (id) => !current.includes(id) && isStillOpen(id, card, reading),
+  );
+  const combined = kept.length ? [...kept, ...current] : current;
+  return sameIds(waitedIds, combined) ? waitedIds : combined;
 }
 function cardSettled(
   waitedIds                   ,
@@ -181,7 +186,7 @@ function cardSettled(
 ) {
   if (!waitedIds.length || card.waiting) return false;
   if (card.held.some((item) => item.state !== "done")) return false;
-  return waitedIds.some((id) => isAnswered(id, card, reading));
+  return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 function nextRecap(
   seen                                      ,
@@ -226,7 +231,7 @@ function recapWords(
   const records = (entry.ids ?? [])
     .map((id) => byId.get(id))
     .filter((record)                                       => Boolean(record));
-  if (records.some((record) => record.state !== "done"))
+  if (records.some((record) => record.next_actor === "agent"))
     return { words: `Waiting on ${reading.agent}`, voice: "leaf" };
   if (records.some((record) => record.state === "done" && record.answered))
     return { words: "Answered", voice: "leaf" };

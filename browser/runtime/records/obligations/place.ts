@@ -88,7 +88,7 @@ export function readObligations(
   const page = pageObligations();
   if (region === undefined) return page;
   const all = heldBy(region, page);
-  const user = filedOnUser().get(region) ?? NONE;
+  const user = userBy(region);
   return {
     phase: page.phase,
     all,
@@ -186,33 +186,26 @@ function anchorPlace(anchor: Anchor | null | undefined): Element | null {
   return place?.isConnected && !leafSurface(place) ? place : null;
 }
 
-// Where an actionable On Me queue row stands on the page: its mounted widget (including
-// inside a displayed message, so a tally inside that message sees its own widgets) and,
-// when the widget lives inside a Leaf surface, also its thread's anchor on the outer page.
-function queueItemPlaces(item: CurrentQueueItem): Element[] {
+// Where an actionable On Me queue row stands on the authored page (excluding Leaf's own
+// surfaces): page widgets, page-widget resends, seated inline-message widgets, and
+// anchored threads. Message widgets mounted inside a Leaf surface are matched live in
+// `userBy` (just as `heldBy` matches `inMessages` live), so mounting or removing a
+// message surface updates `.user` without stale caching.
+function queueItemPagePlace(item: CurrentQueueItem): Element | null {
   const record = item.obligation;
   if (item.thread === null) {
-    if (item.kind === "widget") {
-      const at = obligationSource(record);
-      return at ? [at] : [];
-    }
+    if (item.kind === "widget") return obligationSource(record);
     if (item.kind === "update") {
       const at = subjectPlace(item.subject);
-      return at?.isConnected && !leafSurface(at) ? [at] : [];
+      return at?.isConnected && !leafSurface(at) ? at : null;
     }
-    return [];
+    return null;
   }
-  const places: Element[] = [];
   if (item.kind === "widget") {
     const mounted = obligationSource(record);
-    if (mounted?.isConnected) {
-      places.push(mounted);
-      if (!leafSurface(mounted)) return places;
-    }
+    if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
   }
-  const outer = anchorPlace(threadNamed(item.thread)?.anchor);
-  if (outer) places.push(outer);
-  return places;
+  return anchorPlace(threadNamed(item.thread)?.anchor);
 }
 
 // Each region's live page-widget list is handed to every reader of the region, so it is
@@ -222,28 +215,36 @@ const filedOnPage = keptEach((all: readonly ObligationRecord[]) => {
   for (const held of filed.values()) Object.freeze(held);
   return filed;
 });
-// Each region's actionable On Me obligations, derived from `readQueues().on_user` once
-// per queue/thread/page reading so every regional caller (`lf-tabs`, `lf-parts`,
-// `lf-tally`, `lf-deck`, `lf-toc`, `NextOnMe`) pays O(1) and agrees with the panel badge.
+// Each region's authored-page actionable On Me obligations, derived from
+// `readQueues().on_user` once per queue/thread/page reading.
 const filedOnUser = kept(() => {
-  const filed = new Map<Node, CurrentQueueItem[]>();
-  for (const item of readQueues().on_user) {
-    const seen = new Set<Node>();
-    for (const place of queueItemPlaces(item))
-      for (let node: Node | null = place; node; node = composedParentNode(node)) {
-        if (seen.has(node)) continue;
-        seen.add(node);
-        const held = filed.get(node);
-        if (held) held.push(item);
-        else filed.set(node, [item]);
-      }
-  }
+  const filed = filedAbove(readQueues().on_user, queueItemPagePlace);
   const byRegion = new Map<Node, readonly ObligationRecord[]>();
   for (const [node, rows] of filed)
     byRegion.set(node, Object.freeze(rows.map(({ obligation }) => obligation)));
   return byRegion;
 });
 const NONE: readonly ObligationRecord[] = [];
+
+// Actionable On Me obligations held by `region` in `readQueues().on_user` order:
+// authored-page placements from `filedOnUser` plus live mounted message widgets inside
+// `region`, deduplicated by obligation identity.
+function userBy(region: Node): readonly ObligationRecord[] {
+  const onPage = filedOnUser().get(region) ?? NONE;
+  const queue = readQueues().on_user;
+  const inMessages = queue.filter(
+    (item) =>
+      item.kind === "widget" &&
+      item.thread !== null &&
+      under(obligationSource(item.obligation), region),
+  );
+  if (!inMessages.length) return onPage;
+  const held = new Set<ObligationRecord>(onPage);
+  for (const item of inMessages) held.add(item.obligation);
+  return queue
+    .map(({ obligation }) => obligation)
+    .filter((obligation) => held.has(obligation));
+}
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
 function heldBy(region: Node, page: ReturnType<typeof pageObligations>) {

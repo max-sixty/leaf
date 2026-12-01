@@ -14,16 +14,17 @@ import { LAYOUT } from "../../lib/widget-events.js";
 import { signal } from "/vendor/signals-core.js";
 
 import {
-  contextAround,
-  pageMatches,
   pageReadingVersion,
   readingHolding,
   quoteFrom,
-  rangeOf,
+} from "../../readings/passages.js";
+import {
   passageStart,
+  rangeOf,
   segmentPieces,
   segmentsBox,
-} from "../../readings/passages.js";
+} from "../../readings/passage-geometry.js";
+import { contextAround, pageMatches } from "../../readings/passage-search.js";
 import { shownBox } from "../../dom/geometry.js";
 import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -225,7 +226,7 @@ export function createTargetPicker({
   let matchesIn                = null; // the page reading `matches` were found in (`pageReadingVersion`)
   let matchesFor = ""; // the query they match
   let active = -1;
-  // A search's matches arrive a slice at a time (readings/passages.js, `pageMatches`): the first
+  // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
   // slice in the task the query changed in, each later one in a task of its own, so no
   // search holds the page while it reads documents the page hasn't read or checks a
   // million matches. `matches` holds what has arrived, in reading order. Its signal

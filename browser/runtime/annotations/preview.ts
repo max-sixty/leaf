@@ -48,7 +48,11 @@
    button, says so in its tag's declaration (`draws-preview`), and every preview read
    inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and ends
    as any other, Escape's first step and a screen reader's words on focus, and nobody
-   sees it.
+   sees it. A declaration may also name an authored `[popover]` element as its
+   `surface`: this module opens it as a hint popover (`popover="hint"`), restoring its
+   authored `popover` attribute when it closes, so it stays out of the layer stack and
+   closes no open auto popover while reusing every route, dwell, sibling sweep (`at`),
+   linger onto the surface, Escape-first, focus description, and `lf-preview-ended`.
 
    One Effect UI component draws the face (annotations/preview-face.js, `PreviewFace`),
    mounted into the hint for the page's life (readings/effect-root.ts, `mountChrome`), or
@@ -256,6 +260,7 @@ import {
   carryChromeStyles,
   closeNativeLayer,
   nativeLayers,
+  nativeModalAdmits,
   showNativeLayer,
 } from "../dom/keyboard/layer-stack.js";
 import { focused, onCurrentLocation, onDocumentKeyboardFocus } from "../dom/focus.js";
@@ -295,6 +300,8 @@ type Shown = {
   reading: Reading;
   clock: number;
   stop: () => void;
+  surfacePopover?: string | null | undefined;
+  surfaceToggle?: (() => void) | undefined;
   described: {
     el: Element;
     attribute: string | null;
@@ -469,6 +476,48 @@ function awaitView(el: Element | null) {
   awaited = el;
   if (el) coming.observe(el);
 }
+// Open an authored `[popover]` surface as a hint popover so it stays out of the layer
+// stack and closes no open auto popover, restoring its authored `popover` attribute on
+// close.
+function openSurface(record: Shown, surface: HTMLElement, source: HTMLElement) {
+  if (!surface.isConnected || !nativeModalAdmits(surface)) return false;
+  if (record.surfaceToggle && isNativeLayer(surface)) return true;
+  if (!record.surfaceToggle) {
+    record.surfacePopover = surface.getAttribute("popover");
+    keeps(surface, "popover", "hint");
+    const onToggle = (event: Event) => {
+      if (
+        (event as ToggleEvent).newState === "closed" &&
+        shown?.reading.surface === surface &&
+        !shown.away
+      )
+        hide();
+    };
+    surface.addEventListener("toggle", onToggle);
+    record.surfaceToggle = () => surface.removeEventListener("toggle", onToggle);
+  }
+  if (!isNativeLayer(surface)) showNativeLayer(surface, { source });
+  return isNativeLayer(surface);
+}
+function closeSurface(record: Shown) {
+  const surface = record.reading.surface;
+  if (!surface) return;
+  record.surfaceToggle?.();
+  record.surfaceToggle = undefined;
+  if (isNativeLayer(surface)) closeNativeLayer(surface);
+  if (record.surfacePopover !== undefined) {
+    keeps(surface, "popover", record.surfacePopover);
+    record.surfacePopover = undefined;
+  }
+}
+function restoreDescribed(described: NonNullable<Shown["described"]>) {
+  // What it was described by before, an attribute's ids, elements set or nothing.
+  if (described.attribute === null) described.el.ariaDescribedByElements = null;
+  else if (described.attribute === "")
+    described.el.ariaDescribedByElements = described.elements;
+  else described.el.setAttribute("aria-describedby", described.attribute);
+}
+
 // End `record`'s reading, or suspend focus's, and say it stands nowhere.
 function away(record: Shown) {
   if (record.route !== "focus") {
@@ -476,7 +525,8 @@ function away(record: Shown) {
     return false;
   }
   record.away = true;
-  closeNativeLayer(tip);
+  if (record.reading.surface) closeSurface(record);
+  else closeNativeLayer(tip);
   anchored = null;
   awaitView(record.holder);
   stepMoved();
@@ -526,7 +576,7 @@ function show(
   aim: boolean = false,
 ) {
   if (!again && shown?.from === from && shown.route === route) return !shown.away;
-  const found = readFrom(from, route, read, tip);
+  const found = readFrom(from, route, read, tip, shown?.reading.surface);
   // The same route's next reading that stands by the element the standing one stands
   // by takes its place there (`standsBy`).
   const by = !again && found ? standsBy(found) : null;
@@ -545,14 +595,22 @@ function show(
   // on its route, as a finger slides onto the next control, is there at once, as
   // focus's always is (chrome.css, `data-lf-fade`).
   const fades = route !== "focus" && !(shown && !shown.away && shown.route === route);
+  const { target, holder, reading } = found;
+  const sameSurface =
+    Boolean(reading.surface) && standing?.reading.surface === reading.surface;
   if (standing) {
     shown = null;
     standing.stop();
+    if (!sameSurface) {
+      if (standing.reading.surface) closeSurface(standing);
+      else if (reading.surface) {
+        closeNativeLayer(tip);
+        placed = null;
+        anchored = null;
+      }
+    }
     if (standing.target !== found.target) ended(standing);
   } else hide();
-  const { target, holder, reading } = found;
-  keeps(tip, "data-lf-fade", fades ? "" : null);
-  drawFace(reading, heldFit(reading, held));
   const record: Shown = {
     from,
     target,
@@ -565,17 +623,37 @@ function show(
     stop: () => {},
     described: null,
   };
+  if (sameSurface && standing) {
+    record.surfacePopover = standing.surfacePopover;
+    record.surfaceToggle = standing.surfaceToggle;
+  }
+  if (!reading.surface) {
+    keeps(tip, "data-lf-fade", fades ? "" : null);
+    drawFace(reading, heldFit(reading, held));
+  }
   record.within = withinBox(record.holder, record.reading.at);
-  // A target that leaves the page, as a re-render replaces it, takes its preview along.
-  record.stop = watchOwner(holder, { disconnect: () => shown === record && hide() });
+  // A target or its surface leaving the page takes its preview along.
+  const stopHolder = watchOwner(holder, {
+    disconnect: () => shown === record && hide(),
+  });
+  const stopSurface =
+    reading.surface && !renderedUnder(reading.surface, holder)
+      ? watchOwner(reading.surface, { disconnect: () => shown === record && hide() })
+      : null;
+  record.stop = () => {
+    stopHolder();
+    stopSurface?.();
+  };
   shown = record;
-  keeps(tip, "data-lf-route", route);
-  keeps(
-    tip,
-    "data-lf-face",
-    previewDrawer(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
-  );
-  keeps(tip, "data-lf-list", reading.list ? "" : null);
+  if (!reading.surface) {
+    keeps(tip, "data-lf-route", route);
+    keeps(
+      tip,
+      "data-lf-face",
+      previewDrawer(target) ? "unseen" : reading.excerpt ? "excerpt" : null,
+    );
+    keeps(tip, "data-lf-list", reading.list ? "" : null);
+  }
   // A hold whose place the next reading takes leaves its holder as `hide` would.
   if (
     standing?.route === "hold" &&
@@ -585,25 +663,37 @@ function show(
     standing.holder.removeAttribute("data-lf-touch-held");
   if (route === "hold" && !(target instanceof Range))
     keeps(holder, "data-lf-touch-held", "");
-  if (standing) record.described = standing.described;
+  if (standing && standing.reading.surface === reading.surface)
+    record.described = standing.described;
   else {
+    if (standing?.described) restoreDescribed(standing.described);
     // A screen reader hears a preview of what focus is on (`readsFocus`) as what focus
     // is on describes, unless it says only what the control's own name and keys already
     // do, or focus is on a proxy, whose own markup describes what it stands for.
     const on = focused();
-    if (on && readsFocus(record) && !reading.restates && !on.matches(PROXY)) {
+    const byEl = reading.surface ?? tip;
+    if (
+      on &&
+      readsFocus(record) &&
+      !reading.restates &&
+      !on.matches(PROXY) &&
+      !on.ariaDescribedByElements?.includes(byEl)
+    ) {
       record.described = {
         el: on,
         attribute: on.getAttribute("aria-describedby"),
         elements: on.ariaDescribedByElements,
       };
-      on.ariaDescribedByElements = [...(on.ariaDescribedByElements ?? []), tip];
+      on.ariaDescribedByElements = [...(on.ariaDescribedByElements ?? []), byEl];
     }
   }
   // Described first, so a reading that stands nowhere and ends puts that back too. One
   // whose subject can't be seen stands nowhere at once, since that reads no face.
   if (!seenAnchor(record, reading)) return away(record);
-  standDrawn(record, Boolean(standing), aim);
+  if (reading.surface) {
+    if (!stand(record, reading, Boolean(standing), aim)) return false;
+    if (route === "hold" && hold) hold.read = true;
+  } else standDrawn(record, Boolean(standing), aim);
   return true;
 }
 // Stand `record` once the face has drawn its reading, which `stand` measures, unless
@@ -765,6 +855,18 @@ function stand(
   standing: boolean,
   aim: boolean = false,
 ) {
+  if (reading.surface) {
+    const anchor = seenAnchor(record, reading);
+    if (!anchor) return away(record);
+    if (!openSurface(record, reading.surface, anchor.source)) {
+      hide();
+      return false;
+    }
+    record.away = false;
+    awaitView(null);
+    stepMoved();
+    return true;
+  }
   const moved = seat();
   const anchor = seenAnchor(record, reading);
   if (!anchor) return away(record);
@@ -801,14 +903,7 @@ function hide() {
   const record = shown;
   shown = null;
   record.stop();
-  const described = record.described;
-  if (described) {
-    // What it was described by before, an attribute's ids, elements set or nothing.
-    if (described.attribute === null) described.el.ariaDescribedByElements = null;
-    else if (described.attribute === "")
-      described.el.ariaDescribedByElements = described.elements;
-    else described.el.setAttribute("aria-describedby", described.attribute);
-  }
+  if (record.described) restoreDescribed(record.described);
   if (record.route === "hold" && !(record.target instanceof Range))
     record.holder.removeAttribute("data-lf-touch-held");
   follow(null);
@@ -816,7 +911,8 @@ function hide() {
   placed = null;
   // Its words stay in the closed popover, so the next preview that says the same
   // writes nothing.
-  closeNativeLayer(tip);
+  if (record.reading.surface) closeSurface(record);
+  else closeNativeLayer(tip);
   stepMoved();
   ended(record);
 }
@@ -919,6 +1015,8 @@ const inTip = () => holds(tip.getBoundingClientRect(), rest.x, rest.y);
 /** @param node the innermost node under the pointer */
 function onPreview(node: Node | null = beneath) {
   if (shown?.route !== "pointer") return false;
+  const surface = shown.reading.surface;
+  if (surface) return under(node, surface);
   if (under(node, tip)) return true;
   return (
     tip.hasAttribute("data-lf-covers") &&
@@ -1127,14 +1225,21 @@ function refresh() {
   const record = shown;
   if (!record) return;
   const found = atClock(record.clock, () =>
-    readFrom(record.from, record.route, record.read, tip),
+    readFrom(record.from, record.route, record.read, tip, record.reading.surface),
   );
   if (!found) return hide();
-  if (found.target !== record.target)
+  if (
+    found.target !== record.target ||
+    found.reading.surface !== record.reading.surface
+  )
     return void show(record.from, record.route, record.read, record.at, true);
-  drawFace(found.reading, heldFit(found.reading, held));
   record.reading = found.reading;
   record.within = withinBox(record.holder, record.reading.at);
+  if (found.reading.surface) {
+    stand(record, found.reading, true);
+    return;
+  }
+  drawFace(found.reading, heldFit(found.reading, held));
   standDrawn(record, true);
 }
 let refreshing = false;
@@ -1174,7 +1279,13 @@ export function mountPreviews(chrome: HTMLElement) {
   // The platform hides a hint as another popover opens over it, or as a press lands
   // elsewhere, and the record goes with it; a suspended reading's own close keeps it.
   tip.addEventListener("toggle", (event) => {
-    if ((event as ToggleEvent).newState === "closed" && shown && !shown.away) hide();
+    if (
+      (event as ToggleEvent).newState === "closed" &&
+      shown &&
+      !shown.away &&
+      !shown.reading.surface
+    )
+      hide();
   });
   // The pointer reaching a new node. The platform tells the document of a move between
   // two nodes of one shadow tree by no `pointerover` (the event, retargeted to the host
@@ -1186,7 +1297,7 @@ export function mountPreviews(chrome: HTMLElement) {
     beneath = isElement(path[0]) ? path[0] : null;
     const still = !moveTo(event);
     // Where the browser shows a title's tooltip, the pointer reads nothing more.
-    over = tooltipped(path) ? null : candidate(path, tip);
+    over = tooltipped(path) ? null : candidate(path, tip, shown?.reading.surface);
     // The pointer on a preview keeps it, as on its target (WCAG 1.4.13, "Hoverable").
     if (onPreview()) return ride();
     // Something that arrives under a pointer the user hasn't moved takes it, but
@@ -1217,7 +1328,8 @@ export function mountPreviews(chrome: HTMLElement) {
       // was already on crosses no element's boundary. A pointer that has left its
       // target for nothing is the only one whose entry needs judging.
       if (riding) {
-        if (!inTip()) point(null);
+        const surface = shown?.reading.surface;
+        if (surface ? !under(beneath, surface) : !inTip()) point(null);
       } else if (!pointing && !finger && onPreview()) ride();
     },
     { capture: true, passive: true },
@@ -1252,7 +1364,7 @@ export function mountPreviews(chrome: HTMLElement) {
   pageScope("preview", {
     title: "A preview",
     escape: "inner",
-    root: () => tip,
+    root: () => shown?.reading.surface ?? tip,
     at: standsForEscape,
     rows: [
       {
@@ -1324,7 +1436,7 @@ export function mountPreviews(chrome: HTMLElement) {
       finger = event.pointerType === "touch";
       if (!finger) return quieten();
       if (!event.isPrimary || !plainPress(event)) return;
-      const found = candidate(event.composedPath(), tip);
+      const found = candidate(event.composedPath(), tip, shown?.reading.surface);
       if (found?.matches(":disabled, [aria-disabled='true']")) return;
       const origin = event.composedPath()[0];
       if (found && isElement(origin) && origin.hasPointerCapture(event.pointerId))
@@ -1353,7 +1465,7 @@ export function mountPreviews(chrome: HTMLElement) {
       if (hold?.pointerId !== event.pointerId || heldTarget(hold) instanceof Range)
         return;
       const path = event.composedPath();
-      const found = candidate(path, tip);
+      const found = candidate(path, tip, shown?.reading.surface);
       const neighbour = found?.parentElement === hold.parent ? found : null;
       if (neighbour === hold.element) return;
       hold.element = neighbour;

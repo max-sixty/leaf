@@ -14,7 +14,14 @@ canonical.rel = "canonical";
 canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
-const { beginRead, createStateFeed } = await import("/runtime/host/state-feed.js");
+const {
+  beginRead,
+  createStateFeed,
+  requestRead,
+  releaseReadSlot,
+  observeNews,
+  nextTickAction,
+} = await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
 const { runtime } = await import("/runtime/state/context.js");
@@ -619,4 +626,127 @@ test("a state body lost in transit is no answer, while malformed JSON remains a 
   answer = new Response("{");
   const result = await beginRead();
   assert.ok(result.error instanceof SyntaxError);
+});
+
+test("read slot coalesces token and unconditional requests and skips settled tokens", () => {
+  const idle = { phase: "idle" };
+  const started = requestRead(idle, "r1");
+  assert.deepEqual(started, {
+    slot: { phase: "in-flight", queued: null },
+    startRead: true,
+  });
+
+  // Token-specific requests keep the newest token; unconditional dominates both ways.
+  const q1 = requestRead(started.slot, "r2");
+  assert.deepEqual(q1, {
+    slot: { phase: "in-flight", queued: { kind: "reading", token: "r2" } },
+    startRead: false,
+  });
+  const q2 = requestRead(q1.slot, "r3");
+  assert.deepEqual(q2.slot, {
+    phase: "in-flight",
+    queued: { kind: "reading", token: "r3" },
+  });
+  // Releasing when r3 is already in hand drops the trailing read.
+  assert.deepEqual(releaseReadSlot(q2.slot, "r3"), {
+    slot: { phase: "idle" },
+    startRead: false,
+  });
+  // Releasing when another token is in hand starts a trailing read in-flight.
+  assert.deepEqual(releaseReadSlot(q2.slot, "r1"), {
+    slot: { phase: "in-flight", queued: null },
+    startRead: true,
+  });
+
+  // An unconditional request dominates earlier and later token-specific requests,
+  // and always runs on release even when the page holds a token.
+  const qAny = requestRead(q2.slot, null);
+  assert.deepEqual(qAny.slot, { phase: "in-flight", queued: { kind: "any" } });
+  const qAfterAny = requestRead(qAny.slot, "r4");
+  assert.deepEqual(qAfterAny.slot, { phase: "in-flight", queued: { kind: "any" } });
+  assert.deepEqual(releaseReadSlot(qAfterAny.slot, "r4"), {
+    slot: { phase: "in-flight", queued: null },
+    startRead: true,
+  });
+  // Releasing an idle or unqueued in-flight slot stays idle.
+  assert.deepEqual(releaseReadSlot(started.slot, "r1"), {
+    slot: { phase: "idle" },
+    startRead: false,
+  });
+  assert.deepEqual(releaseReadSlot(idle, "r1"), {
+    slot: { phase: "idle" },
+    startRead: false,
+  });
+});
+
+test("freshness transitions and tick action decisions stay pure across states", () => {
+  const initial = { token: null, crossed: null };
+  // Matching what is already held requests no read and clears crossed.
+  const same = observeNews(initial, "r1", "r1");
+  assert.deepEqual(same, {
+    freshness: { token: "r1", crossed: null },
+    shouldRead: false,
+  });
+  // A new token not in hand triggers a read and records the crossed held token.
+  const moved = observeNews(same.freshness, "r2", "r1");
+  assert.deepEqual(moved, {
+    freshness: { token: "r2", crossed: { held: "r1" } },
+    shouldRead: true,
+  });
+  // Repeating the same unseen token does not re-trigger via news, leaving crossed for the clock.
+  const repeat = observeNews(moved.freshness, "r2", "r1");
+  assert.deepEqual(repeat, {
+    freshness: { token: "r2", crossed: { held: "r1" } },
+    shouldRead: false,
+  });
+
+  const idle = { phase: "idle" };
+  const busy = { phase: "in-flight", queued: null };
+  // Crossed reading still in hand triggers a read when idle, heartbeat when in-flight.
+  assert.equal(
+    nextTickAction({
+      readAnswered: true,
+      sessionActive: true,
+      activityDue: false,
+      crossed: repeat.freshness.crossed,
+      readingInHand: "r1",
+      slot: idle,
+    }),
+    "read",
+  );
+  assert.equal(
+    nextTickAction({
+      readAnswered: true,
+      sessionActive: true,
+      activityDue: false,
+      crossed: repeat.freshness.crossed,
+      readingInHand: "r1",
+      slot: busy,
+    }),
+    "heartbeat",
+  );
+  // Once a newer reading arrives in hand, crossed no longer triggers a read.
+  assert.equal(
+    nextTickAction({
+      readAnswered: true,
+      sessionActive: true,
+      activityDue: false,
+      crossed: repeat.freshness.crossed,
+      readingInHand: "r2",
+      slot: idle,
+    }),
+    "heartbeat",
+  );
+  // Unanswered read while in-flight takes no action.
+  assert.equal(
+    nextTickAction({
+      readAnswered: false,
+      sessionActive: true,
+      activityDue: false,
+      crossed: null,
+      readingInHand: null,
+      slot: busy,
+    }),
+    "none",
+  );
 });

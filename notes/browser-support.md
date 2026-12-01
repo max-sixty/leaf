@@ -1388,7 +1388,7 @@ which the read unlocks. On 2026-11-16, 20,000 `div` rows in such a panel, shown 
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
 with no Leaf sheets. Page search's first read inside a closed tab pays it for the
-whole panel (`readings/passages.js`, `searchableWords`). Leaf leaves it for now, since the
+whole panel (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the

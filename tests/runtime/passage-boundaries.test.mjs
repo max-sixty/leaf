@@ -25,7 +25,6 @@ import { registry } from "/runtime/state/registry.js";
 import { kept } from "/runtime/state/kept.js";
 import {
   blockAt,
-  contextAround,
   documentOutline,
   elementById,
   elementReading,
@@ -34,12 +33,10 @@ import {
   generatedOver,
   findQuote,
   named,
-  neighbourhood,
   pageReadingVersion,
   pageText,
   pageRuns,
   pageWords,
-  pointAt,
   quoteFrom,
   quotesChanged,
   readsDocument,
@@ -48,6 +45,8 @@ import {
   segmentsIn,
   trackQuotes,
 } from "/runtime/readings/passages.js";
+import { contextAround } from "/runtime/readings/passage-search.js";
+import { neighbourhood, pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
 import { inChrome } from "/runtime/base/ui-marks.js";

@@ -74,10 +74,10 @@ import {
   changeSince,
   closeChangeCard,
   comparisonChanges,
-  gapHolder,
   openedChange,
   toggleChangeCard,
 } from "./version.js";
+import { gapHolder } from "./version-comparison.js";
 import { paintSet } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
 import { el } from "../lib/elements.js";

@@ -39,7 +39,7 @@
   let hold                                            = null;
   const inputReaders                              = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
-  // reload's arrival leaves as they left it (features/version.js, `installArrival`): a field or
+  // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`): a field or
   // box a trusted `input` came from, and a disclosure whose summary took a trusted
   // `click`, which the browser fires for a press, a tap or a key that activates it, and
   // for no right-click or cancelled press. A control in an exclusive group counts as

@@ -39,7 +39,7 @@
    stays off the path to first showing the page.
 
    Versions names the version the user last saw "last seen" while the page holds
-   changes since then, and opens on it, else on the newest older version (features/version.js,
+   changes since then, and opens on it, else on the newest older version (features/version-picker.js,
    `sawLast`). `v` there presses the Compare of the version the user stands on, so
    `g V v` marks what Show changes does, and the same keys take the marks off again,
    since Versions opens on the version compared with. Show changes names Versions'
@@ -64,15 +64,13 @@ import { sessionIsActive } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
 import { notice } from "../transport/notifications.js";
+import { changesSince, selectedBase, showComparison } from "../features/version.js";
 import {
-  changesSince,
   comparable,
   revisionBase,
   sawLast,
-  selectedBase,
-  showComparison,
   versionsShown,
-} from "../features/version.js";
+} from "../features/version-picker.js";
 import { counted } from "../lib/words.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 

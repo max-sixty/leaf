@@ -1833,7 +1833,7 @@ export function mirrorDraft(
 // reload's record of the box being written holds (`captureDraftEditing`), while the
 // draft is still the generation that record was read at (`draftEditingStands`), and
 // after its words otherwise. That record moves with them, so a reload that still puts
-// the user back in the box puts the caret after them (features/version.js,
+// the user back in the box puts the caret after them (features/version-continuity.js,
 // `restoreEditingContinuity`). The words leave the panel's field, where the keys stood,
 // as the hand-back ends; where they aren't then on screen in their box (`shownIn`),
 // the panel says the draft is kept, with Resume writing, which goes to their end, as

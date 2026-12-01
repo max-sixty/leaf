@@ -432,7 +432,7 @@ const scopeReadiness                                 = new WeakMap();
 // `when` (widget actions require a complete reading); only unfinished input queues.
 export const savedReadingSettled = () => runtime.statePhase !== "waiting";
 // Whether the page has finished restoring the place a reload Leaf asked for handed it
-// (features/version.js, `installArrival`). Until then no key is ready, so a printed key waits
+// (features/version-continuity.js, `installArrival`). Until then no key is ready, so a printed key waits
 // in the early hold (panel/page-keys/controller.js, `takeHeldKeys`): a user typing through the reload
 // meant it for the box they were writing in, which the restore brings back, not as one
 // of the page's commands.

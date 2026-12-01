@@ -398,7 +398,7 @@
     let moved = false;
     const typingBack = () => placesUser() && handoff?.typing === true && !moved;
     // The box the reload hands back: a draft's editor, named by its draft's context
-    // (features/version.js, `captureHandoff`), or a field of the page's own (prepaint.js,
+    // (features/version-continuity.js, `captureHandoff`), or a field of the page's own (prepaint.js,
     // `handedFocus`) that holds a caret, which typing into it needs. A date, time or
     // number field holds none, so a key typed for it waits in the run, and the field
     // takes it as it takes any key once the reload puts the user back (`queue`).

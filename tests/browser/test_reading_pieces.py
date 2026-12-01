@@ -66,7 +66,7 @@ def test_a_slot_moving_a_child_between_parts_changes_both(
 # each element inside it where it stands.
 FIND = """async () => {
   const entry = new URL(document.querySelector("script[data-lf-entry]").dataset.lfEntry, location.href);
-  const P = await import(new URL("runtime/readings/passages.js", entry).href);
+  const { pageMatches } = await import(new URL("runtime/readings/passage-search.js", entry).href);
   const datum = (id, inner) =>
     `<div id="${id}" data-lf-projection="w" data-lf-datum="${id}">${inner}</div>`;
   const box = document.createElement("section");
@@ -83,7 +83,7 @@ FIND = """async () => {
   };
   const taken = [];
   try {
-    for (const match of P.pageMatches("needle"))
+    for (const match of pageMatches("needle"))
       if (match) taken.push([match[0].node.data, asked > 0]);
     return taken;
   } finally {

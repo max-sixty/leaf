@@ -78,7 +78,7 @@ import {
   targetPlace,
   targetSegments,
 } from "../readings/resolved-target.js";
-import { passageStart, rangeOf } from "../readings/passages.js";
+import { passageStart, rangeOf } from "../readings/passage-geometry.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { notice } from "../transport/notifications.js";
 
@@ -103,7 +103,7 @@ import { placedThread } from "../records/thread/placement.js";
 // The browser's rule for landing the element a fragment names: its start at its
 // scroller's landing edge, which a sticky header's stated height keeps clear. Travel
 // applies it where the browser's own landing does not reach the element: at an arrival
-// the page reshapes after the browser landed it (version.js, `installArrival`), and at a
+// the page reshapes after the browser landed it (version-continuity.js, `installArrival`), and at a
 // traversal, where the browser restores an offset instead (`returnToFragment`).
 export function scrollToFragment(element             ) {
   scrollIntoView(element, { behavior: "auto", block: "start" });
@@ -597,7 +597,7 @@ export function createAnchorTravel({
     const { replacedView } = reveal(holder, retainUserIntent());
     placeScroll({ at: where, behavior }, replacedView);
   }
-  // A passage is scrolled to where its words start (readings/passages.js, `passageStart`), as a
+  // A passage is scrolled to where its words start (readings/passage-geometry.js, `passageStart`), as a
   // thread is travelled to (`threadDestination`): a search's match, the comment box
   // brought back to its passage.
   function scrollToPassage(

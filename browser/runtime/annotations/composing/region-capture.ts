@@ -25,7 +25,6 @@ import type { PressRecords } from "../../dom/focus.js";
 
 export function createRegionCapture({
   refreshCrosshair,
-  parent,
   visibleTargets,
   openComposerWithMedia,
 }: Omit<RegionSelectorOptions, "returnTo"> & {
@@ -140,7 +139,6 @@ export function createRegionCapture({
         const { createRegionSelector } = await import("./region-selector.js");
         if (cancelled || !intent()) return;
         selector = createRegionSelector({
-          parent,
           visibleTargets,
           openComposerWithMedia,
         });

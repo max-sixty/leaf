@@ -56,6 +56,7 @@ import { ownedObligationControl } from "./answer.js";
 import { obligationIn } from "../current-target.js";
 import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
+import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
@@ -78,9 +79,7 @@ export function createObligationView({
   threadLanding,
   focusForNavigation,
   presentedControl,
-  repaint,
 }
-
 
 
 

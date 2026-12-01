@@ -46,7 +46,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   const counts = {
     preview: 0,
     actionBar: 0,
-    geometryChanged: 0,
     legend: 0,
     drawings: 0,
     legendScrolled: 0,
@@ -63,7 +62,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
 
   const geometry = createPageGeometry({
     aim: { isOn: () => false, target: () => null },
-    pointer: () => ({ x: -1, y: -1 }),
     designMode: {
       active: () => false,
       target: () => null,
@@ -71,12 +69,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
       name: () => "",
     },
     pointerModeActive: () => false,
-    targetPaint: {
-      clearAim: () => {},
-      geometryChanged: () => counts.geometryChanged++,
-      labelAim: () => {},
-      paintAim: () => false,
-    },
     shiftDrawings: () => counts.drawings++,
     queueLegend: () => counts.legend++,
     legendScrolled: () => counts.legendScrolled++,

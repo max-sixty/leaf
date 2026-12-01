@@ -99,6 +99,7 @@ import {
   writeAttachedMedia,
 } from "../../records/media.js";
 import { announce, NOTICE_PRESS } from "../../transport/notifications.js";
+import { uploadMedia } from "../../transport/layer-client.js";
 import { drawingThumbnail } from "./drawing-context.js";
 import { attachedPicture, BoxHint, CompositionFrame, NEW_LINE } from "./field-frame.js";
 
@@ -198,14 +199,12 @@ export const standsAtItsBox = (error             ) => {
     error.subject;
   return Boolean(subject?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
-// Boot binds one input owner to the app's upload command and contextual-hint
-// reading. Fields keep those capabilities for their lifetime; importing this module
-// never installs or replaces application callbacks.
+// Boot binds one input owner to the app's contextual-hint reading. Fields keep that
+// capability for their lifetime; importing this module never installs or replaces
+// application callbacks.
 export function createCompositionInputs({
-  uploadMedia,
   inputHint,
 }
-
 
  ) {
   // Contextual destinations include geometry the application reads in its repaint.

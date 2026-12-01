@@ -223,7 +223,6 @@ import { statusNodes } from "./panel-helpers.js";
 import {
   createOpeningFactory,
   FOLD,
-  LATEST_VERSION_COMMAND,
   LEAF_PRESSES,
   ON_DOORS,
   ON_TABS,
@@ -252,7 +251,6 @@ import { createPanelThreadController } from "./panel-thread-controller.js";
 import {
   createPanelKeyboardController,
   createVersionsCommands,
-  isLatestVersionOffered,
 } from "./panel-keyboard-controller.js";
 
 
@@ -384,7 +382,6 @@ customElements.define("leaf-floating-panel", FloatingPanel);
 
 
 
-
 export function createFloatingPanel({
   wireInput,
   threadActions,
@@ -397,7 +394,6 @@ export function createFloatingPanel({
   withdraw,
   openThreadSubject,
   showsOnPage,
-  annotationsHidden,
   resumeDraft,
 }                      ) {
   const host = new FloatingPanel();
@@ -881,7 +877,6 @@ export function createFloatingPanel({
     field,
     wireInput,
     threadActions,
-    annotationsHidden,
     observeFeedback,
     getStatus: status,
     getTop: () => trail.value.at(-1),
@@ -889,8 +884,6 @@ export function createFloatingPanel({
     hasPointer: () => pointer !== null,
     isDrafted: () => drafted,
     hasActiveSearch: () => Boolean(activeSearch()),
-    latestCommandId: LATEST_VERSION_COMMAND,
-    latestOffered: isLatestVersionOffered,
     streamSend: () => streamSend(),
     open,
     openPageField,

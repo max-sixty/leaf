@@ -21,7 +21,7 @@ import { reportPageError } from "../../transport/layer-client.js";
 import { readThreads, threadList } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
-import { surfaceFocusTarget } from "./surfaces.js";
+import { renderSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
 import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
@@ -49,7 +49,6 @@ export function createThreadPresentation({
   pageGeometry,
   readDraft,
   activeActionAnchor,
-  renderSurfaces,
   openThread,
   continueThread,
   returnToPage,
@@ -72,7 +71,6 @@ export function createThreadPresentation({
   pageGeometry: { pageShifted: () => unknown };
   readDraft: () => ThreadDraft;
   activeActionAnchor: () => Anchor | null;
-  renderSurfaces: typeof import("./surfaces.js").renderSurfaces;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];

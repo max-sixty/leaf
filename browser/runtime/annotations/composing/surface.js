@@ -157,6 +157,7 @@ import {
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
+import { landInThread } from "../../records/thread/landing.js";
 import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -165,7 +166,6 @@ import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -235,11 +235,8 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
 export function createResponseSurface({
   rememberSelection,
-  landInThread,
   threadHere,
   threadAtCurrentLocation,
   threadTarget,
@@ -265,7 +262,6 @@ export function createResponseSurface({
   responseHome,
   revealResponseHome = null,
   createComment,
-  landSent,
   wireInput,
   drawingEdits,
   createPlacement = null,
@@ -1182,7 +1178,6 @@ export function createResponseSurface({
     letGoOfFab,
     takeDownFab,
     createComment,
-    landSent,
     refreshThread,
     wireInput,
     drawingEdits,

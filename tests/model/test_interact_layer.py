@@ -1165,7 +1165,7 @@ def test_the_launcher_installs_runtime_only_from_a_mirror_without_upload_times(
             assert resynced.stdout.strip() == "1.1.0 bumped"
 
         httpd.shutdown()
-        thread.join(timeout=5)
+        thread.join(timeout=STATED_TIMEOUT)
 
     # After syncing, warm invocations exec `.venv/bin/python` directly with no network.
     second = subprocess.run(

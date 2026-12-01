@@ -354,7 +354,6 @@ def cmd_pages(payload: dict) -> None:
     The follower notes once in each page it holds that it runs
     (`interaction_log.record_follower`), so a round that got no line fork says
     whether a follower had run (`leaf-dev logs timeline`)."""
-    release_on_termination()
     sid = payload.get("session_id") or ""
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
@@ -554,6 +553,7 @@ def main(
         # `leaf`, so a session that never runs one opens no road out (`bridge.py`).
         hook_harness(harness, sid).escape_sandbox()
     if pages:
+        release_on_termination()
         cmd_pages(payload)
         return
     if fork:

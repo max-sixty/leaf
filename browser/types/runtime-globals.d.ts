@@ -316,8 +316,6 @@ interface DocumentEventMap {
   >;
   /** Drawing a widget has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
-  /** A hold a widget has on its own drawing (`lib/widget-events.js`). */
-  "lf-defer": import("../runtime/lib/widget-events.js").DeferEvent;
   /** A hold the user has on something in an element, until `complete` settles
    * (`lib/widget-events.js`, `HOLD`). */
   "lf-hold": Event & { complete?: PromiseLike<unknown> };

@@ -4,6 +4,7 @@
 import {
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Schema,
@@ -39,12 +40,11 @@ const PullRequest = Schema.Struct({
 // Identical fields can come from different deliveries. Leaf stamps each article with
 // the source revision that supplied the object passed to its drawn event.
 const Value = Schema.NullOr(PullRequest).pipe(
-  Schema.overrideToEquivalence(() => (left, right) => left === right),
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 const Message = UiSchema.TaggedEnum({
   Prepared: { value: Value, ready: Schema.Boolean },
 });
-const Age = Html.customElement({ tag: "lf-age" });
 const TONES = new Map([
   ["passed", "ok"],
   ["success", "ok"],
@@ -188,7 +188,7 @@ const PrBrief = Html.component({
             ),
           h.p
             .class("pr-observed")
-            .children("Observed ", Age(h).attr("datetime", value.observedAt)),
+            .children("Observed ", h.el("lf-age").attr("datetime", value.observedAt)),
         ),
     );
   },

@@ -420,8 +420,7 @@ as a card, a mark or a phrase, calls `event.preventDefault()`.
 
 While the user drags, grabs or scrubs something in the widget, say so with an
 `lf-hold` event (`module-widgets.md`, "`lf-hold`"). A component draws the gesture's
-progress from its Model rather than moving its own nodes (`module-widgets.md`,
-"`lf-defer`").
+progress from its Model rather than moving its own nodes.
 
 A surface that must stop moving before Leaf handles a gesture, such as a playing
 animation, subscribes with `onUserInput(callback)`, which runs before Leaf handles each

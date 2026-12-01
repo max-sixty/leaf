@@ -453,15 +453,14 @@ def test_the_report_feed_reads_reports_by_typed_target(browser, serve):
     expect(page.locator("#ag-wren .lf-doing")).to_have_count(0)
 
 
-@pytest.mark.parametrize("holding", ["defer", "preparation"])
 def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
-    browser, serve, holding
+    browser, serve
 ):
     """Report prose, coverage, and clocks consume the widget's canonical proof.
 
-    A local editing hold and an asynchronous preparation are distinct owners of
-    completion. Each holds only its widget; report narration cannot jump ahead by
-    inferring that the coordinate was committed because its DOM node still exists.
+    An asynchronous preparation holds only its widget; report narration cannot
+    jump ahead by inferring that the coordinate was committed because its DOM
+    node still exists.
     """
     page = open_page(browser, serve(ROSTER_PAGE))
     d = serve.page_dir
@@ -482,7 +481,7 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
     told(page)
     expect(row.locator(".lf-doing")).to_have_text("first report")
     page.evaluate(
-        """async holding => {
+        """async () => {
           const api = await window.__lfWidgetApi();
           const {effect, signal} = await window.__lfVendorImport('signals-core.js');
           const {
@@ -545,25 +544,19 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
           );
           window.__proofOtherPending = () =>
             readApplicationPresentation().pending.includes('widget:ag-finch:preparation');
-          if (holding === 'defer') {
-            window.__proofResume = owner.defer();
-          } else {
-            let resolve;
-            prepare(owner, new Promise(done => { resolve = done; }));
-            window.__proofResume = resolve;
-          }
+          let resolve;
+          prepare(owner, new Promise(done => { resolve = done; }));
+          window.__proofResume = resolve;
         }""",
-        holding,
     )
-    if holding == "preparation":
-        # A same-epoch reopen has no semantic notification. The next clock paint
-        # must still check proof rather than bypassing its readiness guard.
-        reads = page.evaluate("window.__proofReads.length")
-        page.evaluate("window.__proofWatching.draw()")
-        assert page.evaluate("window.__proofReads.length") == reads
-        page.evaluate("window.__proofTick()")
-        ticked(page)
-        assert page.evaluate("window.__proofReads.length") == reads
+    # A same-epoch reopen has no semantic notification. The next clock paint
+    # must still check proof rather than bypassing its readiness guard.
+    reads = page.evaluate("window.__proofReads.length")
+    page.evaluate("window.__proofWatching.draw()")
+    assert page.evaluate("window.__proofReads.length") == reads
+    page.evaluate("window.__proofTick()")
+    ticked(page)
+    assert page.evaluate("window.__proofReads.length") == reads
     second = CliRunner().invoke(
         cli_model.cli,
         [
@@ -585,8 +578,6 @@ def test_report_narration_and_coverage_wait_for_the_widgets_own_presentation(
     )
     expect(row.locator(".lf-doing")).to_have_text("first report")
     expect(page.locator("body")).not_to_have_attribute("data-lf-applied", "2")
-    if holding == "defer":
-        expect(row).to_have_attribute("state", "working")
     page.evaluate("window.__proofResume()")
     expect(row).to_have_attribute("state", "idle")
     expect(row.locator(".lf-doing")).to_have_text("held report")

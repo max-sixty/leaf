@@ -1203,8 +1203,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     )
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
-    codes = address_codes(page)
-    # The 23 links and the floating panel's leaf.
+    all_codes = address_codes(page)
+    # The floating panel's comment field wears its named destination `C`; the 23 links
+    # and the floating panel's leaf share the generated lowercase namespace.
+    assert "C" in all_codes
+    codes = [code for code in all_codes if code != "C"]
     assert len(codes) == len(set(codes)) == 24
     assert all(code.isalpha() and code.islower() for code in codes)
     assert all(
@@ -1396,6 +1399,111 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+
+
+def test_go_to_hints_native_controls_and_on_me_arrange_chooser(browser, serve):
+    """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
+    selector beside `PRESSABLE` and respects `--lf-focus-box` for transparent controls
+    like On Me's Arrange `<select>`, without double-hinting `<label>` wrappers or
+    admitting read-only text fields."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Native controls",
+                """
+<h1>Native controls</h1>
+<lf-group id="pick-group" label="Pick a path">
+  <lf-options id="pick">
+    <lf-option id="opt-a" label="Alpha">Alpha</lf-option>
+    <lf-option id="opt-b" label="Beta">Beta</lf-option>
+  </lf-options>
+</lf-group>
+<div id="authored">
+  <button id="plain-btn" type="button">Run check</button>
+  <input id="submit-btn" type="submit" value="Save" />
+  <label id="speed-wrap"><span>Speed
+    <select id="speed-select">
+      <option value="1">1×</option>
+      <option value="2">2×</option>
+    </select>
+  </span></label>
+  <label id="compact-wrap"><input id="compact-check" type="checkbox" /> Compact spacing</label>
+  <label id="urgent-wrap"><input id="urgent-radio" type="radio" name="tone" value="urgent" /> Urgent</label>
+  <span id="radius-label">Corner radius</span>
+  <input id="radius-range" type="range" min="0" max="20" value="10" aria-labelledby="radius-label" />
+  <span id="aria-switch" role="switch" aria-checked="false" tabindex="0">Notifications</span>
+  <label id="ro-wrap">Read only <input id="ro-text" type="text" value="fixed" readonly /></label>
+</div>
+<script>
+  window.__clicked = 0;
+  document.getElementById("plain-btn").addEventListener("click", () => window.__clicked++);
+  const sw = document.getElementById("aria-switch");
+  sw.addEventListener("click", () => sw.setAttribute("aria-checked", "true"));
+</script>
+""",
+            )
+        ),
+    )
+
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    routes = heard_routes(page)
+    assert "Control, Run check" in routes, routes
+    assert "Control, Save" in routes, routes
+    assert "Control, Speed" in routes, routes
+    assert "Control, Compact spacing" in routes, routes
+    assert "Control, Urgent" in routes, routes
+    assert "Control, Corner radius" in routes, routes
+    assert "Control, Notifications" in routes, routes
+    assert not any("Read only" in label for label in routes), routes
+    # Wrapping `<label>` elements must not produce a second hint beside their control.
+    assert page.locator(f'{CHIPS}[data-lf-go-to-target="speed-wrap"]').count() == 0
+    assert page.locator(f'{CHIPS}[data-lf-go-to-target="compact-wrap"]').count() == 0
+    page.keyboard.press("Escape")
+
+    # Button clicks via native press.
+    go_to_address(page, "Control", "plain-btn")
+    assert page.evaluate("() => window.__clicked") == 1
+
+    # Checkbox toggles and radio selects.
+    go_to_address(page, "Control", "compact-check")
+    expect(page.locator("#compact-check")).to_be_checked()
+    go_to_address(page, "Control", "urgent-radio")
+    expect(page.locator("#urgent-radio")).to_be_checked()
+
+    # Range focuses without mutating its value.
+    go_to_address(page, "Control", "radius-range")
+    expect(page.locator("#radius-range")).to_be_focused()
+    expect(page.locator("#radius-range")).to_have_value("10")
+
+    # Select focuses cleanly (and owns letters via typeahead until Escape leaves it).
+    go_to_address(page, "Control", "speed-select")
+    expect(page.locator("#speed-select")).to_be_focused()
+    page.keyboard.press("Escape")
+    if page.locator("#speed-select").evaluate("(el) => el === document.activeElement"):
+        page.keyboard.press("Escape")
+    expect(page.locator("#speed-select")).not_to_be_focused()
+
+    # ARIA switch focuses and clicks.
+    go_to_address(page, "Control", "aria-switch")
+    expect(page.locator("#aria-switch")).to_have_attribute("aria-checked", "true")
+
+    # On Me's Arrange `<select>` (opacity: 0 over `--lf-focus-box: .lf-fp-chooser`) gets
+    # a Go-to hint and focuses when taken.
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+M")
+    arrange = page.locator(".lf-fp-chooser select")
+    expect(arrange).to_be_attached()
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    on_me_routes = heard_routes(page)
+    arrange_code = on_me_routes.get("Control, Group On Me")
+    assert arrange_code, on_me_routes
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.type(arrange_code)
+    expect(arrange).to_be_focused()
 
 
 def test_generated_hints_are_browsable_without_entering_the_paint_layer(browser, serve):

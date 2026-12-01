@@ -215,11 +215,14 @@ only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of 
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
 | The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
+| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus.js` `focusBox`                                                              |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
 | Whether a control takes typed letters                                                                 | `dom/focus.js` `typesText`, `takesLetters`                                             |
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
+| Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
+| The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options   | `annotations/preview.js` `labelText`                                                   |
 | The keys that would make a command's press now, as a chip shows them                                  | `dom/keyboard/control-keys.js` `commandKeysNow`                                        |
 | A hint map's walk and choose rows                                                                     | `readings/key-badges/hints.js` `createHintSession`                                     |
 | Whether focus is where the user is: seen where the glides leave it, or a slide taking them to it      | `readings/user-place.js` `focusPlace`                                                  |

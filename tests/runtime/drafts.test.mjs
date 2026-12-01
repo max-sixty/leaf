@@ -63,8 +63,23 @@ window.lfStorage.tabStore = {
   where: (key) => ({ store: "session", key }),
   keys: () => [...tabMemory.keys()],
 };
-const { draftsWaiting, giveBackWords, loadDraft, saveDraft, sendDraft, watchDraft } =
-  await import("/runtime/records/drafts.js");
+import { servedState } from "../served.mjs";
+
+const { applicationState } = await import("/runtime/state/semantic-state.js");
+const {
+  PAGE_DRAFT,
+  captureDraftEditing,
+  closeDraft,
+  createWritingResume,
+  draftsWaiting,
+  giveBackWords,
+  loadDraft,
+  registerDraftHost,
+  saveDraft,
+  sendDraft,
+  standsOnDraft,
+  watchDraft,
+} = await import("/runtime/records/drafts.js");
 
 /** Another tab's or device's generation of the draft at `ctx`, written to the server
  * behind this document. @param {string} ctx @param {string} text @param {object} [payload] */
@@ -267,4 +282,136 @@ test("words given back with none of their own bring only the reply under them", 
   assert.equal(loadDraft("reply:reacted"), null);
   giveBackWords("composer:untouched", "", passage, "reply:none");
   assert.equal(loadDraft("composer:untouched"), null);
+});
+
+test("DraftHost unifies prefix hosts, watchDraft resume hosts, and O(1) editor lookups", async () => {
+  const staticField = document.createElement("textarea");
+  staticField.value = "static words";
+  document.body.append(staticField);
+  const dynamicField = document.createElement("textarea");
+  dynamicField.value = "dynamic words";
+  document.body.append(dynamicField);
+  const frameEl = document.createElement("div");
+  frameEl.tabIndex = -1;
+  document.body.append(frameEl);
+  let closed = false;
+  let revealed = null;
+
+  const offStatic = watchDraft("host:static", () => {}, {
+    input: staticField,
+    resume: () => ({ where: staticField, input: () => staticField }),
+  });
+  const offDynamic = watchDraft("host:dynamic", () => {}, {
+    input: () => dynamicField,
+  });
+  const offPrefixOld = registerDraftHost("prefix:", {
+    reveal: async () => null,
+  });
+  const offPrefix = registerDraftHost("prefix:", {
+    holds: (ctx) => ctx !== "prefix:gone",
+    reveal: async (ctx) => {
+      revealed = ctx;
+      return null;
+    },
+    destination: (ctx) =>
+      ctx === "prefix:framed"
+        ? {
+            where: staticField,
+            input: () => staticField,
+            frame: () => frameEl,
+            close: () => {
+              closed = true;
+            },
+          }
+        : null,
+  });
+
+  try {
+    // Stale unregister from a replaced prefix host must not drop the newer host.
+    offPrefixOld();
+
+    // O(1) field index handles both static elements and dynamic getter inputs.
+    assert.equal(captureDraftEditing(staticField)?.context, "host:static");
+    assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
+
+    // Prefix host handles standsOnDraft, closeDraft, showDraft, and custom reveal.
+    frameEl.focus();
+    assert.equal(standsOnDraft("prefix:framed"), true);
+    assert.equal(standsOnDraft("host:static"), false);
+    closeDraft("prefix:framed");
+    assert.equal(closed, true);
+
+    let arrivedVia = null;
+    const resume = createWritingResume({
+      arriveEditor: async (resolve, { onFrame }) => {
+        arrivedVia = resolve();
+        return onFrame ? (arrivedVia?.frame?.() ?? null) : null;
+      },
+    });
+    assert.equal(await resume.showDraft("prefix:framed"), true);
+    assert.equal(arrivedVia?.frame?.(), frameEl);
+
+    // Prefix host takes precedence over an exact host for the same context.
+    arrivedVia = null;
+    const offOverlap = watchDraft("prefix:item", () => {}, {
+      input: staticField,
+      resume: () => ({ where: staticField, input: () => staticField }),
+    });
+    try {
+      await resume.resumeDraft("prefix:item");
+      assert.equal(revealed, "prefix:item");
+      assert.equal(arrivedVia, null);
+    } finally {
+      offOverlap();
+    }
+
+    // Exact host from watchDraft({ resume }) resolves through arriveEditor,
+    // while showDraft declines hosts whose destination declares no frame.
+    assert.equal(await resume.showDraft("host:static"), false);
+    await resume.resumeDraft("host:static");
+    assert.equal(arrivedVia?.where, staticField);
+
+    // Double-unsubscribing an earlier exact host must not wipe a newly subscribed host.
+    offStatic();
+    const offStatic2 = watchDraft("host:static", () => {}, {
+      input: staticField,
+      resume: () => ({ where: dynamicField, input: () => staticField }),
+    });
+    try {
+      offStatic();
+      arrivedVia = null;
+      await resume.resumeDraft("host:static");
+      assert.equal(arrivedVia?.where, dynamicField);
+    } finally {
+      offStatic2();
+    }
+
+    // When holds(ctx) returns false on the active revision, words move to PAGE_DRAFT;
+    // when holds(ctx) returns true, words stay in their own draft.
+    applicationState.identify(1, 1, true);
+    applicationState.adopt(servedState({ active: { revision: 1, version: 1 } }));
+    saveDraft("prefix:kept", "Kept words.");
+    await resume.resumeDraft("prefix:kept");
+    assert.equal(loadDraft("prefix:kept")?.text, "Kept words.");
+
+    saveDraft("prefix:gone", "Orphaned words.");
+    await resume.resumeDraft("prefix:gone");
+    assert.equal(loadDraft(PAGE_DRAFT)?.text.includes("Orphaned words."), true);
+    await writesSettled();
+    assert.equal(loadDraft("prefix:gone"), null);
+
+    // Input events on both static and dynamic editors update writing place.
+    staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    assert.equal(resume.command.when(), true);
+  } finally {
+    offPrefix();
+    offStatic();
+    offDynamic();
+    staticField.remove();
+    dynamicField.remove();
+    frameEl.remove();
+  }
+  assert.equal(captureDraftEditing(staticField), null);
+  assert.equal(captureDraftEditing(dynamicField), null);
 });

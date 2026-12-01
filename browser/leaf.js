@@ -682,9 +682,6 @@ async function boot() {
 
   const writingResume = createWritingResume({
     arriveEditor: anchorTravel.arriveEditor,
-    revealInThread: (context, intent, route) =>
-      app.threadDestinations.openThreadDraft(context, intent, route),
-    holdsThreadDraft: (context) => app.threadDestinations.holdsThreadDraft(context),
   });
   const goToSequence = createGoToSequence({
     doors: floatingPanel.doors,

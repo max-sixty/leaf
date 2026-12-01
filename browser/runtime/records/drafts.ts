@@ -194,6 +194,19 @@ export type EditorDestination = {
   present?: () => unknown;
   hasContent?: boolean;
 };
+type DraftHost = {
+  /** Whether this host currently holds a box for `ctx` on the shown document.
+   * Defaults to true when omitted. */
+  holds?: (ctx: string) => boolean;
+  /** Destination for `arriveEditor` (used by composer and `watchDraft({ resume })`). */
+  destination?: (ctx: string) => EditorDestination | null;
+  /** Custom reveal route for hosts that own their own travel/opening (such as threads). */
+  reveal?: (
+    ctx: string,
+    intent: ReturnType<typeof retainUserIntent>,
+    route?: DraftRoute,
+  ) => Promise<Element | null | undefined>;
+};
 type WritingPlace = {
   context: string;
   selection: Caret | null;
@@ -848,9 +861,7 @@ export const clearDraft = (ctx: string) => {
 function transferDraft(from: string, to: string, text: string) {
   const source = activeDraftRecord(from);
   if (!source || from === to) return false;
-  const editor =
-    [...draftEditors].find((view) => view.ctx === from) ??
-    [...draftEditors].find((view) => view.ctx === to);
+  const editor = firstEditorForContext(from) ?? firstEditorForContext(to);
   const selection =
     writingPlace?.context === from
       ? writingPlace.selection
@@ -895,7 +906,7 @@ export function discardDraft(ctx: string) {
   const record = activeDraftRecord(ctx);
   clearDraft(ctx);
   if (!record?.text) return;
-  const editor = [...draftEditors].find((view) => view.ctx === ctx);
+  const editor = firstEditorForContext(ctx);
   const at = (editor && editorInput(editor)) ?? null;
   keepDiscarded?.({ ctx, text: record.text, payload: record.payload, at });
 }
@@ -1115,12 +1126,70 @@ const openedFrom = new Map<string, string>();
 // stays shut for a keystroke made elsewhere, because news arriving has no gesture behind
 // it and so may move nothing.
 const draftEditors = new Set<DraftEditor>();
+const editorsByContext = new Map<string, Set<DraftEditor>>();
+const editorsByField = new Map<DraftField, Set<DraftEditor>>();
+const dynamicEditors = new Set<DraftEditor>();
+
+function addEditor(editor: DraftEditor) {
+  draftEditors.add(editor);
+  let byCtx = editorsByContext.get(editor.ctx);
+  if (!byCtx) {
+    byCtx = new Set();
+    editorsByContext.set(editor.ctx, byCtx);
+  }
+  byCtx.add(editor);
+  if (typeof editor.input === "function") {
+    dynamicEditors.add(editor);
+  } else {
+    let byField = editorsByField.get(editor.input);
+    if (!byField) {
+      byField = new Set();
+      editorsByField.set(editor.input, byField);
+    }
+    byField.add(editor);
+  }
+}
+
+function removeEditor(editor: DraftEditor) {
+  draftEditors.delete(editor);
+  const byCtx = editorsByContext.get(editor.ctx);
+  if (byCtx) {
+    byCtx.delete(editor);
+    if (!byCtx.size) editorsByContext.delete(editor.ctx);
+  }
+  if (typeof editor.input === "function") {
+    dynamicEditors.delete(editor);
+  } else {
+    const byField = editorsByField.get(editor.input);
+    if (byField) {
+      byField.delete(editor);
+      if (!byField.size) editorsByField.delete(editor.input);
+    }
+  }
+}
+
+function firstEditorForContext(ctx: string): DraftEditor | null {
+  return editorsByContext.get(ctx)?.values().next().value ?? null;
+}
+
+function editorForField(node: EventTarget | null): DraftEditor | null {
+  if (!node) return null;
+  const direct = editorsByField
+    .get(node as DraftField)
+    ?.values()
+    .next().value;
+  if (direct) return direct;
+  for (const view of dynamicEditors) {
+    if (editorInput(view) === node) return view;
+  }
+  return null;
+}
 
 // Resume writing is mechanical page state, owned alongside editor identity. Only a
 // content edit changes its destination; focus, draft mirroring and automatic recovery do
 // not. The one context and caret survive reload with the words. Reveal capabilities
-// belong to the editor's existing owner, and reply mirrors use the canonical thread
-// destination supplied by the composition root. No editor node is stored as identity.
+// belong to each draft owner's registered `DraftHost` (`registerDraftHost`, or
+// `watchDraft({ resume })`). No editor node is stored as identity.
 // The places written in before the current one stand behind it, newest last, one for
 // each context, so a place whose words are put away hands Resume writing back to the
 // latest earlier one still holding words; they survive reload with it. Where the user
@@ -1165,9 +1234,28 @@ const savedWritingPlaces = (): [WritingPlace | null, WritingPlace[]] => {
   }
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
-const writingRoutes: Map<string, (ctx: string) => EditorDestination | null> = new Map();
-const writingRoute = (ctx: string) =>
-  [...writingRoutes].find(([prefix]) => ctx.startsWith(prefix))?.[1];
+const prefixHosts = new Map<string, DraftHost>();
+const exactHosts = new Map<string, Set<DraftHost>>();
+function addExactHost(ctx: string, host: DraftHost) {
+  let hosts = exactHosts.get(ctx);
+  if (!hosts) {
+    hosts = new Set();
+    exactHosts.set(ctx, hosts);
+  }
+  hosts.add(host);
+  return () => {
+    const current = exactHosts.get(ctx);
+    if (!current) return;
+    current.delete(host);
+    if (!current.size) exactHosts.delete(ctx);
+  };
+}
+function findDraftHost(ctx: string): DraftHost | null {
+  for (const [prefix, host] of prefixHosts) {
+    if (ctx.startsWith(prefix)) return host;
+  }
+  return exactHosts.get(ctx)?.values().next().value ?? null;
+}
 const editorInput = (editor: DraftEditor) =>
   typeof editor.input === "function" ? editor.input() : editor.input;
 const storeWritingPlace = () =>
@@ -1198,7 +1286,7 @@ export function forgetWritingPlace(ctx: string) {
   while (!writingPlace && (place = earlierPlaces.pop())) {
     if (
       draftHasContent(place.context) ||
-      writingRoute(place.context)?.(place.context)?.hasContent
+      findDraftHost(place.context)?.destination?.(place.context)?.hasContent
     )
       writingPlace = place;
   }
@@ -1247,11 +1335,15 @@ export function giveBackWords(
   keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
 // The box on screen that shows `ctx`'s words, or null where none does.
-const shownIn = (ctx: string) =>
-  [...draftEditors]
-    .filter((view) => view.ctx === ctx)
-    .map((view) => editorInput(view))
-    .find((input) => input?.isConnected && input.checkVisibility()) ?? null;
+function shownIn(ctx: string) {
+  const views = editorsByContext.get(ctx);
+  if (!views) return null;
+  for (const view of views) {
+    const input = editorInput(view);
+    if (input?.isConnected && input.checkVisibility()) return input;
+  }
+  return null;
+}
 // What a refusal left the user, given every attempt it refused, read once each sender's
 // own answer has returned its words (`standGesture`) and any owner has reopened its box
 // for them.
@@ -1320,29 +1412,41 @@ export function keepRefusedWords(attempts: readonly string[]) {
     press: hidden.length && writingPlace && !field ? RESUME_WRITING : null,
   };
 }
-const writingEditor = () =>
-  [...draftEditors].find((editor) => editorInput(editor) === focused());
+const writingEditor = () => editorForField(focused());
 const keepWritingCaret = () => {
   const editor = writingEditor();
   if (editor && editor.ctx === writingPlace?.context)
     keepWritingPlace({ ...writingPlace, selection: readCaret(editorInput(editor)) });
 };
+const recordWriting = (editor: DraftEditor, input: DraftField | null) =>
+  keepWritingPlace({
+    context: editor.ctx,
+    selection: readCaret(input),
+    generation: randomId(),
+  });
 export function rememberWriting(input: DraftField | null) {
-  const editor = [...draftEditors].find((view) => editorInput(view) === input);
-  if (editor)
-    keepWritingPlace({
-      context: editor.ctx,
-      selection: readCaret(input),
-      generation: randomId(),
-    });
+  const editor = editorForField(input);
+  if (editor) recordWriting(editor, input);
 }
 document.addEventListener("input", (event) => {
   const path = event.composedPath();
-  const editor = [...draftEditors].find((view) => {
+  for (const node of path) {
+    const editor = editorsByField
+      .get(node as DraftField)
+      ?.values()
+      .next().value;
+    if (editor) {
+      recordWriting(editor, node as DraftField);
+      return;
+    }
+  }
+  for (const view of dynamicEditors) {
     const input = editorInput(view);
-    return input !== null && path.includes(input);
-  });
-  if (editor) rememberWriting(editorInput(editor));
+    if (input !== null && path.includes(input)) {
+      recordWriting(view, input);
+      return;
+    }
+  }
 });
 // In capture, since a key typed in the editor stops at it (base/field-keys.js).
 document.addEventListener(
@@ -1356,25 +1460,25 @@ document.addEventListener(
 );
 document.addEventListener("pointerup", keepWritingCaret);
 
-export function registerWritingDestination(
-  prefix: string,
-  reveal: (ctx: string) => EditorDestination | null,
-) {
-  // Availability can include an empty current editor. hasContent tells fallback
-  // selection whether its owner holds work beyond the shared draft's words.
-  writingRoutes.set(prefix, reveal);
-  return () => writingRoutes.delete(prefix);
+export function registerDraftHost(prefix: string, host: DraftHost) {
+  // Availability can include an empty current editor. `destination().hasContent` tells
+  // fallback selection whether its owner holds work beyond the shared draft's words.
+  prefixHosts.set(prefix, host);
+  return () => {
+    if (prefixHosts.get(prefix) === host) prefixHosts.delete(prefix);
+  };
 }
 
 // Whether the user stands on the box `ctx` is written in, as the thread walk leaves them
-// (`showDraft`), rather than in its editor: only a draft whose owner declares a writing
-// route has such a box (`frame`). The walk puts the box away once it has taken the
+// (`showDraft`), rather than in its editor: only a draft whose host declares a destination
+// with a `frame` has such a box. The walk puts the box away once it has taken the
 // user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsOnDraft(ctx: string) {
-  const frame = writingRoute(ctx)?.(ctx)?.frame?.();
+  const frame = findDraftHost(ctx)?.destination?.(ctx)?.frame?.();
   return Boolean(frame) && focused() === frame;
 }
-export const closeDraft = (ctx: string) => writingRoute(ctx)?.(ctx)?.close?.();
+export const closeDraft = (ctx: string) =>
+  findDraftHost(ctx)?.destination?.(ctx)?.close?.();
 
 // Words nothing on the active document holds a box for, as when a version removes the
 // content an edit was for, join the page's own draft after the words it already holds,
@@ -1402,9 +1506,9 @@ export type DraftRoute = {
   intent?: ReturnType<typeof retainUserIntent>;
 };
 
-// `holdsThreadDraft` answers whether the thread or message a thread-held draft is
-// written under still stands; any other draft is held by a route declared for its kind
-// or an editor registered for it, each for its owner's lifetime.
+// Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
+// supplies `resume` through `watchDraft`; any other draft is held by a live editor
+// registered for its context, each for its owner's lifetime.
 //
 // The command resumes the writing place; `resumeDraft` resumes the draft a press names,
 // as a row of Threads' Drafts does, at the caret the place last kept for it, else at its
@@ -1414,15 +1518,8 @@ export type DraftRoute = {
 // where the user stands (`travel: false`), as a press on its passage's margin marker
 // does (thread/destination.js).
 export function createWritingResume({
-  revealInThread,
   arriveEditor,
-  holdsThreadDraft,
 }: {
-  revealInThread: (
-    ctx: string,
-    intent: ReturnType<typeof retainUserIntent>,
-    route?: DraftRoute,
-  ) => Promise<Element | null | undefined>;
   arriveEditor: (
     resolve: () => EditorDestination | null | undefined,
     options: {
@@ -1432,17 +1529,16 @@ export function createWritingResume({
       travel?: boolean;
     },
   ) => Promise<Element | null | undefined>;
-  holdsThreadDraft: (ctx: string) => boolean;
 }): {
   command: Command;
   resumeDraft: (ctx: string, route?: DraftRoute) => Promise<void>;
   showDraft: (ctx: string, route?: DraftRoute) => Promise<boolean>;
 } {
-  const holdsBox = (ctx: string) =>
-    threadDraft(ctx)
-      ? holdsThreadDraft(ctx)
-      : Boolean(writingRoute(ctx)) ||
-        [...draftEditors].some((view) => view.ctx === ctx);
+  const holdsBox = (ctx: string) => {
+    const host = findDraftHost(ctx);
+    if (host) return host.holds ? host.holds(ctx) : true;
+    return editorsByContext.has(ctx);
+  };
   const resume = () => (writingPlace ? resumeAt(writingPlace) : Promise.resolve());
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
@@ -1458,28 +1554,25 @@ export function createWritingResume({
   ): Promise<void> => {
     // A route a restoration starts runs under its intent (history.js).
     const intent = route.intent ?? retainUserIntent();
-    let input;
-    // A thread view holds its own drafts, which the thread's destination reveals.
-    if (threadDraft(place.context))
-      input = await revealInThread(place.context, intent, route);
-    else {
-      const resolve = () => {
-        const route = writingRoute(place.context);
-        const editor = [...draftEditors].find(
-          (view) => view.ctx === place.context && view.resume,
+    const host = findDraftHost(place.context);
+    const input = host?.reveal
+      ? await host.reveal(place.context, intent, route)
+      : await arriveEditor(
+          () => findDraftHost(place.context)?.destination?.(place.context),
+          {
+            intent,
+            caret: place.selection,
+            travel: route.travel ?? true,
+          },
         );
-        return route ? route(place.context) : editor?.resume?.();
-      };
-      input = await arriveEditor(resolve, {
-        intent,
-        caret: place.selection,
-        travel: route.travel ?? true,
-      });
-    }
     if (input === undefined || !intent()) return;
-    const editor = [...draftEditors].find(
-      (view) => view.ctx === place.context && editorInput(view) === input,
-    );
+    let editor: DraftEditor | undefined;
+    for (const view of editorsByContext.get(place.context) ?? []) {
+      if (editorInput(view) === input) {
+        editor = view;
+        break;
+      }
+    }
     const field = editor && editorInput(editor);
     // Whether the box takes words now, as its subscription says (`closed`), not its
     // painted `readOnly`, which still reads shut until the next paint after the same
@@ -1523,10 +1616,10 @@ export function createWritingResume({
     ctx: string,
     { travel = true, intent: asked }: DraftRoute = {},
   ) => {
-    const route = writingRoute(ctx);
-    if (!route) return false;
+    const host = findDraftHost(ctx);
+    if (!host?.destination?.(ctx)?.frame) return false;
     const intent = asked ?? retainUserIntent();
-    const frame = await arriveEditor(() => route(ctx), {
+    const frame = await arriveEditor(() => findDraftHost(ctx)?.destination?.(ctx), {
       intent,
       caret: null,
       onFrame: true,
@@ -1558,20 +1651,18 @@ export function createWritingResume({
 // Replies explicitly declare mirrors and land through their thread owner.
 // A revision carries mechanical editing, never another copy of the draft's words.
 export function captureDraftEditing(at: Element | null = focused()) {
-  for (const editor of draftEditors) {
-    const input = editorInput(editor);
-    if (!input || input !== at) continue;
-    const scroll: [number, number] = [input.scrollLeft, input.scrollTop];
-    return {
-      context: editor.ctx,
-      mirrored: editor.mirrored,
-      attempt: activeDraftRecord(editor.ctx)?.attempt,
-      words: input.value,
-      selection: readCaret(input),
-      scroll,
-    };
-  }
-  return null;
+  const editor = editorForField(at);
+  const input = editor && editorInput(editor);
+  if (!editor || !input || input !== at) return null;
+  const scroll: [number, number] = [input.scrollLeft, input.scrollTop];
+  return {
+    context: editor.ctx,
+    mirrored: editor.mirrored,
+    attempt: activeDraftRecord(editor.ctx)?.attempt,
+    words: input.value,
+    selection: readCaret(input),
+    scroll,
+  };
 }
 
 // The draft focus is on, as history keeps it for an entry the user left writing
@@ -1595,7 +1686,7 @@ export function draftFocus(
     if (view.mirrored) continue;
     const box = view.box();
     if (!box || !renderedUnder(at, box)) continue;
-    const frame = writingRoute(view.ctx)?.(view.ctx)?.frame?.();
+    const frame = findDraftHost(view.ctx)?.destination?.(view.ctx)?.frame?.();
     return {
       draft: view.ctx,
       box: true,
@@ -1621,9 +1712,8 @@ export function draftEditingDestination(
   const shown = (view: DraftEditor) =>
     Boolean(editorInput(view)?.checkVisibility({ visibilityProperty: true }));
   const placed = (view: DraftEditor) => editorInput(view)?.isConnected;
-  const roots = [...draftEditors].filter(
-    (view) =>
-      view.ctx === editing.context && !view.mirrored && (placed(view) || view.resume),
+  const roots = [...(editorsByContext.get(editing.context) ?? [])].filter(
+    (view) => !view.mirrored && (placed(view) || view.resume),
   );
   const editor = roots.find(shown) ?? roots.find(placed) ?? roots[0];
   if (!editor) return null;
@@ -1635,11 +1725,10 @@ export function draftEditingDestination(
 
 export function restoreDraftEditing(editing: DraftEditing, input: Element | null) {
   if (!draftEditingStands(editing)) return false;
-  for (const editor of draftEditors) {
+  for (const editor of editorsByContext.get(editing.context) ?? []) {
     const field = editorInput(editor);
     if (!field || field !== input) continue;
     if (
-      editor.ctx !== editing.context ||
       !field.isConnected ||
       !field.checkVisibility() ||
       field.value !== editing.words ||
@@ -1672,13 +1761,16 @@ export function watchDraft(
   } = {},
 ) {
   const editor = input && { ctx, input, mirrored, resume, closed, box };
-  if (editor) draftEditors.add(editor);
+  if (editor) addEditor(editor);
+  const dropHost =
+    editor && resume ? addExactHost(ctx, { destination: () => resume() }) : null;
   const update = (ev: CustomEvent<DraftNews>) =>
     ev.detail.ctx === ctx && callback(ev.detail.value, ev.detail.payload);
   document.addEventListener(DRAFT_NEWS, update);
   return () => {
     document.removeEventListener(DRAFT_NEWS, update);
-    if (editor) draftEditors.delete(editor);
+    dropHost?.();
+    if (editor) removeEditor(editor);
   };
 }
 // A package's draft: the functions above bound to one context, which the package API

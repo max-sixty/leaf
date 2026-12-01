@@ -560,3 +560,47 @@ def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):
     assert page.evaluate("scrollY") > before_scroll
     page.keyboard.press("t")
     expect(view(1)).to_be_focused()
+
+    # Peeking into the Threads list after Escape and pressing Escape out of it still
+    # preserves the parked thread so `t` resumes at thread 2 rather than thread 1.
+    page.keyboard.press("Escape")
+    expect(view(1)).to_have_count(0)
+    open_threads(page)
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
+    page.keyboard.press("t")
+    expect(view(1)).to_be_focused()
+
+
+def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
+    """On a narrow viewport where On Me's thread questions open in the floating panel,
+    pressing `m` twice rapidly steps through both presses onto the third thread instead
+    of dropping a step or bouncing back."""
+    url, roots = threads_page(serve)
+    for name in SECTIONS:
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Agent",
+                "parent": roots[name],
+                "responds": roots[name],
+                "revision": 1,
+                "text": f"Follow-up question on {name}?",
+                "obligation": True,
+            },
+        )
+    page = open_page(browser, url)
+    resized(page, 766, 996)
+
+    def view(name):
+        return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
+
+    page.keyboard.press("m")
+    expect(view("near")).to_be_visible()
+    scroll_settled(page)
+
+    page.keyboard.press("m")
+    page.keyboard.press("m")
+    expect(view("far")).to_be_visible()

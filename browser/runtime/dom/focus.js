@@ -878,8 +878,9 @@ function readFocusEvent(event       ) {
   if (!("relatedTarget" in event)) return;
   if (read.has(event)) return;
   read.add(event);
-  // A closing layer’s temporary focus is not a new current location (`closeLayer`).
-  if (closing) return;
+  // A closing layer’s temporary focus is not a new current location (`closeLayer`), nor is
+  // the reading block briefly focused to set where Tab starts in `landAtReading`.
+  if (closing || landingReading) return;
   // A node briefly focused during a label press is not a new current location; a
   // runtime placement during the press ends it, as does focus reaching the label's
   // control, where the press lands.
@@ -1010,6 +1011,7 @@ watchCurrentLocationAround(deepFocus());
 document.addEventListener(
   "focusout",
   (event) => {
+    if (landingReading) return;
     // A component can forward entry and leave nobody focused, without a focusin.
     // The related target names an intended arrival; read where focus ended below.
     if (event.relatedTarget !== null) departed = true;
@@ -1927,16 +1929,25 @@ export function letGo(from                 = focused()) {
 // screen beside `from`, as a move, so no hold takes the node they left for a place a
 // change dropped them from. A return to a working place lands so where it puts focus
 // nowhere (records/history.js, `returnPlace`).
+let landingReading = false;
 export function landAtReading(from                 = null) {
   const held = focused()                      ;
   const block = readingBlock(from);
-  if (!block?.isConnected) releaseFocus();
-  else {
-    const landed = focusDestination(block, "move");
+  // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
+  // nothing, as a move.
+  landingReading = true;
+  try {
+    const landed = block?.isConnected ? focusDestination(block, "move") : null;
     if (landed) nativeFocusTarget(landed).blur();
+    else releaseFocus();
+    // A page an open modal holds inert takes no focus, so the landing above moved nothing.
+    held?.blur();
+  } finally {
+    landingReading = false;
   }
-  // A page an open modal holds inert takes no focus, so the landing above moved nothing.
-  held?.blur();
+  placements += 1;
+  lastLocation = null;
+  publish(null, "move");
 }
 
 // Handing the user back when a layer closes with them inside it. The closer names where,

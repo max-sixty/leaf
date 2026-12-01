@@ -124,7 +124,6 @@ import {
 
 
 
-
 /** What host calls of the overlay. The boot entry reads the rest of it, which host hands
  * back whole (`mounted.overlay`), so its type is a parameter of the application's. */
 
@@ -426,8 +425,6 @@ function createApplication                               (
     reply: replyView,
     settlement: settlementView,
     reaction: reactionView,
-    // Where the words a thread is about stand, which a thread quoting them reads.
-    placedAt: dependencies.anchorPlacement.placedAt,
     read,
     openThread: openPageThread,
     landInThread: dependencies.landInThread,
@@ -441,7 +438,6 @@ function createApplication                               (
 
   const annotations = createAnnotationInventory({
     readObligations,
-    placedAt: dependencies.anchorPlacement.placedAt,
     savedAt: dependencies.anchorPlacement.savedAt,
     openThread: openPageThread,
     goToObligation: dependencies.goToObligation,
@@ -552,14 +548,12 @@ function createApplication                               (
     // or closes (thread-preview.js, `stopDraw`).
     renderMarginThread: (host, thread, outlets) =>
       follow(() => renderMarginThread(host, thread, inlineView, outlets)),
-    placedAt: dependencies.anchorPlacement.placedAt,
     marksFor: (id) => dependencies.anchorPaint.marksFor(id),
     scrollToElement: dependencies.anchorTravel.scrollToElement,
     openInPanel: dependencies.annotationCommands.openInPanel,
   });
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotations.threadIdsAt,
-    placedAt: dependencies.anchorPlacement.placedAt,
     scrollToThread: dependencies.anchorTravel.scrollToThread,
     revealThread: dependencies.anchorTravel.revealThread,
     arrive: dependencies.anchorTravel.arrive,

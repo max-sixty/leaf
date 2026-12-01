@@ -457,15 +457,15 @@ lf-tabs[data-lf-views] > lf-tab {
         margin-left: 6px;
       }
     }
-    /* A row whose panel waits on the user ends its name's line in On Me's symbol, quiet
-     * as the summary is, after any change count (lf-tabs.js). */
+    /* A row whose panel waits on the user ends its name's line in On Me's symbol, in
+     * the user's turn colour (--lf-ok), after any change count (lf-tabs.js). */
     .lf-tabstrip[data-lf-down] .lf-tab-on-me {
       grid-row: 1;
       grid-column: 3;
       align-self: center;
       display: flex;
       margin-inline: 6px 5px;
-      color: var(--lf-muted);
+      color: var(--lf-ok);
       &:not([data-lf-waiting]) {
         visibility: hidden;
       }

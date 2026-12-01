@@ -83,7 +83,7 @@ def test_the_leaf_perks_as_the_agent_takes_up_work_not_as_the_page_reconnects(
     d = serve.page_dir
     record_claim(d, id="s", pid=os.getpid(), agent="Claude")
     # The sequence of motions the leaf's mark starts, each by the turn it reaches first
-    # (panel/floating-panel.js, `MOTIONS`).
+    # (panel/box-motion-controller.ts, `MOTIONS`).
     page.evaluate(
         """() => {
           window.__lfLeaf = [];

@@ -67,7 +67,7 @@ import { kept } from "../../state/kept.js";
 // walk between presses and `t` would visit it twice and skip its neighbour. They all go
 // after every placed thread, in log order, rather than at some point in the middle.
 // Where a thread stands, for every reading of the page's order of threads: both walks'
-// steps (`threadPlace` in destination.js) and the order of Threads' drafts. A passage a
+// steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
 // widget renders into a declared shadow root is placed inside that root, and the page's
 // order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
@@ -113,14 +113,21 @@ export const threadPlace = (
 
 // The mounted application's incremental anchor-placement index, wired once on boot by
 // `host/application.js` (`records/` sits below `host/` in `runtimeLayers`, so it cannot
-// read `host/mounted.js` directly). Regional readings (`readThreads(region)`,
-// `readObligations(region)`) consult it so every consumer shares one quote-indexed
-// placement owner rather than re-resolving quotes or falling back to raw `anchor.section`.
-let currentPlacedAt                  = null;
+// read `host/mounted.js` directly). Runtime readers (`placedThread`, `resolveThreadPlace`,
+// `readThreads(region)`, `readObligations(region)`) consult it so every consumer shares
+// one quote-indexed placement owner without threading `placedAt` callbacks through every layer.
+let currentPlacedAt                                      = null;
 const placedAtSource = signal(0);
-export function setThreadPlacedAt(placedAt                 ) {
+export function setThreadPlacedAt(placedAt                                     ) {
   currentPlacedAt = placedAt;
   tick(placedAtSource);
+}
+
+/** Where anchor placement puts `id` on the mounted page. Returns `undefined` when
+ *  unmounted or unplaced. */
+export function placedThread(id                           )                        {
+  placedAtSource.value;
+  return currentPlacedAt?.(id);
 }
 
 /** Where a thread stands on the authored page: the incremental anchor-placement owner's
@@ -133,9 +140,10 @@ export function resolveThreadPlace(
 
                ,
 )                 {
-  if (!thread?.anchor) return null;
+  if (!thread) return null;
   placedAtSource.value;
   if (currentPlacedAt) return threadPlace(thread, currentPlacedAt);
+  if (!thread.anchor) return null;
   return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
 }
 

@@ -1,4 +1,4 @@
-/* Controls a module builds, marked so Leaf reads them as controls, and presses that
+/* Compiled from controls.ts by build/typescript.mjs; edit that file. */ /* Controls a module builds, marked so Leaf reads them as controls, and presses that
  * wear one of Leaf's control faces by their role (control-faces.js). DOM constructors
  * and attribute helpers write the same marks, so an Effect UI view and retained DOM
  * build one control alike. Views own content, attributes and handlers that these
@@ -25,6 +25,7 @@
  *   builds. The theme's one pressable rule reads its value, and printing drops every
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
+
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
@@ -50,10 +51,14 @@ const titlesName = () => !document.documentElement.hasAttribute("data-lf-interac
 // on a node and what a view that builds its own elements, such as an Effect UI
 // component's, sets (`pressAttributes` for a worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
-/** @param {string} localName @param {string} [cls]
- *  @param {{type?: string | undefined, pressable?: boolean}} [options]
- *  @returns {Record<string, string>} */
-export function offerAttributes(localName, cls, { type, pressable = false } = {}) {
+export function offerAttributes(
+  localName        ,
+  cls         ,
+  {
+    type,
+    pressable = false,
+  }                                                                 = {},
+)                         {
   const face = localName.includes("-") ? "" : " lf-ui-face";
   const buttonType = localName === "button" ? (type ?? "button") : undefined;
   return {
@@ -73,18 +78,19 @@ export function offerAttributes(localName, cls, { type, pressable = false } = {}
   };
 }
 // A button's or input's own type, which its marks follow.
-/** @param {Element} node */
-const ownType = (node) =>
+const ownType = (node         ) =>
   node instanceof HTMLInputElement ||
   (node instanceof HTMLButtonElement && node.hasAttribute("type"))
-    ? /** @type {HTMLInputElement | HTMLButtonElement} */ (node).type
+    ? node.type
     : undefined;
-/** @param {Element} node @param {Record<string, string>} attributes */
-const writeAttributes = (node, attributes) => {
+const writeAttributes = (node         , attributes                        ) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
-/** @template {Element} T @param {T} node @param {string} [cls] @param {boolean} [pressable] @returns {T} */
-export const offerElement = (node, cls, pressable = false) => {
+export const offerElement =                    (
+  node   ,
+  cls         ,
+  pressable = false,
+)    => {
   writeAttributes(
     node,
     offerAttributes(node.localName, cls, { type: ownType(node), pressable }),
@@ -94,14 +100,27 @@ export const offerElement = (node, cls, pressable = false) => {
 // A native control, or a box of controls, built and marked: `offer(tag, className,
 // label, inputType, pressable)`, where `inputType` is an input's type and `label` its
 // words.
-/** @template {keyof HTMLElementTagNameMap} K
- * @overload @param {K} tag @param {string} [cls] @param {string | null} [label]
- * @param {string} [inputType] @param {boolean} [pressable] @returns {HTMLElementTagNameMap[K]} */
-/** @overload @param {string} tag @param {string} [cls] @param {string | null} [label]
- * @param {string} [inputType] @param {boolean} [pressable] @returns {HTMLElement} */
-/** @param {string} tag @param {string} [cls] @param {string | null} [label]
- * @param {string} [inputType] @param {boolean} [pressable] */
-export function offer(tag, cls, label, inputType, pressable = false) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export function offer(
+  tag        ,
+  cls         ,
+  label                ,
+  inputType         ,
+  pressable = false,
+) {
   const node = document.createElement(tag);
   if (inputType !== undefined) {
     if (tag !== "input")
@@ -117,10 +136,13 @@ export function offer(tag, cls, label, inputType, pressable = false) {
 // such as a template. A symbol or mark says it as the accessible name, which the preview
 // shows with the keys that press it on Leaf (annotations/preview.js), and off Leaf as the `title`
 // the browser's tooltip shows (`titlesName`).
-/** @param {string} localName @param {LeafActionRole} role @param {string} [cls]
- *  @param {string} [label] @param {{type?: string | undefined, pressable?: boolean}} [options]
- *  @returns {Record<string, string>} */
-const roleAttributes = (localName, role, cls, label, options) => {
+const roleAttributes = (
+  localName        ,
+  role                ,
+  cls         ,
+  label         ,
+  options                                                                 ,
+)                         => {
   const attributes = offerAttributes(localName, actionClass(role, cls), options);
   if (label !== undefined && (role === "symbol" || role === "mark")) {
     attributes["aria-label"] = label;
@@ -128,9 +150,13 @@ const roleAttributes = (localName, role, cls, label, options) => {
   }
   return attributes;
 };
-/** @template {Element} T @param {T} node @param {LeafActionRole} role
- * @param {string} [cls] @param {string} [label] @param {boolean} [pressable] @returns {T} */
-const roleElement = (node, role, cls, label, pressable = false) => {
+const roleElement =                    (
+  node   ,
+  role                ,
+  cls         ,
+  label         ,
+  pressable = false,
+)    => {
   writeAttributes(
     node,
     roleAttributes(node.localName, role, cls, label, {
@@ -146,8 +172,7 @@ const roleElement = (node, role, cls, label, pressable = false) => {
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (runtime/effect-widget.js), with the words left to the view. A
 // symbol or a mark draws its symbol, so a view builds it with `actionPress`.
-/** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
-export function pressAttributes(role, cls, label) {
+export function pressAttributes(role                , cls         , label         ) {
   if (role === "symbol" || role === "mark")
     throw new TypeError(`A ${role} draws its symbol: use actionPress`);
   return roleAttributes("button", role, cls, label);
@@ -156,8 +181,14 @@ export function pressAttributes(role, cls, label) {
 // attributes, and the properties `asSearchField` gives it beside the keys it keeps
 // (dom/control-labels.js). Its prompt is Leaf's words, as an empty comment box's are,
 // so it wears Leaf's face (`data-lf-voice`, base/voice.js).
-/** @param {string} cls @param {{name: string, label: string, placeholder?: string}} options */
-export const searchFieldMarks = (cls, { name, label, placeholder = label }) => ({
+export const searchFieldMarks = (
+  cls        ,
+  {
+    name,
+    label,
+    placeholder = label,
+  }                                                                   ,
+) => ({
   attributes: {
     ...offerAttributes("wa-input", `lf-search-field lf-label-hidden ${cls}`),
     "data-lf-voice": "leaf",
@@ -182,20 +213,22 @@ export const searchFieldMarks = (cls, { name, label, placeholder = label }) => (
 // wearing the role's face and showing `action`'s symbol, whose name it says unless
 // `label` says more, as `offerAction` builds one. The action is named once, so what the
 // press shows and what it says can't drift apart.
-/** @template Msg @param {import("/vendor/effect-ui.js").Html.H<Msg>} h
- *  @param {LeafActionRole} role @param {string} [className]
- *  @param {string} [label] @param {{action?: string}} [options] */
-export function actionPress(h, role, className, label, { action } = {}) {
+export function actionPress     (
+  h             ,
+  role                ,
+  className         ,
+  label         ,
+  { action }                                  = {},
+) {
   if (role !== "symbol" && role !== "mark")
     throw new TypeError(`A ${role} says its label: use pressAttributes`);
   const face = actionFace(role, label, action);
-  const icon = actionIcon(/** @type {string} */ (face.action));
+  const icon = actionIcon(face.action);
   return h.button
     .attrs(roleAttributes("button", role, className, face.label))
     .children(iconSvg(h, icon, role === "mark" ? "lf-mark-icon" : "lf-action-icon"));
 }
-/** @param {LeafActionRole} role @param {string} [cls] @param {string} [label] */
-const buildAction = (role, cls, label) => {
+const buildAction = (role                , cls         , label         ) => {
   const node = roleElement(document.createElement("button"), role, cls, label);
   if (label !== undefined && role !== "symbol" && role !== "mark")
     node.textContent = label;
@@ -204,17 +237,22 @@ const buildAction = (role, cls, label) => {
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
 // Effect UI component's: what `selectableOffer` writes, with the label and the tab
 // stop left to the view.
-/** @param {string} role @param {string} [cls] @param {LeafActionRole} [face]
- *  @returns {Record<string, string>} */
-export const selectableAttributes = (role, cls, face) => ({
+export const selectableAttributes = (
+  role        ,
+  cls         ,
+  face                 ,
+)                         => ({
   role,
   class: [face && actionClass(face), cls, "lf-ui lf-ui-face"].filter(Boolean).join(" "),
   "data-lf-gen": "1",
   "data-lf-offer": role,
 });
-/** @param {Element} node @param {string} role @param {string} [cls] @param {LeafActionRole} [face] */
-const selectableOfferElement = (node, role, cls, face) =>
-  writeAttributes(node, selectableAttributes(role, cls, face));
+const selectableOfferElement = (
+  node         ,
+  role        ,
+  cls         ,
+  face                 ,
+) => writeAttributes(node, selectableAttributes(role, cls, face));
 
 // Some page words also act as controls: a tab name, a chosen mark, or the title of a
 // settled decision. Chromium and Firefox begin a selection inside a button styled
@@ -228,8 +266,12 @@ const selectableOfferElement = (node, role, cls, face) =>
 // other role's widget, such as a tab's, supplies its own keys. Keeping this constructor
 // separate makes selectable control text a visible design decision instead of the
 // behavior of every injected control.
-/** @param {string} role @param {string} [cls] @param {string} [label] @param {LeafActionRole} [face] */
-export const selectableOffer = (role, cls, label, face) => {
+export const selectableOffer = (
+  role        ,
+  cls         ,
+  label         ,
+  face                 ,
+) => {
   const node = document.createElement("span");
   selectableOfferElement(node, role, cls, face);
   node.tabIndex = 0;
@@ -245,8 +287,21 @@ export const selectableOffer = (role, cls, label, face) => {
 // `ACTIONS`), whose symbol it shows and whose name it says as its accessible name and
 // preview unless `label` says more. Whether a page's own press is a word or a symbol
 // stays its author's call, so a page's "Done" may stay a word.
-/** @param {LeafActionRole} role @param {string | undefined} label @param {string | undefined} action */
-function actionFace(role, label, action) {
+
+
+
+
+
+
+
+
+
+
+function actionFace(
+  role                ,
+  label                    ,
+  action                    ,
+) {
   if (role !== "symbol" && role !== "mark") {
     if (action !== undefined)
       throw new TypeError(`A ${role} says its label and shows no action's symbol`);
@@ -257,14 +312,14 @@ function actionFace(role, label, action) {
   const name = actionName(action);
   return { label: label ?? name, action };
 }
-/** @param {Element} node @param {LeafActionRole} role @param {string} action */
-const drawAction = (node, role, action) =>
+const drawAction = (node         , role                , action        ) =>
   showAction(node, action, role === "mark" ? "lf-mark-icon" : "lf-action-icon");
-/**
- * @param {LeafActionRole} role @param {string} [className] @param {string} [label]
- * @param {{action?: string}} [options]
- */
-export function offerAction(role, className, label, { action } = {}) {
+export function offerAction(
+  role                ,
+  className         ,
+  label         ,
+  { action }                                  = {},
+) {
   const face = actionFace(role, label, action);
   const node = buildAction(role, className, face.label);
   if (face.action !== undefined) drawAction(node, role, face.action);
@@ -272,17 +327,15 @@ export function offerAction(role, className, label, { action } = {}) {
 }
 // The same face, symbol and name written onto an element the caller made, a custom
 // host among them, which opts into the press contract as `offer`'s does (`pressable`).
-/**
- * @template {Element} T
- * @param {T} node @param {LeafActionRole} role @param {string} [className]
- * @param {string} [label] @param {{action?: string, pressable?: boolean}} [options]
- */
-export function offerActionElement(
-  node,
-  role,
-  className,
-  label,
-  { action, pressable } = {},
+export function offerActionElement                   (
+  node   ,
+  role                ,
+  className         ,
+  label         ,
+  {
+    action,
+    pressable,
+  }                                                                   = {},
 ) {
   const face = actionFace(role, label, action);
   roleElement(node, role, className, face.label, pressable);
@@ -296,11 +349,14 @@ export function offerActionElement(
 // says the action's name as accessible name, and off Leaf as title (`titlesName`),
 // unless `label` says more, as a symbol role does, so the name and the symbol can't
 // drift apart.
-/**
- * @param {Element} control @param {string} action
- * @param {{label?: string, className?: string}} [options]
- */
-export function nameAction(control, action, { label, className } = {}) {
+export function nameAction(
+  control         ,
+  action        ,
+  {
+    label,
+    className,
+  }                                                                 = {},
+) {
   const name = label ?? actionName(action);
   keeps(control, "aria-label", name);
   keeps(control, "title", titlesName() ? name : null);

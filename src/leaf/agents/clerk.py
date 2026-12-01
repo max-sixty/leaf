@@ -60,10 +60,10 @@ reference's own can give each question as one unbroken paragraph, so the agent's
 guidance shapes both. The reference's own `text` field says what the message shows:
 the words a change puts in place and the passage they replace, quoted, with words
 the agent proposed but hadn't written drafted as it would write them, since an ask
-that only describes a change sends the user back to ask for its words. Adding the
-agent's own paragraph on showing each option's result to `GUIDANCE` left forks
-describing the change as before; stating it on the field they fill made them quote
-it. Findings for the agent: anything a page still holds that no
+that only describes a change sends the user back to ask for its words. Composing
+the agent's own paragraph on showing each option's result into `GUIDANCE`, as
+written or rewritten to lead with the rule and an example, left most forks
+describing the change; stating it on the field they fill made them quote it. Findings for the agent: anything a page still holds that no
 longer fits the work as it now stands, an On Me item already settled elsewhere, work
 promised or set running that no page shows, for which the fork sees the items the page
 shows started, and an open thread whose agent messages the user would misread

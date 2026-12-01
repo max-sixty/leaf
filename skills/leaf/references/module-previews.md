@@ -49,15 +49,11 @@ come back the same leave the preview as it is. It returns:
   of that box does, so a point scrolled out of view takes its preview with it, though
   its element still shows, and a focus preview comes back as it returns.
   `excerpt: true` gives a preview that quotes a block of the page the face's wider room.
-  `surface` is a connected `[popover]` element the widget draws as the preview itself,
-  such as an authored detail card. The widget owns the surface's content and CSS
-  positioning (`name`, `keys`, `detail`, `list`, `about`, and `excerpt` are ignored;
-  `at` scopes sibling sweeps while visibility tracking and `showPopover({ source })`
-  stay on the declaring element). Leaf opens it as a hint popover (`popover="hint"`),
-  restoring its authored `popover` attribute when it closes, so it stays out of the
-  layer stack and closes no open auto popover while reusing Leaf's routes, dwell,
-  sibling sweep (`at`), linger onto the surface, focus description, Escape-first, and
-  `lf-preview-ended`. A preview taller than the room beside its element shows the
+  `surface` is a `[popover]` element the widget fills and places itself, such as a
+  detail card, which Leaf shows in place of the face, on the same routes and for as
+  long, ignoring every other field but `at`. While it shows, its `popover` attribute
+  reads `hint`, so it closes no popover the user opened. A face taller than the room
+  beside its element shows the
   lines that fit and ends the last in an ellipsis; no preview scrolls, so what pressing
   the element opens says the rest. `list: {items, more}` is items under the lines, each
   words or a DOM node, as the threads standing at one place: Leaf shows as many as the

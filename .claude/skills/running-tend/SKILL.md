@@ -316,38 +316,37 @@ Keep Leaf's model defaults current and find upstream capabilities worth adopting
 Each nightly run, scan the
 [Claude Platform release notes](https://platform.claude.com/docs/en/release-notes/overview),
 [OpenAI API changelog](https://developers.openai.com/api/docs/changelog),
+[Gemini API changelog](https://aistudio.google.com/docs/changelog.md),
 [Claude Code changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md),
 [Codex releases](https://github.com/openai/codex/releases),
-[Codex product changelog](https://developers.openai.com/codex/changelog/), and
+[Codex product changelog](https://developers.openai.com/codex/changelog/),
+[Antigravity changelog](https://antigravity.google/docs/changelog.md), and
 [Pi releases](https://github.com/earendil-works/pi/releases).
-Read entries since the last successful `tend-nightly` run, with a day's overlap;
-on the first run, read the past week. Report a source that cannot be read in the
-run summary rather than treating it as having no changes. Search open and closed
-issues and pull requests first, and skip changes already covered, adopted, or
-declined.
+Read entries since the last successful `tend-nightly` run (1-day overlap; past
+week if none). Report unreadable sources in the summary, and skip changes
+already covered, adopted, or declined in issues or PRs.
 
 ### Model defaults
 
-Compare the current defaults with each provider's current stable models, even
-when a release predates the scan window. `MODELS` in `dev/leaf_dev/arms.py` owns
-the eval agents, judges and simulated user; the website adapter in
-`worker/leaf_website/` owns its hosted default, and `.config/tend.yaml` owns
-Tend's. Change these owners, not model names throughout the tree.
+Compare defaults against each provider's current stable models (including
+[Antigravity models](https://antigravity.google/docs/models.md) for per-plan
+availability), even when a release predates the scan window. Update only the
+owners, not model names across the tree: `MODELS` in `dev/leaf_dev/arms.py`
+(eval agents, judges, simulated user), `src/leaf/agents/inference/` (each
+harness's cheap inference model), `worker/leaf_website/` (hosted default), and
+`.config/tend.yaml` (Tend).
 
-Prepare a pull request upgrading a default to its suitable stable successor,
-preserving each role's purpose and weighing quality, latency and cost; a newer model
-in a different tier is a candidate to evaluate, not an automatic replacement.
-Bump prospectively: check the exact id against the provider's current models
-page, run whatever eval or journey for the affected role the session can reach
-(including grading when a judge changes), and land the bump without waiting on a
-check that needs a harness or login the session lacks; the role's own runs after
-landing, such as `publish-site`'s hosted journey, validate it, and a failure there
-comes back as a CI report. Record the old and new models, upstream sources, the
-validation that ran and the validation left to those runs, and keep model pins the
-same across arms in a Leaf comparison. Regenerate Tend workflows from its config
-when Tend's default changes, and follow **Landing** for changes requiring the
-control-plane owner's approval. If a material tradeoff prevents a bump, report what
-remains to establish.
+Open a PR upgrading a default to its suitable stable successor, preserving the
+role's purpose and weighing quality, latency and cost (a newer model in another
+tier is an evaluation candidate, not an automatic bump). Bump prospectively:
+verify the exact id on the provider's models page, run any eval or journey for
+that role this session can reach (including grading for judge changes), and land
+without waiting on checks needing a harness or login the session lacks — later
+role runs such as `publish-site` validate it and report failures to CI. Record
+old/new models, upstream sources, and validation run vs. deferred, and keep
+comparison arms on the same pins. Regenerate Tend workflows when Tend's default
+changes, follow **Landing** for control-plane changes, and report any material
+tradeoff that blocks a bump.
 
 ### Harness opportunities
 
@@ -494,7 +493,7 @@ Dependency automation rebuilds committed browser bundles on Dependabot's PR.
 Read each `*.LICENSES.txt` diff: a package listed at two versions means the bump
 split a closure (Shiki's packages pin each other exactly);
 `pnpm update <package> --no-save` moves a locked dependency within its dependant's
-range. Drop a Lit bump the Web Awesome build refuses. Bump `esbuild` by hand when a
+range. Bump `esbuild` by hand when a
 bundle needs it, and rebuild everything.
 
 Dependabot reports a failed update job only in the run list, so check each

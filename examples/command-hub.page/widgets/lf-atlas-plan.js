@@ -95,15 +95,13 @@ function writeOverview({ host, label, overview }, held) {
     li.append(link);
     return li;
   });
+  /** @type {Set<Node>} */
+  const keep = new Set(nextRows);
+  for (const child of [...list.childNodes]) if (!keep.has(child)) child.remove();
   let cursor = list.firstChild;
   for (const row of nextRows) {
     if (row === cursor) cursor = cursor.nextSibling;
     else list.insertBefore(row, cursor);
-  }
-  while (cursor) {
-    const drop = cursor;
-    cursor = cursor.nextSibling;
-    drop.remove();
   }
   return shown !== latest;
 }

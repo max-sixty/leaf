@@ -1,4 +1,4 @@
-/* How a floating box follows a change of its layout, whatever made the change, a line
+/* Compiled from box-motion.ts by build/typescript.mjs; edit that file. */ /* How a floating box follows a change of its layout, whatever made the change, a line
  * the field gained, more room, a view opening, the box folding to its leaf: the one model
  * of motion for the floating panel (panel/floating-panel.js, `followBox`), the margin thread
  * card (annotations/annotation-overlay/thread-preview.js) and the comment box beside a passage
@@ -148,39 +148,51 @@ import { contentRides, laidOutHeight } from "./scrolling.js";
 import { scrollsBy, userScrollport } from "./geometry.js";
 import { shifted } from "./rect.js";
 
+
 // The boxes that stick to `scroller`'s own edges: its sticky descendants outside any
 // scroller it holds, since a box inside one of those sticks to that one.
-/** @param {Element} scroller @returns {Generator<Element>} */
-function* stickers(scroller) {
+function* stickers(scroller         )                     {
   const walk = document.createTreeWalker(scroller, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node) => {
       if (node instanceof SVGElement) return NodeFilter.FILTER_REJECT;
-      const style = getComputedStyle(/** @type {Element} */ (node));
+      const style = getComputedStyle(node           );
       if (style.display === "none") return NodeFilter.FILTER_REJECT;
       if (style.position === "sticky") return NodeFilter.FILTER_ACCEPT;
       return scrollsBy(style) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
     },
   });
-  for (let node = walk.nextNode(); node; node = walk.nextNode())
-    yield /** @type {Element} */ (node);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) yield node           ;
 }
 
-/** @typedef {import("../base/box.js").Box} Box
- * @typedef {keyof Box} Edge
- * @typedef {[number, number]} Offset
- * @typedef {[number, number, number, number]} Insets
- * @typedef {{element: Element, style: CSSStyleDeclaration, box: Box, window: boolean,
- * parts: Part[], scrolls: boolean, whole: boolean, holdsWindow: boolean}} Part
- * @typedef {{from: Box, to: Box, carries?: [Edge | null, Edge | null], frames?: boolean,
- * revealed?: boolean, gaveUp?: number}} Moving
- * @typedef {{child: Element, top: number, scroll: number}} StreamStart
- * @typedef {{child: Element, from: number, to: number}} Stream
- * @typedef {(element: Element | null) => Offset} Carried
- * @typedef {{duration: number, easing: string}} Timing
- * @typedef {{x: "left" | "right", y: "top" | "bottom"}} Held
- * @typedef {{edges: Held, x: number, y: number}} Kept
- * @typedef {{x: number, y: number, kept: Kept | null}} Stood
- * @typedef {{held: () => Held | null, place: () => boolean}} Placement */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // The registered property (base.css) a carried part's `translate` reads while it
 // travels, which tells a reader of the motions under way that the part is moving rather
@@ -194,12 +206,10 @@ export const CARRY = "--lf-box-carry";
 // gesture's rendering settles, a reading back within a frame or two, is taken as
 // theirs. Typing is told apart, since the field it types in must not move under it.
 // Activation is a new gesture too: a held press can settle before its click.
-/** @type {"typing" | "press" | null} */
-let gesture = null;
+let gesture                            = null;
 let gestures = 0;
 let gestureAt = 0;
-/** @param {Event} event */
-function beginGesture(event) {
+function beginGesture(event       ) {
   if (!["keydown", "pointerdown", "input", "touchstart", "click"].includes(event.type))
     return;
   gesture = event.type === "input" ? "typing" : "press";
@@ -230,11 +240,9 @@ function listen() {
 // `autoUpdate` with its `elementResize`, asks too, so the order observers are made in
 // still matters there. We could consider, in future, giving the card's watch the
 // comment box's.
-/** @type {WeakMap<Element, (parts: Element[]) => void>} */
-const readers = new WeakMap();
+const readers = new WeakMap                                     ();
 const placedParts = sizeObserver((entries) => {
-  /** @type {Map<(parts: Element[]) => void, Element[]>} */
-  const changes = new Map();
+  const changes = new Map                                       ();
   for (const { target } of entries) {
     const read = readers.get(target);
     if (read) changes.set(read, [...(changes.get(read) ?? []), target]);
@@ -247,35 +255,28 @@ const placedParts = sizeObserver((entries) => {
 // the deviation of its Gaussian, so the shadow has faded to nothing seen by then. Read
 // off `element`, where the theme registers them as lengths. Cut at the drop and one
 // blur, the shadow stopped in a step.
-/** @param {Element} element @param {number} level */
-const liftReach = (element, level) => {
+const liftReach = (element         , level        ) => {
   const lift = getComputedStyle(element);
   const drop = Number.parseFloat(lift.getPropertyValue(`--lf-raise-${level}-drop`));
   const blur = Number.parseFloat(lift.getPropertyValue(`--lf-raise-${level}-blur`));
   return drop + 2 * blur;
 };
 
-/** @param {number} a @param {number} b */
-const near = (a, b) => Math.abs(a - b) < 0.5;
-/** @param {Box} rect @returns {Box} */
-const boxOf = (rect) => ({
+const near = (a        , b        ) => Math.abs(a - b) < 0.5;
+const boxOf = (rect     )      => ({
   left: rect.left,
   top: rect.top,
   right: rect.right,
   bottom: rect.bottom,
 });
-/** @param {Box} box */
-const width = (box) => box.right - box.left;
-/** @param {Box} box */
-const height = (box) => box.bottom - box.top;
-/** @param {Box} a @param {Box} b */
-const same = (a, b) =>
+const width = (box     ) => box.right - box.left;
+const height = (box     ) => box.bottom - box.top;
+const same = (a     , b     ) =>
   near(a.left, b.left) &&
   near(a.top, b.top) &&
   near(a.right, b.right) &&
   near(a.bottom, b.bottom);
-/** @param {Box} from @param {Box} to @param {number} progress @returns {Box} */
-const between = (from, to, progress) => ({
+const between = (from     , to     , progress        )      => ({
   left: from.left + (to.left - from.left) * progress,
   top: from.top + (to.top - from.top) * progress,
   right: from.right + (to.right - from.right) * progress,
@@ -284,48 +285,39 @@ const between = (from, to, progress) => ({
 /** A box's corner radii, top-left, top-right, bottom-right and bottom-left, the order
  * `inset()` rounds them in. A box inside a frame is square at the corners it doesn't
  * share with the frame (browser/AGENTS.md, "Visual treatment carries meaning"), so an
- * outline drawn for it keeps each corner's own rounding.
- * @typedef {readonly number[]} Radii */
-/** @type {Radii} */
-const SQUARE = [0, 0, 0, 0];
-/** @param {Radii} radii */
-const roundOf = (radii) => radii.map((corner) => `${corner}px`).join(" ");
-/** @param {Insets} sides @param {Radii} [radii] */
-const insetOf = ([top, right, bottom, left], radii = SQUARE) =>
+ * outline drawn for it keeps each corner's own rounding. */
+
+const SQUARE        = [0, 0, 0, 0];
+const roundOf = (radii       ) => radii.map((corner) => `${corner}px`).join(" ");
+const insetOf = ([top, right, bottom, left]        , radii        = SQUARE) =>
   `inset(${top}px ${right}px ${bottom}px ${left}px round ${roundOf(radii)})`;
-/** @param {readonly number[]} sides @param {Radii} [radii] @returns {Keyframe} */
-const clipFrame = (sides, radii = SQUARE) => ({
+const clipFrame = (sides                   , radii        = SQUARE)           => ({
   clipPath: `inset(var(--lf-box-cut) round ${roundOf(radii)})`,
   "--lf-box-cut": sides.map((side) => `${side}px`).join(" "),
 });
-/** @param {CSSStyleDeclaration} style @returns {Radii} */
-const radiiOf = (style) =>
+const radiiOf = (style                     )        =>
   [
     style.borderTopLeftRadius,
     style.borderTopRightRadius,
     style.borderBottomRightRadius,
     style.borderBottomLeftRadius,
   ].map((corner) => Number.parseFloat(corner) || 0);
-/** @param {string} color */
-const seeThrough = (color) => /^(transparent|rgba\(.*,\s*0\))$/.test(color);
-/** @param {CSSStyleDeclaration} style */
-const paints = (style) =>
+const seeThrough = (color        ) => /^(transparent|rgba\(.*,\s*0\))$/.test(color);
+const paints = (style                     ) =>
   !seeThrough(style.backgroundColor) ||
   style.backgroundImage !== "none" ||
   style.boxShadow !== "none" ||
   ["top", "right", "bottom", "left"].some(
     (side) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0,
   );
-/** @param {CSSStyleDeclaration} style */
-const outlines = (style) =>
+const outlines = (style                     ) =>
   style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
 // The ring `element` wears: its own outline, or the one on the box laid over it, its
 // ::after, where something it holds would cover its own (surfaces.css, "A focused box
 // whose band something would cover"). That box stands inset from the element's edge
 // alike on every side, so `outside` is how far it reaches past that edge.
-/** @typedef {{style: CSSStyleDeclaration, pseudo: string | null, outside: number}} Ring */
-/** @param {Element} element @param {CSSStyleDeclaration} style @returns {Ring | null} */
-const ringOf = (element, style) => {
+
+const ringOf = (element         , style                     )              => {
   if (outlines(style)) return { style, pseudo: null, outside: 0 };
   const over = getComputedStyle(element, "::after");
   if (over.content === "none" || !outlines(over)) return null;
@@ -352,10 +344,6 @@ const ringOf = (element, style) => {
 // edges that hold it in its plane, or null while no placement stands it. place(): asks
 // for the placement the box's size now asks for, true where one will land, whose
 // landing stands the box through `placed` and then reads it.
-/** @param {{
- * root: HTMLElement, box: HTMLElement, surface: string, lift: number, outset: number,
- * observer?: ResizeObserver, placement?: Placement,
- * }} options */
 export function boxMotion({
   root,
   box,
@@ -364,7 +352,15 @@ export function boxMotion({
   outset,
   observer: given,
   placement,
-}) {
+}
+
+
+
+
+
+
+
+ ) {
   const held = () => placement?.held() ?? null;
   const observer = given ?? placedParts;
   // A change the placement answers is read in its landing (`placed`). A placement
@@ -373,8 +369,7 @@ export function boxMotion({
   // change that leaves each changed part as tall as it was read is read where the box
   // stands, and a part not read yet, such as an attachment hung over the box, asks the
   // placement.
-  /** @param {Element[]} parts */
-  const changed = (parts) => {
+  const changed = (parts           ) => {
     const widths = parts.every((part) => {
       const was = rests?.get(part);
       return (
@@ -387,8 +382,7 @@ export function boxMotion({
   // The surface: a ring and a fill inside it, cut to the box's outline, under one
   // shadow, and a ring a part of the box wears, drawn here only while the box moves,
   // in that ring's own colour, since no transform draws a ring changing size.
-  /** @param {string} name */
-  const layer = (name) => {
+  const layer = (name        ) => {
     const node = document.createElement("div");
     node.className = name;
     return node;
@@ -402,8 +396,7 @@ export function boxMotion({
   room.append(ring, fill, ringLayer, ringFill);
   const shadowReach = () => liftReach(room, lift);
   // Each layer, how far past the outline it is cut, and what it paints besides.
-  /** @returns {[HTMLElement, number, string][]} */
-  const surface = () => [
+  const surface = ()                                  => [
     [room, shadowReach(), `filter: drop-shadow(var(--lf-raise-${lift})); `],
     [ring, outset, ""],
     [fill, outset - 1, ""],
@@ -412,33 +405,26 @@ export function boxMotion({
   let sent = -1;
   const theirs = () => (gesture !== null && sent === gestures ? "send" : gesture);
   // Each part's box as its layout placed it at the last reading, in the window.
-  /** @type {Map<Element, Box> | null} */
-  let rests = null;
+  let rests                           = null;
   // The root's box when the readings kept were taken, in the window. A box anchored in
   // the page moves with the page's scroll, and a placement can carry it whole, as
   // dragging it does; neither is a change of its layout. So every reading kept is moved
   // first as far as the edges holding the root moved since (`rebase`), and a box held
   // by its foot that grows at its top reads as growing, not as moving.
-  /** @type {Box | null} */
-  let frame = null;
+  let frame             = null;
   // Where the box was drawn a moment ago, which the next reading draws it from
   // (`drawnAt`).
-  /** @type {Box | null} */
-  let drawnFrom = null;
+  let drawnFrom             = null;
   // The timing of the last reading, which a send's scroll reads again with (`stream`).
-  /** @type {Timing | null} */
-  let timing = null;
+  let timing                = null;
   // How tall each scroller's content stood in its layout at the last reading, which
   // tells news that changed what a scroller holds from news that changed only the box
   // around it (`joins`). Its scroll height would count a ride's drawing, and follow the
   // box where the content is shorter than it.
-  /** @type {WeakMap<Element, number>} */
-  const contentHeights = new WeakMap();
+  const contentHeights = new WeakMap                 ();
   // Each part moving, from the box it was drawn at to its rest, on one clock.
-  /** @type {Map<Element, Moving>} */
-  let motions = new Map();
-  /** @type {Animation[]} */
-  let running = [];
+  let motions = new Map                 ();
+  let running              = [];
   // Folding finishes the change of size while the compact object is still travelling.
   // Keep that path here too when a new gesture interrupts it: the next motion starts
   // from the shape on screen, not the rectangle a simultaneous resize would draw.
@@ -448,16 +434,13 @@ export function boxMotion({
   // by one of its children, and the scroller's scroll then: where it was drawn when a
   // send began (`stream`), then where each reading's ride takes it, and where each
   // scroll not the send's takes it (`keepScroll`). The send's stream starts from there.
-  /** @type {Map<Element, StreamStart>} */
-  let streamFrom = new Map();
+  let streamFrom = new Map                      ();
   // Each scroller's content riding a stream, by that child, from where it was drawn to
   // where it stands, on the clock every part shares.
-  /** @type {Map<Element, Stream>} */
-  let streams = new Map();
+  let streams = new Map                 ();
   let stopStreaming = new AbortController();
   // The scrollers a wheel has turned in since the send began.
-  /** @type {WeakSet<Element>} */
-  let wheeled = new WeakSet();
+  let wheeled = new WeakSet         ();
   // Whether a scroll of `scroller` now is the send's, which its content rides: one made
   // while the send's rendering lasts, before a wheel turns in the scroller, and while
   // no ride carries the content. Every way the user scrolls but a wheel starts a
@@ -465,8 +448,7 @@ export function boxMotion({
   // scroll during a ride moves the content as any scroll does: ridden, the scroll
   // Firefox makes as the shrinking carry gives up its extent restarted the ride every
   // frame.
-  /** @param {Element} scroller */
-  const sendScrolls = (scroller) =>
+  const sendScrolls = (scroller         ) =>
     theirs() === "send" &&
     !wheeled.has(scroller) &&
     !(
@@ -477,8 +459,7 @@ export function boxMotion({
   // each reading, again as each press or key begins, and as the field opens an edit
   // (`lf-before-edit`, annotations/composing/text-field.js), since a field scrolls as it is typed
   // in without changing size, and paste or dictation edit it with no key.
-  /** @type {Map<Element, number>} */
-  let fieldScrolls = new Map();
+  let fieldScrolls = new Map                 ();
   const noteFieldScrolls = () => {
     for (const field of fieldScrolls.keys()) fieldScrolls.set(field, field.scrollTop);
   };
@@ -487,7 +468,7 @@ export function boxMotion({
     if (event.type !== "input") noteFieldScrolls();
     if (
       event.type === "keydown" &&
-      /** @type {KeyboardEvent} */ (event).key === "Tab" &&
+      (event                 ).key === "Tab" &&
       streams.size > 0
     )
       finishRide();
@@ -513,8 +494,7 @@ export function boxMotion({
   // trail the window's edge by a tween.
   addEventListener("resize", forget);
   // Moves every reading kept, and what is moving, as far as the plane carried the box.
-  /** @param {number} dx @param {number} dy */
-  function carryReadings(dx, dy) {
+  function carryReadings(dx        , dy        ) {
     if (near(dx, 0) && near(dy, 0)) return;
     if (rests)
       rests = new Map(
@@ -532,8 +512,7 @@ export function boxMotion({
   }
   // A scroll not the send's moves a scroller's content as any scroll does: where that
   // content stands, and the ride carrying it, move with it (`streamFrom`).
-  /** @param {Element} scroller */
-  function keepScroll(scroller) {
+  function keepScroll(scroller         ) {
     const then = streamFrom.get(scroller);
     if (!then) return;
     const dy = then.scroll - scroller.scrollTop;
@@ -547,10 +526,9 @@ export function boxMotion({
   // Records where each scroller's content stands at the end of a reading, by its first
   // child shown, so news that the next reading finds has moved it rides from there
   // (`streamContent`). A scroller already riding stands where its ride ends.
-  /** @param {Element[]} scrollers */
-  function standStreams(scrollers) {
+  function standStreams(scrollers           ) {
     streamFrom = new Map(
-      scrollers.flatMap((scroller) => {
+      scrollers.flatMap((scroller)                           => {
         const riding = streams.has(scroller) && streamFrom.get(scroller);
         if (riding) return [[scroller, riding]];
         const child = [...scroller.children].find((node) => node.checkVisibility());
@@ -571,8 +549,7 @@ export function boxMotion({
     carryReadings(dx, dy);
     return at;
   }
-  /** @param {Box} from @param {Box} to @param {number} progress */
-  const interpolate = (from, to, progress) => {
+  const interpolate = (from     , to     , progress        ) => {
     const rect = between(from, to, progress);
     const shape = Math.min(1, progress / shapeUntil);
     const w = width(from) + (width(to) - width(from)) * shape;
@@ -584,27 +561,21 @@ export function boxMotion({
     rect.top = rect.bottom - h;
     return rect;
   };
-  /** @type {Map<Element, {value: string, priority: string}>} */
-  const translations = new Map();
-  /** @param {Element} element */
-  const restoreTranslation = (element) => {
+  const translations = new Map                                              ();
+  const restoreTranslation = (element         ) => {
     const declared = translations.get(element);
     if (!declared) return;
     inlineStyle(element).setProperty("translate", declared.value, declared.priority);
     translations.delete(element);
   };
-  /** @param {Set<Element>} [keep] */
-  const restoreTranslations = (keep = new Set()) => {
+  const restoreTranslations = (keep = new Set         ()) => {
     for (const element of translations.keys())
       if (!keep.has(element)) restoreTranslation(element);
   };
-  /** @type {Set<Element>} */
-  let observed = new Set();
+  let observed = new Set         ();
   // The parts read whole, whose insides no reading reads.
-  /** @type {WeakSet<Element>} */
-  let wholes = new WeakSet();
-  /** @param {Element} node */
-  const insideWhole = (node) => {
+  let wholes = new WeakSet         ();
+  const insideWhole = (node         ) => {
     for (let up = node.parentElement; up && up !== root; up = up.parentElement)
       if (wholes.has(up)) return true;
     return false;
@@ -612,10 +583,8 @@ export function boxMotion({
 
   // The nearest carrier's global offset includes every carrying ancestor: each
   // nested translation subtracts its parent's offset, so the local offsets telescope.
-  /** @param {number} progress @returns {Carried} */
-  function carriedBy(progress) {
-    /** @type {Map<Element, Offset>} */
-    const offsets = new Map();
+  function carriedBy(progress        )          {
+    const offsets = new Map                 ();
     return (element) => {
       for (let up = element; up && up !== root; up = up.parentElement) {
         const moving = motions.get(up);
@@ -637,8 +606,7 @@ export function boxMotion({
   }
 
   // A part, with its box as its layout places it and what decides how it moves.
-  /** @param {Element} element @param {Part[]} into @param {Carried} carried */
-  function read(element, into, carried) {
+  function read(element         , into        , carried         ) {
     // The surface draws the box, and is no part of it.
     if (element === room) return;
     const style = getComputedStyle(element);
@@ -651,8 +619,7 @@ export function boxMotion({
     // that travel as a layout change would retarget the anchor on every frame.
     if (style.positionAnchor.startsWith("--")) return;
     const [dx, dy] = carried(element);
-    /** @type {Part} */
-    const part = {
+    const part       = {
       element,
       style,
       box: shifted(boxOf(element.getBoundingClientRect()), -dx, -dy),
@@ -682,9 +649,8 @@ export function boxMotion({
   // Where each part of the last reading is drawn now, mid-tween or at rest: its own
   // motion's box, or its rest moved as far as the parts carrying it are. A part still
   // being revealed has none: it is still new.
-  /** @param {number} progress @param {Carried} carried @param {Map<Element, Box>} rests */
-  function drawn(progress, carried, rests) {
-    const at = new Map();
+  function drawn(progress        , carried         , rests                   ) {
+    const at = new Map                                   ();
     for (const [element, rest] of rests) {
       const moving = motions.get(element);
       if (moving?.revealed && progress < 1) continue;
@@ -704,8 +670,7 @@ export function boxMotion({
   // from where it shows. Observing starts in the next frame, since a part observed
   // while the observer delivers would be read in that same delivery, which the browser
   // reports as a loop.
-  /** @type {Set<Element>} */
-  const arrived = new Set();
+  const arrived = new Set         ();
   let watching = 0;
   const watch = () => {
     watching ||= nextRender(() => {
@@ -732,12 +697,11 @@ export function boxMotion({
 
   // The tween a change of layout travels on, the box's own unless its caller names
   // another (`--lf-motion-box-resize`, chrome.css).
-  /** @param {Partial<Timing>} [timing] @param {boolean} [compact] */
   function follow(
     {
       duration = motionTime("--lf-motion-box-resize", box),
       easing = motionEasing("--lf-motion-ease", box),
-    } = {},
+    }                  = {},
     compact = false,
   ) {
     // A box no placement stands has nothing to move from.
@@ -759,16 +723,12 @@ export function boxMotion({
       if (!sendScrolls(scroller)) keepScroll(scroller);
     const progress = running[0]?.effect?.getComputedTiming().progress ?? 1;
     const carried = carriedBy(progress);
-    /** @type {Part[]} */
-    const parts = [];
+    const parts         = [];
     wholes = new WeakSet();
     read(root, parts, carried);
-    /** @type {Map<Element, Box>} */
-    const next = new Map();
-    /** @type {Element[]} */
-    const scrollers = [];
-    /** @param {Part} part */
-    const note = (part) => {
+    const next = new Map              ();
+    const scrollers            = [];
+    const note = (part      ) => {
       next.set(part.element, part.box);
       if (part.scrolls && !part.element.matches(TEXT_FIELD))
         scrollers.push(part.element);
@@ -776,8 +736,7 @@ export function boxMotion({
     };
     parts.forEach(note);
     watch();
-    /** @type {Set<Element>} */
-    const changed = new Set();
+    const changed = new Set         ();
     for (const scroller of scrollers) {
       const height = laidOutHeight(scroller);
       if (height !== contentHeights.get(scroller)) changed.add(scroller);
@@ -822,8 +781,7 @@ export function boxMotion({
     // which comes with no key, opens a band under a thread's view: carried, the
     // thread's messages stood where they were drawn, under the view's new foot, and
     // hid the message being answered until the ride ended.
-    /** @param {Element} scroller */
-    const joins = (scroller) =>
+    const joins = (scroller         ) =>
       gesture === "send" || (gesture === null && changed.has(scroller));
     const boxStyle = getComputedStyle(box);
     const startEdge = boxStyle.direction === "rtl" ? "right" : "left";
@@ -858,7 +816,7 @@ export function boxMotion({
       [...motions].filter(([, moving]) => moving.frames).map(([element]) => element),
     );
     // A stream's content mid-ride starts the next reading from where it is drawn.
-    const streamed = new Map();
+    const streamed = new Map                                          ();
     if (progress < 1)
       for (const [scroller, { child, from, to }] of streams)
         streamed.set(scroller, { child, top: from + (to - from) * progress });
@@ -870,14 +828,13 @@ export function boxMotion({
     fieldScrolls = new Map(
       [...rests.keys()]
         .filter((element) => element.matches(TEXT_FIELD))
-        .map((element) => [element, element.scrollTop]),
+        .map((element)                    => [element, element.scrollTop]),
     );
 
     const space = boxOf(room.getBoundingClientRect());
     // An outline grown past a rounded corner rounds by as much more, as the browser
     // draws a ring; a square corner stays square.
-    /** @param {Box} at @param {number} grow @param {Radii} radii @returns {[Insets, Radii]} */
-    const outline = (at, grow, radii) => [
+    const outline = (at     , grow        , radii       )                  => [
       [
         at.top - space.top - grow,
         space.right - at.right - grow,
@@ -917,8 +874,11 @@ export function boxMotion({
       Number.isFinite(timeline)
         ? Math.max(gestureAt, timeline - 16)
         : null;
-    /** @param {Element} element @param {Keyframe[]} keyframes @param {string | null} [pseudoElement] */
-    const start = (element, keyframes, pseudoElement = null) => {
+    const start = (
+      element         ,
+      keyframes            ,
+      pseudoElement                = null,
+    ) => {
       const animation = playMotion(element, keyframes, {
         duration,
         easing,
@@ -927,8 +887,13 @@ export function boxMotion({
       if (animation) running.push(animation);
       return animation;
     };
-    /** @param {Box} from @param {Box} to @param {number} grow @param {Radii} radii @param {boolean} [compact] */
-    const contour = (from, to, grow, radii, compact = false) => {
+    const contour = (
+      from     ,
+      to     ,
+      grow        ,
+      radii       ,
+      compact = false,
+    ) => {
       const frames = [clipFrame(...outline(from, grow, radii))];
       if (compact)
         frames.push({
@@ -938,16 +903,17 @@ export function boxMotion({
       frames.push(clipFrame(...outline(to, grow, radii)));
       return frames;
     };
-    /** @param {Element} element @param {string} property @param {string} value @param {string | null} [pseudo] */
-    const hold = (element, property, value, pseudo = null) =>
-      start(element, [{ [property]: value }, { [property]: value }], pseudo);
+    const hold = (
+      element         ,
+      property        ,
+      value        ,
+      pseudo                = null,
+    ) => start(element, [{ [property]: value }, { [property]: value }], pseudo);
     // Each element whose ring the tween stands in for: the box, and each part it
     // resizes. A ring that comes back on one's ::after waits for the tween's end.
-    /** @type {Set<Element>} */
-    const ringWaits = new Set();
-    const translated = new Set();
-    /** @param {Element} element @param {number} dx @param {number} dy */
-    const move = (element, dx, dy) => {
+    const ringWaits = new Set         ();
+    const translated = new Set         ();
+    const move = (element         , dx        , dy        ) => {
       // From/to stay in window coordinates; nested translations are relative to the
       // nearest carrying ancestor, so their local offsets add to this global one.
       const [carriedX, carriedY] = carriedBy(0)(element.parentElement);
@@ -975,13 +941,11 @@ export function boxMotion({
         () => {},
       );
     };
-    /** @param {Element} element @param {readonly number[]} cut @param {Radii} [radii] */
-    const cutFrom = (element, cut, radii = SQUARE) =>
+    const cutFrom = (element         , cut                   , radii        = SQUARE) =>
       start(element, [clipFrame(cut, radii), clipFrame([0, 0, 0, 0], radii)]);
 
     // Moved whole, from where it was drawn.
-    /** @param {Part} part @param {Box} from */
-    function carry(part, from) {
+    function carry(part      , from     ) {
       const dx = from.left - part.box.left;
       const dy = from.top - part.box.top;
       const [carriedX, carriedY] = carriedBy(0)(part.element.parentElement);
@@ -998,8 +962,7 @@ export function boxMotion({
     // such a part shrank and its far edge stayed, it travels by that edge, so the
     // emptied field standing at its box's foot stays there while the box closes onto
     // it, rather than showing at its old top and sliding down.
-    /** @param {Part} part @param {Box} from */
-    function carryContent(part, from) {
+    function carryContent(part      , from     ) {
       const to = part.box;
       if (part.scrolls && !part.element.matches(TEXT_FIELD)) {
         grow(part, from);
@@ -1008,16 +971,14 @@ export function boxMotion({
       }
       const emptied =
         gesture === "send" || part.element.matches(":state(placeholder-shown)");
-      /** @param {Edge} start @param {Edge} end @param {(box: Box) => number} length */
-      const edgeBy = (start, end, length) =>
+      const edgeBy = (start      , end      , length                      ) =>
         emptied &&
         length(to) < length(from) - 0.5 &&
         near(from[end], to[end]) &&
         !near(from[start], to[start])
           ? end
           : start;
-      /** @type {[Edge, Edge]} */
-      const carries = [
+      const carries               = [
         rtl ? edgeBy("right", "left", width) : edgeBy("left", "right", width),
         edgeBy("top", "bottom", height),
       ];
@@ -1089,13 +1050,11 @@ export function boxMotion({
     // flush with the header above it instead of slicing the transcript. Carrying the inline
     // start edge keeps the scroller flush with the header and row as a box widens or
     // narrows instead of jumping sideways ahead of the frame.
-    /** @param {Part} part @param {Box} from */
-    const grow = (part, from) => {
+    const grow = (part      , from     ) => {
       const to = part.box;
       const xEdge = rtl ? "right" : "left";
       const dx = from[xEdge] - to[xEdge];
-      /** @type {Edge | null} */
-      let yEdge = null;
+      let yEdge              = null;
       let dy = 0;
       if (to.top > from.top + 0.5) {
         yEdge = "top";
@@ -1142,8 +1101,7 @@ export function boxMotion({
     // Cut to the frame it stands in as the frame's edges reach it, on every side but
     // one it stands out of, and to each carried part beside it in that frame as that
     // part passes, so it comes out from behind the part rather than under it.
-    /** @param {Part} part @param {{from: Box, to: Box}} frame @param {Part[]} siblings */
-    function reveal(part, frame, siblings) {
+    function reveal(part      , frame                        , siblings        ) {
       const to = part.box;
       // A cut on a part holding one placed against the window would cut that one too,
       // so its parts are revealed one by one.
@@ -1153,19 +1111,17 @@ export function boxMotion({
         return;
       }
       const carriedTo = shifted(to, ...carriedBy(0)(part.element.parentElement));
-      /** @param {number} inset @param {boolean} beyond */
-      const side = (inset, beyond) => (beyond ? 0 : Math.max(0, inset));
-      /** @type {[number, number, number, number]} */
-      const from = [
+      const side = (inset        , beyond         ) =>
+        beyond ? 0 : Math.max(0, inset);
+      const from                                   = [
         side(frame.from.top - carriedTo.top, to.top < frame.to.top - 0.5),
         side(carriedTo.right - frame.from.right, to.right > frame.to.right + 0.5),
         side(carriedTo.bottom - frame.from.bottom, to.bottom > frame.to.bottom + 0.5),
         side(frame.from.left - carriedTo.left, to.left < frame.to.left - 0.5),
       ];
-      /** @type {[number, number, number, number]} */
-      const end = [0, 0, 0, 0];
-      /** @param {Box} a @param {Box} b @param {Edge} low @param {Edge} high */
-      const overlaps = (a, b, low, high) => a[low] < b[high] && b[low] < a[high];
+      const end                                   = [0, 0, 0, 0];
+      const overlaps = (a     , b     , low      , high      ) =>
+        a[low] < b[high] && b[low] < a[high];
       for (const sibling of siblings) {
         const moving = motions.get(sibling.element);
         if (!moving || moving.revealed) continue;
@@ -1199,8 +1155,7 @@ export function boxMotion({
     // as the thread's reply field taking the page field's seat in the row does, has no
     // edge bringing it, so it is revealed where it stands: risen from below, it showed
     // nothing of the row's field until the tween's last frames.
-    /** @param {Part} part @param {{from: Box, to: Box}} frame @param {Part[]} siblings */
-    const rise = (part, frame, siblings) => {
+    const rise = (part      , frame                        , siblings        ) => {
       const to = part.box;
       const dy = boxFrom.top - boxAt.top;
       if (dy < 0.5 || to.top >= boxFrom.top - 0.5) return reveal(part, frame, siblings);
@@ -1236,8 +1191,7 @@ export function boxMotion({
     // that far back would stick it. A box sticking inside a scroller the content holds
     // sticks to that one, which the carry moves whole, so it rides as it is
     // (`stickers`).
-    /** @param {{element: Element}} part */
-    function streamContent(part) {
+    function streamContent(part                      ) {
       const scroller = part.element;
       const then = streamed.get(scroller) ?? streamFrom.get(scroller);
       // A first child hidden since, which reads no place, gives the stream none to ride.
@@ -1264,10 +1218,10 @@ export function boxMotion({
         if (child.checkVisibility()) move(child, carriedX, dy);
       for (const stuck of stickers(scroller)) {
         const style = getComputedStyle(stuck);
-        for (const [side, against] of /** @type {const} */ ([
+        for (const [side, against] of [
           ["top", -localDy],
           ["bottom", localDy],
-        ]))
+        ]         )
           if (style[side] !== "auto") {
             const at = Number.parseFloat(style[side]);
             start(stuck, [{ [side]: `${at + against}px` }, { [side]: `${at}px` }]);
@@ -1278,8 +1232,14 @@ export function boxMotion({
     // The surface draws a ring that changes size while it moves, in the ring's own
     // colour, the box's own ring among them, and inside it the part's own ground, which
     // the part stands without meanwhile.
-    /** @param {Element} element @param {CSSStyleDeclaration} style @param {Ring} ring @param {Box} from @param {Box} to @param {boolean} [compact] */
-    function drawRing(element, style, ring, from, to, compact = false) {
+    function drawRing(
+      element         ,
+      style                     ,
+      ring      ,
+      from     ,
+      to     ,
+      compact = false,
+    ) {
       const offset = Number.parseFloat(ring.style.outlineOffset) + ring.outside;
       const reach = Number.parseFloat(ring.style.outlineWidth) + offset;
       const radii = radiiOf(style);
@@ -1288,8 +1248,7 @@ export function boxMotion({
       keeps(ringFill, "style", colour && `background: ${colour}`);
       hold(element, "outlineColor", "transparent", ring.pseudo);
       if (colour) hold(element, "backgroundColor", "transparent");
-      /** @type {[Element, number][]} */
-      const layers = [
+      const layers                      = [
         [ringLayer, reach],
         // The fill meets the outline's inner edge, including an inward ring.
         [ringFill, offset],
@@ -1298,14 +1257,16 @@ export function boxMotion({
         start(layer, contour(from, to, grown, radii, compact));
     }
 
-    /** @param {Part} part */
-    function streamWithin(part) {
+    function streamWithin(part      ) {
       if (!part.scrolls) part.parts.forEach(streamWithin);
       else if (joins(part.element)) streamContent(part);
     }
 
-    /** @param {Part} part @param {{from: Box, to: Box}} frame @param {Part[]} [siblings] @returns {void} */
-    const place = (part, frame, siblings = []) => {
+    const place = (
+      part      ,
+      frame                        ,
+      siblings         = [],
+    )       => {
       const { element, style, box: to } = part;
       const previous = was.get(element);
       if (!previous)
@@ -1473,8 +1434,7 @@ export function boxMotion({
     // `place` says how far it moved the box by its own answer: in Chromium, a box it
     // just took into its anchor's plane lays out off its spot until the browser next
     // places it, by hundreds of pixels (floating.js, `clientBox`).
-    /** @param {() => Stood} place @param {boolean} [anew] */
-    placed(place, anew = false) {
+    placed(place             , anew = false) {
       if (!held()) forget();
       const at = rebase();
       const read = rests?.get(root);
@@ -1504,8 +1464,7 @@ export function boxMotion({
     // The box was drawn a moment ago at `rect`, in the window, as the card a comment's
     // Send opens was the field it replaces: the next reading draws the box's outline
     // from there, and reveals each part as that outline's edges reach it.
-    /** @param {Box} rect */
-    drawnAt(rect) {
+    drawnAt(rect     ) {
       drawnFrom = boxOf(rect);
     },
   };

@@ -134,7 +134,7 @@ import { actionClass } from "/runtime/lib/control-faces.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionIcon, iconAttributes, iconMarkup } from "/runtime/lib/icon-paths.js";
+import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 
@@ -2880,13 +2880,7 @@ function draw(h             , props       , stored       ) {
                           )
                           // Pause stands drawn beside Play, so the clock turning shows
                           // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
-                          .children(
-                            h.svg
-                              .attrs(
-                                iconAttributes(actionIcon("pause"), "lf-action-icon"),
-                              )
-                              .prop("innerHTML", iconMarkup(actionIcon("pause"))),
-                          ),
+                          .children(actionSvg(h, "pause", "lf-action-icon")),
                         symbol(
                           h,
                           "lf-trace-transport-button lf-trace-previous",
@@ -3106,9 +3100,7 @@ function draw(h             , props       , stored       ) {
                     })
                     .children(
                       h.span.children(scaleWords),
-                      h.svg
-                        .attrs(iconAttributes("down", "lf-action-icon"))
-                        .prop("innerHTML", iconMarkup("down")),
+                      iconSvg(h, "down", "lf-action-icon"),
                     ),
                   h.div
                     .class("lf-trace-scale-options lf-popover")

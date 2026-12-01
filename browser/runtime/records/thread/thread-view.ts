@@ -34,7 +34,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { strictRef } from "../../lib/effect-helpers.js";
-import { iconAttributes, iconMarkup } from "../../lib/icon-paths.js";
+import { iconSvg } from "../../lib/icon-paths.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -119,12 +119,7 @@ export const NextUnread = Html.component({
       .attr("disabled", left ? undefined : "")
       .attr("data-lf-unoffered", left ? undefined : "")
       .on("click", NextUnreadMessage.ClickedNextUnread())
-      .children(
-        h.svg
-          .attrs(iconAttributes("down", "lf-action-icon"))
-          .prop("innerHTML", iconMarkup("down")),
-        "Next unread",
-      );
+      .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
   },
 });
 

@@ -2788,8 +2788,7 @@ export function createFloatingPanel({
    * @returns {import("./menu-view.js").MenuRowItem} */
   function disableMenuRow(row) {
     if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
-    if (row.kind === "group" || row.kind === "copy")
-      return { ...row, disabled: true };
+    if (row.kind === "group" || row.kind === "copy") return { ...row, disabled: true };
     if (row.kind === "control")
       return {
         ...row,

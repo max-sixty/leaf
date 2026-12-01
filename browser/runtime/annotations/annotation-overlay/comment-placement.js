@@ -380,7 +380,11 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
       });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
-      const open = shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns });
+      const open = shownWindow({
+        gap: COMMENT_GAP,
+        viewport: "layout",
+        across: columns,
+      });
       return Object.assign(shown, {
         holders: {
           top: shown.top > open.top ? held.top : null,

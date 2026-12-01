@@ -988,7 +988,10 @@ test("a surface stands clear of chrome across the columns it may widen into", as
 test("commentBoundary stays in the layout viewport across visual-viewport changes", (t) => {
   const layout = { width: 1440, height: 900 };
   const restoreDoc = {
-    clientWidth: Object.getOwnPropertyDescriptor(document.documentElement, "clientWidth"),
+    clientWidth: Object.getOwnPropertyDescriptor(
+      document.documentElement,
+      "clientWidth",
+    ),
     clientHeight: Object.getOwnPropertyDescriptor(
       document.documentElement,
       "clientHeight",
@@ -1019,7 +1022,8 @@ test("commentBoundary stays in the layout viewport across visual-viewport change
     configurable: true,
     get: () => layout.height,
   });
-  document.body.getBoundingClientRect = () => new DOMRect(0, 0, layout.width, layout.height);
+  document.body.getBoundingClientRect = () =>
+    new DOMRect(0, 0, layout.width, layout.height);
 
   const setVisual = (values) => {
     for (const [name, value] of Object.entries(values))

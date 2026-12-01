@@ -510,16 +510,6 @@ lf-playground-output output {
  * falling back below or above centred in the window when narrow screens leave no inline
  * room. Only the currently open item takes an anchor name, so closed cards cost no
  * anchor layout. */
-lf-playground {
-  /* Engine-safe `position-visibility` spelling (notes/browser-support.md). */
-  --lf-playground-anchor-visible: anchors-visible;
-}
-@supports (position-visibility: anchor-visible) {
-  lf-playground {
-    --lf-playground-anchor-visible: anchor-visible;
-  }
-}
-
 [data-lf-detail-anchor="1"] {
   anchor-name: --lf-playground-detail;
 }
@@ -538,7 +528,7 @@ lf-playground {
   --lf-block-frame: 1;
   position: fixed;
   position-anchor: --lf-playground-detail;
-  position-visibility: var(--lf-playground-anchor-visible);
+  position-visibility: var(--lf-anchor-visible);
   inset: auto;
   position-area: inline-start span-block-end;
   position-try-fallbacks:

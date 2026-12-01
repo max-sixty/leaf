@@ -131,6 +131,11 @@ class ClaudeCodeHarness(EnvironmentHarness):
         return int(pid) if (pid := os.environ.get("CLAUDE_PID")) else None
 
     @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        found = sorted(claude_code_config().glob(f"projects/*/{session}.jsonl"))
+        return found[0] if found else None
+
+    @classmethod
     def hook_payload(cls, payload: dict) -> dict:
         """Claude Code names the turn by its prompt, `prompt_id`, in every hook but
         SessionStart, and a queued prompt Escape dropped, such as a watch's wake, is

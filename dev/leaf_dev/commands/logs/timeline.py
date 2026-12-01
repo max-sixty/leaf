@@ -29,7 +29,7 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
 minutes on where it has none, its thread's events and everything the sessions did
 meanwhile. `--calls` adds every tool call and the agent's words in the terminal.
 
-The line per message comes from `leaf_dev.page_timings`, so it times each step
+The line per message comes from `leaf.records.page_timings`, so it times each step
 as `leaf-dev logs response-times` does: the fork and its outcome, the agent's first words
 on the page, the session's pickup and what it waited on (`reply_phases.pickup_wait`),
 its start and its answer, each in seconds after the message was admitted.
@@ -51,14 +51,14 @@ from leaf.log.event_log import read_stored_events
 from leaf.log.events import is_answer
 from leaf.log.interaction_log import interaction_time, read_interactions
 from leaf.log.thread_context import thread_names
-from leaf.source.registry.kernel import kinds_declaring
-from leaf_dev.page_timings import page_timings
-from leaf_dev.reply_phases import (
+from leaf.records.page_timings import page_timings
+from leaf.records.reply_phases import (
     claude_code_debug_records,
     claude_code_records,
     claude_code_transcript_path,
     transcript_records,
 )
+from leaf.source.registry.kernel import kinds_declaring
 
 # The page's records the timeline reads, besides its log's events.
 DIAGNOSTICS = (

@@ -923,8 +923,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
         "skills/leaf-session-review/SKILL.md",
-        "skills/leaf-session-review/references/lenses-and-logs.md",
-        "skills/leaf-session-review/scripts/collect.py",
         "packages/default/registry.json",
         "packages/diagram/registry.json",
         "packages/diff/registry.json",

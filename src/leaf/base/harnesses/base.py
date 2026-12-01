@@ -105,6 +105,13 @@ class Harness:
         )
 
     @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        """Where this harness keeps `session`'s local transcript on disk, or None
+        where it is absent or unknown. Pure path lookup; reads no transcript
+        contents."""
+        return None
+
+    @classmethod
     def from_claim(cls, claim: dict) -> Harness:
         """Rebuild the claimant's harness from the record it wrote."""
         return cls(session=claim["id"], agent=claim["agent"])

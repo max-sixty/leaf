@@ -142,10 +142,8 @@ test("a refused widget move without a projection coordinate does not break the a
   assert.equal(pending.coordinate, null);
   const inventory = createAnnotationInventory({
     readObligations: () => ({ all: [], user: [] }),
-    placedAt: () => undefined,
     openThread: () => {},
     goToObligation: () => {},
-    scrollToElement: () => {},
   });
   try {
     assert.doesNotThrow(() => inventory.collect());

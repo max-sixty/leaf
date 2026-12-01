@@ -39,11 +39,6 @@ const goTo = createGoToSequence({
   heldByStance: () => false,
   openPageMap: () => {},
   directDestinations: () => [],
-  scrollToElement: () => {},
-  leavesOffered: () => false,
-  placeThreadEdge: () => {},
-  // A page with nowhere to scroll, so no jump stands.
-  readingStepAt: () => null,
 });
 
 const press = (key) =>

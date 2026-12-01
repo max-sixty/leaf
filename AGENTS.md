@@ -422,10 +422,11 @@ first paint. Only a prepared installation, such as the website's container, comp
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 
-`bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
-install must be writable; Leaf writes nothing else into it. A plugin update may
-replace the install's directory, so anything that must survive an update belongs in
-the page directory or the state home.
+`bin/leaf` keeps the tree's `.venv` in step with `pyproject.toml` and `uv.lock`
+through the host's own index (its header says how), so the install must be
+writable; Leaf writes nothing else into it. A plugin update may replace the
+install's directory, so anything that must survive an update belongs in the page
+directory or the state home.
 
 Each runtime dependency, including one a bundled package's script uses, states a
 minimum version and no maximum. The host supplies Chrome and `jq`; Leaf never

@@ -40,6 +40,16 @@ class WorkState(NamedTuple):
     def obligations(self) -> list[dict]:
         return self.activity["obligations"]
 
+    def activity_state(self) -> dict:
+        """The combined presence, activity, and `turn_ended` reading that
+        `activity` obligation queries (`blocking_obligations`,
+        `turn_obligations`, `left_owed`, `in_hand`) take."""
+        return {
+            **self.presence,
+            "activity": self.activity,
+            "turn_ended": self.turn.ended,
+        }
+
 
 def lined(threads: dict[str, dict]) -> frozenset[str]:
     """The user's turns the agent owes an answer in `threads` (`events.owed_turns`)

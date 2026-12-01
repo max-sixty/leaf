@@ -81,7 +81,7 @@
   color: var(--lf-mark-pending-text);
 }
 /* A line of code in a box of its own, marked `data-lf-pre-line` by its owner: a code
-   block's line (readings/code-lines.js), a draft's code line (field-editor.js) and a file
+   block's line (readings/code-lines.js), a draft's code line (field-editor-preview.js) and a file
    editor's line (the file-editor package). Its wrapped rows start two columns past its
    indent (`--lf-code-indent`, its leading columns, which the owner states), up to the
    24 columns lf-code's lines stop at (code.css), and the first of the two holds the

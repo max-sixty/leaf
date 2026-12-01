@@ -67,7 +67,6 @@ function setupDelivery(t) {
     settlementChanged: (entry, accepted) => {
       settled.push({ attempt: entry.event.attempt, accepted });
     },
-    refusedWords: () => ({ said: "", field: null, press: null }),
   });
   t.after(() => {
     window.happyDOM.cancelAsync();

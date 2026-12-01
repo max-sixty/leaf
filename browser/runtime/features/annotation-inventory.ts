@@ -63,7 +63,10 @@ import {
 import { agentSays, leafSays } from "../base/voice.js";
 import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { obligationPlace } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  readObligations as readPageObligations,
+} from "../records/obligations/place.js";
 import { hasObligationSource } from "../state/obligations/source.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
@@ -74,6 +77,7 @@ import {
   toggleChangeCard,
 } from "./version.js";
 import { inChrome } from "../base/ui-marks.js";
+import { scrollToElement } from "./anchor-travel.js";
 import type { AnnotationItem, MarginEntry, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
@@ -86,7 +90,6 @@ import {
 } from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
-import type { createAnchorTravel } from "./anchor-travel.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { AnswerableObligation } from "../state/obligations/source.js";
@@ -138,7 +141,6 @@ type Group = {
   offers: ContributionSource[];
 };
 type Groups = Map<string | Element, Group>;
-type ScrollToElement = ReturnType<typeof createAnchorTravel>["scrollToElement"];
 /** The page map's commands (panel/page-map-dialog.js), as the margin and the host are
  * handed them. */
 export type PageMapCommands = {
@@ -166,20 +168,18 @@ export const annotationSelection = (root: SemanticRoot) => ({
 });
 
 export function createAnnotationInventory({
-  readObligations,
+  readObligations = readPageObligations,
   placedAt = placedThread,
   savedAt = savedDraftPlace,
   openThread,
   goToObligation,
-  scrollToElement,
   resumeDraft,
 }: {
-  readObligations: typeof import("../records/obligations/place.js").readObligations;
+  readObligations?: typeof readPageObligations;
   placedAt?: ThreadPlacements["placedAt"];
   savedAt?: ThreadPlacements["savedAt"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;
-  scrollToElement: ScrollToElement;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
 }) {
   const humanized = (value: string | null | undefined) =>
@@ -781,8 +781,7 @@ export function createAnnotationInventory({
         }),
         workflowReceipt: receipt,
         ...(face.context ? { context: face.context } : {}),
-        activate: () =>
-          revealTarget(target, `${face.word.text}: ${account}`, scrollToElement),
+        activate: () => revealTarget(target, `${face.word.text}: ${account}`),
       });
     }
 
@@ -809,7 +808,6 @@ export function createAnnotationInventory({
           revealTarget(
             target,
             `${face.label}: ${addressableLabel(target) || addressableWord(target)}`,
-            scrollToElement,
           ),
       });
     }
@@ -856,11 +854,7 @@ export function createAnnotationInventory({
         change,
         activate: () => {
           const said = toggleChangeCard(change);
-          revealTarget(
-            target,
-            said ? `${account} · ${said}` : account,
-            scrollToElement,
-          );
+          revealTarget(target, said ? `${account} · ${said}` : account);
         },
       });
     });
@@ -903,7 +897,7 @@ export function createAnnotationInventory({
         context: line
           ? [leafSays(`Checked in ${ago(line.ts)} · `), agentSays(title)]
           : null,
-        activate: () => revealTarget(target, account, scrollToElement),
+        activate: () => revealTarget(target, account),
       });
     }
 
@@ -1001,11 +995,7 @@ export function createAnnotationInventory({
     return entries;
   }
 
-  function revealTarget(
-    target: Element | null,
-    account: string,
-    scrollToElement: ScrollToElement,
-  ) {
+  function revealTarget(target: Element | null, account: string) {
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
     // The account goes to the bottom notice rather than to the live region alone:

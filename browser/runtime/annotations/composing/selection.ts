@@ -39,12 +39,14 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
-  sendMessage,
+} from "../../records/drafts.js";
+import {
+  registerDraftHost,
+  rememberWriting,
   watchDraft,
   watchDrafts,
-  rememberWriting,
-  registerDraftHost,
-} from "../../records/drafts.js";
+} from "../../records/draft-editors.js";
+import { sendMessage } from "../../records/draft-delivery.js";
 
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
@@ -78,6 +80,9 @@ import { textField } from "./text-field.js";
 import { raiseError } from "../../transport/errors.js";
 import { isNativeLayer, closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
+import { landSent } from "../../records/thread/landing.js";
+import { reactionAvailable } from "../../records/thread/actions.js";
+import { reactionEmoji } from "../../state/registry.js";
 import { PRESS, rowArrows } from "../../lib/keys.js";
 import type { ComposerDraft } from "../../records/drafts.js";
 import type { EventMap } from "../../../types/contract.js";
@@ -94,7 +99,6 @@ import type { createCompositionInputs } from "./input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { InputSync } from "../../records/composition-input.js";
 import type { Command } from "../../dom/keyboard/bindings.js";
-import type { reactionAvailable, reactionEmoji } from "../reactions.js";
 
 // The comment field keeps Send or Dictate as its primary action. Other responses
 // open in one anchored picker from a ⋯ in the field's corner, Tab, or e. The same
@@ -189,8 +193,6 @@ type ComposerRecord = ComposerDraft & { text: string };
 type ComposerFrame = SendFrame | null;
 export type ComposerOptions = {
   setReact: (on: boolean) => unknown;
-  reactionEmoji: typeof reactionEmoji;
-  reactionAvailable: typeof reactionAvailable;
   designModeActive: () => boolean;
   openPageThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   anchorTravelAt: (anchor: Anchor | null) => Element | Range | null;
@@ -219,7 +221,6 @@ export type ComposerOptions = {
         ReturnType<ReturnType<typeof createThreadActions>["create"]>
       >["delivery"]
     | null;
-  landSent: (destination: Element) => unknown;
   refreshThread: () => Promise<unknown>;
   wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
   drawingEdits: {
@@ -245,8 +246,6 @@ export let composerOpen = false;
 
 export function createSelectionComposer({
   setReact,
-  reactionEmoji,
-  reactionAvailable,
   designModeActive,
   openPageThread,
   anchorTravelAt,
@@ -262,7 +261,6 @@ export function createSelectionComposer({
   letGoOfFab,
   takeDownFab,
   createComment,
-  landSent,
   refreshThread,
   wireInput,
   drawingEdits,
@@ -839,7 +837,7 @@ export function createSelectionComposer({
             },
             // A refusal withdraws the thread the send drew and hands the words back to
             // this passage's draft, and the user who has done nothing since back to its
-            // box (records/drafts.js, `sendMessage`), as the page comment card's does, unless
+            // box (records/draft-delivery.js, `sendMessage`), as the page comment card's does, unless
             // another passage's composer stands meanwhile.
             () => {
               if (composerEpoch !== epoch || composerOpen) return;

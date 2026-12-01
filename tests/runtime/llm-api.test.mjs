@@ -72,7 +72,8 @@ test("a captured document cannot start generation", async (t) => {
 
 test("a widget's Generate fails with the sentence its route gives, off Leaf too", async () => {
   const { Effect } = await import("/vendor/effect-ui.js");
-  const { Generate, leafServices } = await import("/runtime/widget-services.js");
+  const { Generate } = await import("/runtime/widget-services.js");
+  const { leafServices } = await import("/runtime/host/leaf-services.js");
   const { setMounted } = await import("/runtime/host/mounted.js");
   const issue = () =>
     Effect.runPromise(

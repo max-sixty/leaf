@@ -28,15 +28,20 @@
 import { watchScrolls } from "../dom/arrivals.js";
 import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { coarsePointer,                } from "../base/pointer.js";
+import { coarsePointer, pointerAt } from "../base/pointer.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { keepsOnOne, keepsText } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { elementFromPointAcross, leafSurface } from "../readings/passages.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
+import {
+  clearAim,
+  geometryChanged,
+  labelAim,
+  paintAim,
+} from "../readings/target-paint.js";
 import { WORKS } from "../dom/control-selectors.js";
 import { closestAcross } from "../lib/shadow-tree.js";
-
 
 
 
@@ -46,10 +51,8 @@ import { closestAcross } from "../lib/shadow-tree.js";
 export function createPageGeometry({
   refreshAnchorHover,
   aim,
-  pointer,
   designMode,
   pointerModeActive,
-  targetPaint,
   shiftDrawings,
   queueLegend,
   legendScrolled,
@@ -58,11 +61,6 @@ export function createPageGeometry({
   scheduleThreadPreviewPosition,
   syncReactLayout,
 }
-
-
-
-
-
 
 
 
@@ -86,7 +84,7 @@ export function createPageGeometry({
     if (aim.isOn()) return aim.target();
     // Design mode's box and name follow a hovering pointer. A finger does not hover: its
     // last tap is not where it stands, and a box left there follows every scroll.
-    const at = pointer();
+    const at = pointerAt();
     if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
       return designMode.target(document.elementFromPoint(at.x, at.y));
     return null;
@@ -105,7 +103,7 @@ export function createPageGeometry({
   // pointer's moves before the aim hears them, so it asks for this one itself.
   const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
   function refreshCrosshair() {
-    const at = pointer();
+    const at = pointerAt();
     const under =
       pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
     paintCrosshair(under && !leafSurface(under) ? under : null);
@@ -114,12 +112,12 @@ export function createPageGeometry({
     refreshCrosshair();
     const target = aimTarget();
     const aimed = target?.element ?? null;
-    const at = pointer();
+    const at = pointerAt();
     const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
     paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const shown = target && targetPaint.paintAim(target.element, target.surface);
+    const shown = target && paintAim(target.element, target.surface);
     if (!shown) {
-      targetPaint.clearAim();
+      clearAim();
       paintInspect(null);
       return;
     }
@@ -136,7 +134,7 @@ export function createPageGeometry({
       ? `${target.anchor.part} · ${designMode.name(target.element)}`
       : designMode.name(target.element);
     keepsText(inspect, name);
-    targetPaint.labelAim(inspect);
+    labelAim(inspect);
   }
 
   // Floating controls live in the viewport plane; when the usable reading boundary changes
@@ -165,7 +163,7 @@ export function createPageGeometry({
   function pageScrolled(skipActionPlacement = false) {
     refreshAnchorHover?.();
     refreshAim();
-    targetPaint.geometryChanged();
+    geometryChanged();
     shiftDrawings();
     legendScrolled();
     if (!skipActionPlacement && activeActionAnchor()) queueActionPlacement();
@@ -180,7 +178,7 @@ export function createPageGeometry({
   const pageShifted = () => shiftPage(false);
 
   function invalidate() {
-    targetPaint.geometryChanged();
+    geometryChanged();
   }
 
   function refreshLayout() {
@@ -239,7 +237,7 @@ export function createPageGeometry({
     actionFrame = 0;
     if (widthFrame) cancelRender(widthFrame);
     widthFrame = 0;
-    targetPaint.clearAim();
+    clearAim();
     paintInspect(null);
     paintItemHand(null);
     paintCrosshair(null);

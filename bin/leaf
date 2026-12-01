@@ -13,27 +13,46 @@
 # skill name it as `${CLAUDE_PLUGIN_ROOT}/...`, which Claude Code expands as it
 # loads the skill. That costs the bare command and its pre-approval.
 #
-# The directory above it is a uv project — the repository and the
-# installed plugin are the same tree — and this runs that project: uv keeps one
-# environment per installed version, and `uv run` syncs it from the lock before
-# each run where the lock or project has changed, so an update needs no step here.
-# Every launcher runs the tree it sits in, so a harness session runs the copy it
-# loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs a session").
-# `--no-dev` because the project's dev group is the test suite and the
-# `leaf-dev` tooling, recorded in the shipped lock but never a harness's to
-# install. `-q` because an agent reads stderr back and an ordinary sync has
-# nothing to say; a failed resolve is reported either way.
+# The directory above it is a uv project — the repository and the installed
+# plugin are the same tree — and this launcher keeps one `.venv` per installed
+# version beside `pyproject.toml`, syncing it whenever `pyproject.toml` or
+# `uv.lock` changes and then execing `.venv/bin/python` directly. Execing the
+# interpreter rather than running `uv run` keeps a host on another index from
+# re-resolving the workspace or rewriting `uv.lock`. It leaves no `uv` process
+# between the caller and Leaf, so Leaf's own handlers report a terminating
+# signal as 128 plus its number (`leases.release_on_termination`).
 #
-# uv opens its cache even with nothing to sync, and Codex's workspace-write sandbox
+# Concurrent launchers need no lock of their own: uv locks `.venv` while it
+# installs, and `uv venv --allow-existing` is safe to repeat. Every uv call runs
+# with `UV_PROJECT_ENVIRONMENT` unset, so the install lands in `$root/.venv`:
+# - If `uv lock --check --offline` accepts `uv.lock` for the host's index,
+#   `uv sync --inexact --frozen --no-dev` installs the lock's versions and
+#   leaves a checkout's dev packages alone. The check is skipped under
+#   `UV_NO_INDEX` or `UV_FIND_LINKS`, where `uv sync --frozen` would fetch the
+#   lock's file URLs.
+# - Otherwise — the host uses another index, its uv can't read this lock, the
+#   locked sync fails, or the tree lacks the workspace members — `uv venv
+#   --allow-existing --project "$root"` creates `.venv` if its interpreter is
+#   missing, then `uv export --frozen --no-dev` feeds the lock's runtime pins to
+#   `uv pip install --no-sources -e "$root"` through the host's index (falling
+#   back to an unpinned runtime install if the mirror lacks a pinned version).
+#   Both run from `/` so the caller's directory adds no uv settings, while still
+#   reading the user's `uv.toml` and `UV_*` settings. This path never writes
+#   `uv.lock`.
+#
+# Every launcher runs the tree it sits in, so a harness session runs the copy it
+# loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs a session"). `-q`
+# silences ordinary syncs and `</dev/null 1>&2` keeps hook/MCP stdin and stdout
+# untouched during sync; a failed resolve is reported on stderr.
+#
+# uv opens its cache during sync, and Codex's workspace-write sandbox
 # writes only to the workspace and the temporary directories, so inside that
 # sandbox uv keeps its cache under $TMPDIR, whatever UV_CACHE_DIR the caller set
-# (a cache outside those directories is refused there), letting a direct call such as
-# `leaf --root` work and a refusal name the way out. CODEX_SANDBOX and
-# CODEX_SANDBOX_NETWORK_DISABLED are Codex's markers for that sandbox, the ones
-# `machine.SANDBOX_REMEDIES` reads; Codex's hooks and Leaf's MCP server run outside
-# it and see neither. A cache it may write beats `--no-cache`, with which uv
-# re-queries the interpreter on every call, tens of ms more (24 ms at load 33,
-# 40 ms at load 60).
+# (a cache outside those directories is refused there), which a first sync of a
+# checkout inside the workspace and `leaf package run`'s `uv run --script` both
+# need. CODEX_SANDBOX and CODEX_SANDBOX_NETWORK_DISABLED are Codex's markers for
+# that sandbox, the ones `machine.SANDBOX_REMEDIES` reads; Codex's hooks and
+# Leaf's MCP server run outside it and see neither.
 #
 # The module rather than the `leaf` console script: where this path is long
 # enough to pass the ~127-byte shebang limit — a harness cache path reaches it —
@@ -59,9 +78,8 @@ elif [ -z "${UV_CACHE_DIR:-}" ] && [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
 fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded
 # orphaned and may delete its files while the session still runs this launcher.
-# Without the project, uv runs whatever `python` the caller has, which has no
-# `leaf` or another tree's, so a copy that has lost it refuses, naming the reload
-# that loads the installed copy.
+# Without the project the launcher can neither check nor sync `.venv`, so a copy
+# that has lost it refuses, naming the reload that loads the installed copy.
 if [ ! -f "$root/pyproject.toml" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
@@ -69,4 +87,63 @@ fi
 if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
     exec "$python" -I -m leaf.base.bridge run "$@"
 fi
-exec uv run -q --no-dev --project "$root" python -P -m leaf "$@"
+
+stamp_pyproject="$root/.venv/.leaf-pyproject.toml"
+stamp_lock="$root/.venv/.leaf-uv.lock"
+
+is_synced() {
+    [ -x "$python" ] \
+        && cmp -s "$root/pyproject.toml" "$stamp_pyproject" 2>/dev/null \
+        && { [ ! -f "$root/uv.lock" ] || cmp -s "$root/uv.lock" "$stamp_lock" 2>/dev/null; }
+}
+
+if ! is_synced; then
+    if ! command -v uv >/dev/null 2>&1; then
+        echo "leaf: uv is required on PATH" >&2
+        exit 1
+    fi
+    tmp_pyproject="${TMPDIR:-/tmp}/leaf-pyproject.$$"
+    tmp_lock="${TMPDIR:-/tmp}/leaf-uv-lock.$$"
+    pins="${TMPDIR:-/tmp}/leaf-pins.$$"
+    trap 'rm -f "$tmp_pyproject" "$tmp_lock" "$pins" "$stamp_pyproject.$$" "$stamp_lock.$$"' EXIT
+    cat "$root/pyproject.toml" > "$tmp_pyproject" || exit 1
+    has_lock=0
+    if [ -f "$root/uv.lock" ]; then
+        cat "$root/uv.lock" > "$tmp_lock" || exit 1
+        has_lock=1
+    fi
+
+    synced=0
+    if [ "$has_lock" = 1 ] \
+        && [ -z "${UV_NO_INDEX:-}" ] \
+        && [ -z "${UV_FIND_LINKS:-}" ] \
+        && (unset UV_PROJECT_ENVIRONMENT && cd "$root" && uv lock --check --offline --project "$root") </dev/null >/dev/null 2>&1
+    then
+        if (unset UV_PROJECT_ENVIRONMENT && cd "$root" && uv sync -q --inexact --frozen --no-dev --project "$root") </dev/null >/dev/null 2>&1; then
+            synced=1
+        fi
+    fi
+    if [ "$synced" = 0 ]; then
+        [ -x "$python" ] || (unset UV_PROJECT_ENVIRONMENT && cd / && uv venv -q --allow-existing --project "$root" "$root/.venv") </dev/null 1>&2 || exit 1
+        if [ "$has_lock" = 1 ] \
+            && (unset UV_PROJECT_ENVIRONMENT && cd / && uv export -q --frozen --no-dev --no-hashes --no-emit-project --project "$root" -o "$pins") </dev/null >/dev/null 2>&1 \
+            && (unset UV_PROJECT_ENVIRONMENT && cd / && uv pip install -q --no-sources --python "$python" -r "$pins" -e "$root") </dev/null >/dev/null 2>&1
+        then
+            synced=1
+        else
+            (unset UV_PROJECT_ENVIRONMENT && cd / && uv pip install -q --no-sources --python "$python" -e "$root") </dev/null 1>&2 || exit 1
+            synced=1
+        fi
+    fi
+
+    cat "$tmp_pyproject" > "$stamp_pyproject.$$" && mv -f "$stamp_pyproject.$$" "$stamp_pyproject" || exit 1
+    if [ "$has_lock" = 1 ]; then
+        cat "$tmp_lock" > "$stamp_lock.$$" && mv -f "$stamp_lock.$$" "$stamp_lock" || exit 1
+    else
+        rm -f "$stamp_lock"
+    fi
+    rm -f "$tmp_pyproject" "$tmp_lock" "$pins"
+    trap - EXIT
+fi
+
+exec "$python" -P -m leaf "$@"

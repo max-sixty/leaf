@@ -57,7 +57,13 @@ the user chose that the fork apply Leaf's standard policy rather than a wording 
 own, so a question such as whether a suggested follow-up goes On Me is settled once, by
 that rule. They chose the same for how a question reads, since a wording of the
 reference's own can give each question as one unbroken paragraph, so the agent's
-guidance shapes both. Findings for the agent: anything a page still holds that no
+guidance shapes both. The reference's own `text` field says what the message shows:
+the words a change puts in place and the passage they replace, quoted, with words
+the agent proposed but hadn't written drafted as it would write them, since an ask
+that only describes a change sends the user back to ask for its words. Adding the
+agent's own paragraph on showing each option's result to `GUIDANCE` left forks
+describing the change as before; stating it on the field they fill made them quote
+it. Findings for the agent: anything a page still holds that no
 longer fits the work as it now stands, an On Me item already settled elsewhere, work
 promised or set running that no page shows, for which the fork sees the items the page
 shows started, and an open thread whose agent messages the user would misread

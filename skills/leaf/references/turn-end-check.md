@@ -31,8 +31,12 @@ each, give:
   "Reloading the plugin").
 - `text`: the message that asks it, written as that guidance says the agent writes
   one, a choice included, which Leaf posts as the agent's `leaf thread` command
-  would. It holds the question, in a paragraph of its own, and around it the facts
-  true of every option and any advice; what is true of one option alone, such as what
+  would. The user decides from this message alone, so it shows what they would
+  judge: the words a change puts in place and the passage they replace, the lines of
+  a diff, the cases behind a count. Quote each from the conversation or the page, and
+  where the agent proposed words it hasn't written yet, write them as it would. It
+  holds the question, in a paragraph of its own, and around it the facts true of
+  every option and any advice; what is true of one option alone, such as what
   choosing it does, goes on that option's card. It marks an option recommended only
   where the agent advised it.
 - `passage`: where the ask concerns one passage of the page, a few of its words,

@@ -2,7 +2,7 @@
  * Alignment reads the browser's current selection/focus and the owning reading region;
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { cycledRow, savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
@@ -33,6 +33,7 @@ import {
 import { scrollChainOf } from "../readings/scroll-containers.js";
 import {
   currentLocationOrigin,
+  startWalkFlight,
   walkOrigin,
   heldObligation,
   heldPagePlace,
@@ -74,7 +75,6 @@ import {
   listWalkPosition,
   walkPositionLabel,
 } from "../records/walk-position.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 
 /** @typedef {import("../records/thread/placement.js").PlacedAt} PlacedAt
  * @typedef {Pick<ReturnType<typeof import("../records/thread/destination.js").createThreadDestinations>, "openPageThread" | "threadAtCurrentLocation">} ThreadDestinations
@@ -154,6 +154,12 @@ async function arriveAtThread(id, { openPageThread }, intent) {
   return Boolean(await openPageThread(id, { part: "thread", intent }));
 }
 
+const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
+// Draft boxes left along an in-flight thread walk chain, so rapid presses stepping off
+// or through draft stops close every draft box left behind once the final arrival lands.
+/** @type {Set<string>} */
+let pendingLeftDrafts = new Set();
+
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
 // opens its box beside its passage or element, holding its words, and stands the user
@@ -168,31 +174,39 @@ async function arriveAtThread(id, { openPageThread }, intent) {
 // are without being on it, so the press arrives there, unless what the window shows
 // puts them at a stop ahead of it. A general thread has no place and stands after
 // every placed stop. With no stop at all, the press says so, or that the threads can't
-// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar").
+// be had while the server is offline (dom/keyboard/AGENTS.md, "Page grammar"). When the
+// user is already settled on (or arriving at) the only stop (`current === next`), the
+// walk stays put and reports its `1 of 1` position.
 /** @param {Step} dir @param {{destinations: ThreadDestinations, placedAt: PlacedAt, savedAt: PlacedAt, showDraft: ShowDraft}} dependencies */
 function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
   const stops = walkStops(placedAt, savedAt);
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
+    pendingLeftDrafts.clear();
     notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
     return;
   }
-  const origin = walkOrigin();
-  const current = currentStop(stops, origin);
-  const targetId =
-    !current &&
-    origin.kind !== "enter" &&
-    destinations.threadAtCurrentLocation(origin.node);
-  const atTarget = targetId && keys.includes(targetId) ? targetId : null;
-  const next = current
-    ? cycledRow(keys, current, dir)
-    : stepFrom(keys, origin, dir, placeOf, atTarget);
+  const origin = walkOrigin("thread");
+  const inFlight = origin.kind === "flight" && keys.includes(origin.target);
+  let current;
+  let next;
+  if (inFlight) {
+    current = origin.target;
+    next = cycledRow(keys, current, dir);
+  } else {
+    pendingLeftDrafts.clear();
+    const settled = origin.kind === "flight" ? walkOrigin() : origin;
+    current = currentStop(stops, settled);
+    const targetId =
+      !current &&
+      settled.kind !== "enter" &&
+      (settled.thread ?? destinations.threadAtCurrentLocation(settled.node));
+    const atTarget = targetId && keys.includes(targetId) ? targetId : null;
+    next = current
+      ? cycledRow(keys, current, dir)
+      : stepFrom(keys, settled, dir, placeOf, atTarget);
+  }
   if (!next) return;
-  const arrival = drafts.has(next)
-    ? showDraft(next)
-    : arriveAtThread(next, destinations, retainUserIntent());
-  // The walk reads the current destination, so begin it once the arrival has moved
-  // focus, as the queue walk does; an arrival that failed registers nothing.
   const { noun, qualifier } = listNames(stops);
   /** @returns {import("../records/walk-position.js").WalkPosition | null} */
   const position = () => {
@@ -201,18 +215,41 @@ function stepThread(dir, { destinations, placedAt, savedAt, showDraft }) {
       qualifier,
     });
   };
-  const ready = arrival.then((arrived) => {
-    if (!arrived) return;
-    // The comment's box the walk stood the user on goes, as the last thread's view does
-    // when the walk opens another (records/thread/destination.js).
-    if (current !== null && current !== next && drafts.has(current))
-      closeDraft(current);
+  const reportPosition = () => {
     announce(
       beginWalk("thread", noun, position) ??
         walkPositionLabel(noun, keys.indexOf(next) + 1, keys.length, qualifier),
     );
+  };
+  // Already settled on, or already arriving at, the only stop: stay put and report
+  // the `1 of 1` position without re-opening or pushing history.
+  if (current !== null && next === current) {
+    if (inFlight) return origin.ready ?? undefined;
+    reportPosition();
+    return;
+  }
+  const leftDrafts = new Set(inFlight ? pendingLeftDrafts : []);
+  if (current !== null && drafts.has(current)) leftDrafts.add(current);
+  pendingLeftDrafts = leftDrafts;
+  const flight = startWalkFlight("thread", next, THREAD_WALK_KEYS);
+  const arrival = drafts.has(next)
+    ? showDraft(next)
+    : arriveAtThread(next, destinations, retainUserIntent());
+  // The walk reads the current destination, so begin it once the arrival has moved
+  // focus, as the queue walk does; an arrival that failed registers nothing.
+  const ready = arrival.then((arrived) => {
+    flight.finish();
+    if (!arrived) return;
+    if (pendingLeftDrafts === leftDrafts) pendingLeftDrafts = new Set();
+    // The comment's box the walk stood the user on goes, as the last thread's view does
+    // when the walk opens another (records/thread/destination.js).
+    for (const context of leftDrafts) if (context !== next) closeDraft(context);
+    reportPosition();
   });
-  void ready.catch(() => {});
+  flight.attach(ready);
+  void ready.catch(() => {
+    flight.finish();
+  });
   return ready;
 }
 

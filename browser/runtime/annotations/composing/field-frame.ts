@@ -26,7 +26,6 @@
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
    stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
 import {
-  Component,
   Effect,
   Html,
   HtmlCommand,
@@ -45,6 +44,7 @@ import {
 } from "../../lib/controls.js";
 import { NOTICE_PRESS } from "../../transport/notifications.js";
 import { counted } from "../../lib/words.js";
+import { noop } from "../../lib/effect-helpers.js";
 import { restArming } from "../../lib/rest-arming.js";
 import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
@@ -154,7 +154,6 @@ export const attachedPicture = (index: number) =>
 
 // A sent message's picture, by its place among them.
 const SentPicture = Html.ref("CompositionFrame.sentPicture", "p");
-const noop = () => Component.noop;
 type H = Html.H<Msg>;
 
 /** What the user asked of the box, which its owner decides on. */

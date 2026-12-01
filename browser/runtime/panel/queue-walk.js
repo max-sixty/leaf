@@ -498,7 +498,14 @@ export function createQueueWalk({
     if (region && !under(origin.place, region)) return cycledRow(list, null, dir);
     const currentLocation = currentLocationStop(list, origin);
     if (currentLocation) return cycledRow(list, currentLocation, dir);
-    return stepFrom(list, origin, dir, (stop) => stop.place);
+    const at =
+      origin.kind !== "enter" && origin.thread
+        ? (list.find(
+            (candidate) =>
+              candidate.kind === "thread" && candidate.id === origin.thread,
+          ) ?? null)
+        : null;
+    return stepFrom(list, origin, dir, (stop) => stop.place, at);
   }
 
   // What no owner arrives at, such as a page widget action handed back to the user,

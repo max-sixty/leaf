@@ -5,7 +5,7 @@
  * what it wants changed.
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
- * (tests/model/test_theme_tokens.py). The ones a page, theme or package may rely on
+ * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
  * are those the references name (skills/leaf/references/package-themes.md, "Theme
  * tokens"), and Leaf's examples, instructions and bundled packages use no other; the
  * rest are Leaf's own and change freely. */
@@ -57,6 +57,18 @@
   syntax: "<time>";
   inherits: true;
   initial-value: 520ms;
+}
+/* The continuous sheen marking agent work in progress (surfaces.css, floating-panel.css),
+   and the delay before an aria-busy control fades (chrome.css). */
+@property --lf-motion-sheen {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 2s;
+}
+@property --lf-motion-working-delay {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 200ms;
 }
 /* Registered as a length so it computes to one, which the comment placement reads back
    to stand a thread card clear of a region's mark (comment-placement.js, `subjectGap`). */
@@ -403,7 +415,7 @@
      --lf-t-working-label is the shared compact heading between its two smallest rungs, and
      Leaf's interface sets its words in them through its fonts (`--lf-font-*`, below). Every
      font size in Leaf's sheets names a token declared in this file or scales the size it
-     inherits (tests/model/test_interface_fonts.py). A size that has to fit something is
+     inherits (`leaf-css/font-size-token`). A size that has to fit something is
      a token of its own, off the rungs, such as --lf-code-size against the characters a code
      block takes across and the drawing sizes below against a drawing's shapes.
      Rem units retain the rungs at the browser's default 16px while following a
@@ -493,6 +505,8 @@
      in the hand is --lf-raise-2 against its resting --lf-raise-1, which is the whole
      difference and enough of one. */
   --lf-shade: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.55));
+  /* The dim laid outside a viewport crop selection (chrome.css, `.lf-region-capture`). */
+  --lf-region-dim: rgb(0 0 0 / 40%);
   /* The three heights a box stands at, and the only place a lift's geometry is
      written: every elevation names one, adding a hairline or ring beside it where its
      edge needs one. --lf-raise-1 lies on the page or stands just off it (an image, a pin,
@@ -632,7 +646,7 @@
      place as its own `outline-offset`. A box that states none stands its focus ring at a
      control's gap (the floor, surfaces.css), and its other marks at a control's gap if
      it takes a press and at a region's if not. A rule names the token of the box's kind,
-     never a length (`test_every_ring_stands_at_a_kind_of_box`):
+     never a length (`leaf-css/ring-placement`):
      - A region, a block of the page standing among others (a section, a figure, a
        paragraph, a named group (`reading-role: group`)): outside it at
        --lf-focus-region-gap. Every mark on a region stands on this one perimeter, so
@@ -910,7 +924,7 @@
      holder's font sets a weight (400, 500 or 600), to stand out from the words around
      it or back into them, as a pending thread name does inside a title. A box centres
      its words by layout, never with a line as tall as itself, so every leading is a
-     font's. tests/model/test_interface_fonts.py fails a rule that sets a face of its
+     font's. `leaf-css/interface-font` fails a rule that sets a face of its
      own, so a new face is added here, beside the others. The faces a thread's words
      take, `--lf-font-message`, `--lf-font-name` and `--lf-font-goal`, are declared above
      instead, on the root and each chrome part, so a density leaves them alone. */

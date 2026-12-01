@@ -530,96 +530,6 @@ def test_dynamic_chrome_offsets_keep_the_safe_area_in_their_arithmetic(browser, 
     assert send["x"] + send["width"] <= 420 - insets["right"] + 1, send
 
 
-# Every declaration in the page's composed layer that spells a lift: a box-shadow, a
-# filter's drop-shadow(), or a custom property either reads, with a blur radius written
-# out. A ring is `0 0 0 Npx`
-# and an inset band is `inset …`, so
-# the reading asks for a third length that is not nought — which is the one thing that
-# separates elevation from the other two uses of the property, and is decidable from the
-# declaration where "is this a shadow" is not.
-#
-# Flat and condition-blind: nothing re-runs a selector, and a shadow painted only in some
-# other medium is one this reading should say nothing about.
-ELEVATION_SHADOWS = """() => {
-  // A shadow list's layers, or a filter's drop-shadow() arguments, which may hold a
-  // colour function's own parentheses.
-  const layersOf = (property, value) => {
-    if (property !== 'filter') return value.split(/,(?![^(]*\\))/);
-    const layers = [];
-    for (let at = value.indexOf('drop-shadow('); at >= 0;
-         at = value.indexOf('drop-shadow(', at + 1)) {
-      let depth = 0, end = at + 'drop-shadow'.length;
-      for (; end < value.length; end++) {
-        if (value[end] === '(') depth++;
-        else if (value[end] === ')' && --depth === 0) break;
-      }
-      layers.push(value.slice(at + 'drop-shadow('.length, end));
-    }
-    return layers;
-  };
-  // A height is written from its drop and blur tokens (base.css), so those read as
-  // the lengths they hold, and a rule spelling a lift from them is still a lift.
-  const theme = getComputedStyle(document.documentElement);
-  const parts = (value) => value.replace(/var\\((--lf-raise-\\d-(?:drop|blur))\\)/g,
-    (_, name) => theme.getPropertyValue(name).trim());
-  const found = [];
-  const eaten = new Set();
-  const eat = (sheet) => {
-    if (!sheet || eaten.has(sheet)) return;
-    eaten.add(sheet);
-    let list;
-    try { list = sheet.cssRules; } catch { return; }  // a sheet from another origin
-    const walk = (from) => {
-      for (const rule of from) {
-        // Position-try descriptors expose item(i), but not indexed properties.
-        const named = rule.style
-          ? Array.from({length: rule.style.length}, (_, i) => rule.style.item(i)) : [];
-        const lifted = (name) => ['box-shadow', 'filter'].includes(name) || name.startsWith('--');
-        for (const property of named.filter(lifted)) {
-          const value = parts(rule.style.getPropertyValue(property).trim());
-          if (!value || value === 'none') continue;
-          // The blur, which is the third length of a layer, past the two offsets. A ring
-          // writes `0 0 0 Npx` and has none; an inset band is not a lift at all. Read per
-          // layer, because a control may state its ring and its lift in one declaration.
-          const lifts = layersOf(property, value).filter((layer) => {
-            if (/(^|\\s)inset(\\s|$)/.test(layer)) return false;
-            // Functions in a shadow can contain numbers (rgb, calc). Only lengths
-            // at the shadow layer's top level describe its offsets and blur.
-            let depth = 0;
-            const outside = [...layer].map((char) => {
-              if (char === '(') { depth++; return ' '; }
-              if (char === ')') { depth--; return ' '; }
-              return depth ? ' ' : char;
-            }).join('');
-            const lengths = outside.trim().split(/\\s+/)
-              .filter((token) => /^-?(\\d*\\.)?\\d+(px)?$/.test(token));
-            return lengths.length >= 3 && parseFloat(lengths[2]) !== 0
-              && lengths.some((token) => token.endsWith('px'));
-          });
-          if (!lifts.length) continue;
-          const own = rule.selectorText;
-          const up = rule.parentRule?.selectorText;
-          found.push({
-            said: own && up ? `${up} { ${own}` : (own ?? up ?? '(a declaration)'),
-            property,
-            value: lifts.map((layer) => layer.trim()).join(', '),
-          });
-        }
-        if (rule.cssRules) walk(rule.cssRules);
-      }
-    };
-    walk(list);
-  };
-  const roots = [document];
-  for (const root of roots) {
-    for (const sheet of root.styleSheets) eat(sheet);
-    for (const sheet of root.adoptedStyleSheets) eat(sheet);
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
-  }
-  return found;
-}"""
-
-
 # A box that spends --lf-shade, since the token itself is the same `light-dark()` text
 # under either scheme.
 PAINTED_SHADE = """() => {
@@ -632,46 +542,11 @@ PAINTED_SHADE = """() => {
 }"""
 
 
-def test_every_lift_names_one_of_the_theme_s_heights_cast_in_the_scheme_s_ink(
-    browser, serve
-):
-    """A box stands at one of three heights, and only the theme spells them out.
-
-    Lifts that each write their own geometry stand two menus beside each other at
-    different heights for no reason anyone chose, and nothing keeps the next one from
-    writing another. The `--lf-raise-*` tokens (tokens.css, beside --lf-shade) are the
-    only declarations that write a blur; every other rule, a
-    filter's drop-shadow() included, names one, with a hairline or ring beside it where
-    its edge needs one.
-
-    A drop shadow written as rgba(0,0,0,α) can only be right about one ground: at .12
-    over the light paper a menu lifts its ground by 10 L*, and over the dark paper by
-    1.4. So the heights are cast in --lf-shade, the ink stated once per scheme, and the two
-    schemes are then asked for different answers from it.
-
-    Asked of the declarations rather than of the paint, because that is where the fault
-    is: "does this name the token" is exact, where a screenshot of a blurred edge is not.
-    """
+def test_the_shadow_shade_differs_between_light_and_dark_schemes(browser, serve):
+    """`--lf-shade` resolves to a different ink in light and dark schemes, so the
+    `--lf-raise-*` heights checked by ESLint (`leaf-css/theme-lifts`) adapt to dark
+    grounds instead of vanishing over dark paper."""
     page = open_page(browser, serve(LONG_PAGE))
-    lifted = page.evaluate(ELEVATION_SHADOWS)
-    heights = {s["property"] for s in lifted if s["property"].startswith("--lf-raise-")}
-    assert heights == {"--lf-raise-1", "--lf-raise-2", "--lf-raise-3"}, (
-        f"the layer spells the heights {sorted(heights)}, not --lf-raise-1 to --lf-raise-3: "
-        f"this reading has stopped finding them and the assertions below are about "
-        f"nothing"
-    )
-    spelled = [s for s in lifted if not s["property"].startswith("--lf-raise-")]
-    assert not spelled, (
-        f"{len(spelled)} lifts write their own geometry rather than naming a --lf-raise-* "
-        f"height:\n  "
-        + "\n  ".join(f"{s['said']} — {s['property']}: {s['value']}" for s in spelled)
-    )
-    raw = [s for s in lifted if "var(--lf-shade)" not in s["value"]]
-    assert not raw, (
-        f"{len(raw)} heights are cast in a colour of their own rather than in --lf-shade, "
-        f"so the dark scheme cannot answer for them:\n  "
-        + "\n  ".join(f"{s['said']} — {s['property']}: {s['value']}" for s in raw)
-    )
     light = page.evaluate(PAINTED_SHADE)
     page.close()
 

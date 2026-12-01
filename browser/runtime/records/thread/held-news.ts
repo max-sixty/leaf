@@ -566,9 +566,8 @@ export const NewsNotice = Html.component({
 export type NewsNoticeProps = (typeof NewsNoticeProps)["Type"];
 
 /** The notice as a node its owner places itself, `set(news)` giving it the reading's
- *  `news`, for an owner that draws no Effect UI view around it: the floating panel's
- *  Threads list and its thread view's head line (panel/floating-panel.js,
- *  thread-card.js, `#drawApart`), and a reply part (primary-reader.js). */
+ *  `news`, for an owner that draws no Effect UI view around it: a thread view's head
+ *  line (thread-card.js, `#drawApart`) and a reply part (primary-reader.js). */
 export function newsNotice() {
   const node = offerAction("inline", "lf-thread-news");
   keeps(node, "data-lf-news", "");

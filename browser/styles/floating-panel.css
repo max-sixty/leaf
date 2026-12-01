@@ -17,7 +17,7 @@
   :is(.lf-floating-panel, .lf-fp-ground) {
     --lf-fp-surface: light-dark(
       var(--lf-paper),
-      color-mix(in srgb, var(--lf-paper) 95%, white)
+      color-mix(in srgb, var(--lf-paper) 95%, var(--lf-ink))
     );
     --lf-fp-ring: light-dark(
       color-mix(in srgb, var(--lf-ink) 13%, transparent),
@@ -785,7 +785,7 @@
       leaf-text[data-lf-says="status"]::part(placeholder) {
       /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
       --lf-sheen-rest: 0.62;
-      animation: lf-sheen 2s ease-in-out infinite alternate;
+      animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
     }
   }
   /* A status that asks the user to act reads in its tone's ink, the leaf's colour made

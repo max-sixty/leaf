@@ -1,8 +1,8 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it hosts ported views
-   (`ErrorsList`, `VersionsList`) directly as Effect UI child components, how it adopts
-   retained editor, search and notice nodes, and what each interaction emits back to
-   `floating-panel.js`. */
+   (`ErrorsList`, `VersionsList`, `PagesList`, `MenuView`, `ThreadsList`) and
+   `NewsNotice` directly as Effect UI child components, how it adopts retained editor
+   and search nodes, and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
@@ -10,7 +10,9 @@ import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ErrorsList } from "/runtime/panel/errors-list.js";
+import { MenuView } from "/runtime/panel/menu-view.js";
 import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
+import { ThreadsList } from "/runtime/panel/threads-list.js";
 import { VersionsList } from "/runtime/panel/versions-list.js";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -18,6 +20,7 @@ const baseProps = (overrides = {}) => ({
   initial: false,
   initialWords: [{ text: "Connecting…", voice: "leaf" }],
   pageFieldName: "Comment on the page",
+  resolved: false,
   head: null,
   joinedNotice: null,
   stage: null,
@@ -55,23 +58,26 @@ test("initial drawing renders the served field, placeholder words, and dock row"
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("live drawing adopts editor, page search input, search controls, and joined notice", () => {
+test("live drawing adopts editor, page search input, search controls, and composes NewsNotice and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
   const pageSearch = Equal.byReferenceUnsafe(document.createElement("input"));
   const control = Equal.byReferenceUnsafe(document.createElement("button"));
-  const joined = Equal.byReferenceUnsafe(document.createElement("button"));
+  const openJoined = Equal.byReferenceUnsafe(() => null);
   scene(
     baseProps({
+      resolved: true,
       activeEditor: editor,
       searchMode: "page",
       pageSearchInput: pageSearch,
       searchControls: [control],
-      joinedNotice: joined,
+      joinedNotice: { text: "2 new", label: "2 new threads", open: openJoined },
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
     }),
     (s) => {
-      s.expectMount(Adopt({ nodes: [joined] }));
+      const opened = s.get(Locator.attr("class", "lf-fp-opened"));
+      assert.equal(opened.attrs["data-lf-resolved"], "");
+      s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
       s.expectMount(Adopt({ nodes: [editor] }));
       s.expectMount(Adopt({ nodes: [pageSearch] }));
       s.expectMount(Adopt({ nodes: [control] }));
@@ -375,6 +381,120 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     assert.deepEqual(events, [
       { _tag: "VersionsEvent", event: { _tag: "RequestedCompare", version: 1 } },
     ]);
+  } finally {
+    root.close();
+  }
+});
+
+test("hosts PagesList, MenuView, and ThreadsList directly and forwards their events", async () => {
+  scene(
+    baseProps({
+      stage: {
+        openingKey: "5",
+        route: "menu",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "menu",
+          props: { status: null, rows: [], searchQuery: null, observeFeedback: null },
+        },
+      },
+    }),
+    (s) => {
+      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.childEmit(MenuView, "menu:5", { _tag: "PressedGroup", name: "navigate" });
+      s.emitted({
+        _tag: "MenuEvent",
+        event: { _tag: "PressedGroup", name: "navigate" },
+      });
+      s.childEmit(MenuView, "menu:5", { _tag: "Copied" });
+      s.emitted({ _tag: "MenuEvent", event: { _tag: "Copied" } });
+    },
+  );
+  scene(
+    baseProps({
+      stage: {
+        openingKey: "6",
+        route: "threads",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "threads",
+          props: {
+            drafts: [],
+            open: [],
+            openCount: 0,
+            resolved: [],
+            hasResolved: false,
+            resolvedCount: 0,
+            resolvedOpen: false,
+            searched: false,
+            phase: "ready",
+            callbacks: null,
+          },
+        },
+      },
+    }),
+    (s) => {
+      s.expectMount(PresentView({ room: null, declareView: null, draw: null }));
+      s.childEmit(ThreadsList, "threads:6", { _tag: "PressedThread", key: "t-1" });
+      s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
+      s.childEmit(ThreadsList, "threads:6", { _tag: "ToggledGroup", key: "resolved" });
+      s.emitted({
+        _tag: "ThreadsEvent",
+        event: { _tag: "ToggledGroup", key: "resolved" },
+      });
+    },
+  );
+  // Mounted root renders PagesList and NewsNotice inline.
+  const host = document.createElement("div");
+  const root = mountChrome(FloatingPanelView, host);
+  try {
+    await root.draw(
+      baseProps({
+        resolved: true,
+        joinedNotice: {
+          text: "1 new",
+          label: "1 new thread",
+          open: Equal.byReferenceUnsafe(() => null),
+        },
+        stage: {
+          openingKey: "4",
+          route: "leaves",
+          threadId: null,
+          rises: false,
+          room: null,
+          body: {
+            kind: "leaves",
+            props: {
+              rows: [
+                {
+                  key: "self",
+                  self: true,
+                  href: null,
+                  title: "Current page",
+                  tone: "listening",
+                  parts: [{ text: "Ready", voice: "leaf" }],
+                  account: "Current page",
+                  rest: "",
+                },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
+    assert.equal(
+      host.querySelector(".lf-fp-joined .lf-thread-news")?.textContent,
+      "1 new",
+    );
+    assert.equal(
+      host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
+      "Current page",
+    );
   } finally {
     root.close();
   }

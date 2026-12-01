@@ -199,17 +199,18 @@
  * leave the field behind the box widening around it. Rejected: revealing everything a
  * change moves by the surface's clip, which hides each part that moved until the clip
  * reaches it. */
-import { html, keyed as keyedBy, nothing, ref, render, repeat } from "/vendor/lit.js";
-import { Component, Effect, Equal, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { html, keyed as keyedBy, nothing, render, repeat } from "/vendor/lit.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import { reveal } from "../dom/widget-elements.js";
 import { mountChrome } from "../readings/effect-root.js";
 import { FloatingPanelView } from "./panel-view.js";
+import { statusNodes } from "./panel-helpers.js";
 import { el } from "../lib/elements.js";
 import { offeredAction } from "../lib/controls.js";
-import { actionTemplate, iconTemplate } from "../lib/icons.js";
+import { iconTemplate } from "../lib/icons.js";
 import { actionName } from "../lib/icon-paths.js";
-import { canCopy, copyControl } from "../transport/copy-control.js";
+import { canCopy } from "../transport/copy-control.js";
 import { atLayoutPrecision, keeps, keepsHidden } from "../lib/keeps.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
@@ -223,20 +224,10 @@ import {
   spell,
   titleOf as rowTitle,
 } from "../dom/keyboard/bindings.js";
-import {
-  keySequenceModel,
-  keySequenceTemplate,
-  neutralSteps,
-} from "../dom/keyboard/key-sequence.js";
 import { pageControls } from "../base/page-controls.js";
 import { findCommands } from "./page-keys/command-reference.js";
 import { readPlace } from "../records/history.js";
-import {
-  NO_OPEN_THREADS,
-  THREADS_OFFLINE,
-  readThreads,
-  threadNamed,
-} from "../records/thread/state.js";
+import { readThreads, threadNamed } from "../records/thread/state.js";
 import {
   isNews,
   lastChange,
@@ -383,7 +374,7 @@ import { afterScript, afterSettling, holdRendering } from "../base/rendering.js"
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { boxMotion } from "../dom/box-motion.js";
 import { landedBox, scrollIntoView } from "../readings/landing-scroll.js";
-import { gesturedOn, newsCount, newsNotice } from "../records/thread/held-news.js";
+import { gesturedOn, newsCount } from "../records/thread/held-news.js";
 import { keepFoot, moveScrollerBy, scrollToEnd } from "../dom/scrolling.js";
 import {
   readingIn,
@@ -600,7 +591,6 @@ const ageLine = (word, ts) => [word, ` ${clockTime(ts)}`];
  * keys?: readonly import("../dom/keyboard/bindings.js").Command[],
  * claims?: (binding: string) => boolean}} PanelView */
 /** @typedef {{[K in PanelRoute["view"]]: PanelView<RouteFor<K>>}} PanelViews */
-/** @typedef {{key: string, draw: (gone: boolean) => unknown}} MenuSeat */
 
 /** @typedef {FloatingPanel} FloatingPanelElement For its generated tag. */
 class FloatingPanel extends HTMLElement {}
@@ -848,6 +838,12 @@ export function createFloatingPanel({
       case "VersionsEvent":
         heardVersions(event.event);
         return;
+      case "MenuEvent":
+        heardMenu(event.event);
+        return;
+      case "ThreadsEvent":
+        heardThreads(event.event);
+        return;
     }
   }
   // One Effect UI root (`FloatingPanelView`) owns the panel's shell, views and editor
@@ -938,8 +934,11 @@ export function createFloatingPanel({
       initial,
       initialWords: CONNECTING.summaryParts,
       pageFieldName: PAGE_FIELD_NAME,
+      resolved:
+        !initial &&
+        Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)),
       head: top ? headProps(top, closeAtFoot, search) : null,
-      joinedNotice: initial ? null : joinedNoticeNode(),
+      joinedNotice: initial ? null : joinedNoticeProps(),
       stage: initial || !top ? null : stageProps(top),
       controls: top && closeAtFoot ? controlsProps(top, search) : null,
       expanded,
@@ -1066,89 +1065,15 @@ export function createFloatingPanel({
   const responseSeat = shell("response");
 
   const status = () => statusReading() ?? CONNECTING;
-  // Words drawn in their speakers' faces (base/voice.js), where the agent's sentence alone
-  // carries response identity. Its renderer ref registers and retires that exact node
-  // with the shared exposure owner. This Lit form stands only while the panel's own Lit
-  // menu draws the status; the field's placeholder and the leaf's preview take the
-  // Effect UI form below (`statusNodes`).
-  /** @param {import("../state/activity-words.js").Words} words */
-  const statusParts = (words) =>
-    [words].flat().map((part) => {
-      if (typeof part === "string" || !part.source) return voiced(part);
-      const source = part.source;
-      /** @type {(() => void) | null} */
-      let stop = null;
-      return html`<span
-        class="lf-fp-status-feedback"
-        data-lf-voice=${part.voice}
-        ${ref((node) => {
-          stop?.();
-          stop = node
-            ? observeFeedback(node, {
-                input_id: source.item,
-                reply_id: source.event_id,
-                reply_kind: "work",
-                presentation_kind: "status_words",
-                surface: "panel",
-              })
-            : null;
-        })}
-        >${part.text}</span
-      >`;
-    });
-  // The same words as an Effect UI view draws them, as the leaf's preview and the
-  // field's placeholder do, the agent's sentence on a node whose exposure reports as the
-  // panel's own does.
+  // Exposure observer for agent status sentences (`panel-helpers.ts`, `ObserveFeedback`),
+  // shared by the menu's state block, the field's placeholder and the leaf's preview.
+  /** @type {import("./panel-helpers.js").ObserveFeedbackFn} */
+  const observeStatusFeedback = Equal.byReferenceUnsafe((node, feedback) =>
+    observeFeedback(node, feedback),
+  );
   /** @param {import("/vendor/effect-ui.js").Html.H<never>} h
    * @param {import("../state/activity-words.js").Words} words */
-  const statusNodes = (h, words) =>
-    [words].flat().flatMap((part) =>
-      typeof part === "string" || !part.source
-        ? voicedNodes(h, part)
-        : [
-            h.span
-              .class("lf-fp-status-feedback")
-              .attr("data-lf-voice", part.voice)
-              .onMount(
-                ObserveFeedback({
-                  feedback: {
-                    input_id: part.source.item,
-                    reply_id: part.source.event_id,
-                    reply_kind: "work",
-                    presentation_kind: "status_words",
-                    surface: "panel",
-                  },
-                }),
-              )
-              .children(part.text),
-          ],
-    );
-  // Each node of the agent's sentence is observed while a view draws it, and let go as
-  // it stops.
-  const ObserveFeedback = Mount.make(
-    "FloatingPanel.observeFeedback",
-    {
-      args: {
-        feedback: Schema.Struct({
-          input_id: Schema.String,
-          reply_id: Schema.String,
-          reply_kind: Schema.String,
-          presentation_kind: Schema.String,
-          surface: Schema.String,
-        }),
-      },
-    },
-    (/** @type {Element} */ node, _args, changes) => {
-      /** @type {(() => void) | null} */
-      let stop = null;
-      return Stream.runForEach(changes, ({ feedback }) =>
-        Effect.sync(() => {
-          stop?.();
-          stop = observeFeedback(node, feedback);
-        }),
-      ).pipe(Effect.ensuring(Effect.sync(() => stop?.())), Effect.as(Component.noop));
-    },
-  );
+  const panelStatusNodes = (h, words) => statusNodes(h, words, observeStatusFeedback);
   // The trail of views open above the row, innermost last; empty at rest. It is a
   // signal, since the panel's keys read it and follow the signals they read
   // (dom/keyboard/scopes.js): a press that opens Threads gives the panel its `/` with no
@@ -1460,7 +1385,7 @@ export function createFloatingPanel({
     /** @type {(string | import("@effect/ui").View.Content<never>)[]} */
     const nodes = [];
     for (const part of held)
-      if (typeof part === "string") nodes.push(...statusNodes(h, leafSays(part)));
+      if (typeof part === "string") nodes.push(...panelStatusNodes(h, leafSays(part)));
       else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
     return nodes;
   };
@@ -1470,9 +1395,9 @@ export function createFloatingPanel({
       ? h.span
           .key("standing")
           .class("lf-fp-standing")
-          .children(...statusNodes(h, standing))
+          .children(...panelStatusNodes(h, standing))
       : null,
-    ...statusNodes(h, rest),
+    ...panelStatusNodes(h, rest),
   ];
   // What the focused field says: the word it says at rest, as every comment box does
   // with the caret in, which the user chose over naming where the
@@ -1763,19 +1688,6 @@ export function createFloatingPanel({
   // sight without opening Threads.
   const keptDrafts = () => draftsReading().length;
   const openCount = () => (inventoried() ? threadCounts(threads()).open : null);
-  // Ordinary open state is implicit, and news is the row's mark (`data-lf-unread`),
-  // which says New to assistive tech alone. Only an open thread is news (`isNews`), as
-  // the leaf's dot counts it: the user chose that a resolved
-  // thread's unread reply says nothing new. Rows name attention, and a resolved thread
-  // says so with how long ago, as a Done line says its outcome and age. A reply the user
-  // is writing stands under Drafts (`draftsListing`).
-  /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
-  const threadStatus = (thread) => {
-    const word = thread.resolved
-      ? RESOLVED
-      : threadAttention(thread, agentName())?.word;
-    return html`${word ? voiced(word) : nothing}${thread.resolved?.ts ? html` ${panelAge(thread.resolved.ts)}` : nothing}`;
-  };
   const rows = () => pageControls();
 
   // ---------- the views ----------
@@ -1857,7 +1769,6 @@ export function createFloatingPanel({
       title: () => "Menu",
       quiet: () => true,
       launcher: true,
-      draw: () => menuView(),
       rows: ".lf-fp-item:not(:disabled)",
       keys: [
         {
@@ -1871,7 +1782,6 @@ export function createFloatingPanel({
     threads: {
       title: () => "Threads",
       quiet: () => true,
-      draw: () => threadsView(),
       rows: ".lf-fp-draft, .lf-fp-thread, .lf-fp-settled",
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
@@ -1902,7 +1812,6 @@ export function createFloatingPanel({
     },
     leaves: {
       title: () => "All pages",
-      draw: () => pagesView(),
       rows: ".lf-fp-page[href]",
       row: { view: "leaves" },
     },
@@ -1957,7 +1866,6 @@ export function createFloatingPanel({
       key: (route) => `group:${route.group.name}`,
       title: (route) => route.group.label,
       launcher: true,
-      draw: (route) => groupList(route.group.name),
       rows: ".lf-fp-item:not(:disabled)",
       over: ["menu"],
     },
@@ -2007,7 +1915,7 @@ export function createFloatingPanel({
    *   onPageSeat: boolean,
    *   openItem: string | null,
    *   seatHeights: Map<string, number>,
-   *   menuSeats: { key: string, draw: (gone: boolean) => unknown }[] | null,
+   *   menuSeats: import("./menu-view.js").MenuRowItem[] | null,
    *   menuLines: { summary: number, explain: number } | null,
    * }} Opening
    */
@@ -2037,11 +1945,17 @@ export function createFloatingPanel({
     if (route.view === "errors") body = { kind: "errors", props: errorsProps(route) };
     else if (route.view === "versions")
       body = { kind: "versions", props: versionsProps() };
+    else if (route.view === "leaves") body = { kind: "leaves", props: pagesProps() };
+    else if (route.view === "menu") body = { kind: "menu", props: menuProps() };
+    else if (route.view === "group")
+      body = { kind: "menu", props: groupProps(route.group.name) };
+    else if (route.view === "threads")
+      body = { kind: "threads", props: threadsProps() };
     else if (route.view === "thread")
       body = { kind: "thread", threadKey: thread?.key ?? route.thread };
     else {
       // Evaluate the Lit template synchronously inside the signal effect so every signal
-      // the unported view reads stays tracked; RenderLit writes it into `.lf-fp-view`.
+      // the unported view reads stays tracked; PresentView writes it into `.lf-fp-view`.
       const template = viewOf(route).draw?.(route) ?? nothing;
       body = {
         kind: "lit",
@@ -2302,8 +2216,8 @@ export function createFloatingPanel({
   // leaving focus on nothing as the view goes. One standing anywhere else stays there.
   function putAway() {
     const inside = currentLocationIn(opened);
-    close();
     if (inside) letGo();
+    close();
   }
   function close({ handedOn = false } = {}) {
     const before = trail.value.at(-1);
@@ -2856,212 +2770,124 @@ export function createFloatingPanel({
   }
 
   // ---------- the leaf's menu ----------
-  // A row that opens a list of its own ends in a chevron, past its value, so the user
-  // knows before pressing that it leads further rather than acting.
-  /** @param {unknown} label @param {unknown} end @param {(event: MouseEvent) => unknown} press
-   * @param {{urgent?: boolean, disabled?: boolean, role?: string | null, row?: string | null,
-   * key?: string | null, command?: string | null, opens?: boolean, title?: string | null}}
-   * [options] */
-  const menuItem = (
-    label,
-    end,
-    press,
-    {
-      urgent = false,
-      disabled = false,
-      row = null,
-      key = null,
-      command = null,
-      opens = false,
-      title = null,
-    } = {},
-  ) =>
-    html`<button
-      type="button"
-      data-lf-row=${row ?? nothing}
-      data-lf-key=${key ?? nothing}
-      data-lf-command=${command ?? nothing}
-      .lfPreview=${() => (title ? { detail: [title] } : null)}
-      ${offeredAction("row", "lf-fp-item")}
-      ?disabled=${disabled}
-      ?data-lf-urgent=${urgent}
-      ?data-lf-opens=${opens}
-      @click=${press}
-    >
-      <span class="lf-fp-label lf-row-main">${label}</span
-      ><span class="lf-fp-end lf-row-end"
-        >${end}${opens ? iconTemplate("next", "lf-fp-chevron") : nothing}</span
-      >
-    </button>`;
-  // The row that opens the Errors list, which the menu and its search both offer. It
-  // wears the leaf's error dot beside its name while an error waits unseen in the list
-  // (`errorsWaiting`), so a press on the dotted leaf finds the dotted row.
-  /** @param {readonly import("../transport/errors.js").RaisedError[]} errors @param {boolean} [gone] */
-  const errorsRow = (errors, gone = false) =>
-    menuItem(
-      html`Errors<span
-          class="lf-fp-error-dot"
-          aria-hidden="true"
-          ?data-lf-shown=${errorsWaiting(fieldReading(null, fieldInput()))}
-        ></span>`,
-      html`<span class="lf-fp-value">${errors.length}</span>`,
-      () => {
-        open({ view: "errors", errors });
-        seeErrors();
-      },
-      { opens: true, disabled: gone, row: "errors" },
-    );
-  // A row's end says its value in words, then its shortcut where a keyboard is there to
-  // press it, each press a key as the command reference draws it, so the two never read
-  // as one run of text. A row that names no shortcut of its own shows the keys of the
-  // command it runs.
-  /** @param {ReturnType<typeof pageControls>[number]} entry */
-  const rowEnd = (entry) => {
-    const shortcut =
+  // A page control as a MenuView row (`panel/menu-view.ts`): a copy shortcut becomes a
+  // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
+  // and whether pressing it opens a view over the menu.
+  /** @param {ReturnType<typeof pageControls>[number]} entry
+   * @returns {import("./menu-view.js").MenuRowItem} */
+  function menuControlRow(entry) {
+    if (entry.copies)
+      return {
+        kind: "copy",
+        key: entry.key,
+        row: entry.key,
+        label: entry.label,
+        copies: entry.copies,
+        disabled: entry.disabled,
+        title: entry.title || entry.value || null,
+      };
+    const route = OWN_VIEWS.find((candidate) => candidate.view === entry.key) ?? null;
+    const steps =
       entry.shortcut.length || !entry.command
         ? entry.shortcut
         : commandSteps(entry.command);
-    return html`${
-      entry.value ? html`<span class="lf-fp-value">${entry.value}</span>` : nothing
-    }${
-      shortcut.length && advertisesKeys()
-        ? keySequenceTemplate(keySequenceModel(neutralSteps(shortcut)))
-        : nothing
-    }`;
-  };
-  // Copy shortcuts close on success; a refusal opens About's selectable text.
-  /** @type {Map<string, ReturnType<typeof copyControl>>} */
-  const copyItems = new Map();
-  /** @param {ReturnType<typeof pageControls>[number]} entry */
-  function copyItem(entry) {
-    let copy = copyItems.get(entry.key);
-    if (!copy) {
-      // The trigger is the row this renders into the control below.
-      copy = copyControl("lf-fp-copy-item", {
-        success: `${capitalized(entry.label)} copied`,
-        error: `${capitalized(entry.label)} not copied · select it to copy`,
-        trigger: true,
-      });
-      copy.addEventListener("wa-copy", () => putAwayThen(() => {}));
-      copy.addEventListener("wa-error", () => {
-        copyRefused = true;
-        putAwayThen(() => {
-          const inspection = rows().find((row) => row.key === "inspection");
-          if (!inspection?.press)
-            throw new Error("Copy recovery requires page inspection");
-          inspection.press(null);
-        });
-      });
-      copyItems.set(entry.key, copy);
-    }
-    copy.value = entry.copies;
-    copy.disabled = entry.disabled;
-    render(
-      menuItem(
-        `Copy ${entry.label}`,
-        actionTemplate("copy", "lf-fp-copy-icon"),
-        () => {},
-        {
-          disabled: entry.disabled,
-          row: entry.key,
-          title: entry.title || entry.value || null,
-        },
-      ),
-      copy,
-    );
-    return copy;
+    return {
+      kind: "control",
+      key: entry.key,
+      row: entry.key,
+      label: entry.label,
+      value: entry.value ?? "",
+      shortcut: steps.length && advertisesKeys() ? [...steps] : [],
+      command: entry.command,
+      urgent: Boolean(entry.urgent),
+      disabled: entry.disabled,
+      opens: Boolean(route && viewOf(route).over?.includes("menu")),
+    };
   }
-  // A row leading to a list of the panel's own opens that list over the menu, whose way
-  // back returns there; any other row runs its command.
-  /** @param {ReturnType<typeof pageControls>[number]} entry */
-  function rowFor(entry) {
-    if (entry.copies) return copyItem(entry);
-    const route = OWN_VIEWS.find((route) => route.view === entry.key) ?? null;
-    return menuItem(
-      entry.label,
-      rowEnd(entry),
-      () => {
-        if (route) open(route);
-        else putAwayThen(() => entry.press?.(heldCurrentLocation));
-      },
-      {
-        urgent: Boolean(entry.urgent),
-        disabled: entry.disabled,
-        row: entry.key,
-        command: entry.command,
-        opens: Boolean(route && viewOf(route).over?.includes("menu")),
-      },
-    );
+  // A seated row whose item left offer while the menu stayed open stays disabled in its
+  // seat (`opening.menuSeats`).
+  /** @param {import("./menu-view.js").MenuRowItem} row
+   * @returns {import("./menu-view.js").MenuRowItem} */
+  function disableMenuRow(row) {
+    if (row.kind === "errors") return { ...row, unseen: false, disabled: true };
+    if (row.kind === "group" || row.kind === "copy" || row.kind === "control")
+      return { ...row, disabled: true };
+    return row;
   }
-  // The menu: the On view's first tab, the state over its rows, or what its search
-  // finds while the field holds words.
-  const menuView = () =>
-    html`<div class="lf-fp-menu">${query.trim() ? menuFound() : rootTemplate()}</div>`;
-  // The menu narrowed to the words its search holds: the lists whose names hold them,
-  // then every row it reaches, the rows its lists hold included, then the threads and
-  // versions whose names hold the words, and last the command reference opened on them,
-  // which searches every command. The reference owns that catalog, so the menu lists
-  // only what it already reaches.
-  function menuFound() {
+  // The menu: the On view's first tab, either its state over seated rows or what its
+  // search finds while the field holds words (`panel/menu-view.ts`).
+  /** @returns {import("./menu-view.js").MenuViewProps} */
+  function menuProps() {
     const words = query.trim();
-    /** @param {unknown} text */
-    const holds = (text) =>
-      String(text ?? "")
-        .toLocaleLowerCase()
-        .includes(words.toLocaleLowerCase());
-    const reached = rows().filter(
-      (entry) =>
-        !entry.exit &&
-        (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
-        (groupOf(entry) === "page" ||
-          GROUPS.some((group) => group.name === groupOf(entry))) &&
-        holds(entry.copies ? `Copy ${entry.label}` : entry.label),
-    );
-    const lists = GROUPS.filter(
-      (group) =>
-        holds(group.label) &&
-        rows().some((entry) => groupOf(entry) === group.name && listed(entry)),
-    );
-    const errors = holds("Errors") ? errorsReading() : [];
-    const named = threads().filter((thread) => holds(threadName(thread)));
-    const versions = versionsReading().rows.filter((entry) =>
-      holds(`${entry.name} ${entry.note ?? ""}`),
-    );
-    /** @param {unknown} word */
-    const kind = (word) => html`<span class="lf-fp-value">${word}</span>`;
-    return html`${errors.length ? errorsRow(errors) : nothing}${lists.map((group) =>
-        menuItem(group.label, nothing, () => open({ view: "group", group }), {
-          opens: true,
-          row: `group:${group.name}`,
-        }),
-      )}${reached.map(rowFor)}${named.map((thread) =>
-        menuItem(threadName(thread), kind("Thread"), () => openRow(thread.key), {
-          row: `thread:${thread.key}`,
-        }),
-      )}${versions.map((entry) =>
-        menuItem(
-          html`${entry.name}${
-            entry.note ? html`<span class="lf-fp-note">${entry.note}</span>` : nothing
-          }`,
-          kind("Version"),
-          () => showVersion(entry),
-          { title: entry.note },
-        ),
-      )}${
-        errors.length ||
-        reached.length ||
-        lists.length ||
-        named.length ||
-        versions.length
-          ? nothing
-          : html`<p class="lf-rows-empty">No row, thread or version matches.</p>`
-      }
-      <hr class="lf-fp-rule" />
-      ${menuItem(`Search commands for “${words}”`, nothing, () =>
-        putAwayThen(() => findCommands(words, leaf)),
-      )}`;
-  }
-  function rootTemplate() {
+    if (words) {
+      /** @param {unknown} text */
+      const holds = (text) =>
+        String(text ?? "")
+          .toLocaleLowerCase()
+          .includes(words.toLocaleLowerCase());
+      const reached = rows().filter(
+        (entry) =>
+          !entry.exit &&
+          (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
+          (groupOf(entry) === "page" ||
+            GROUPS.some((group) => group.name === groupOf(entry))) &&
+          holds(entry.copies ? `Copy ${entry.label}` : entry.label),
+      );
+      const lists = GROUPS.filter(
+        (group) =>
+          holds(group.label) &&
+          rows().some((entry) => groupOf(entry) === group.name && listed(entry)),
+      );
+      const errors = holds("Errors") ? errorsReading() : [];
+      const named = threads().filter((thread) => holds(threadName(thread)));
+      const versions = versionsReading().rows.filter((entry) =>
+        holds(`${entry.name} ${entry.note ?? ""}`),
+      );
+      /** @type {import("./menu-view.js").MenuRowItem[]} */
+      const found = [
+        ...(errors.length
+          ? [
+              /** @type {const} */ ({
+                kind: "errors",
+                key: "errors",
+                count: errors.length,
+                unseen: errorsWaiting(fieldReading(null, fieldInput())),
+                disabled: false,
+              }),
+            ]
+          : []),
+        ...lists.map((group) => ({
+          kind: /** @type {const} */ ("group"),
+          key: `group:${group.name}`,
+          name: group.name,
+          label: group.label,
+          value: "",
+          disabled: false,
+        })),
+        ...reached.map(menuControlRow),
+        ...named.map((thread) => ({
+          kind: /** @type {const} */ ("thread"),
+          key: `thread:${thread.key}`,
+          threadKey: thread.key,
+          name: threadName(thread),
+        })),
+        ...versions.map((entry) => ({
+          kind: /** @type {const} */ ("version"),
+          key: versionKey(entry),
+          version: entry.version,
+          current: entry.current,
+          active: entry.active,
+          name: entry.name,
+          note: entry.note,
+        })),
+      ];
+      return {
+        status: null,
+        rows: found,
+        searchQuery: words,
+        observeFeedback: observeStatusFeedback,
+      };
+    }
     const all = rows();
     // The panel's own views lead, in the order the user reaches for them; the rest of
     // the page's rows follow in their rank's order.
@@ -3079,68 +2905,46 @@ export function createFloatingPanel({
     const groups = GROUPS.filter((group) =>
       all.some((entry) => groupOf(entry) === group.name && listed(entry)),
     );
-    // The state is said once: its one line, and under that only what the status adds to
-    // the line (`statusModel`, `adds`), since the menu is reached by pointer, key and
-    // finger alike. Each line names the state itself ("Codex away"), so no word for the
-    // tone stands over it, and the line takes the ink the row's status does, its tone's
-    // only where it asks the user to act (floating-panel.css, `.lf-fp-summary`).
     const { summaryParts, adds, addsParts } = status();
-    const explains = adds ? statusParts(addsParts) : "";
-    const held = opening.menuLines;
-    /** @param {"summary" | "explain"} name @param {unknown} text */
-    const part = (name, text) =>
-      (held ? held[name] : text)
-        ? html`<span
-            class="lf-fp-${name}"
-            style=${held ? `--lines: ${held[name]}` : nothing}
-            >${text}</span
-          >`
-        : nothing;
-    /** @param {ReturnType<typeof pageControls>[number]} entry @returns {MenuSeat} */
-    const seat = (entry) => ({
-      key: entry.key,
-      draw: (gone) => rowFor(gone ? { ...entry, disabled: true } : entry),
-    });
     const errors = errorsReading();
-    /** @type {MenuSeat[]} */
+    /** @type {import("./menu-view.js").MenuRowItem[]} */
     const offered = [
       ...(errors.length
         ? [
-            {
+            /** @type {const} */ ({
+              kind: "errors",
               key: "errors",
-              draw: (/** @type {boolean} */ gone) => errorsRow(errors, gone),
-            },
+              count: errors.length,
+              unseen: errorsWaiting(fieldReading(null, fieldInput())),
+              disabled: false,
+            }),
           ]
         : []),
-      ...page.map(seat),
+      ...page.map(menuControlRow),
       ...groups.map((group) => ({
+        kind: /** @type {const} */ ("group"),
         key: `group:${group.name}`,
-        draw: (/** @type {boolean} */ gone) =>
-          menuItem(
-            group.label,
-            groupValue(group.name)
-              ? html`<span class="lf-fp-value">${groupValue(group.name)}</span>`
-              : nothing,
-            () => open({ view: "group", group }),
-            { opens: true, disabled: gone, row: `group:${group.name}` },
-          ),
+        name: group.name,
+        label: group.label,
+        value: groupValue(group.name),
+        disabled: false,
       })),
-      { key: "", draw: () => html`<hr class="lf-fp-rule" />` },
-      ...(keyboard ? [seat(keyboard)] : []),
-      ...(fold ? [seat(fold)] : []),
+      { kind: "rule", key: "rule" },
+      ...(keyboard ? [menuControlRow(keyboard)] : []),
+      ...(fold ? [menuControlRow(fold)] : []),
     ];
     const now = new Map(offered.map((row) => [row.key, row]));
     const seats = (opening.menuSeats ??= offered);
-    // Keyed by row, so a row the menu gains or loses moves the others rather than
-    // redrawing each in its neighbour's place, the copy shortcut's element included.
-    return html`<div class="lf-fp-state" ?data-lf-held-lines=${held !== null}>
-        ${part("summary", statusParts(summaryParts))}${part("explain", explains)}
-      </div>
-      ${keyedRows(
-        seats,
-        ({ key }) => key,
-        ({ key, draw }) => now.get(key)?.draw(false) ?? draw(true),
-      )}`;
+    return {
+      status: {
+        summary: summaryParts,
+        explain: adds ? addsParts : [],
+        heldLines: opening.menuLines,
+      },
+      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
+      searchQuery: null,
+      observeFeedback: observeStatusFeedback,
+    };
   }
   /** @param {string} group */
   const groupValue = (group) =>
@@ -3150,12 +2954,61 @@ export function createFloatingPanel({
         ? "Hidden"
         : ""
       : "";
-
-  /** @param {string} group */
-  function groupList(group) {
-    return rows()
-      .filter((entry) => groupOf(entry) === group && listed(entry))
-      .map(rowFor);
+  /** @param {string} group @returns {import("./menu-view.js").MenuViewProps} */
+  function groupProps(group) {
+    return {
+      status: null,
+      rows: rows()
+        .filter((entry) => groupOf(entry) === group && listed(entry))
+        .map(menuControlRow),
+      searchQuery: null,
+      observeFeedback: observeStatusFeedback,
+    };
+  }
+  /** @param {import("./menu-view.js").MenuViewEvents} event */
+  function heardMenu(event) {
+    switch (event._tag) {
+      case "PressedErrors":
+        open({ view: "errors", errors: errorsReading() });
+        seeErrors();
+        return;
+      case "PressedGroup": {
+        const group = GROUPS.find((candidate) => candidate.name === event.name);
+        if (group) open({ view: "group", group });
+        return;
+      }
+      case "PressedControl": {
+        const route =
+          OWN_VIEWS.find((candidate) => candidate.view === event.key) ?? null;
+        if (route) open(route);
+        else {
+          const entry = rows().find((candidate) => candidate.key === event.key);
+          if (entry) putAwayThen(() => entry.press?.(heldCurrentLocation));
+        }
+        return;
+      }
+      case "Copied":
+        putAwayThen(() => {});
+        return;
+      case "CopyRefused":
+        copyRefused = true;
+        putAwayThen(() => {
+          const inspection = rows().find((row) => row.key === "inspection");
+          if (!inspection?.press)
+            throw new Error("Copy recovery requires page inspection");
+          inspection.press(null);
+        });
+        return;
+      case "PressedThread":
+        openRow(event.key);
+        return;
+      case "PressedVersion":
+        showVersion(event);
+        return;
+      case "PressedFindCommands":
+        putAwayThen(() => findCommands(event.query, leaf));
+        return;
+    }
   }
   // A version the user chose, by its row, its number or the menu's search, shows once
   // the panel is put away.
@@ -3276,7 +3129,7 @@ export function createFloatingPanel({
   // moves what the reader reads only in the thread they are in"). So the standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a
-  // thread's held news uses (records/thread/held-news.js, `newsNotice`) until the user
+  // thread's held news uses (records/thread/held-news.js, `NewsNotice`) until the user
   // presses it, which lets the list settle and lands on the first row it names. The
   // notice stands over the list, in the view's head, which grows the panel upward by
   // its line so no row moves, as a feed says "2 new posts" over its top. The user chose
@@ -3351,7 +3204,6 @@ export function createFloatingPanel({
       fact("found", "new match", "new matches"),
     ].filter((said) => said !== null);
   }
-  const joinedNotice = newsNotice();
   // The notice's press: the list settles, and the first row it named, in the list's
   // order, comes into sight with the walk standing on it, and focus too where the
   // notice, the view or a row of its list held it, since the arrows walk from focus
@@ -3364,7 +3216,7 @@ export function createFloatingPanel({
       ...drafts.map(({ key }) => key),
       ...joined.map(({ thread }) => thread.key),
     ]);
-    const carried = focused() === joinedNotice.node || inList();
+    const carried = Boolean(focused()?.closest(".lf-fp-joined")) || inList();
     // Where only resolved threads joined, the row it lands on stands under Resolved,
     // which unfolds to show it (`settledHeading`).
     if (
@@ -3394,8 +3246,10 @@ export function createFloatingPanel({
     });
     return null;
   }
-  // The notice node while the list holds a row, else null.
-  function joinedNoticeNode() {
+  const openJoined = Equal.byReferenceUnsafe(showJoined);
+  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
+  /** @returns {import("./panel-view.js").JoinedNoticeProps | null} */
+  function joinedNoticeProps() {
     if (!showing({ view: "threads" })) return null;
     const { joined } = threadsListing();
     const drafts = draftsListing().joined.length;
@@ -3404,12 +3258,11 @@ export function createFloatingPanel({
       ...joinedFacts(joined),
     ];
     if (!facts.length) return null;
-    joinedNotice.set({
+    return {
       text: newsCount(joined.length + drafts),
       label: facts.join(" · "),
-      open: showJoined,
-    });
-    return joinedNotice.node;
+      open: openJoined,
+    };
   }
   // What left a list stands folded under one heading, its name and count, which the
   // user unfolds, so a page whose conversations have all settled takes one row rather
@@ -3499,124 +3352,100 @@ export function createFloatingPanel({
       joined: drawn ? listed.filter(({ key }) => !drawn.has(key)) : [],
     };
   }
-  /** @param {ReturnType<typeof draftsListing>["rows"][number]} draft */
-  const draftRow = (draft) =>
-    html`<button
-      type="button"
-      ${offeredAction("row", "lf-fp-draft")}
-      data-lf-key=${draft.key}
-      data-lf-draft=${draft.context}
-      .lfPreview=${() =>
-        draftPreview([draft.listed], excerptWords(draft.about, PREVIEWED_LINE))}
-      @click=${() =>
-        putAwayThen(() => {
-          leavePageModes();
-          void resumeDraft(draft.context);
-        })}
-    >
-      <span class="lf-row-lead"></span>
-      <span class="lf-fp-label lf-row-main"
-        >${draft.said}
-        <span class="lf-fp-note"
-          >${draft.gone ? voiced(leafSays(draft.about)) : draft.about}</span
-        ></span
-      >
-      <span class="lf-row-end">${draft.kind}</span>
-    </button>`;
-  function threadsView() {
-    const { rows, searched } = threadsListing();
-    const drafts = draftsListing().rows;
-    const listed = rows
-      .filter(({ section }) => section !== "resolved")
-      .map(({ thread }) => thread);
-    const resolved = rows
-      .filter(({ section }) => section === "resolved")
-      .map(({ thread }) => thread);
-    // A row previews its thread as the thread's margin entry and mark do
-    // (`threadPreview`), leaving out to the keyboard the word its status already says,
-    // and a resolved one says when it was resolved (`ageLine`).
-    /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
-    const row = (thread) => {
+  /** @type {import("./threads-list.js").ThreadsListCallbacks} */
+  const threadsCallbacks = Equal.byReferenceUnsafe({
+    previewDraft: (/** @type {string} */ context, /** @type {string} */ about) => {
+      const draft = draftsReading().find((entry) => entry.context === context);
+      return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
+    },
+    previewThread: (
+      /** @type {string} */ key,
+      /** @type {import("../base/preview-declaration.js").Route} */ route,
+    ) => {
+      const thread = threadByKey(key);
+      if (!thread) return null;
       const attention = threadAttention(thread, agentName());
       const resolved = thread.resolved?.ts;
-      return html`<button
-        type="button"
-        ${offeredAction("row", "lf-fp-thread")}
-        data-lf-key=${thread.key}
-        ?data-lf-unread=${isNews(thread)}
-        ?data-lf-resolved=${thread.resolved}
-        data-lf-turn=${attention?.turn === "user" ? "user" : nothing}
-        .lfPreview=${(
-          /** @type {import("../base/preview-declaration.js").Route} */ route,
-        ) => {
-          const read = threadPreview(
-            [thread],
-            route === "focus" && attention ? wordsText(attention.word) : null,
-          );
-          return read && resolved
-            ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
-            : read;
-        }}
-        @click=${() => openRow(thread.key)}
-      >
-        <span class="lf-row-lead"
-          ><span class="lf-fp-news-mark lf-unread-dot"
-            >${isNews(thread) ? html`<span class="lf-quiet">New</span>` : nothing}</span
-          ></span
-        >
-        <span class="lf-fp-label lf-row-main">${threadHeading(thread)}</span>
-        <span class="lf-row-end">${threadStatus(thread)}</span>
-      </button>`;
+      const read = threadPreview(
+        [thread],
+        route === "focus" && attention ? wordsText(attention.word) : null,
+      );
+      return read && resolved
+        ? { ...read, detail: [...(read.detail ?? []), ageLine(RESOLVED, resolved)] }
+        : read;
+    },
+  });
+  /** @returns {import("./threads-list.js").ThreadsListProps} */
+  function threadsProps() {
+    const { rows, searched } = threadsListing();
+    const drafts = draftsListing().rows.map((draft) => ({
+      key: draft.key,
+      context: draft.context,
+      said: draft.said,
+      about: draft.about,
+      gone: draft.gone,
+      kind: draft.kind,
+    }));
+    /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
+    const threadRow = (thread) => {
+      const attention = threadAttention(thread, agentName());
+      const word = thread.resolved ? RESOLVED : (attention?.word ?? null);
+      const resolvedTs = thread.resolved?.ts ?? null;
+      return {
+        key: thread.key,
+        heading: threadHeadingWords(thread),
+        unread: isNews(thread),
+        resolved: Boolean(thread.resolved),
+        userTurn: attention?.turn === "user",
+        status: word,
+        resolvedAge: resolvedTs
+          ? { datetime: resolvedTs, text: shortAgo(resolvedTs) }
+          : null,
+      };
     };
-    // Every thread stands in a group, as every item does in On's lists (`groupedItems`).
-    // The open ones keep their group's box as a search narrows them to its matches, so
-    // the rows stay under the box they stood in.
-    // A band counts the threads the page holds in that state now, as the tab does, so
-    // it says the same number while the list holds a row in its old section or a new
-    // thread behind the notice; a search counts its matches.
-    const groups = [
-      {
-        key: "open",
-        title: searched ? "Matches" : "Open",
-        items: listed,
-        count: searched ? listed.length : threadCounts(threads()).open,
-      },
-      {
-        key: "resolved",
-        title: "Resolved",
-        items: resolved,
-        count: threads().filter((thread) => thread.resolved).length,
-        folds: true,
-      },
-    ].filter((group) => group.items.length);
-    return html`<div class="lf-fp-list lf-rows">
-      ${bandedGroups(
-        drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-        (draft) => draft.context,
-        draftRow,
-      )}
-      ${
-        listed.length || (searched && drafts.length) || !inventoried()
-          ? nothing
-          : html`<p class="lf-rows-empty">
-              ${searched ? "Nothing matches." : `${NO_OPEN_THREADS}. Comment below to start one.`}
-            </p>`
-      }
-      ${bandedGroups(groups, (thread) => thread.key, row)}
-      ${
-        // This tab's sends are listed, but the saved threads are still to come, which
-        // the list says after the rows it has, so their arrival moves none of them.
-        inventoried()
-          ? nothing
-          : html`<p class="lf-rows-empty">
-              ${
-                readThreads().phase === "offline"
-                  ? `${THREADS_OFFLINE}.`
-                  : "Loading current threads…"
-              }
-            </p>`
-      }
-    </div>`;
+    const open = rows
+      .filter(({ section }) => section !== "resolved")
+      .map(({ thread }) => threadRow(thread));
+    const resolvedOpen = unfolded.has("resolved");
+    const resolvedRows = rows.filter(({ section }) => section === "resolved");
+    const resolved = resolvedOpen
+      ? resolvedRows.map(({ thread }) => threadRow(thread))
+      : [];
+    return {
+      drafts,
+      open,
+      openCount: searched ? open.length : threadCounts(threads()).open,
+      resolved,
+      hasResolved: resolvedRows.length > 0,
+      resolvedCount: threads().filter((thread) => thread.resolved).length,
+      resolvedOpen,
+      searched,
+      phase:
+        readThreads().phase === "ready"
+          ? "ready"
+          : readThreads().phase === "offline"
+            ? "offline"
+            : "loading",
+      callbacks: threadsCallbacks,
+    };
+  }
+  /** @param {import("./threads-list.js").ThreadsListEvents} event */
+  function heardThreads(event) {
+    if (event._tag === "PressedDraft") {
+      putAwayThen(() => {
+        leavePageModes();
+        void resumeDraft(event.context);
+      });
+      return;
+    }
+    if (event._tag === "PressedThread") {
+      openRow(event.key);
+      return;
+    }
+    if (unfolded.has(event.key)) unfolded.delete(event.key);
+    else unfolded.add(event.key);
+    refit();
+    paint();
   }
 
   // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
@@ -4918,51 +4747,11 @@ export function createFloatingPanel({
   }
 
   // ---------- All pages: the pages live on this machine ----------
-  // Each page served on this machine now, this one first (host/live-leaves.js, `leavesRows`):
-  // its leaf in its agent's tone, its title, and what its agent is doing, its whole
-  // account on hover, or at rest for a pointer that can't hover (floating-panel.css).
-  // A row is a link that opens its page in a tab of its own; this
-  // page's row says it is this page and goes nowhere, so the walk passes it by.
-  function pagesView() {
-    const rows = leavesRows(runtime.state);
-    if (!rows.length) return html`<p class="lf-rows-empty">No pages are live.</p>`;
-    return html`<div class="lf-fp-list">
-      ${keyedRows(
-        rows,
-        (row) => row.key,
-        (row) => {
-          const face = html`<span
-              class="lf-dot"
-              data-lf-tone=${row.tone || nothing}
-              aria-hidden="true"
-            ></span
-            ><span class="lf-fp-label">${row.title}</span
-            ><span class="lf-fp-value"
-              >${row.self ? "This page" : voiced(row.parts)}</span
-            >${
-              row.rest
-                ? html`<span class="lf-fp-page-rest">${row.rest}</span>`
-                : nothing
-            }`;
-          return row.self
-            ? html`<div
-                class="lf-fp-page"
-                .lfPreview=${() => (row.account ? { name: row.account } : null)}
-              >
-                ${face}
-              </div>`
-            : html`<a
-                ${offeredAction("row", "lf-fp-page")}
-                data-lf-key=${row.key}
-                href=${row.href}
-                target="_blank"
-                rel="noopener"
-                .lfPreview=${() => (row.account ? { detail: [row.account] } : null)}
-                >${face}</a
-              >`;
-        },
-      )}
-    </div>`;
+  // Each page served on this machine now, this one first (`host/live-leaves.js`,
+  // `leavesRows`), drawn by `PagesList` (`panel/pages-list.ts`).
+  /** @returns {import("./pages-list.js").PagesListProps} */
+  function pagesProps() {
+    return { rows: leavesRows(runtime.state) };
   }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
@@ -5268,14 +5057,6 @@ export function createFloatingPanel({
         paint();
       });
   }
-  // Single writer for the opened thread's resolved state on `.lf-fp-opened`, driven from
-  // the drawn thread model (respecting held settlement news) so only the transcript well
-  // recesses while the header and bottom bar stay on `--lf-fp-surface`.
-  /** @param {boolean} resolved */
-  function markResolved(resolved) {
-    const opened = host.querySelector(".lf-fp-opened");
-    if (opened) keeps(opened, "data-lf-resolved", resolved ? "" : null);
-  }
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   /** @param {ReturnType<typeof readThreads>["threads"][number]} thread @param {HTMLElement} view @param {HTMLElement} outlet
@@ -5285,8 +5066,12 @@ export function createFloatingPanel({
     const drawing = opening;
     return () => {
       if (opening !== drawing || outlet !== viewContents()?.outlet) return;
-      opening.resolved = Boolean(thread.resolved);
-      markResolved(opening.resolved);
+      const wasResolved = Boolean(
+        opening.resolved ?? threadOf(trail.value.at(-1))?.resolved,
+      );
+      const nextResolved = Boolean(thread.resolved);
+      opening.resolved = nextResolved;
+      if (wasResolved !== nextResolved) paint();
       if (intent && landing === intent && thread.key === intent.key) {
         landing = null;
         if (intent.end) scrollToEnd(view);
@@ -5356,7 +5141,6 @@ export function createFloatingPanel({
     answered = beat;
 
     const drawn = panelView.draw(panelProps());
-    markResolved(Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)));
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
     return drawn;
@@ -5364,7 +5148,6 @@ export function createFloatingPanel({
   /** @param {Opening} drawing */
   function afterCommit(drawing) {
     // Geometry, native focus and reading regions consume the committed tree.
-    for (const copy of copyItems.values()) if (!copy.isConnected) copy.remove();
     const hold = pendingHold;
     pendingHold = null;
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
@@ -5574,7 +5357,7 @@ export function createFloatingPanel({
         counts,
         pagePresented() &&
           ((/** @type {import("/vendor/effect-ui.js").Html.H<never>} */ h) =>
-            statusNodes(h, explained)),
+            panelStatusNodes(h, explained)),
       ],
     };
   }
@@ -5634,10 +5417,11 @@ export function createFloatingPanel({
       root: host,
       title: `close ${titleOf(top).toLowerCase()}`,
       // Putting a view away returns the user to the page, where the view's thread or
-      // list took them from.
+      // list took them from. Let go before clearing the trail so `onLetGo` still reads
+      // the open thread's page place.
       out: () => {
-        close();
         letGo();
+        close();
       },
     };
   });
@@ -6302,33 +6086,35 @@ export function createFloatingPanel({
       // window with no room for the rail, the destination's last resort
       // (`request.last`), or for one of its messages
       // while the view already shows it, so a walk to an ask in it leaves the user
-      // where they read. A route to the page alone, as Show on page is, has the view go
-      // under either choice once the page shows the thread (`request.page`). Where the user lands in it is the route's (`request.part`),
-      // which Leaf's destinations take them to once it is drawn: the reply, a message,
-      // or the thread itself, the view, where the `t` walk goes on from.
+      // where they read. Declining (`request.page` false) leaves any open view standing
+      // so a last-resort fallback transitions directly or stays put on the same thread.
+      // Once the page commits to showing a thread, Leaf calls again with `request.page`
+      // set; the panel then closes its thread view so only one thread stands open, and
+      // where the page took the thread shown here, hands on the live reply row
+      // (records/thread/replies.js, `releaseReplies`) so the user goes on writing there.
+      // Where the user lands in it is the route's (`request.part`), which Leaf's
+      // destinations take them to once it is drawn: the reply, a message, or the thread
+      // itself, the view, where the `t` walk goes on from.
       /** @type {import("../records/thread/destination.js").OpenPrimary} */
       reveal: (key, { part, last, page }) => {
         const thread = threadByKey(key);
         if (!thread) return false;
         const top = trail.value.at(-1);
         const shown = threadOf(top)?.key === thread.key;
-        const declines = page || !threadsInPanel();
-        if (thread.anchor && declines && !(part === "message" && shown)) {
-          if (!last) {
-            // The page draws it, so a thread's view here goes, its own or another's, as
-            // Show on page puts it away: the thread shows once, and the one the user
-            // arrived at is the one thread open, which the field's reply and a walk's
-            // position then name. The panel closes rather than going back to a list
-            // the view stood over, since the user has gone on to the page. Where the
-            // page takes the thread this view shows, the reply being written in it goes
-            // along, the row itself, to the page's view of the thread, or to wait for
-            // it to open (records/thread/replies.js, `releaseReplies`), so the user goes on
-            // writing there.
+        if (page) {
+          if (top?.thread) {
             if (shown) releaseReplies(replyOutlet);
-            if (top?.thread) close({ handedOn: shown });
-            return false;
+            close({ handedOn: shown });
           }
+          return false;
         }
+        if (
+          thread.anchor &&
+          !threadsInPanel() &&
+          !(part === "message" && shown) &&
+          !last
+        )
+          return false;
         open(
           { view: "thread", thread: thread.key },
           { reopen: true, focus: false, keepMode: Boolean(last) },

@@ -102,9 +102,17 @@
    width. Floating UI supplies room from the held edge; native
    grid tracks share it between transcript and reply, growing to their words before
    scrolling. Reply continuity retains removed turns as flexible space and lets the
-   transcript yield writing room without losing the visible lines, except in a card
-   that keeps its top, where the transcript holds its height and further lines scroll
-   inside the reply's field (`measureThreadCard`).
+   transcript yield writing room without losing the visible lines. Rejected: holding
+   the transcript's height as a `min-height` while writing in a top-held card, which
+   locked a full card's reply box to one line and clipped its first line as soon as a
+   draft wrapped.
+
+   The maintainer approved the user-visible card behavior this module shares with
+   `comment-placement.js`: typing-width growth and slim-to-wide card widening
+   (`size-width`), split growth around the reply box (`underReply`, `rises`, and
+   `comment-placement.js`'s `stood`), and inner `data-bound` block clipping
+   (`room-block`). That approval covers the user-visible outcome, not the implementation;
+   a simpler design that preserves the same behavior can replace this code.
 
    Placement changes geometry, never rebuilds contents. Retained state reads hold the
    reader's message and scroll position; another thread opens at its first unread
@@ -758,12 +766,6 @@ export function createThreadPreview({
   // its reader was left a line short of its end (dom/scrolling.js, `followEnd`) wherever
   // scroll anchoring did not put them back. The card keeps its own cap, which its
   // other tracks share once the transcript has none left to give.
-  // A card keeping its top while the user writes in it (`holdsTurns`) keeps its
-  // transcript's height as a minimum, so the line its draft gains comes out of the
-  // reply, whose field then scrolls, and the turns above stay where they stood. The
-  // card's grid would otherwise share the shortfall between the two rows and move the
-  // turns on the keystroke that caps the card. The minimum yields what the reply's own
-  // minimum needs, as when the window shrinks, and goes once the user stops writing.
   function measureThreadCard(
     room: number,
     cap: number,
@@ -771,7 +773,6 @@ export function createThreadPreview({
     session: Session,
     delivered: boolean,
     ownLine: boolean,
-    holdsTurns: boolean,
   ) {
     if (delivered && preview.style.getPropertyValue("width") !== layoutPx(room)) {
       scheduleThreadPreviewPosition();
@@ -806,27 +807,9 @@ export function createThreadPreview({
         : null;
     const shares =
       share === null ? wornShare >= 0 : !(Math.abs(wornShare - share) < 0.5);
-    const wornHold = parseFloat(transcript?.style.getPropertyValue("min-height") ?? "");
-    const reply = previewList.querySelector<HTMLElement>(".lf-thread-reply");
-    const holdFor = (turns: HTMLElement, row: HTMLElement) => {
-      const turnsHeight = elementBorderFrame(turns).height;
-      const rest =
-        height -
-        turnsHeight -
-        elementBorderFrame(row).height +
-        (parseFloat(getComputedStyle(row).minHeight) || 0);
-      return Math.max(0, Math.min(wornHold >= 0 ? wornHold : turnsHeight, cap - rest));
-    };
-    const hold = holdsTurns && transcript && reply ? holdFor(transcript, reply) : null;
-    const holds = hold === null ? wornHold >= 0 : !(Math.abs(wornHold - hold) < 0.5);
     if (delivered) {
-      if (fits || shares || holds) scheduleThreadPreviewPosition();
+      if (fits || shares) scheduleThreadPreviewPosition();
     } else {
-      if (holds)
-        transcript?.style.setProperty(
-          "min-height",
-          hold === null ? "" : layoutPx(hold),
-        );
       if (fits) preview.style.setProperty("max-height", layoutPx(cap));
       if (shares)
         transcript?.style.setProperty(
@@ -1058,7 +1041,6 @@ export function createThreadPreview({
                 session,
                 delivered,
                 line === "line",
-                line === "top" && held.writing,
               );
             let fitted = measure();
             if (!session.wide && !stoodNarrow && outgrown()) {

@@ -1683,8 +1683,9 @@ export const ReadingsMount = Mount.makeStream(
     ),
 );
 
-// The figure, which the press under it reaches the readings through.
-const View = Html.ref("TextDocument.view", "figure");
+// The listing and preview tab, which the press under the readings lands focus on.
+const ListingPre = Html.ref("TextDocument.listing", "pre");
+const PreviewTab = Renderer.ref<HTMLElement>("TextDocument.preview");
 
 // Shows the whole document, which the press asked for, and takes the reader to the
 // text they now read whole: the preview where its tab is open, else the listing. Which
@@ -1692,14 +1693,9 @@ const View = Html.ref("TextDocument.view", "figure");
 export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const figure = Option.getOrNull(yield* refs.lookup(View));
-    const panel = figure
-      ?.querySelector(".lf-text-document-preview")
-      ?.closest<HTMLElement>("lf-tab");
+    const panel = Option.getOrNull(yield* refs.lookup(PreviewTab));
     const text =
-      panel && !panel.hidden
-        ? panel
-        : figure?.querySelector<HTMLElement>(".lf-text-document-listing > pre");
+      panel && !panel.hidden ? panel : Option.getOrNull(yield* refs.lookup(ListingPre));
     if (text) focusDestination(text, "return");
     return Component.noop;
   }),
@@ -1764,6 +1760,7 @@ export const TextDocument = Html.component({
       .attr("data-lf-scroll", "")
       .children(
         h.pre
+          .ref(ListingPre)
           .style({ "--lf-number-digits": digits(count) })
           .attrs(preview ? marks("source", file) : {})
           .children(h.code),
@@ -1787,6 +1784,7 @@ export const TextDocument = Html.component({
             .attr("data-lf-gen", "1")
             .children(
               Tab(h)
+                .ref(PreviewTab)
                 .attr("id", `${id}--preview`)
                 .attr("label", "Preview")
                 .attr("data-lf-bound", bound)
@@ -1814,7 +1812,6 @@ export const TextDocument = Html.component({
       .class("lf-text-document-view")
       .attr("data-lf-all", all ? "" : undefined)
       .attrs(preview ? {} : marks("document", file))
-      .ref(View)
       .onMount(
         ReadingsMount({
           value,

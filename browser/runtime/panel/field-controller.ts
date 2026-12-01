@@ -5,6 +5,7 @@
    pointer handoff, and the `pageComment` comment destination. */
 import type { View } from "@effect/ui";
 import { signal } from "/vendor/signals-core.js";
+import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
   type createCompositionInputs,
@@ -79,7 +80,14 @@ import {
   statusNodes,
   type StatusWord,
 } from "./panel-helpers.js";
-import { type PanelRoute, threadByKey, threadOf, threadTitle } from "./panel-routes.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
+import {
+  LATEST_VERSION_COMMAND,
+  type PanelRoute,
+  threadByKey,
+  threadOf,
+  threadTitle,
+} from "./panel-routes.js";
 
 type Application = NonNullable<ReturnType<typeof mountApplication>>;
 type FieldPress = Omit<NoticePress, "stands">;
@@ -178,7 +186,6 @@ export interface FieldControllerOptions {
   field: HTMLElement;
   wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
   threadActions: Application["threadActions"];
-  annotationsHidden: () => boolean;
   observeFeedback: ObserveFeedbackFn;
   getStatus: () => { summaryParts: readonly StatusWord[] };
   getTop: () => PanelRoute | undefined;
@@ -186,8 +193,6 @@ export interface FieldControllerOptions {
   hasPointer: () => boolean;
   isDrafted: () => boolean;
   hasActiveSearch: () => boolean;
-  latestCommandId: string;
-  latestOffered: () => boolean;
   streamSend: () => void;
   open: (
     route: PanelRoute,
@@ -206,7 +211,6 @@ export function createFieldController({
   field,
   wireInput,
   threadActions,
-  annotationsHidden,
   observeFeedback,
   getStatus,
   getTop,
@@ -214,8 +218,6 @@ export function createFieldController({
   hasPointer,
   isDrafted,
   hasActiveSearch,
-  latestCommandId,
-  latestOffered,
   streamSend,
   open,
   openPageField,
@@ -363,7 +365,7 @@ export function createFieldController({
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST: FieldPress = {
     action: "open-latest",
-    command: latestCommandId,
+    command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
     // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
@@ -379,7 +381,7 @@ export function createFieldController({
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOffer = (): FieldPress | null =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer: FieldPress | null = null;
   let offerShownAt = -1;
   function pagePress(): BoxPress | null {

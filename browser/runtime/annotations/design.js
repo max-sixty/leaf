@@ -25,6 +25,8 @@ import {
 } from "../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+import { repaint } from "../dom/repaint.js";
+import { announce } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 
 
@@ -65,11 +67,7 @@ export function createDesignMode({
   syncGeneral,
   composer,
   marginTargetAt,
-  announce,
-  repaint,
 }
-
-
 
 
 

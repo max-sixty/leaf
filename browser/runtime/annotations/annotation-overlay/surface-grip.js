@@ -1,4 +1,4 @@
-/* The grip a floating comment surface is carried by, a band along its edge: the comment
+/* Compiled from surface-grip.ts by build/typescript.mjs; edit that file. */ /* The grip a floating comment surface is carried by, a band along its edge: the comment
    box (composing/floating-response.js) and the thread card (thread-preview.js).
    annotation-chrome.css draws the band and bounds where it takes a press.
 
@@ -25,20 +25,32 @@ import { clamp } from "../../dom/rect.js";
 import { cancelAnimation, nextAnimation } from "../../base/rendering.js";
 import { layoutPx } from "../../lib/keeps.js";
 
+
 // Below this travel a press is not a move, and the surface goes back to where its
 // placement stands it.
 const SLOP = 3;
 
-/** @typedef {{pointerId: number, start: {x: number, y: number},
- * travel: {x: number, y: number}, box: DOMRect, moved: boolean, frame: number}} Carry */
-/** @param {{surface: HTMLElement,
- * bounds: () => import("../../base/box.js").Box & {across: (span: {left: number, right: number}) => import("../../base/box.js").Box},
- * dropped: (box: DOMRect | null) => void}} options */
-export function surfaceGrip({ surface, bounds, dropped }) {
+
+
+
+
+
+
+
+
+
+export function surfaceGrip({
+  surface,
+  bounds,
+  dropped,
+}
+
+
+
+ ) {
   const grip = el("div", "lf-ui lf-surface-grip");
   grip.lfPreview = () => ({ name: "Drag to move" });
-  /** @type {Carry | null} */
-  let held = null;
+  let held               = null;
   let offset = { x: 0, y: 0 };
   const placed = () => {
     if (held) return;
@@ -48,16 +60,18 @@ export function surfaceGrip({ surface, bounds, dropped }) {
   };
   // Stands the surface at its grabbed box plus the pointer's travel, inside the
   // boundary as far as it fits, from wherever its placement has it now.
-  /** @param {Carry} carry */
-  function follow(carry) {
+  function follow(carry       ) {
     const { box, travel } = carry;
     const boundary = bounds();
     carry.moved ||= Math.hypot(travel.x, travel.y) >= SLOP;
     const now = surface.getBoundingClientRect();
-    /** @param {import("../../base/box.js").Box} room @param {number} at
-     * @param {"left" | "top"} start @param {"right" | "bottom"} end @param {number} length */
-    const within = (room, at, start, end, length) =>
-      clamp(at, room[start], Math.max(room[start], room[end] - length));
+    const within = (
+      room     ,
+      at        ,
+      start                ,
+      end                    ,
+      length        ,
+    ) => clamp(at, room[start], Math.max(room[start], room[end] - length));
     const x = within(boundary, box.left + travel.x, "left", "right", now.width);
     // Down, it is held in the room across the columns it now stands in.
     const room = boundary.across({ left: x, right: x + now.width });
@@ -80,47 +94,36 @@ export function surfaceGrip({ surface, bounds, dropped }) {
     if (surface.style.translate !== translate) surface.style.translate = translate;
   }
   // Each frame of the carry, since anchoring moves the surface with no event to say so.
-  /** @param {Carry} carry */
-  const frame = (carry) => {
+  const frame = (carry       ) => {
     follow(carry);
     carry.frame = nextAnimation(() => frame(carry));
   };
-  grip.addEventListener(
-    "pointerdown",
-    /** @param {PointerEvent} event */ (event) => {
-      if (held || !event.isPrimary || event.button !== 0) return;
-      event.preventDefault();
-      grip.setPointerCapture(event.pointerId);
-      held = {
-        pointerId: event.pointerId,
-        start: { x: event.clientX, y: event.clientY },
-        travel: { x: 0, y: 0 },
-        box: surface.getBoundingClientRect(),
-        moved: false,
-        frame: 0,
-      };
-      surface.toggleAttribute("data-lf-carried", true);
-      const carry = held;
-      carry.frame = nextAnimation(() => frame(carry));
-    },
-  );
-  grip.addEventListener(
-    "pointermove",
-    /** @param {PointerEvent} event */ (event) => {
-      if (held?.pointerId !== event.pointerId) return;
-      held.travel = {
-        x: event.clientX - held.start.x,
-        y: event.clientY - held.start.y,
-      };
-    },
-  );
+  grip.addEventListener("pointerdown", (event              ) => {
+    if (held || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    grip.setPointerCapture(event.pointerId);
+    held = {
+      pointerId: event.pointerId,
+      start: { x: event.clientX, y: event.clientY },
+      travel: { x: 0, y: 0 },
+      box: surface.getBoundingClientRect(),
+      moved: false,
+      frame: 0,
+    };
+    surface.toggleAttribute("data-lf-carried", true);
+    const carry = held;
+    carry.frame = nextAnimation(() => frame(carry));
+  });
+  grip.addEventListener("pointermove", (event              ) => {
+    if (held?.pointerId !== event.pointerId) return;
+    held.travel = {
+      x: event.clientX - held.start.x,
+      y: event.clientY - held.start.y,
+    };
+  });
   // Pressing the grip is not an outside press on the page's open composer.
-  grip.addEventListener(
-    "mousedown",
-    /** @param {MouseEvent} event */ (event) => event.stopPropagation(),
-  );
-  /** @param {PointerEvent} event */
-  const finish = (event) => {
+  grip.addEventListener("mousedown", (event            ) => event.stopPropagation());
+  const finish = (event              ) => {
     if (held?.pointerId !== event.pointerId) return;
     // The pointer's last travel may not have had its frame yet.
     follow(held);

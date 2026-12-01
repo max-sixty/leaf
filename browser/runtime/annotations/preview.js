@@ -735,7 +735,7 @@ function labelsOf(control         )            {
 // The text of the labels naming a form control, less the control's own where a label
 // holds it, as a select's options: its name, whether or not the label shows, and no more
 // than a face's worth (`FACE`).
-function labelText(control         ) {
+export function labelText(control         ) {
   const runs = [];
   let room = FACE;
   for (const label of labelsOf(control)) {

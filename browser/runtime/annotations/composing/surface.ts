@@ -117,7 +117,7 @@ import { paintBarReactions, reactionAvailable } from "../reactions.js";
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys, type Command } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
-import { commandBindingsNow, commandKeysNow } from "../../dom/keyboard/control-keys.js";
+import { commandKeysNow } from "../../dom/keyboard/control-keys.js";
 import { pageCommand, pageRung, pageScope } from "../../dom/keyboard/register.js";
 
 import {
@@ -1632,19 +1632,6 @@ export function createResponseSurface({
     const { box } = commentDestination();
     return { box, label: commandKeysNow("comment.create").join(" ") };
   };
-  // The box c puts the caret in the words of, while those words cover the placeholder
-  // that would name c, with that key and the face the box lends it in its own corner
-  // (input.js, `coveredBox`; readings/key-badges/command-hints.js). Comment declares no
-  // control to carry the key, since a control it lacked would leave c dead everywhere
-  // else (dom/keyboard/bindings.js, `commandAvailable`).
-  const coveredEntry = () => {
-    const { box, onWords } = commentDestination();
-    const covered = onWords ? coveredBox(box) : null;
-    const [binding] = covered ? commandBindingsNow("comment.create") : [];
-    return covered && binding
-      ? { control: covered.frame, bindingBadge: covered.key, binding }
-      : null;
-  };
 
   // The target the box rests beside: the one `c` would open it on, while the user can see
   // it. A finger, an unfocused document, or a frame holding focus (such as a live sample)
@@ -1737,6 +1724,15 @@ export function createResponseSurface({
     title: () => commentDestination().title,
     // It goes to the destination it names, revealing a box off screen.
     travels: true,
+    // The currently mounted box `c` enters, declared as a non-gating `target` so `c`
+    // stays live when no box is mounted while `readReaching` and Go-to still know which
+    // box wears `c`. While the box's words cover its placeholder, `bindingBadge` lends
+    // its corner key seat to command hints (`input.js`, `coveredBox`).
+    target: () => commentDestination().box,
+    bindingBadge: () => {
+      const { box, onWords } = commentDestination();
+      return onWords ? coveredBox(box)?.key : undefined;
+    },
     // A selection made before the anchor pass has run can't be quoted yet, and commenting
     // on the page instead is not what the user asked for — so the press waits, and the
     // row's own liveness is where that is said rather than a refusal inside run that no
@@ -1825,7 +1821,6 @@ export function createResponseSurface({
     watchHeldDrawings: composer.watchHeldDrawings,
     setDraftDrawing: composer.setDraftDrawing,
     commentHint,
-    coveredEntry,
     pageCommentCommand,
     restFab,
     fabPositioned,

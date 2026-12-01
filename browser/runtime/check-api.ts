@@ -97,11 +97,8 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
-export {
-  captureDraftEditing,
-  draftHasContent,
-  draftsWaiting,
-} from "./records/drafts.js";
+export { draftHasContent, draftsWaiting } from "./records/drafts.js";
+export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
 export { ringBox } from "./dom/focus-paint.js";
@@ -180,3 +177,4 @@ export { leavesOffered } from "./host/live-leaves.js";
 // take: the render gate opens each thread that holds markup without moving focus or
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
+export { leafServices } from "./host/leaf-services.js";

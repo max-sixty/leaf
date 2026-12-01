@@ -197,7 +197,7 @@ import {
 } from "../readings/passages.js";
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
-import { draftFocus } from "./drafts.js";
+import { draftFocus } from "./draft-editors.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";

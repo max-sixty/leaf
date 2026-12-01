@@ -152,8 +152,30 @@ type SampleRecordDetail = {
   leafDocument?: string | null;
   reason?: string;
   document?: string | null;
-  sample?: string | null;
   error?: ReturnType<typeof exceptionRecord> & { status?: number; body?: unknown };
+};
+type PendingCall = Pick<PromiseWithResolvers<SampleResult>, "resolve" | "reject">;
+type DocumentState =
+  | { kind: "none" }
+  | { kind: "connected"; port: MessagePort; nonce: string }
+  | {
+      kind: "ready";
+      port: MessagePort;
+      nonce: string;
+      pending: Map<SampleId, PendingCall>;
+      askedNear: boolean;
+    };
+type Allocation = {
+  id: number;
+  url: string | null;
+  page: string | null;
+  hasConnected: boolean;
+  candidates: Set<MessagePort>;
+  doc: DocumentState;
+  pendingInterface: PromiseWithResolvers<SampleReady> | null;
+  arrival: "loading" | "drawing" | null;
+  retired: boolean;
+  cancelled: boolean;
 };
 // A page can carry many samples. Their child documents each import the runtime;
 // upgrading them together can exhaust the browser's request pool before any child
@@ -270,52 +292,69 @@ export function mountSample(
     else if (source == null) message = descriptor.document.message;
     break;
   }
-  let current: string | null = null;
-  let samplePage: string | null = null;
   let destroyed = false;
   // Asked again after each wait a load makes, during which `destroy` can run.
   const isDestroyed = () => destroyed;
   let operation: Promise<SampleReady> | null = null;
   let closing: Promise<unknown> | null = null;
-  let channel: MessagePort | null = null;
+  // One allocation record per `replace()` owns its URL, candidate/active document
+  // ports, pending calls, readiness promise, and arrival stage; identity checks
+  // prevent superseded allocations from mutating a newer reset.
+  let active: Allocation | null = null;
+  const releasing = new Set<Promise<unknown>>();
+  function trackRelease(promise: Promise<unknown>) {
+    releasing.add(promise);
+    const done = () => {
+      releasing.delete(promise);
+    };
+    promise.then(done, done);
+  }
+  const activePort = (alloc: Allocation | null = active) =>
+    alloc && alloc.doc.kind !== "none" ? alloc.doc.port : null;
+  const activeNonce = (alloc: Allocation | null = active) =>
+    alloc && alloc.doc.kind !== "none" ? alloc.doc.nonce : null;
   // Why the last channel closed: what a call aimed at its document rejects with.
   let lost: unknown;
   let nextId = 0;
-  let pendingInterface: PromiseWithResolvers<SampleReady> | null = null;
-  let hasConnected = false;
-  let connectedNonce: string | null = null;
   const hostId = ++nextHost;
   const started = performance.now();
-  let allocation = 0;
-  const record = (phase: string, detail: SampleRecordDetail = {}) =>
+  let nextAllocation = 0;
+  const record = (
+    phase: string,
+    detail: SampleRecordDetail = {},
+    forAlloc: Allocation | null = active,
+  ) =>
     recordInteraction("sample", {
       host: hostId,
       template,
       revision,
-      allocation,
-      sample: samplePage,
-      document: connectedNonce,
+      allocation: forAlloc?.id ?? 0,
+      sample: forAlloc?.page ?? null,
+      document: activeNonce(forAlloc),
       elapsed: performance.now() - started,
       phase,
       ...detail,
     });
-  const recordFailure = (error: unknown, detail: SampleRecordDetail = {}) =>
-    record("failed", {
-      error: {
-        ...exceptionRecord(error),
-        ...(error instanceof RequestError && {
-          status: error.status,
-          body: error.body,
-        }),
+  const recordFailure = (
+    error: unknown,
+    detail: SampleRecordDetail = {},
+    forAlloc: Allocation | null = active,
+  ) =>
+    record(
+      "failed",
+      {
+        error: {
+          ...exceptionRecord(error),
+          ...(error instanceof RequestError && {
+            status: error.status,
+            body: error.body,
+          }),
+        },
+        ...detail,
       },
-      ...detail,
-    });
+      forAlloc,
+    );
   const lifetimeController = new AbortController();
-  const candidates = new Set<MessagePort>();
-  const pending: Map<
-    SampleId,
-    Pick<PromiseWithResolvers<SampleResult>, "resolve" | "reject">
-  > = new Map();
   const listeners: SampleListeners = {
     input: new Set(),
     "current-location": new Set(),
@@ -394,23 +433,23 @@ export function mountSample(
     return rendered() && presented(frame);
   }
   function visibility() {
-    channel?.postMessage({ type: "visibility", detail: { visible: admitted() } });
+    activePort()?.postMessage({ type: "visibility", detail: { visible: admitted() } });
     arrive();
   }
   // Where the frame's document stands in its arrival: `loading` from an allocation
   // until its frame loads, and `drawing` from then or from a reload's connection until
-  // it reports its arrival or departs. `loading` counts wherever the frame stands;
-  // `drawing` counts while this page shows, for a block wherever the frame stands
-  // until its deadline or a check's ask for near work, and otherwise until the
-  // browser's first reading of the frame and then only while `rendered`.
-  type Arriving = "loading" | "drawing" | null;
-  let arriving: Arriving = null;
+  // it reports its arrival or departs. Each allocation owns its own `arrival` stage so
+  // a superseded allocation's settlement cannot clear a newer reset.
+  // `loading` counts wherever the frame stands; `drawing` counts while this page shows,
+  // for a block wherever the frame stands until its deadline or a check's ask for near
+  // work, and otherwise until the browser's first reading of the frame and then only
+  // while `rendered`.
   let counted: (() => void) | null = null;
   // A block's deadline for its document's arrival out of view (`SIZING_MS`).
   let sizing: ReturnType<typeof setTimeout> | undefined;
   let overdue = false;
-  function arrive(stage: Arriving = arriving) {
-    arriving = stage;
+  function arrive() {
+    const stage = destroyed ? null : (active?.arrival ?? null);
     const heightOwed = stage === "drawing" && !asWindow && !near.asked();
     if (!heightOwed) {
       clearTimeout(sizing);
@@ -436,13 +475,23 @@ export function mountSample(
       counted = null;
     }
   }
-  function moveOn(from: Arriving, to: Arriving) {
-    if (arriving === from) arrive(to);
+  function setArrival(alloc: Allocation, stage: "loading" | "drawing" | null) {
+    if (alloc.arrival === stage) return;
+    alloc.arrival = stage;
+    if (active === alloc) arrive();
   }
-  async function readVisibility(port: MessagePort, id: number) {
+  function moveOn(
+    alloc: Allocation,
+    from: "loading" | "drawing",
+    to: "drawing" | null,
+  ) {
+    if (alloc.arrival !== from) return;
+    setArrival(alloc, to);
+  }
+  async function readVisibility(alloc: Allocation, port: MessagePort, id: number) {
     try {
       const outer = await readSampleVisibility();
-      if (channel !== port) return;
+      if (active !== alloc || activePort(alloc) !== port) return;
       const within = outer ? outer.visible && outer : layoutWindow();
       const view = admitted() && within && frameView(frame, within);
       port.postMessage({
@@ -450,7 +499,7 @@ export function mountSample(
         detail: { id, visible: Boolean(view), ...view },
       });
     } catch (error) {
-      if (channel !== port) return;
+      if (active !== alloc || activePort(alloc) !== port) return;
       port.postMessage({
         type: "visibility-reading",
         detail: {
@@ -461,77 +510,81 @@ export function mountSample(
       reportError(error);
     }
   }
-  function disconnect(reason: unknown) {
-    moveOn("drawing", null);
-    channel?.close();
-    channel = null;
+  function disconnect(alloc: Allocation, reason: unknown) {
+    moveOn(alloc, "drawing", null);
+    const previousDoc = alloc.doc;
+    alloc.doc = { kind: "none" };
     lost = reason;
-    connectedNonce = null;
-    for (const { reject } of pending.values()) reject(reason);
-    pending.clear();
+    if (previousDoc.kind !== "none") previousDoc.port.close();
+    if (previousDoc.kind === "ready") {
+      for (const { reject } of previousDoc.pending.values()) reject(reason);
+      previousDoc.pending.clear();
+    }
   }
   // Public readiness includes failure retirement. Reset coalesces with an
   // allocation's own operation, so a reported failure already permits a fresh one.
-  // A reload's upgrade, or a departure's wait, is not an operation: Reset then
-  // allocates afresh.
+  // A reload's upgrade, a post-ready failure, or a departure's wait is not an
+  // operation: Reset then allocates afresh.
   function begin(work: Promise<SampleReady>) {
-    const active = work;
-    operation = active;
-    host.ready = active;
+    operation = work;
+    host.ready = work;
     const settled = () => {
-      if (operation === active) operation = null;
+      if (operation === work) operation = null;
     };
-    active.then(settled, settled);
-    return active;
+    work.then(settled, settled);
+    return work;
   }
-  async function settle<T>(work: PromiseLike<T>) {
+  async function settle<T>(alloc: Allocation, work: PromiseLike<T>) {
     try {
       return await work;
     } catch (error) {
-      // Reset and destroy retire allocations themselves.
-      if (exceptionRecord(error).name !== "AbortError") {
-        recordFailure(error);
-        await retire("failure", error);
+      // Reset and destroy cancel and retire their own allocations.
+      if (!alloc.cancelled && !isDestroyed()) {
+        recordFailure(error, {}, alloc);
+        await retire(alloc, "failure", error);
       }
       throw error;
     }
   }
-  function interfaceReady() {
+  function interfaceReady(alloc: Allocation) {
     const completion: PromiseWithResolvers<SampleReady> = Promise.withResolvers();
-    pendingInterface = completion;
+    alloc.pendingInterface = completion;
     return completion.promise;
   }
   // A departed or replaced document's successor upgrades into the readiness
   // already pending, so a departure and the reload after it share one `ready`.
-  function awaitNext() {
-    if (pendingInterface) return;
-    host.ready = settle(interfaceReady());
+  function awaitNext(alloc: Allocation) {
+    if (alloc.pendingInterface) return;
+    host.ready = settle(alloc, interfaceReady(alloc));
     // Owners read its outcome from `ready`; a host nobody awaits drops it, as an
     // operation's does.
     host.ready.catch(() => {});
   }
-  function failure(error: unknown) {
-    if (pendingInterface) {
-      const completion = pendingInterface;
-      pendingInterface = null;
+  function failure(alloc: Allocation, error: unknown) {
+    if (alloc.pendingInterface) {
+      const completion = alloc.pendingInterface;
+      alloc.pendingInterface = null;
       completion.reject(error);
     } else {
-      begin(settle(Promise.reject(error)));
+      // A post-ready failure is not a reset operation, so a concurrent `reset()`
+      // allocates afresh rather than coalescing onto the failing promise.
+      host.ready = settle(alloc, Promise.reject(error));
+      host.ready.catch(() => {});
       notify("loading", undefined);
     }
   }
   function connect(event: MessageEvent<unknown>) {
+    const alloc = active;
     const data = event.data;
     if (
-      !current ||
+      !alloc?.url ||
       event.source !== frame.contentWindow ||
       !connectionMessage(data) ||
-      data.sample !== new URL(current).pathname ||
-      data.nonce === connectedNonce
+      data.sample !== new URL(alloc.url).pathname ||
+      data.nonce === activeNonce(alloc)
     )
       return;
     const nonce = data.nonce;
-    const owned = current;
     const pair = new MessageChannel();
     const port = pair.port1;
     // Publish this private document endpoint at the existing diagnostic seam.
@@ -540,49 +593,50 @@ export function mountSample(
     );
     if (!entry) throw new Error("A sample host needs the Leaf bootstrap entry");
     entry.lfDocumentPort = port;
-    candidates.add(port);
+    alloc.candidates.add(port);
     port.onmessage = ({ data }: MessageEvent<ChildMessage>) => {
       if (data.type === "connected") {
-        if (!candidates.has(port) || current !== owned || data.nonce !== nonce) return;
-        candidates.delete(port);
-        for (const candidate of candidates) candidate.close();
-        candidates.clear();
-        const reloading = hasConnected;
-        disconnect(departure("sample document replaced"));
-        channel = port;
-        connectedNonce = nonce;
-        hasConnected = true;
-        record("connected", { reloading });
-        if (arriving !== "loading") arrive("drawing");
+        if (active !== alloc || !alloc.candidates.has(port) || data.nonce !== nonce)
+          return;
+        alloc.candidates.delete(port);
+        for (const candidate of alloc.candidates) candidate.close();
+        alloc.candidates.clear();
+        const reloading = alloc.hasConnected;
+        disconnect(alloc, departure("sample document replaced"));
+        alloc.doc = { kind: "connected", port, nonce };
+        alloc.hasConnected = true;
+        record("connected", { reloading }, alloc);
+        if (alloc.arrival !== "loading") setArrival(alloc, "drawing");
         if (reloading) {
           theirs = false;
-          awaitNext();
+          awaitNext(alloc);
           notify("loading", undefined);
         }
         visibility();
         return;
       }
-      // Messages from the departed realm cannot settle the next realm's calls.
-      if (channel !== port) return;
+      // Messages from a superseded allocation or departed realm cannot settle the next realm's calls.
+      if (active !== alloc || activePort(alloc) !== port) return;
       if (data.type === "departed") {
-        record("departed");
-        disconnect(departure("sample document navigated"));
-        arrive(null);
+        record("departed", {}, alloc);
+        disconnect(alloc, departure("sample document navigated"));
+        setArrival(alloc, null);
         // Reset need not wait for a document that may never come.
         operation = null;
-        awaitNext();
+        awaitNext(alloc);
         notify("departed", undefined);
         return;
       }
       if (data.type === "visibility-read") {
-        void readVisibility(port, data.detail.id);
+        void readVisibility(alloc, port, data.detail.id);
         return;
       }
       if (data.type === undefined) {
-        const completion = pending.get(data.id);
+        if (alloc.doc.kind !== "ready") return;
+        const completion = alloc.doc.pending.get(data.id);
         if (!completion) return;
         const { resolve, reject } = completion;
-        pending.delete(data.id);
+        alloc.doc.pending.delete(data.id);
         if (data.error)
           reject(
             Object.assign(
@@ -593,9 +647,17 @@ export function mountSample(
           );
         else resolve(data.result);
       } else if (data.type === "ready") {
-        record("upgraded");
-        const completion = pendingInterface;
-        pendingInterface = null;
+        if (alloc.doc.kind !== "connected") return;
+        alloc.doc = {
+          kind: "ready",
+          port: alloc.doc.port,
+          nonce: alloc.doc.nonce,
+          pending: new Map(),
+          askedNear: false,
+        };
+        record("upgraded", {}, alloc);
+        const completion = alloc.pendingInterface;
+        alloc.pendingInterface = null;
         completion?.resolve(data.detail);
         // Fit the first height in the same task that completes the showing waiting on
         // readiness. A window gives its block height when it answers `setWindow`.
@@ -604,6 +666,7 @@ export function mountSample(
         nearWork();
       } else if (data.type === "error") {
         failure(
+          alloc,
           Object.assign(
             new Error(data.detail.message),
             { stack: undefined },
@@ -628,7 +691,7 @@ export function mountSample(
       } else if (data.type === "height") resize(data.detail.height);
       else if (data.type === "current-location")
         notify("current-location", data.detail);
-      else if (data.type === "arrived") moveOn("drawing", null);
+      else if (data.type === "arrived") moveOn(alloc, "drawing", null);
     };
     frame.contentWindow?.postMessage(
       {
@@ -642,9 +705,9 @@ export function mountSample(
   }
   window.addEventListener("message", connect);
   const loaded = () => {
-    if (!current || !frame.hasAttribute("src")) return;
+    if (!active?.url || !frame.hasAttribute("src")) return;
     record("loaded");
-    moveOn("loading", "drawing");
+    moveOn(active, "loading", "drawing");
   };
   frame.addEventListener("load", loaded);
   const room = watchRoom(visibility);
@@ -656,7 +719,7 @@ export function mountSample(
   document.addEventListener("beforetoggle", nativeTransition, true);
   const unwatch = onFrameVisibility(visibility);
   const undress = registerSampleDress(frame, (dress) =>
-    channel?.postMessage({ type: "dress", detail: dress }),
+    activePort()?.postMessage({ type: "dress", detail: dress }),
   );
   const lifetime = new MutationObserver(() => {
     if (!frame.isConnected) void host.destroy();
@@ -666,82 +729,104 @@ export function mountSample(
   // What a pending call rejects with: the failure that retires the allocation, or
   // else the owner's cancellation.
   function retire(
+    alloc: Allocation,
     reason: string,
     cause: unknown = new DOMException("sample replaced", "AbortError"),
   ) {
-    if (!current) return;
-    const retiringDocument = connectedNonce;
-    const previous = current;
-    const sample = samplePage;
-    current = null;
-    samplePage = null;
-    hasConnected = false;
-    disconnect(cause);
-    for (const port of candidates) port.close();
-    candidates.clear();
-    const completion = pendingInterface;
-    pendingInterface = null;
+    if (alloc.retired || !alloc.url) return;
+    alloc.retired = true;
+    const retiringDocument = activeNonce(alloc);
+    const previousUrl = alloc.url;
+    setArrival(alloc, null);
+    disconnect(alloc, cause);
+    for (const port of alloc.candidates) port.close();
+    alloc.candidates.clear();
+    const completion = alloc.pendingInterface;
+    alloc.pendingInterface = null;
     completion?.reject(cause);
     const parent = frame.parentNode;
     const next = frame.nextSibling;
     frame.remove();
     frame.removeAttribute("src");
     if (parent) move(parent, frame, next);
-    record("retired", { reason, document: retiringDocument, sample });
-    return request(new URL("api/release", previous), {}).catch((error) => {
-      recordFailure(error, {
-        operation: "release",
-        document: retiringDocument,
-        sample,
-      });
+    record("retired", { reason, document: retiringDocument }, alloc);
+    const release = request(new URL("api/release", previousUrl), {}).catch((error) => {
+      recordFailure(error, { operation: "release", document: retiringDocument }, alloc);
       throw error;
     });
+    trackRelease(release);
+    return release;
   }
   async function replace() {
-    arrive("loading");
-    await retire("reset");
-    allocation++;
-    record("queued");
+    const previous = active;
+    const alloc: Allocation = {
+      id: ++nextAllocation,
+      url: null,
+      page: null,
+      hasConnected: false,
+      candidates: new Set(),
+      doc: { kind: "none" },
+      pendingInterface: null,
+      arrival: "loading",
+      retired: false,
+      cancelled: false,
+    };
+    active = alloc;
+    arrive();
+    if (previous) {
+      previous.cancelled = true;
+      try {
+        await retire(previous, "reset");
+      } catch (error) {
+        moveOn(alloc, "loading", null);
+        throw error;
+      }
+    }
+    record("queued", {}, alloc);
     const loading = loadWithinLimit(async (release) => {
       if (isDestroyed()) throw new DOMException("sample destroyed", "AbortError");
-      record("allocating");
+      record("allocating", {}, alloc);
       const { url, page } = await request<ServedSampleAnswer>(
         pageUrl("api/samples"),
         { template, source, message },
         revision ? { "Leaf-View-Revision": String(revision) } : {},
       );
-      current = new URL(url, location.href).href;
-      samplePage = page;
-      record("allocated");
+      alloc.url = new URL(url, location.href).href;
+      alloc.page = page;
+      record("allocated", {}, alloc);
       try {
         if (isDestroyed()) {
-          await retire("destroyed");
+          await retire(alloc, "destroyed");
           throw new DOMException("sample destroyed", "AbortError");
         }
         // The opaque frame cannot expose its document or order cross-process
         // bootstrap messages against load. Admit the server's document contract
         // before native navigation; later authored destinations remain native.
-        const admission = await fetch(current, {
+        const admission = await fetch(alloc.url, {
           method: "HEAD",
           credentials: "omit",
           signal: lifetimeController.signal,
         });
-        record("admission", {
-          status: admission.status,
-          leafDocument: admission.headers.get("Leaf-Document"),
-        });
+        record(
+          "admission",
+          {
+            status: admission.status,
+            leafDocument: admission.headers.get("Leaf-Document"),
+          },
+          alloc,
+        );
         if (!admission.ok || !admission.headers.has("Leaf-Document"))
           throw new Error("The sample document did not start Leaf");
         if (isDestroyed()) {
-          await retire("destroyed");
+          await retire(alloc, "destroyed");
           throw new DOMException("sample destroyed", "AbortError");
         }
-        const upgraded = interfaceReady();
+        const upgraded = interfaceReady(alloc);
         // A loaded module graph frees its slot even while Leaf upgrade waits on
         // widget preparation. Native load needs no access to the opaque child document.
         frame.addEventListener("load", release, { once: true });
-        record("loading");
-        frame.src = current;
+        record("loading", {}, alloc);
+        frame.src = alloc.url;
         return await upgraded;
       } finally {
         frame.removeEventListener("load", release);
@@ -749,10 +834,10 @@ export function mountSample(
     }, lifetimeController.signal);
     // A document that upgrades before its frame's load event draws from then.
     loading.then(
-      () => moveOn("loading", "drawing"),
-      () => moveOn("loading", null),
+      () => moveOn(alloc, "loading", "drawing"),
+      () => moveOn(alloc, "loading", null),
     );
-    return settle(loading);
+    return settle(alloc, loading);
   }
   function reset() {
     if (destroyed)
@@ -770,12 +855,12 @@ export function mountSample(
   ): Promise<SampleResult> {
     const ready = host.ready;
     return ready.then(() => {
-      if (ready !== host.ready || !channel) throw lost;
-      const port = channel;
+      const doc = active?.doc;
+      if (ready !== host.ready || doc?.kind !== "ready") throw lost;
       const id = ++nextId;
       return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        port.postMessage({ id, method, detail });
+        doc.pending.set(id, { resolve, reject });
+        doc.port.postMessage({ id, method, detail });
       });
     });
   }
@@ -783,11 +868,10 @@ export function mountSample(
   // (readings/presentation.js, `startNearWork`) asks each upgraded child document the same, once,
   // and counts the child as arriving until it has started that work. The check waits
   // for each document itself (render_checks.py, `start_near_work`).
-  let askedNear: string | null = null;
   function nearWork() {
-    if (!near.asked() || !channel || pendingInterface || askedNear === connectedNonce)
-      return;
-    askedNear = connectedNonce;
+    const doc = active?.doc;
+    if (!near.asked() || doc?.kind !== "ready" || doc.askedNear) return;
+    doc.askedNear = true;
     deferredArrival(call("near-work", {}).catch(() => {}));
   }
   const near = onAllNear(() => {
@@ -821,7 +905,7 @@ export function mountSample(
     restoreCurrentLocation: () => call("restore-current-location", {}),
     showThread(id, { signal, ...options }) {
       if (signal.aborted) return Promise.resolve(false);
-      const cancel = () => channel?.postMessage({ type: "cancel-view" });
+      const cancel = () => activePort()?.postMessage({ type: "cancel-view" });
       signal.addEventListener("abort", cancel, { once: true });
       return call("thread", { id, ...options }).finally(() =>
         signal.removeEventListener("abort", cancel),
@@ -830,7 +914,7 @@ export function mountSample(
     destroy() {
       if (closing) return closing;
       destroyed = true;
-      arrive(null);
+      arrive();
       dropHeld?.();
       cancelRender(fitting);
       land();
@@ -849,7 +933,12 @@ export function mountSample(
       unwatch();
       undress();
       near.stop();
-      closing = Promise.all([retire("destroyed"), operation?.catch(() => {})]);
+      const priorReleases = [...releasing].map((release) => release.catch(() => {}));
+      closing = Promise.all([
+        active ? retire(active, "destroyed") : undefined,
+        operation?.catch(() => {}),
+        ...priorReleases,
+      ]);
       return closing;
     },
   };

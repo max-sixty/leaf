@@ -182,7 +182,7 @@ instead (`annotations/preview.js`).
 The comment field has one primary action, Dictate while empty and Send once it has
 words. Suggest and reactions share an anchored Other responses picker, reached by the
 ⋯ beside Dictate while the field is empty, Tab from the field outside a list item
-(in one, Tab nests the item, `nestItems` in `annotations/composing/field-editor.js`), or the
+(in one, Tab nests the item, `nestItems` in `annotations/composing/field-editor-blocks.js`), or the
 contextual reaction command. Opening the picker
 keeps the field in place on desktop and touch surfaces alike.
 

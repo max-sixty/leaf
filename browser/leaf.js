@@ -82,7 +82,7 @@ import { aimTargets, setAnchoringReady } from "./runtime/readings/anchor-resolut
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { createPageGeometry } from "./runtime/panel/page-geometry.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
-import { createWritingResume } from "./runtime/records/drafts.js";
+import { createWritingResume } from "./runtime/records/draft-resume.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { placedThread } from "./runtime/records/thread/placement.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";

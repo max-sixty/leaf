@@ -27,7 +27,7 @@ import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
 import { createDelivery, deliverBookkeeping } from "./delivery.js";
-import { draft } from "../records/drafts.js";
+import { draft } from "../records/draft-delivery.js";
 import { createProjectionPresentation } from "../records/projection/presentation.js";
 import { createUndo } from "../records/undo.js";
 import { createDataProjection } from "../records/projection/data.js";

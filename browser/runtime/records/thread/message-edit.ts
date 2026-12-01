@@ -106,17 +106,14 @@
    user's decision). */
 import {
   clearDraft,
-  discardDraft,
   draftHasContent,
-  rewriteContext,
-  forgetWritingPlace,
   loadDraft,
-  mirrorDraft,
+  rewriteContext,
   saveDraft,
-  sendDraft,
   tellDraft,
-  watchDraft,
 } from "../drafts.js";
+import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js";
+import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
 import { caretAtKey } from "../../dom/focus-targets.js";

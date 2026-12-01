@@ -204,15 +204,20 @@ export interface ProjectionInput {
   coverage?: readonly Coverage[];
   pendingEntries?: readonly PendingProjection[];
 }
-interface ActionValue {
+interface ActionValue<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> {
   action: string | null;
-  value: unknown;
-  detail: Record<string, unknown>;
+  value: Value;
+  detail: Detail;
 }
-interface UnitValue {
+interface UnitValue<
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> {
   detail?: never;
   value: Record<string, string[]>;
-  units: Record<string, ActionValue>;
+  units: Record<string, ActionValue<unknown, Detail>>;
 }
 export interface PositionValue extends UnitValue {
   ranks: Record<string, string>;
@@ -223,24 +228,37 @@ export interface AuthoredWidget {
   specs: ReadonlyMap<string, ActionSpec>;
 }
 export type AuthoredMap = ReadonlyMap<string, Immutable<AuthoredWidget>>;
+type UndoableAction<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = ActionValue<Value, Detail> & { undoable: boolean };
+type OfferedVerb = { available: boolean; unavailable: string | null };
+/** A whole-widget verb's reading in `WidgetState`. */
+type ActionVerbState<
+  Value = unknown,
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = Immutable<UndoableAction<Value, Detail> & OfferedVerb>;
+/** A per-unit verb's reading in `WidgetState`. */
+type UnitVerbState<
+  Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
+> = Immutable<
+  Omit<UnitValue<Detail>, "units"> & {
+    units: Record<string, UndoableAction<unknown, Detail>>;
+  } & OfferedVerb
+>;
+/** A positional verb's reading in `WidgetState`. */
+type PositionVerbState = Immutable<
+  Omit<PositionValue, "units"> & {
+    units: Record<string, UndoableAction>;
+  } & OfferedVerb
+>;
+/** Any verb's reading in `WidgetState`. */
+type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
  * (host/widget-controller.js, `widgetState`): each declared verb's folded state, whether
  * the user may act on it now and the reason they may not, and whether Undo would take
  * back the action in force, on each unit of a verb that holds a state for each. */
-export type WidgetState = Immutable<
-  Record<
-    string,
-    | (UndoableAction & OfferedVerb)
-    | (Omit<UnitValue, "units"> & {
-        units: Record<string, UndoableAction>;
-      } & OfferedVerb)
-    | (Omit<PositionValue, "units"> & {
-        units: Record<string, UndoableAction>;
-      } & OfferedVerb)
-  >
->;
-type UndoableAction = ActionValue & { undoable: boolean };
-type OfferedVerb = { available: boolean; unavailable: string | null };
+export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
 export type ClassifiedEntry =
   | ProjectionEntry

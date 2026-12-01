@@ -5,6 +5,8 @@
 /browser/runtime/panel-row.html
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
+/browser/leaf.js
+/browser/widgets/*.js
 /packages/*/widgets/*.js
 /browser/runtime/**/*.js
 
@@ -27,12 +29,5 @@
 !/browser/runtime/panel/queue-title.js
 !/browser/runtime/panel/queue-walk.js
 !/browser/runtime/panel/user-view.js
-!/browser/runtime/portable-api.js
 !/browser/runtime/dom/box-motion.js
 !/browser/runtime/dom/css-anchors.js
-!/browser/runtime/lib/controls.js
-!/browser/runtime/lib/failure.js
-!/browser/runtime/lib/frame-pass.js
-!/browser/runtime/lib/pending-task.js
-!/browser/runtime/lib/time-axis.js
-!/browser/runtime/lib/widget-events.js

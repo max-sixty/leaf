@@ -1,4 +1,4 @@
-/* Leaf runtime boot and application composition root. */
+/* Compiled from leaf.ts by build/typescript.mjs; edit that file. */ /* Leaf runtime boot and application composition root. */
 // Install the mover's focus accounting first before any module the boot loads can
 // move elements.
 import "./runtime/dom/move-focus.js";
@@ -98,6 +98,7 @@ import { createWritingResume } from "./runtime/records/drafts.js";
 import { threadList } from "./runtime/records/thread/state.js";
 import { anchorLabel } from "./runtime/records/thread/messages.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
+
 import {
   declareThreadKeys,
   landInThread,
@@ -179,8 +180,10 @@ import { declareReading, focusDestination, releaseFocus } from "./runtime/dom/fo
 import { announce, liveEl, notice } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
+
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
+
 
 // Leaf's selection writer keeps a page selection across `setChildLists`'s moves
 // (dom/dom-move.js), installed before the boot draws anything.
@@ -233,42 +236,34 @@ async function boot() {
   if (validationEntry && annotationRenderer)
     validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
 
-  /** @type {ReturnType<typeof mountApplication<ReturnType<typeof import("./runtime/annotations/annotation-overlay/index.js").createMarginProjection>>>} */
-  let app;
-  /** @type {ReturnType<typeof createPageMapDialog>} */
-  let pageMapDialog;
-  /** @type {ReturnType<typeof createObligationView>} */
-  let items;
-  /** @type {ReturnType<typeof createResponseSurface>} */
-  let responseSurface;
-  /** @type {ReturnType<typeof createDrawingController>} */
-  let drawing;
-  /** @type {ReturnType<typeof createRegionCapture>} */
-  let regionCapture;
+  let app
+
+   ;
+  let pageMapDialog                                        ;
+  let items                                         ;
+  let responseSurface                                          ;
+  let drawing                                            ;
+  let regionCapture                                        ;
   // A draft's drawing put in place, null taking it off, and the page's ink repainted.
-  /** @type {Parameters<typeof createDrawingController>[0]["replaceDrawing"]} */
-  const replaceDrawing = (anchor, drawn) => {
+  const replaceDrawing
+
+                         = (anchor, drawn) => {
     responseSurface.setDraftDrawing(anchor, drawn);
     drawingPaint.paint();
   };
   // A composer's own controls for the drawing its draft holds, which the drawing
   // controller answers, and its history's way of putting one back.
-  /** @type {Parameters<typeof createResponseSurface>[0]["drawingEdits"]} */
-  const drawingEdits = {
+  const drawingEdits                                                              = {
     target: (anchor) => drawing.target(anchor),
     undoStroke: (anchor) => drawing.undoStroke(anchor),
     remove: (anchor) => drawing.removeDrawing(anchor),
     replace: replaceDrawing,
   };
-  /** @type {ReturnType<typeof createTargetPicker>} */
-  let targets;
-  /** @type {ReturnType<typeof createReactionController>} */
-  let reactions;
-  /** @type {ReturnType<typeof createPageGeometry>} */
-  let pageGeometry;
+  let targets                                       ;
+  let reactions                                             ;
+  let pageGeometry                                       ;
 
-  /** @type {ReturnType<typeof createFloatingPanel>} */
-  let floatingPanel;
+  let floatingPanel                                        ;
   const navigation = createNavigation({
     placedAt: (id) => anchorPlacement.placedAt(id),
     savedAt: (context) => anchorPlacement.savedAt(context),
@@ -343,8 +338,7 @@ async function boot() {
   });
   // A placement through the margin where it is mounted, which reveals a hidden row first,
   // with `focusDestination`'s arguments.
-  /** @type {typeof focusDestination} */
-  const focusForNavigation = (node, cause, options) =>
+  const focusForNavigation                          = (node, cause, options) =>
     app.overlay?.focusForNavigation
       ? app.overlay.focusForNavigation(node, cause, options)
       : focusDestination(node, cause, options);
@@ -372,14 +366,17 @@ async function boot() {
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
   // panel's thread, which a live revision carries across a patch.
-  /** @template T @param {() => T | null} capture @param {(snapshot: T, intent: import("./runtime/dom/user-intent.js").UserIntent) => unknown} restore */
-  const keepLocation = (capture, restore) => () => {
-    const snapshot = capture();
-    return snapshot !== null
-      ? (/** @type {import("./runtime/dom/user-intent.js").UserIntent} */ intent) =>
-          restore(snapshot, intent)
-      : null;
-  };
+  const keepLocation =
+       (
+      capture                ,
+      restore                                              ,
+    ) =>
+    () => {
+      const snapshot = capture();
+      return snapshot !== null
+        ? (intent            ) => restore(snapshot, intent)
+        : null;
+    };
 
   const version = createVersionController({
     initialDocument,
@@ -505,8 +502,7 @@ async function boot() {
   });
 
   // The control the user sees for `control`: the margin's copy of one it presents.
-  /** @param {Element} control */
-  const presentedControl = (control) =>
+  const presentedControl = (control         ) =>
     app.overlay?.presentedControl(control) ?? control;
   // The obligation view is constructed below by its owner factory; all accesses above are inert closures.
   items = createObligationView({
@@ -643,8 +639,7 @@ async function boot() {
   // The sample host binds to this child's owners, rather than importing another
   // window's runtime. This capability is ready before the child presents.
   if (document.documentElement.lfSample) {
-    /** @type {AbortController | undefined} */
-    let viewOperation;
+    let viewOperation                             ;
     onSampleNotice("cancel-view", () => viewOperation?.abort());
     registerSampleCommand("thread", async ({ id, surface }) => {
       viewOperation?.abort();
@@ -658,8 +653,7 @@ async function boot() {
       return afterPresentation(async () => {
         if (!intent()) return false;
         if (surface === "panel") {
-          /** @type {ReturnType<typeof floatingPanel.showForSample> | null} */
-          let shown = null;
+          let shown                                                        = null;
           const show = () => (shown = floatingPanel.showForSample({ thread: id }));
           if (!intent.handoff(show)) return false;
           return Boolean(await shown) && intent.available();
@@ -874,8 +868,7 @@ async function boot() {
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
-  /** @returns {import("./runtime/records/thread/address.js").OpenThread | null} */
-  function openThreadView() {
+  function openThreadView()                    {
     const panel = floatingPanel.shownThread() ?? null;
     if (panel) return { id: panel, reader: "primary" };
     const card = app.overlay?.threadPreview.shown() ?? null;
@@ -892,8 +885,8 @@ async function boot() {
   threadAddress.followOpenThread();
   const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
   // The arrival holds its work until it has run (records/history.js, `run`).
-  /** @param {() => PromiseLike<unknown>} work */
-  const arriving = (work) => (restoration ? restoration.run(work) : work());
+  const arriving = (work                            ) =>
+    restoration ? restoration.run(work) : work();
   if (threadArrive) void arriving(() => afterPresentation(threadArrive));
 
   async function presentPage() {

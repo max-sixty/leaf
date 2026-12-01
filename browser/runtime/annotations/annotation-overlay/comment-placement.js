@@ -164,9 +164,9 @@ import { scrollAxes } from "../../dom/element-axes.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import {
   carried,
+  layoutWindow,
   shellRight,
   shownWindow,
-  visualViewport,
   shownExtent,
   shownParts,
   shownRect,
@@ -360,16 +360,27 @@ const AXES = ["x", "y"];
 // foot (`holders`): the region, or a box whose band clips the region there
 // (`shownRectHeld`), where that edge cuts the room further in than the window and the
 // chrome's covers alone do, and null where they bound it.
+// Both surfaces stand in the layout viewport, as fixed chrome and margin rows do, so
+// pinch-zooming magnifies the page without moving open cards or comment boxes into the
+// zoomed view.
+// TODO: decide how threads and new comments should work on mobile (including software
+// keyboards); narrow screens already open threads in the floating panel, and mobile may
+// want to route all threads and comments there.
 /** @param {{scroller?: Element | undefined, at?: {x: number, y: number} | null}} [options] @returns {Boundary} */
 export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
   /** @param {Partial<Box> & {holders?: import("../../dom/geometry.js").Holders}} within */
   const room = (within) => {
     /** @param {Columns | null} columns @returns {Room} */
     const across = (columns) => {
-      const shown = shownWindow({ within, gap: COMMENT_GAP, across: columns });
+      const shown = shownWindow({
+        within,
+        gap: COMMENT_GAP,
+        viewport: "layout",
+        across: columns,
+      });
       const held = within.holders;
       if (!held) return Object.assign(shown, { holders: { top: null, bottom: null } });
-      const open = shownWindow({ gap: COMMENT_GAP, across: columns });
+      const open = shownWindow({ gap: COMMENT_GAP, viewport: "layout", across: columns });
       return Object.assign(shown, {
         holders: {
           top: shown.top > open.top ? held.top : null,
@@ -414,9 +425,10 @@ export function commentBoundary({ scroller = pageScroller, at = null } = {}) {
   };
   const shell = inRegion ? inRegion.room : room({ right: shellRight() });
   const whole = inRegion ? flow.getBoundingClientRect() : shell;
+  const layout = layoutWindow();
   /** @type {BoundaryKey} */
   const key = inRegion
-    ? [whole.width, whole.height, visualViewport.width, visualViewport.height]
+    ? [whole.width, whole.height, layout.right, layout.bottom]
     : [whole.left, whole.top, whole.right, whole.bottom];
   return Object.assign(shell, {
     cut,

@@ -333,7 +333,12 @@ const viewCloseButton = (h: H, unoffered: boolean) =>
     .on("mousedown", () => undefined, keepsFocus)
     .on("click", FloatingPanelMessage.PressedClose());
 
-const headView = (h: H, head: PanelHeadProps, callbacks: PanelCallbacks | null) => {
+const headView = (
+  h: H,
+  head: PanelHeadProps,
+  expanded: boolean,
+  callbacks: PanelCallbacks | null,
+) => {
   const hasThreadPresses = head.threadKey !== null;
   const showAux = hasThreadPresses || head.showClose;
   const onPage = head.onPage;
@@ -389,6 +394,16 @@ const headView = (h: H, head: PanelHeadProps, callbacks: PanelCallbacks | null) 
                   .disabled(onPage.disabled)
                   .attr("data-lf-unoffered", onPage.disabled ? "" : undefined)
                   .on("click", FloatingPanelMessage.PressedShowOnPage())
+              : null,
+            head.threadKey !== null
+              ? actionPress(h, "symbol", "lf-fp-head-expand", undefined, {
+                  action: expanded ? "collapse" : "expand",
+                })
+                  .key("head-expand")
+                  .attr("data-lf-carry", "expand")
+                  .attr("aria-pressed", expanded ? "true" : "false")
+                  .on("mousedown", () => undefined, keepsFocus)
+                  .on("click", FloatingPanelMessage.ToggledExpand())
               : null,
             head.threadKey !== null
               ? h.span.key(`controls:${head.threadKey}`).class("lf-fp-thread-controls")
@@ -641,7 +656,7 @@ export const FloatingPanelView = Html.component({
                   .attr("data-lf-thread", headThreadId ?? undefined)
                   .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
                   .children(
-                    ...(head ? headView(h, head, callbacks) : []),
+                    ...(head ? headView(h, head, expanded, callbacks) : []),
                     joinedNotice
                       ? h.span
                           .key("joined")
@@ -671,7 +686,7 @@ export const FloatingPanelView = Html.component({
               ),
             h.div.class("lf-fp-row").children(
               actionPress(h, "symbol", "lf-fp-expand", roomLabel, {
-                action: expanded ? "fit" : "expand",
+                action: expanded ? "collapse" : "expand",
               })
                 .key("expand")
                 .attr("aria-pressed", expanded ? "true" : "false")

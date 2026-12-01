@@ -545,12 +545,20 @@ def open_thread(page: Page, key: str) -> None:
 
 def floating_thread(page: Page) -> None:
     """The floating panel with a thread opened from Threads by a user who chose the panel
-    for threads: the thread's title over its view, and under it, on the row, the way
-    back, Show on page, Resolve and Close."""
+    for threads: the thread's title over its view, and in its head the way back, Show on
+    page, Expand, Resolve and Close."""
     choose_threads_in_panel(page)
     go_to_threads(page)
     page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]').click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
+
+
+def floating_thread_expanded(page: Page) -> None:
+    """The floating panel with a thread widened from its head's Expand button, keeping an
+    empty reply box one line tall."""
+    floating_thread(page)
+    page.locator(".lf-fp-head-expand").click()
+    expect(page.locator(f"{PANEL}[data-lf-expanded]")).to_be_visible()
 
 
 def detached_thread(page: Page) -> None:
@@ -3809,6 +3817,12 @@ STATES = (
         region=".lf-floating-panel",
     ),
     State("floating-thread", "ship-review", floating_thread, region=".lf-fp-opened"),
+    State(
+        "floating-thread-expanded",
+        "ship-review",
+        floating_thread_expanded,
+        region=".lf-floating-panel",
+    ),
     State(
         "detached-thread", "feature-gallery", detached_thread, region=".lf-fp-opened"
     ),

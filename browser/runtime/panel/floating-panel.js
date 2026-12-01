@@ -75,7 +75,7 @@
  *   chooses there, under its head
  *   line: the way back to the list the view opened over, a ‹ alone before the name,
  *   which names that list as its tooltip; the view's name; a thread's own presses, its
- *   held news, Next unread, Show on page and Resolve; and last its Close, in the
+ *   held news, Next unread, Show on page, Expand and Resolve; and last its Close, in the
  *   top-right corner. A list's name is the tab its foot shows, so its head line stands
  *   only for what Threads holds while it is read (`threadsListing`), and its Close ends
  *   its tabs, on the row, which its growing view never moves, so a
@@ -125,10 +125,14 @@
  *   what it holds, so a one-message thread opens one message tall, up to most of the
  *   window's height, the larger size a long thread or a long Threads list is read at;
  *   past that it scrolls. The user chose views that fit their content with a larger size for long
- *   reading; content alone reaches that size. Rejected: an Expand
- *   control at the view's head, which the growth it asks for would carry up from under
- *   the pointer, and a compact cap with the larger size behind a gesture, which leaves
- *   every long thread scrolling in a small box until the user finds that gesture.
+ *   reading; content alone reaches that size, and a thread's head carries Expand (hidden
+ *   at narrow widths where the panel already spans the window) to widen the view to
+ *   `--lf-fp-max`'s reading width and full viewport headroom without typing into the
+ *   reply box, resetting when the panel closes. Expanding moves the panel, so the
+ *   centred view widens both ways and a long thread grows upward, and Expand leaves
+ *   the pointer: a second press in the same spot doesn't collapse it. The user
+ *   accepted that jump, seeing the press as moving the panel rather than as a toggle
+ *   held under the pointer.
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
@@ -734,7 +738,8 @@ export function createFloatingPanel({
   };
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Leaf");
-  let expanded = false;
+  let threadExpanded = false;
+  let fieldExpanded = false;
   // While a row's press runs its command (`putAwayThen`), the row's posture keeps what
   // it shows, and the press draws it once it has finished. The posture is what stands
   // around the field's occupant and follows it, which no command reads or focuses:
@@ -780,10 +785,14 @@ export function createFloatingPanel({
         else showOnPage(thread.key);
         return;
       }
-      case "ToggledExpand":
-        expanded = !expanded;
+      case "ToggledExpand": {
+        const top = trail.value.at(-1) ?? null;
+        if (top?.view === "thread") threadExpanded = !threadExpanded;
+        else fieldExpanded = !fieldExpanded;
+        opening.room = null;
         paint();
         return;
+      }
       case "UpdatedQuery":
         query = event.value;
         refit();
@@ -933,7 +942,7 @@ export function createFloatingPanel({
       joinedNotice: initial ? null : joinedNoticeProps(),
       stage: initial || !top ? null : stageProps(top),
       controls: top && closeAtFoot ? controlsProps(top, search) : null,
-      expanded,
+      expanded: initial ? false : expandedNow(top, Boolean(draftOf(input))),
       activeEditor,
       searchMode,
       searchPrompt,
@@ -1038,10 +1047,31 @@ export function createFloatingPanel({
     // arrives, carried with the corner it rides (floating-panel.css, `.lf-fp-expand`).
     markRoom();
   });
-  // The mark stands while the draft runs long, and while the field is wide, where the
-  // draft may fit three lines again; search's field takes no draft.
-  const markRoom = () =>
-    keeps(host, "data-lf-long", (long || expanded) && !activeSearch() ? "" : null);
+  // Whether the panel currently stands widened: a thread view widens on its head's
+  // Expand press (and stays wide across replies and thread switches until the panel
+  // closes), and a long draft widens on the row's More room mark while it holds words.
+  /** @param {PanelRoute | null} [top] @param {boolean} [words] */
+  const expandedNow = (
+    top = trail.value.at(-1) ?? null,
+    words = Boolean(draftOf(fieldInput())),
+  ) =>
+    !activeSearch() &&
+    (top?.view === "thread" ? threadExpanded : fieldExpanded && words);
+  // The row's mark stands while the draft runs long, and while the non-thread field is
+  // wide, where the draft may fit three lines again; search takes no draft, and a thread
+  // view carries Expand in its head instead.
+  /** @param {PanelRoute | null} [top] @param {boolean} [words] */
+  const markRoom = (
+    top = trail.value.at(-1) ?? null,
+    words = Boolean(draftOf(fieldInput())),
+  ) =>
+    keeps(
+      host,
+      "data-lf-long",
+      (long || expandedNow(top, words)) && !activeSearch() && top?.view !== "thread"
+        ? ""
+        : null,
+    );
   lengthWatch.observe(field);
   // The anchored comment box's home on a page that draws its own annotations
   // (`data-annotations="page"`), where the page gives the box no seat of its own
@@ -2404,15 +2434,16 @@ export function createFloatingPanel({
   // to a reply a summary held, and the held news's notice to the first message it
   // showed (`landing`); news that changed messages in place shows in place. The
   // presses beside it stay under the pointer.
-  // A press on the name holds nothing, as words in the view don't. Rejected: the news
-  // growing the view, which carried Resolve and Close up from beside the notice.
+  // A press on the name holds nothing, as words in the view don't, and Expand lets the
+  // view refit its height at the new width, moving the panel as the header says. Rejected: the news growing the view, which
+  // carried Resolve and Close up from beside the notice.
   head.addEventListener(
     "click",
     (event) => {
       const press =
         event.target instanceof Element ? event.target.closest("button") : null;
       const route = trail.value.at(-1);
-      if (!press || !route?.thread) return;
+      if (!press || !route?.thread || press.matches(".lf-fp-head-expand")) return;
       const view = openView();
       // Drawn once the script that made the press ends, still before the frame: a
       // press that leaves the thread, as Back does, takes the hold with the view, so
@@ -2642,6 +2673,7 @@ export function createFloatingPanel({
     // read before the paint that may take its view away.
     const stoodIn = drawnThreadId(closestAcross(focused(), THREAD));
     const reading = [before, after].some((route) => route?.thread);
+    if (!after) threadExpanded = false;
     if (after?.view !== "queue") seated = null;
     // On Me, put away under a view opened over it, seats again what still waits on the
     // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
@@ -4623,6 +4655,7 @@ export function createFloatingPanel({
     // keeps them on the leaf it folds to; from the page they stay where they are.
     const inside = currentLocationIn(host);
     prefs().setRest(rest);
+    if (rest === "mark") fieldExpanded = false;
     trail.value = [];
     transition(before, { focus: false });
     if (inside) focusDestination(leaf, "return");
@@ -4853,9 +4886,10 @@ export function createFloatingPanel({
     const words = Boolean(draftOf(input));
     drafted = words;
     drawnWriting = writesIn(input);
-    if (!words) expanded = false;
-    markRoom();
-    keeps(host, "data-lf-expanded", expanded ? "" : null);
+    if (fieldExpanded && !draftOf(general?.input)) fieldExpanded = false;
+    const wide = expandedNow(top, words);
+    markRoom(top, words);
+    keeps(host, "data-lf-expanded", wide ? "" : null);
     const reading = fieldReading(top?.thread ?? null, input);
     // Only the page field competes with the seated annotation composer. An open
     // view already keeps that seat out, regardless of what its reply field says.

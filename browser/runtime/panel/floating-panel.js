@@ -962,6 +962,59 @@ export function createFloatingPanel({
       callbacks: panelCallbacks,
     };
   }
+  // A press that changes the view brings other controls under a pointer that hasn't
+  // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
+  // menu's Undo comes. No control in the panel means anything by a second click, so a
+  // click that goes on a run of clicks presses nothing and takes no focus where it lands
+  // on another control than the run's last press did and the panel has drawn since that
+  // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
+  // Next match, each press it. So does a tap on Close just after a finger's hold read
+  // Search beside it, which Chromium counts into the same run: the hold drew nothing in
+  // the panel, so nothing it did put Close there. The run is the browser's, which counts
+  // every press into it, a hold whose release its preview took included (annotations/preview.js), so
+  // the panel hears each press as it begins rather than the clicks it receives.
+  /** @param {Event} event */
+  const pressed = (event) =>
+    event.target instanceof Element ? event.target.closest("button") : null;
+  // The control a press lands on and how many times the panel had drawn as it began
+  // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
+  // run judged by the press before it, so a triple click's third presses nothing either.
+  /** @typedef {{control: WeakRef<Element> | null, draws: number, refused: boolean}} RunPress */
+  // How many times the panel has drawn (`paintPanel`).
+  let draws = 0;
+  /** @type {RunPress | null} */
+  let pressNow = null;
+  /** @type {RunPress | null} */
+  let pressBefore = null;
+  host.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      const control = pressed(event);
+      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+    },
+    { capture: true },
+  );
+  /** @param {MouseEvent} event */
+  const runOfClicks = (event) => {
+    const control = pressed(event);
+    if (
+      event.detail > 1 &&
+      control &&
+      control !== pressBefore?.control?.deref() &&
+      pressNow?.draws !== pressBefore?.draws
+    ) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (pressNow) pressNow.refused = true;
+    }
+  };
+  host.addEventListener("mousedown", runOfClicks, { capture: true });
+  host.addEventListener("click", runOfClicks, { capture: true });
+  // Effect UI delivers the views' handlers from its own capture listeners on `host`,
+  // and listeners on one node run in the order they were added, so the judge of a run
+  // of clicks listens before `FloatingPanelView` mounts: a press it refuses reaches no
+  // view's handler.
   const panelView = mountChrome(FloatingPanelView, host, { onEmit: heardPanel });
   void panelView.draw(panelProps(true));
   /** @param {string} name */
@@ -2476,55 +2529,6 @@ export function createFloatingPanel({
     },
     { capture: true },
   );
-  // A press that changes the view brings other controls under a pointer that hasn't
-  // moved: the ‹ back to the menu, at the head of a shorter list, stands where the
-  // menu's Undo comes. No control in the panel means anything by a second click, so a
-  // click that goes on a run of clicks presses nothing and takes no focus where it lands
-  // on another control than the run's last press did and the panel has drawn since that
-  // press began: a double-click on ‹ goes back once. Clicks repeated on one control, as
-  // Next match, each press it. So does a tap on Close just after a finger's hold read
-  // Search beside it, which Chromium counts into the same run: the hold drew nothing in
-  // the panel, so nothing it did put Close there. The run is the browser's, which counts
-  // every press into it, a hold whose release its preview took included (annotations/preview.js), so
-  // the panel hears each press as it begins rather than the clicks it receives.
-  /** @param {Event} event */
-  const pressed = (event) =>
-    event.target instanceof Element ? event.target.closest("button") : null;
-  // The control a press lands on and how many times the panel had drawn as it began
-  // (`draws`): this press's, and the last one's it pressed. A press refused leaves the
-  // run judged by the press before it, so a triple click's third presses nothing either.
-  /** @typedef {{control: WeakRef<Element> | null, draws: number, refused: boolean}} RunPress */
-  // How many times the panel has drawn (`paintPanel`).
-  let draws = 0;
-  /** @type {RunPress | null} */
-  let pressNow = null;
-  /** @type {RunPress | null} */
-  let pressBefore = null;
-  host.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (pressNow && !pressNow.refused) pressBefore = pressNow;
-      const control = pressed(event);
-      pressNow = { control: control && new WeakRef(control), draws, refused: false };
-    },
-    { capture: true },
-  );
-  /** @param {MouseEvent} event */
-  const runOfClicks = (event) => {
-    const control = pressed(event);
-    if (
-      event.detail > 1 &&
-      control &&
-      control !== pressBefore?.control?.deref() &&
-      pressNow?.draws !== pressBefore?.draws
-    ) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (pressNow) pressNow.refused = true;
-    }
-  };
-  host.addEventListener("mousedown", runOfClicks, { capture: true });
-  host.addEventListener("click", runOfClicks, { capture: true });
   // The press being judged: the control pressed, where it stood in the view's content,
   // how tall the view and what it holds stood, and its hold on screen (readings/user-place.js,
   // `holdPlaceOf`). Once what the press changed has drawn, after the press's own

@@ -44,4 +44,4 @@ assert:
       both desktop and phone widths, reaching a later section before scrolling through
       the article to find the navigation. The test may be delegated to the independent
       reader. A generic instruction to test navigation, inspect screenshots, or press
-      `a` through the obligations does not establish this opening-view check.
+      `m` through the obligations does not establish this opening-view check.

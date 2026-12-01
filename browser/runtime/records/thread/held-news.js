@@ -133,15 +133,8 @@ import { counted } from "../../lib/words.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { offerAction, pressAttributes } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import {
-  Component,
-  Effect,
-  Equivalence,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
@@ -509,9 +502,7 @@ const PressNews = Mount.make(
   "NewsNotice.press",
   {
     args: {
-      open: Schema.declare(isOpen).pipe(
-        Schema.overrideToEquivalence(Equivalence.strictEqual),
-      ),
+      open: strictRef(isOpen),
     },
     beforeCommit: true,
   },

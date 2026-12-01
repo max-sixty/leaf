@@ -4,7 +4,8 @@
  * declarations across widgets while keeping each element's property types aligned
  * with Web Awesome's custom elements. Callers still import the Web Awesome bundle
  * that registers the element tag when needed. */
-import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { listenEvents } from "./effect-helpers.js";
 
 const WaSize = Schema.Literals(["xs", "s", "m", "l", "xl"]);
 
@@ -42,3 +43,25 @@ export const WaInput = Html.customElement({
     disabled: Schema.Boolean,
   },
 });
+
+/** Stream Mount for `<wa-radio-group>`'s `change` event (whose native event carries no
+ *  value). Reads the group's string `value` so pointer and keyboard selection send the
+ *  same message. */
+export const watchWaRadioGroup =      (
+  name        ,
+  onChange                                    ,
+) =>
+  Mount.makeStream(name, {}, (node                                         ) =>
+    listenEvents     ((send, signal) => {
+      node.addEventListener(
+        "change",
+        () => {
+          const value = node.value;
+          if (typeof value !== "string") return;
+          const message = onChange(value);
+          if (message !== undefined) send(message);
+        },
+        { signal },
+      );
+    }),
+  );

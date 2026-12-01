@@ -2015,12 +2015,10 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     expect(strip(quiet_first).locator(".lf-react:visible")).to_have_count(0)
 
     # The pointer offers the control only on the message it is over, without opening it.
+    # The offered control fades in, so its full opacity is the state it settles at.
     message(quiet_first).hover()
-    assert (
-        message(quiet_first)
-        .locator(".lf-react-trigger")
-        .evaluate("b => getComputedStyle(b).opacity")
-        == "1"
+    expect(message(quiet_first).locator(".lf-react-trigger")).to_have_css(
+        "opacity", "1"
     )
     assert (
         message(quiet_latest)
@@ -2121,6 +2119,8 @@ def test_a_message_reaction_trigger_meets_its_header_and_covers_no_words(
             message.hover()
         trigger = message.get_by_role("button", name="Add reaction", exact=True)
         expect(trigger).to_be_visible()
+        # An offered control fades in; read it once it stands whole.
+        expect(trigger).to_have_css("opacity", "1")
         reading = trigger.evaluate("""trigger => {
           const box = trigger.getBoundingClientRect();
           const message = trigger.closest('.lf-msg');

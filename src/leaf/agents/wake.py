@@ -36,14 +36,32 @@ from leaf.records.transaction import PageTransaction, owned_pages
 MAX_WAKE_ATTEMPTS = 6
 
 
+def _backoff_for(wake: dict | None, ending: str) -> dict | None:
+    """`wake` when it holds a `backoff` entry for `ending`, else None."""
+    if wake is not None and wake["ending"] == ending and wake["state"] == "backoff":
+        return wake
+    return None
+
+
+def _due_backoff(wake: dict | None, ending: str, now: float) -> bool:
+    """Whether `wake` is a `backoff` entry for `ending` whose retry time is due."""
+    backoff = _backoff_for(wake, ending)
+    if backoff is None:
+        return False
+    retry_at = backoff["retry_at"]
+    return retry_at is None or now >= retry_at
+
+
+def _clear_backoff(page: PageTransaction, ending: str) -> None:
+    """Drop a `backoff` wake on `page`'s claim while it still targets `ending`."""
+    page.clear_wake(lambda cur: _backoff_for(cur, ending) is not None)
+
+
 def wake_due(wake: dict | None, ending: str, now: float) -> bool:
     """Whether `ending` may send a wake now given the claim's recorded `wake`."""
     if wake is None or wake["ending"] != ending:
         return True
-    if wake["state"] == "backoff":
-        retry_at = wake["retry_at"]
-        return retry_at is None or now >= retry_at
-    return False
+    return _due_backoff(wake, ending, now)
 
 
 def mark_nudged(wake: dict | None, ending: str) -> dict:
@@ -95,14 +113,8 @@ def wake_retry_at(claim: dict | None) -> float | None:
     becomes due, or None."""
     if not claim or not claim_is_active(claim):
         return None
-    wake = claim.get("wake")
-    if (
-        wake is not None
-        and wake["state"] == "backoff"
-        and wake["ending"] == turn_ending(claim)
-    ):
-        return wake["retry_at"]
-    return None
+    backoff = _backoff_for(claim.get("wake"), turn_ending(claim))
+    return backoff["retry_at"] if backoff is not None else None
 
 
 def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[dict]]:
@@ -192,24 +204,15 @@ def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
         return False
     mark = turn_ending(claim)
     now = time.time()
-    in_due_backoff = (
-        (wake := claim.get("wake")) is not None
-        and wake["ending"] == mark
-        and wake["state"] == "backoff"
-        and (wake["retry_at"] is None or now >= wake["retry_at"])
-    )
+    in_due_backoff = _due_backoff(claim.get("wake"), mark, now)
     if wait_is_live(page_dir, claim["id"]):
         if in_due_backoff:
-            page.clear_wake(
-                lambda cur: cur["ending"] == mark and cur["state"] == "backoff"
-            )
+            _clear_backoff(page, mark)
         return False
     present, turn = claimant_reading(page_dir, page.events)
     if not nudge_due(present, turn):
         if in_due_backoff:
-            page.clear_wake(
-                lambda cur: cur["ending"] == mark and cur["state"] == "backoff"
-            )
+            _clear_backoff(page, mark)
         return False
     if (
         not wake_due(claim.get("wake"), mark, now)
@@ -249,19 +252,11 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if claim is None:
             return False
         mark = turn_ending(claim)
-        now = time.time()
-        due_backoff = (
-            (wake := claim.get("wake")) is not None
-            and wake["ending"] == mark
-            and wake["state"] == "backoff"
-            and (wake["retry_at"] is None or now >= wake["retry_at"])
-        )
+        due_backoff = _due_backoff(claim.get("wake"), mark, time.time())
 
         def settle_backoff() -> bool:
             if due_backoff:
-                page.clear_wake(
-                    lambda cur: cur["ending"] == mark and cur["state"] == "backoff"
-                )
+                _clear_backoff(page, mark)
             return False
 
         harness = claim_harness(claim)

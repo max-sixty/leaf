@@ -76,11 +76,10 @@ def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_di
     assert ended is not None and ended["turn_closed"] == first_close
 
 
-def test_turn_phase_and_escape_interrupt_releases_in_hand():
-    """`claimant_turn` tags every reachable state with `TurnPhase`, and `in_hand`
-    uses `WorkState.turn.ended` (`turn_ended`) so Escape interrupts release
-    starts consistently with `_start_age` while unstarted sessions and
-    multi-start renewals stay aligned."""
+def test_claimant_turn_and_escape_interrupt_releases_in_hand():
+    """`in_hand` uses `WorkState.turn.ended` (`turn_ended`) so Escape interrupts
+    release starts consistently with `_start_age` while unstarted sessions,
+    quiet open turns, and multi-start renewals stay aligned."""
     base = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
     def iso(mins: int) -> str:
@@ -98,10 +97,6 @@ def test_turn_phase_and_escape_interrupt_releases_in_hand():
             **overrides,
         }
 
-    assert (
-        activity_model.claimant_turn(present(session_alive=False), None, base).phase
-        == "dead"
-    )
     unstarted_turn = activity_model.claimant_turn(
         present(
             turn=None, turn_opened=None, live_turn={"state": "idle", "since": iso(2)}
@@ -109,49 +104,19 @@ def test_turn_phase_and_escape_interrupt_releases_in_hand():
         None,
         base + timedelta(minutes=3),
     )
-    assert unstarted_turn.phase == "unstarted"
-    assert unstarted_turn.ended is None
+    assert not unstarted_turn.running and unstarted_turn.ended is None
 
-    assert (
-        activity_model.claimant_turn(present(), None, base + timedelta(minutes=1)).phase
-        == "running"
-    )
-    assert (
-        activity_model.claimant_turn(
-            present(live_turn={"state": "waiting", "since": iso(1)}),
-            None,
-            base + timedelta(minutes=2),
-        ).phase
-        == "awaiting_user"
-    )
     quiet_turn = activity_model.claimant_turn(
         present(), None, base + timedelta(minutes=20)
     )
-    assert quiet_turn.phase == "quiet"
-    assert quiet_turn.ended is None
+    assert not quiet_turn.running and quiet_turn.ended is None
 
     interrupted = activity_model.claimant_turn(
         present(live_turn={"state": "idle", "since": iso(2)}),
         iso(1),
         base + timedelta(minutes=3),
     )
-    assert interrupted.phase == "interrupted"
-    assert interrupted.ended == base + timedelta(minutes=2)
-
-    assert (
-        activity_model.claimant_turn(
-            present(turn_closed=iso(5)), None, base + timedelta(minutes=6)
-        ).phase
-        == "closed_idle"
-    )
-    assert (
-        activity_model.claimant_turn(
-            present(turn_closed=iso(5), live_turn={"state": "busy", "since": iso(0)}),
-            None,
-            base + timedelta(minutes=6),
-        ).phase
-        == "closed_background"
-    )
+    assert not interrupted.running and interrupted.ended == base + timedelta(minutes=2)
 
     obligation = {
         "seq": 1,

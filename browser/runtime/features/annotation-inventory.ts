@@ -78,7 +78,11 @@ import type { AnnotationItem, MarginEntry, MarginGroup } from "./margin-model.js
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
-import type { Placement, ThreadPlacements } from "../records/thread/placement.js";
+import {
+  placedThread,
+  type Placement,
+  type ThreadPlacements,
+} from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
 import type { createAnchorTravel } from "./anchor-travel.js";
@@ -162,7 +166,7 @@ export const annotationSelection = (root: SemanticRoot) => ({
 
 export function createAnnotationInventory({
   readObligations,
-  placedAt,
+  placedAt = placedThread,
   savedAt,
   openThread,
   goToObligation,
@@ -170,7 +174,7 @@ export function createAnnotationInventory({
   resumeDraft,
 }: {
   readObligations: typeof import("../records/obligations/place.js").readObligations;
-  placedAt: ThreadPlacements["placedAt"];
+  placedAt?: ThreadPlacements["placedAt"];
   savedAt: ThreadPlacements["savedAt"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;

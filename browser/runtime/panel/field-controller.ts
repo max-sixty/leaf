@@ -65,8 +65,6 @@ import {
   sendMessage,
   tellDraft,
 } from "../records/drafts.js";
-import { threadName } from "../records/thread/messages.js";
-import { threadNamed } from "../records/thread/state.js";
 import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
@@ -85,7 +83,7 @@ import {
   statusNodes,
   type StatusWord,
 } from "./panel-helpers.js";
-import type { PanelRoute } from "./panel-routes.js";
+import { type PanelRoute, threadByKey, threadOf, threadTitle } from "./panel-routes.js";
 
 type Application = NonNullable<ReturnType<typeof mountApplication>>;
 type FieldPress = Omit<NoticePress, "stands">;
@@ -231,15 +229,6 @@ export function createFieldController({
   setCaretToField,
   onReplySent,
 }: FieldControllerOptions) {
-  const threadByKey = (key: string | null | undefined) =>
-    key ? threadNamed(key) : null;
-  const threadOf = (route: PanelRoute | null | undefined) =>
-    route?.thread ? threadByKey(route.thread) : null;
-  const threadTitle = (key: string) => {
-    const thread = threadByKey(key);
-    return thread ? threadName(thread) : "this thread";
-  };
-
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
   // error about the editor covers it instead, as at any box
@@ -374,7 +363,7 @@ export function createFieldController({
   // offered there (`pagePress`). Its verb and its keys say it acts, as every other
   // press at the field's end says its key: "Latest" alone, in the dim face every word
   // at the field's end wears, read as a status. It names Versions' own `l`
-  // (`latestRow`), which opens the live page as the press does, where a version's digit
+  // (`latestRow`, `panel-keyboard-controller.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST: FieldPress = {
     action: "open-latest",
@@ -586,7 +575,7 @@ export function createFieldController({
     input.name = "comment";
     input.dataset.lfCommand = "comment.page";
     // Pointing at the field reads its words whole where it cuts them short
-    // (floating-panel.js, "The row"); annotations/preview.js drops words the field shows
+    // (floating-panel.js, "The row"); annotations/preview-reading.js drops words the field shows
     // whole (`beyondFace`). A draft hides the words, so the field previews nothing while
     // it holds one.
     input.lfPreview = () =>
@@ -672,7 +661,7 @@ export function createFieldController({
 
   // A thread's reply is the reply box every thread view has (records/thread/replies.js),
   // which the thread draws into the field where the panel gives it a place
-  // (`nominateThread`), so ↑ to the user's last message, the draft's editing session
+  // (`nominateThread`, `panel-thread-controller.ts`), so ↑ to the user's last message, the draft's editing session
   // and Send work as in a card.
   // The panel says what the empty box reads, and a send leaves the user on the view, as
   // in a card (records/thread/landing.js, `landSent`), landing the view at its end. A

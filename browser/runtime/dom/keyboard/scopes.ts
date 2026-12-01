@@ -751,6 +751,7 @@ function contextRows(declarations: readonly Declaration[]): Command[] {
                     title: () => titleOf(contribution),
                     description: () => descriptionOf(contribution),
                     control: contribution.control ?? row.control,
+                    target: contribution.target ?? row.target,
                     bindingBadge:
                       contribution.bindingBadge !== undefined
                         ? contribution.bindingBadge

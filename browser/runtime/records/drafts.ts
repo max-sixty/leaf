@@ -665,7 +665,7 @@ type DraftPart = "comment" | "reply" | "rewrite";
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
 // draft is about. Threads lists the drafts under Drafts (`draftsReading`;
-// panel/floating-panel.js, `draftsListing`), and a press on a row or Resume writing brings the
+// panel/threads-controller.ts, `draftsListing`), and a press on a row or Resume writing brings the
 // user back to one (`createWritingResume`). Opening another box opens that box's own
 // draft and moves no words into it. Rejected: an explicit Comment on
 // another target, or `c` into a thread, moving the unsent words there. Words move only
@@ -701,7 +701,7 @@ export type ComposerDraft = {
 // keeps it. `composerCtx` is the key the draft is kept under, which
 // `createSelectionComposer` explains, and `composerPayload` is the record kept beside the
 // words, touched now. DRAFT_FORMAT identifies the record's complete current shape, which
-// Threads' Drafts also reads for what a passage's draft is about.
+// `composerRecord` checks before restoring its box.
 export const composerCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
 export const composerPayload = (
@@ -908,12 +908,18 @@ export function discardDraft(ctx: string) {
 }
 export const loadDraft = (ctx: string) => activeDraftRecord(ctx);
 export const draftContexts = () => [...draftCache.keys()];
-export type ListedDraft = {
-  part: DraftPart;
-  name: string;
-  context: string;
-  payload: DraftPayload | undefined;
-};
+export type ListedDraft =
+  | {
+      part: "comment";
+      name: string;
+      context: string;
+      payload: Partial<ComposerDraft> | undefined;
+    }
+  | {
+      part: "reply" | "rewrite";
+      name: string;
+      context: string;
+    };
 
 // ---------- the drafts list ----------
 // Every message draft holding words or a drawing, as this document shows it, in no
@@ -950,25 +956,44 @@ function listDraft(ctx: string) {
   const holds = holdsWork(record);
   const was = listing.get(ctx);
   if (!holds && !was) return;
-  if (holds && was && listsAlike(was.payload, record?.payload)) return;
-  if (holds) listing.set(ctx, { ...subject, context: ctx, payload: record?.payload });
+  if (
+    holds &&
+    was &&
+    (was.part !== "comment" || listsAlike(was.payload, record?.payload))
+  )
+    return;
+  if (holds)
+    listing.set(
+      ctx,
+      subject.part === "comment"
+        ? {
+            part: "comment",
+            name: subject.name,
+            context: ctx,
+            payload: record?.payload as Partial<ComposerDraft> | undefined,
+          }
+        : {
+            part: subject.part,
+            name: subject.name,
+            context: ctx,
+          },
+    );
   else listing.delete(ctx);
   listed.value = Object.freeze([...listing.values()]);
 }
 // Where on the page a listed draft is about, as an anchor: a comment's. A reply or
 // rewrite has none of its own; it stands where its thread does.
-export const draftAnchor = (draft: ListedDraft): Anchor | null => {
-  if (draft.part !== "comment") return null;
-  const anchor = field(draft.payload, "anchor") as Anchor | undefined;
-  return anchor ?? null;
-};
+export const draftAnchor = (draft: ListedDraft): Anchor | null =>
+  draft.part === "comment" ? (draft.payload?.anchor ?? null) : null;
 // What Send makes of a listed draft, the word every view of it ends on.
 export const draftSends = (draft: ListedDraft) =>
-  ({
-    comment: field(draft.payload, "suggest") ? "Suggestion" : "Comment",
-    reply: "Reply",
-    rewrite: "Edit",
-  })[draft.part];
+  draft.part === "comment"
+    ? draft.payload?.suggest
+      ? "Suggestion"
+      : "Comment"
+    : draft.part === "reply"
+      ? "Reply"
+      : "Edit";
 
 // One draft generation has one attempt across every tab showing this page. Two tabs may
 // POST it together; the append-locked log returns the same event to both. The attempt is

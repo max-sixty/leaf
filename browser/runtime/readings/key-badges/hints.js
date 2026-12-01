@@ -16,8 +16,8 @@
    brief pressed-state afterimage at its viewport seat while the action runs immediately
    (the user chose this zero-delay fade over a pre-action beat, a target flash, or a
    panel chord echo, keeping input unblocked and finishing the pressed-keycap grammar
-   multi-letter codes already begin); a Go-to command with no chip on screen confirms
-   its chord over the stance's anchor through the same afterimage (`confirmChord`).
+   multi-letter codes already begin); a command with no visible chip on screen leaves no
+   afterimage, so confirmation highlights appear only where a hint already stood.
    Disabled character routes remove their chips and spoken codes; the target inventory
    and Tab/Enter walk remain.
 
@@ -654,8 +654,8 @@ function paintHintChip(seat             , props               ) {
   }
 }
 
-// The afterimage a taken chip or completed chord leaves (`flashChip`, `confirmChord`):
-// its keys, every one pressed, in the box the session stands where the chip stood.
+// The afterimage a taken chip leaves (`flashChip`): its keys, every one pressed, in the
+// box the session stands where the chip stood.
 const takenChipElement = (steps                   , native         ) =>
   keySequenceElement(native ? TAKEN : keySequenceModel(progressSteps(steps, steps)));
 
@@ -740,6 +740,8 @@ export function createHintSession                            ({
   let stale = false;
   // Whether an armed map is yet to be read (`arm`).
   let unread = false;
+  // Whether the caller has narrowed the map since it was armed (`narrow`).
+  let narrowed = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
   let mapped      = [];
   // What the seats were measured against, until a new reading: the chrome's barriers,
@@ -798,11 +800,16 @@ export function createHintSession                            ({
 
   function flashChip(candidate   ) {
     clearConfirm();
-    if (!motionPlays()) return false;
+    if (!motionPlays() || !seating) return false;
     const [plan] = layout([candidate]);
     const seat = plan ? seats.seated(plan.face.key) : null;
     const chip = seat?.firstElementChild;
-    if (!seat || !(chip instanceof HTMLElement) || seat.style.visibility === "hidden")
+    if (
+      !seat ||
+      !(chip instanceof HTMLElement) ||
+      seat.style.visibility === "hidden" ||
+      seat.hasAttribute("data-lf-withheld")
+    )
       return false;
     const duration = motionTime("--lf-motion-hint-confirm", layer);
     if (!(duration > 0)) return false;
@@ -821,41 +828,6 @@ export function createHintSession                            ({
   function confirm(code        ) {
     const match = hinted().find((candidate) => candidate.code === code);
     return Boolean(match && flashChip(match));
-  }
-
-  // Confirm a completed sequence with no on-screen chip (such as `g H` or `g p`) above
-  // `anchor`, reusing the same pressed-keycap afterimage.
-  function confirmChord(
-    steps                   ,
-    anchor                                                                  ,
-  ) {
-    clearConfirm();
-    if (!motionPlays() || !steps.length || !anchor) return false;
-    const duration = motionTime("--lf-motion-hint-confirm", layer);
-    if (!(duration > 0)) return false;
-    const anchorRect =
-      anchor instanceof Element ? anchor.getBoundingClientRect() : anchor;
-    const view = layoutWindow();
-    const ghost = document.createElement("span");
-    ghost.className = "lf-hint-confirm";
-    ghost.dataset.lfHintConfirm = steps.join(" ");
-    ghost.append(takenChipElement(steps, false));
-    layer.append(ghost);
-    const size = ghost.getBoundingClientRect();
-    const gap = 10;
-    const left = clamp(
-      anchorRect.left + (anchorRect.width - size.width) / 2,
-      view.left + gap,
-      Math.max(view.left + gap, view.right - size.width - gap),
-    );
-    const top = clamp(
-      anchorRect.top - size.height - gap,
-      view.top + gap,
-      Math.max(view.top + gap, view.bottom - size.height - gap),
-    );
-    ghost.style.left = layoutPx(left);
-    ghost.style.top = layoutPx(top);
-    return animateConfirm(ghost, () => ghost.remove(), duration);
   }
 
   const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
@@ -926,7 +898,7 @@ export function createHintSession                            ({
   // as the map settles. Until it is read, the map may hold members (`offered`), so a
   // caller's rows and words change once, where the reading finds none, rather than going
   // as `g` is pressed and coming back as the chips show. `then` hears what the map found,
-  // unless the user has typed or walked meanwhile. Rejected: reading the map as it is
+  // unless the user has typed, walked or narrowed it meanwhile. Rejected: reading the map as it is
   // armed as well, for a key typed in those frames, which tested every member in view
   // twice on each arming.
   let reading                          = null;
@@ -935,15 +907,16 @@ export function createHintSession                            ({
     armed = true;
     hold([]);
     unread = true;
+    narrowed = false;
     const drawn                   = (reading = armingDrawn(
       () => armed && reading === drawn,
     ));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;
-      // A letter or a walk meanwhile has answered in its own words, which the map's
-      // would cut off.
-      const answered = prefix !== "" || at >= 0;
+      // A letter, a walk or a narrowing meanwhile has answered in its own words, which
+      // the map's would cut off.
+      const answered = prefix !== "" || at >= 0 || narrowed;
       if (unread) ready();
       else if (!prefix) readAgain();
       if (!answered) then(candidates);
@@ -967,6 +940,7 @@ export function createHintSession                            ({
     clearMiss();
     prefix = "";
     at = -1;
+    narrowed = true;
     mapped = candidates.filter(kept);
     repaint();
     return mapped;
@@ -1235,7 +1209,6 @@ export function createHintSession                            ({
     armed: () => armed,
     backOneLetter,
     confirm,
-    confirmChord,
     disarm,
     invalidate,
     mount,

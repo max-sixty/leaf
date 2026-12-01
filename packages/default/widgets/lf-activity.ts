@@ -43,7 +43,6 @@
  * until the first ready reading, which `HeldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
-  Component,
   Effect,
   Html,
   HtmlSubscription,
@@ -51,6 +50,7 @@ import {
   Queue,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -288,22 +288,6 @@ const HoldRows = Mount.makeStream(
     ),
 );
 
-// Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
-// follows. What it keeps moves with the props as well as the Model, so a mount follows
-// it rather than an update.
-const RememberReading = Mount.make(
-  "RememberReading",
-  { args: { saved: Schema.String } },
-  (_node: HTMLElement, _args, changes) =>
-    Effect.gen(function* () {
-      const keep = yield* KeepInTab;
-      yield* Stream.runForEach(changes, ({ saved }) =>
-        keep({ name: "reading", value: saved }),
-      );
-      return Component.noop;
-    }),
-);
-
 // What a row's target previews: when its row happened, as the age at the row's end
 // previews it to a pointer, since the keyboard reaches the target and not the age.
 function rowTime(this: Element, route: "pointer" | "focus" | "hold") {
@@ -323,11 +307,29 @@ export const Activity = Html.component({
     shown: props.initialRows ?? (props.ready ? props.current : null),
     printing: null,
   }),
-  subscriptions: () => [
-    HtmlSubscription.onMediaQuery("print", (printing) =>
-      ActivityMessage.ChangedPrinting({ printing }),
-    ),
-  ],
+  subscriptions: ({ model, props }) => {
+    const { rows, label } = reading(model, props);
+    return [
+      HtmlSubscription.onMediaQuery("print", (printing) =>
+        ActivityMessage.ChangedPrinting({ printing }),
+      ),
+      // Keep the drawn presentation in the tab (`KeepInTab`), for the fresh document that
+      // follows. What it keeps moves with props as well as the Model, so a keyed
+      // Subscription follows it without attaching a DOM-less Mount.
+      props.ready &&
+        model.printing === false &&
+        Subscription.make(
+          "remember-reading",
+          JSON.stringify({ open: model.open, shown: rows, label }),
+          (saved) =>
+            Stream.fromEffect(
+              Effect.flatMap(KeepInTab, (keep) =>
+                keep({ name: "reading", value: saved }),
+              ),
+            ).pipe(Stream.drain),
+        ),
+    ];
+  },
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
     ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
@@ -377,7 +379,6 @@ export const Activity = Html.component({
         .children(row.label ?? "");
     };
     // A view has one root: a plain block around the notice, the list and the empty line.
-    const screen = ready && printing === false;
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
@@ -389,14 +390,7 @@ export const Activity = Html.component({
           )
         : h.div;
     return feed.children(
-      (screen
-        ? h.button.onMount(
-            RememberReading({
-              saved: JSON.stringify({ open: model.open, shown: rows, label }),
-            }),
-          )
-        : h.button
-      )
+      h.button
         .attrs(pressAttributes("inline", "lf-activity-news"))
         .attr("data-lf-carry", "notice")
         .attr("aria-expanded", model.open ? "true" : "false")

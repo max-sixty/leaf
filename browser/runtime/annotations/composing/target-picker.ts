@@ -1,7 +1,6 @@
 /* This module owns the target picker and whole-page text search. Its transient hints
- * are the hint session's chips (readings/key-badges/hints.js), its search marks are
- * synchronous projections over native controller state, and the search's count is an
- * Effect UI component (`SearchCount`) the picker mounts into the box the panel seats. */
+ * are the hint session's chips (readings/key-badges/hints.js), and its search marks and
+ * count status are synchronous projections over native controller state. */
 import { selectEnds } from "../../dom/native-selection.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import { bindings, cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
@@ -10,10 +9,9 @@ import { counted } from "../../lib/words.js";
 import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
+import { keeps, keepsText } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
-import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 
 import {
   contextAround,
@@ -114,42 +112,44 @@ const searchCount = (position: number, total: number) => `${position} of ${total
 // While the search runs the count grows where it stands, and before it lands the slot,
 // as wide as "99 of 99", shows an ellipsis. The count is busy meanwhile, so a screen
 // reader says it once the search ends rather than at each slice.
-const SearchCountProps = Schema.Struct({
-  query: Schema.Boolean,
-  total: Schema.Number,
-  active: Schema.Number,
-  finding: Schema.Boolean,
-});
-export const SearchCount = Html.component({
-  name: "SearchCount",
-  props: SearchCountProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => {
-    const { query, total, active, finding } = h.props;
-    const landing = finding && active < 0;
-    return h.span
-      .class("lf-page-search-status")
-      .attr("role", "status")
-      .attr(
-        "aria-label",
-        !query
-          ? undefined
-          : landing
-            ? searching
-            : total
-              ? `Match ${active + 1} of ${total}${finding ? " so far" : ""}`
-              : noMatches,
-      )
-      .attr("aria-busy", query && finding ? "true" : undefined)
-      .children(
-        !query ? "" : landing ? "…" : searchCount(total ? active + 1 : 0, total),
-      );
-  },
-});
+export type SearchCountReading = {
+  text: string;
+  label: string | null;
+  busy: boolean;
+};
+export function searchCountReading({
+  query,
+  total,
+  active,
+  finding,
+}: {
+  query: boolean;
+  total: number;
+  active: number;
+  finding: boolean;
+}): SearchCountReading {
+  const landing = finding && active < 0;
+  return {
+    text: !query ? "" : landing ? "…" : searchCount(total ? active + 1 : 0, total),
+    label: !query
+      ? null
+      : landing
+        ? searching
+        : total
+          ? `Match ${active + 1} of ${total}${finding ? " so far" : ""}`
+          : noMatches,
+    busy: query && finding,
+  };
+}
+const pageSearchStatus = el("span", "lf-page-search-status");
+pageSearchStatus.setAttribute("role", "status");
+pageSearchCount.append(pageSearchStatus);
+
+function paintSearchStatus(reading: SearchCountReading) {
+  keeps(pageSearchStatus, "aria-label", reading.label);
+  keeps(pageSearchStatus, "aria-busy", reading.busy ? "true" : null);
+  keepsText(pageSearchStatus, reading.text);
+}
 
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
@@ -247,8 +247,6 @@ export function createTargetPicker({
   let searchReturnsToHints = false;
   let repeatedSearch: { query: string; index: number } | null = null;
   const matchNodeId = objectIds();
-  // The search's count, once `mount` has mounted it.
-  let count: ChromeView<typeof SearchCountProps.Type> | null = null;
 
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
@@ -445,12 +443,14 @@ export function createTargetPicker({
   }
 
   function presentSearchStatus() {
-    void count?.draw({
-      query: searchQuery() !== "",
-      total: matches.value.length,
-      active,
-      finding: pending.value !== null,
-    });
+    paintSearchStatus(
+      searchCountReading({
+        query: searchQuery() !== "",
+        total: matches.value.length,
+        active,
+        finding: pending.value !== null,
+      }),
+    );
   }
 
   function sameMatch(left: Match, right: Match) {
@@ -1019,9 +1019,9 @@ export function createTargetPicker({
   }
 
   function mount() {
-    // The count stands for the page's life, and its root with it.
-    count = mountChrome(SearchCount, pageSearchCount);
-    void count.draw({ query: false, total: 0, active: -1, finding: false });
+    paintSearchStatus(
+      searchCountReading({ query: false, total: 0, active: -1, finding: false }),
+    );
     // Connect the native input at startup, hidden in the panel, so its first shadow
     // render is ready before a search gesture asks for focus (including on a phone).
     presentSearchField();

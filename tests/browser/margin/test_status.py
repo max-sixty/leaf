@@ -667,8 +667,8 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     expect(marker).to_have_attribute("data-lf-turn", "user")
     assert _margin_entry_paint(marker) == on_user
 
-    # Page Map lists each thread on its own row, so the user's own thread is the
-    # control for the agent's beside it.
+    # Page Map lists each thread on its own row, the one waiting on the user first, so
+    # the user's own thread is the control for the agent's beside it.
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -680,7 +680,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
           node.dataset.lfTurn ?? null,
           node.querySelector('.lf-page-map-action-context')?.textContent ?? null,
         ])"""
-    ) == [[None, None], ["user", "Your turn"]]
+    ) == [["user", "Your turn"], [None, None]]
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
 

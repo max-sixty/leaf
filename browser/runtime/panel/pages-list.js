@@ -6,8 +6,8 @@
    its page in a tab of its own; this page's row says it is this page and goes nowhere,
    so the panel's row walk passes it by.
 
-   One Effect UI component (`PagesList`). It keeps no state of its own and emits no
-   events: neighbour rows are native links. */
+   A stateless Effect UI view (`pagesListView`) rendered directly inside
+   `FloatingPanelView` (`panel/panel-view.ts`). Neighbour rows are native links. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import { actionClass } from "../lib/control-faces.js";
@@ -31,9 +31,7 @@ export const PagesListProps = Schema.Struct({
 });
 
 
-
-
-const pageFace = (h   , row         ) => [
+const pageFace =      (h             , row         ) => [
   h.span
     .class("lf-dot")
     .attr("data-lf-tone", row.tone || undefined)
@@ -45,35 +43,25 @@ const pageFace = (h   , row         ) => [
   row.rest ? h.span.class("lf-fp-page-rest").children(row.rest) : null,
 ];
 
-export const PagesList = Html.component({
-  name: "PagesList",
-  props: PagesListProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => {
-    const { rows } = h.props;
-    if (!rows.length) return h.p.class("lf-rows-empty").children("No pages are live.");
-    return h.div.class("lf-fp-list").children(
-      rows.map((row) =>
-        row.self
-          ? h.div
-              .key(row.key)
-              .class("lf-fp-page")
-              .prop("lfPreview", row.account ? () => ({ name: row.account }) : null)
-              .children(...pageFace(h, row))
-          : h.a
-              .key(row.key)
-              .attrs(offerAttributes("a", actionClass("row", "lf-fp-page")))
-              .attr("data-lf-key", row.key)
-              .attr("href", row.href ?? undefined)
-              .attr("target", "_blank")
-              .attr("rel", "noopener")
-              .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
-              .children(...pageFace(h, row)),
-      ),
-    );
-  },
-});
+export const pagesListView =      (h             , { rows }                ) => {
+  if (!rows.length) return h.p.class("lf-rows-empty").children("No pages are live.");
+  return h.div.class("lf-fp-list").children(
+    rows.map((row) =>
+      row.self
+        ? h.div
+            .key(row.key)
+            .class("lf-fp-page")
+            .prop("lfPreview", row.account ? () => ({ name: row.account }) : null)
+            .children(...pageFace(h, row))
+        : h.a
+            .key(row.key)
+            .attrs(offerAttributes("a", actionClass("row", "lf-fp-page")))
+            .attr("data-lf-key", row.key)
+            .attr("href", row.href ?? undefined)
+            .attr("target", "_blank")
+            .attr("rel", "noopener")
+            .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
+            .children(...pageFace(h, row)),
+    ),
+  );
+};

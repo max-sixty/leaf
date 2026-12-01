@@ -438,7 +438,7 @@ const watched = (el: Element) =>
 // resized, so only those candidates, and the candidates holding a resized child, are
 // read again (`paintReach`), and a keystroke that resizes one widget's box reads no
 // other widget's. `tabIndex` and the paint attributes move no box, which keeps the pass
-// safe inside syncLayout.
+// safe inside ResizeObserver delivery.
 const reachSizes = sizeObserver((entries) =>
   paintReach(
     entries.flatMap(({ target }) => {

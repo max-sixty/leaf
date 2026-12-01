@@ -1,6 +1,6 @@
 /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
-   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`, and
-   future On views):
+   views (`panel-view.ts`, `pages-list.ts`, `menu-view.ts`, `threads-list.ts`,
+   `queue-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable

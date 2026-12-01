@@ -67,7 +67,7 @@ const currentChange = (list, origin = currentLocationOrigin()) =>
     : null;
 
 // "Change 1 of 5 since v2". The changes are the comparison's (`about`), which the
-// panel's field says while it stands, "5 changes since v2" (floating-panel.js,
+// panel's field says while it stands, "5 changes since v2" (field-controller.ts,
 // `standing`), so the field says the walk's place alone, "1 of 5".
 const changeQualifier = () => {
   const base = comparisonBase();

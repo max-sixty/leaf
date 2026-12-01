@@ -308,7 +308,8 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
     expect(messages).to_have_count(4)
     settled(page)
     capped = page.evaluate(GROWTH)
-    assert abs(capped["height"] - capped["cap"]) < 1, capped
+    # An open view's cap stands on the panel's card, which the view grows to fill.
+    assert abs(capped["card"] - capped["cap"]) < 1, capped
     assert capped["field"] == stood["field"]
     # The user's turn stands wholly between the view's top and New reply's ground,
     # which reaches the view's foot, so nothing scrolls by under the press.

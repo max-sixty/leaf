@@ -532,7 +532,7 @@ const spaced =    (parts                       ) =>
     .flatMap((part, at) => (at ? [" ", part] : [part]));
 
 // What an answer leaves standing, beside its time. A to-do's word opens On <agent> at
-// the to-do's row, its card open (panel/floating-panel.js, `showTodo`), since the row says
+// the to-do's row, its card open (panel/queue-controller.ts, `showTodo`), since the row says
 // what the agent is doing about it and where it stands among the rest; its Discuss
 // leads back here. The word is underlined, as a link is (`data-lf-link`), in the
 // head's ink (`data-lf-hint`), and is a Tab stop, since only a promise still open

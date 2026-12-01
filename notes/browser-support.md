@@ -934,7 +934,7 @@ These reach an age's clock time without a caret, the same in every engine:
   three in the examples have no keyboard route in Safari: the command hub's atlas
   tree and each of its workers' "Last heard", and the PR walkthrough's brief.
 - A row of Threads or of an On list, reached by arrows, names its age's time in the
-  preview `K` reads there (`panel/floating-panel.js`, `ageLine`).
+  preview `K` reads there (`panel/threads-controller.ts`, `ageLine`).
 - An activity row's target previews its row's time. Safari's Tab reaches the target
   only with Option+Tab or "Press Tab to highlight each item", and Go-to presses it
   rather than landing on it.

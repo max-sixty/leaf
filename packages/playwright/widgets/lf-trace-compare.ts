@@ -23,7 +23,7 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { WaRadio, WaRadioGroup } from "/runtime/lib/wa-controls.js";
+import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 import type { TraceElement } from "./lf-trace.js";
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
@@ -97,26 +97,15 @@ const SetClearance = Command.make(
     }),
 );
 
+const ChooseSource = watchWaRadioGroup("ChooseComparedRecording", (value) =>
+  Message.ChoseSource({ index: Number(value) }),
+);
+
 const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
   (header: HTMLDivElement, { host }) =>
     listenEvents<typeof Message.Type>((send, signal) => {
-      // Web Awesome's change event carries no value. Read the group's value
-      // here so both its pointer and keyboard routes send the same message.
-      header.addEventListener(
-        "change",
-        ({ target }) => {
-          if (
-            target instanceof HTMLElement &&
-            target.localName === "wa-radio-group" &&
-            "value" in target &&
-            typeof target.value === "string"
-          )
-            send(Message.ChoseSource({ index: Number(target.value) }));
-        },
-        { signal },
-      );
       host.addEventListener(
         "beforematch",
         ({ target }) => {
@@ -220,6 +209,7 @@ export const TraceComparison = Html.component({
           .size("s")
           .orientation("horizontal")
           .value(String(selected))
+          .onMount(ChooseSource({}))
           .children(
             ...members.map(({ id, label }, index) =>
               WaRadio(h)

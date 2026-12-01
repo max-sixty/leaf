@@ -80,7 +80,6 @@ import type { ReactionCommands } from "../records/thread/reaction-strips.js";
 import type { MessageCommands } from "../records/thread/messages.js";
 import type { DraftRoute } from "../records/drafts.js";
 import type { DeliveryHandle } from "../records/pending/state.js";
-import type { scrollThreadIntoView } from "../records/thread/reply-landing.js";
 import type { CreateComment } from "../records/thread/actions.js";
 import type { landSent } from "../records/thread/landing.js";
 
@@ -116,7 +115,6 @@ type MarginProjectionOptions = Pick<
   returnToPage: ThreadDestinations["returnToPage"];
   designModeActive: () => boolean;
   pointerModeActive: () => boolean;
-  scrollThreadIntoView: typeof scrollThreadIntoView;
   renderMarginThread: (
     host: HTMLElement,
     thread: ThreadRecord,
@@ -175,7 +173,7 @@ type ApplicationDependencies<Overlay extends MarginOverlay = MarginOverlay> = {
   annotationCommands: PageMapCommands &
     Pick<
       MarginProjectionOptions,
-      "designModeActive" | "pointerModeActive" | "scrollThreadIntoView" | "openInPanel"
+      "designModeActive" | "pointerModeActive" | "openInPanel"
     > & { resumeDraft: (context: string, route?: DraftRoute) => Promise<void> };
   createMarginProjection?: ((options: MarginProjectionOptions) => Overlay) | undefined;
 };
@@ -549,7 +547,6 @@ function createApplication<Overlay extends MarginOverlay>(
     leavePageMap: dependencies.annotationCommands.leavePageMap,
     openPageMap: dependencies.annotationCommands.openPageMap,
     pageMapDialogContains: dependencies.annotationCommands.pageMapDialogContains,
-    scrollThreadIntoView: dependencies.annotationCommands.scrollThreadIntoView,
     // A card a gesture opens draws its thread outside the presenter's paint, and
     // follows what it read, its messages' ages among them, until the card draws again
     // or closes (thread-preview.js, `stopDraw`).

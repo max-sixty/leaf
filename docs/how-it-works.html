@@ -2141,11 +2141,11 @@ sequenceDiagram
               tools while reusing its prompt cache, and module hooks expose the
               currently running tool calls and answered turn endings. Neither Codex nor
               Antigravity exposes a programmatic conversation-fork API to plugins,
-              hooks, or sidecars. Replaying a transcript through a cold CLI invocation
-              such as <code>agy -p</code> would lose prompt-cache reuse and add process
-              startup latency, which defeats the seconds-scale line fork. Pi’s
-              in-process extension could resend its session history to implement forks,
-              but does not yet.
+              hooks, or sidecars. Replaying a transcript through a fresh CLI invocation
+              such as <code>agy -p</code> misses the live session’s prompt cache and
+              adds process startup latency, which rules out conversation forks until the
+              harness exposes a cache-sharing fork primitive. Pi’s in-process extension
+              could resend its session history to implement forks, but does not yet.
             </p>
           </section>
 

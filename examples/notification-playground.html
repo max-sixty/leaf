@@ -72,8 +72,7 @@
          accent. */
       notification-simulator .notification-demo-candidate {
         display: grid;
-        grid-template-rows: auto 1fr;
-        gap: var(--lf-sp-2);
+        grid-template-rows: 1fr;
         box-sizing: border-box;
         height: 100%;
         min-width: 0;
@@ -82,6 +81,15 @@
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         background: var(--lf-card);
+      }
+
+      notification-candidate,
+      notification-candidate > [data-lf-gen] {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        gap: var(--lf-sp-2);
+        height: 100%;
+        min-width: 0;
       }
 
       notification-simulator .notification-demo-candidate:has(:checked) {
@@ -210,9 +218,20 @@
       }
     </style>
     <script type="module">
-      import { whileInterfaceConnected } from "/runtime/widget-api.js";
-      import { once } from "/runtime/lib/once.js";
-      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+      import {
+        Component,
+        Effect,
+        Html,
+        Mount,
+        Schema,
+        Stream,
+      } from "/vendor/effect-ui.js";
+      import {
+        authoredChildren,
+        defineWidget,
+        Outlet,
+      } from "/runtime/effect-widget.js";
+      import { keeps } from "/runtime/lib/keeps.js";
 
       const EVENTS = [
         {
@@ -249,126 +268,184 @@
         },
       ];
 
-      function element(tag, className, text) {
-        const node = document.createElement(tag);
-        node.className = className;
-        if (text !== undefined) node.textContent = text;
-        return node;
-      }
+      const Host = Schema.instanceOf(HTMLElement);
+      const SameNode = Schema.instanceOf(Node);
 
-      function candidate(root, format) {
-        const figure = root.querySelector(`[data-notification-format="${format}"]`);
-        const feed = figure.querySelector(".notification-demo-feed");
-        const metric = figure.querySelector(".notification-demo-metric");
-        // Event cards and their measurements are this module's words.
-        for (const box of [feed, metric]) {
-          keeps(box, "data-lf-gen", "1");
-          box.toggleAttribute("data-lf-said", true);
-        }
-        return { feed, metric };
-      }
+      const SyncSimulator = Mount.make(
+        "SyncNotificationSimulator",
+        {
+          args: {
+            host: Host,
+            tone: Schema.String,
+            compact: Schema.Boolean,
+            accent: Schema.String,
+            radius: Schema.Number,
+            events: Schema.Number,
+            title: Schema.String,
+            showOwner: Schema.Boolean,
+          },
+        },
+        (_node, { host }, changes) =>
+          Stream.runForEach(changes, ({ tone, compact, accent, radius }) =>
+            Effect.sync(() => {
+              const simulator = host.closest("#notification-simulator");
+              if (simulator instanceof HTMLElement) {
+                keeps(simulator, "data-tone", tone);
+                keeps(simulator, "data-compact", String(compact));
+                simulator.style.setProperty("--notification-accent", accent);
+                simulator.style.setProperty("--notification-radius", `${radius}px`);
+              }
+              host.dispatchEvent(
+                new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+              );
+            }),
+          ).pipe(Effect.as(Component.noop)),
+      );
 
-      function notification(event, format, index, values) {
+      function notification(h, event, format, index, title, showOwner) {
         const formatClass = format.replace(" ", "-");
-        const article = element(
-          "article",
-          `notification-demo-card notification-demo-card-${formatClass}`,
-        );
-        article.dataset.level = event.level;
-        const title = index === 0 ? values.title : event.title;
-        const heading = element("h2", "notification-demo-title", title);
-        heading.id = `notification-${formatClass}-${index + 1}-title`;
-        article.setAttribute("aria-labelledby", heading.id);
+        const headingId = `notification-${formatClass}-${index + 1}-title`;
+        const heading = h.h2
+          .class("notification-demo-title")
+          .attr("id", headingId)
+          .children(index === 0 ? title : event.title);
 
         if (format === "banner") {
-          const header = element("header", "notification-demo-card-head");
-          header.append(
-            element("span", "notification-demo-service", `${event.service} update`),
-            element("time", "notification-demo-time", event.time),
-          );
-          article.append(
-            header,
-            heading,
-            element("p", "notification-demo-detail", event.detail),
-          );
-          if (values["show-owner"])
-            article.append(
-              element("p", "notification-demo-owner", `Owner: ${event.owner}`),
+          return h.article
+            .key(`${formatClass}-${index}`)
+            .class(`notification-demo-card notification-demo-card-${formatClass}`)
+            .attrs({ "data-level": event.level, "aria-labelledby": headingId })
+            .children(
+              h.header
+                .class("notification-demo-card-head")
+                .children(
+                  h.span
+                    .class("notification-demo-service")
+                    .children(`${event.service} update`),
+                  h.time.class("notification-demo-time").children(event.time),
+                ),
+              heading,
+              h.p.class("notification-demo-detail").children(event.detail),
+              showOwner
+                ? h.p.class("notification-demo-owner").children(`Owner: ${event.owner}`)
+                : null,
             );
-          return article;
         }
 
-        article.append(
-          element("span", "notification-demo-state", event.service),
-          heading,
-          element("time", "notification-demo-time", event.time),
-        );
-        if (values["show-owner"])
-          article.append(
-            element("span", "notification-demo-strip-owner", `Owner · ${event.owner}`),
+        return h.article
+          .key(`${formatClass}-${index}`)
+          .class(`notification-demo-card notification-demo-card-${formatClass}`)
+          .attrs({ "data-level": event.level, "aria-labelledby": headingId })
+          .children(
+            h.span.class("notification-demo-state").children(event.service),
+            heading,
+            h.time.class("notification-demo-time").children(event.time),
+            showOwner
+              ? h.span
+                  .class("notification-demo-strip-owner")
+                  .children(`Owner · ${event.owner}`)
+              : null,
           );
-        return article;
       }
 
-      customElements.define(
-        "notification-simulator",
-        class extends HTMLElement {
-          #banner = null;
-          #strip = null;
-          #cards = "";
-
-          connectedCallback() {
-            if (!once(this)) return;
-            this.#build();
-            whileInterfaceConnected(this, {
-              connect: (signal) => {
-                const playground = this.closest("lf-playground");
-                const draw = () => playground.values && this.#render(playground.values);
-                playground.addEventListener("change", draw, { signal });
-                draw();
-              },
-            });
-          }
-
-          #build() {
-            this.#banner = candidate(this, "banner");
-            this.#strip = candidate(this, "status strip");
-          }
-
-          #render(values) {
-            const events = EVENTS.slice(0, values.events);
-            keeps(this, "data-tone", values.tone);
-            keeps(this, "data-compact", values.compact);
-            this.style.setProperty("--notification-accent", values.accent);
-            this.style.setProperty("--notification-radius", `${values.radius}px`);
-            // The cards read only the event count, the first title and the owner line;
-            // a colour or a radius leaves them unchanged.
-            const cards = JSON.stringify([
-              values.events,
-              values.title,
-              values["show-owner"],
-            ]);
-            if (cards !== this.#cards) {
-              this.#cards = cards;
-              this.#banner.feed.replaceChildren(
-                ...events.map((event, index) =>
-                  notification(event, "banner", index, values),
+      const NotificationCandidate = Html.component({
+        name: "NotificationCandidate",
+        props: Schema.Struct({
+          host: Host,
+          format: Schema.String,
+          label: Schema.Array(SameNode),
+          events: Schema.Number,
+          radius: Schema.Number,
+          compact: Schema.Boolean,
+          tone: Schema.String,
+          showOwner: Schema.Boolean,
+          accent: Schema.String,
+          title: Schema.String,
+        }),
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: {},
+        view: (h) => {
+          const {
+            host,
+            format,
+            label,
+            events,
+            radius,
+            compact,
+            tone,
+            showOwner,
+            accent,
+            title,
+          } = h.props;
+          const formatClass = format.replace(" ", "-");
+          const metric =
+            format === "banner"
+              ? `${events} cards · full detail`
+              : `${events} rows · compact summary`;
+          return h.div
+            .onMount(
+              SyncSimulator({
+                host,
+                tone,
+                compact,
+                accent,
+                radius,
+                events,
+                title,
+                showOwner,
+              }),
+            )
+            .children(
+              h.div
+                .class("notification-demo-caption")
+                .children(
+                  h.span.onMount(Outlet({ nodes: label })),
+                  h.span
+                    .class("notification-demo-metric")
+                    .attrs({ "aria-live": "polite", "data-lf-said": "" })
+                    .children(metric),
                 ),
-              );
-              this.#strip.feed.replaceChildren(
-                ...events.map((event, index) =>
-                  notification(event, "status strip", index, values),
+              h.div
+                .class(`notification-demo-feed notification-demo-${formatClass}`)
+                .attr("data-lf-said", "")
+                .children(
+                  ...EVENTS.slice(0, events).map((event, index) =>
+                    notification(h, event, format, index, title, showOwner),
+                  ),
                 ),
-              );
-            }
-            keepsText(this.#banner.metric, `${values.events} cards · full detail`);
-            keepsText(this.#strip.metric, `${values.events} rows · compact summary`);
-            this.dispatchEvent(
-              new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+            );
+        },
+      });
+
+      defineWidget("notification-candidate", NotificationCandidate, {
+        inputs: (host, reread, signal) => {
+          const playground = host.closest("lf-playground");
+          if (playground) {
+            playground.addEventListener("change", reread, { signal });
+            document.addEventListener(
+              "lf-page-interface",
+              (event) => event.detail.present(Promise.resolve().then(reread)),
+              { signal },
             );
           }
+          const values = playground?.values;
+          return {
+            host,
+            format: host.getAttribute("format") ?? "banner",
+            label: authoredChildren(host),
+            events: Number(values?.events ?? 2),
+            radius: Number(values?.radius ?? 10),
+            compact: Boolean(values?.compact ?? false),
+            tone: String(values?.tone ?? "calm"),
+            showOwner: Boolean(values?.["show-owner"] ?? true),
+            accent: String(values?.accent ?? "#4f766f"),
+            title: String(values?.title ?? "Checkout deployed"),
+          };
         },
-      );
+      });
     </script>
   </head>
   <body>
@@ -452,30 +529,24 @@
                 id="format-banner"
                 data-notification-format="banner"
               >
-                <figcaption class="notification-demo-caption">
+                <notification-candidate format="banner">
                   <label
                     ><input type="radio" name="format" value="banner" checked />
                     Banner</label
                   >
-                  <span class="notification-demo-metric" aria-live="polite"></span>
-                </figcaption>
-                <div class="notification-demo-feed notification-demo-banner"></div>
+                </notification-candidate>
               </figure>
               <figure
                 class="notification-demo-candidate"
                 id="format-status-strip"
                 data-notification-format="status strip"
               >
-                <figcaption class="notification-demo-caption">
+                <notification-candidate format="status strip">
                   <label
                     ><input type="radio" name="format" value="status strip" /> Status
                     strip</label
                   >
-                  <span class="notification-demo-metric" aria-live="polite"></span>
-                </figcaption>
-                <div
-                  class="notification-demo-feed notification-demo-status-strip"
-                ></div>
+                </notification-candidate>
               </figure>
             </fieldset>
           </notification-simulator>

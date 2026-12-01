@@ -740,6 +740,8 @@ export function createHintSession                            ({
   let stale = false;
   // Whether an armed map is yet to be read (`arm`).
   let unread = false;
+  // Whether the caller has narrowed the map since it was armed (`narrow`).
+  let narrowed = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
   let mapped      = [];
   // What the seats were measured against, until a new reading: the chrome's barriers,
@@ -896,7 +898,7 @@ export function createHintSession                            ({
   // as the map settles. Until it is read, the map may hold members (`offered`), so a
   // caller's rows and words change once, where the reading finds none, rather than going
   // as `g` is pressed and coming back as the chips show. `then` hears what the map found,
-  // unless the user has typed or walked meanwhile. Rejected: reading the map as it is
+  // unless the user has typed, walked or narrowed it meanwhile. Rejected: reading the map as it is
   // armed as well, for a key typed in those frames, which tested every member in view
   // twice on each arming.
   let reading                          = null;
@@ -905,15 +907,16 @@ export function createHintSession                            ({
     armed = true;
     hold([]);
     unread = true;
+    narrowed = false;
     const drawn                   = (reading = armingDrawn(
       () => armed && reading === drawn,
     ));
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;
-      // A letter or a walk meanwhile has answered in its own words, which the map's
-      // would cut off.
-      const answered = prefix !== "" || at >= 0;
+      // A letter, a walk or a narrowing meanwhile has answered in its own words, which
+      // the map's would cut off.
+      const answered = prefix !== "" || at >= 0 || narrowed;
       if (unread) ready();
       else if (!prefix) readAgain();
       if (!answered) then(candidates);
@@ -937,6 +940,7 @@ export function createHintSession                            ({
     clearMiss();
     prefix = "";
     at = -1;
+    narrowed = true;
     mapped = candidates.filter(kept);
     repaint();
     return mapped;

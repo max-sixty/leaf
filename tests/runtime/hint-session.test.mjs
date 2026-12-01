@@ -231,6 +231,22 @@ test("a letter typed before the scene is drawn reads the map at once, and holds 
   assert.deepEqual(map.shown(), ["da", "ds"]);
 });
 
+test("a filter chosen before the scene is drawn reads the map at once, and arming's words don't cut off its own", async (t) => {
+  const map = hintMap(t, ["one", "two", "three", "four"]);
+  const found = [];
+  const armed = map.session.arm((all) => found.push(all.length));
+  const kept = map.filter(({ name }) => name.startsWith("t"));
+  assert.equal(map.reads(), 1);
+  assert.deepEqual(
+    kept.map(({ name }) => name),
+    ["two", "three"],
+  );
+  await armed;
+  assert.deepEqual(found, []);
+  await map.paint();
+  assert.deepEqual(map.shown(), ["s", "da"]);
+});
+
 test("a letter narrows the map, one that names nothing changes nothing, and the letter that completes a code takes it", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   await map.session.arm();

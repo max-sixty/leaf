@@ -58,9 +58,8 @@
    out of sight, though its placement would keep it on screen a little longer, carried
    up by the target's foot (comment-placement.js, `scroll-held-in`). From that frame `c`
    opens the panel's field, and a box still on screen would show a key that no longer
-   opens it. One Effect UI component draws that face (`RestingFace`) into the bar's
-   resting press, mounted the first time the box rests (readings/effect-root.ts,
-   `mountChrome`).
+   opens it. That resting face is updated synchronously in place inside the bar's
+   resting press (`restFab`).
 
    Boot may supply an actual physical placement. The default floating presentation
    owns collision geometry and off-flow reveals in floating-response.js. This owner
@@ -77,11 +76,9 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { Html, Schema } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
-import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import {
   addressedFocus,
   anchoringIsReady,
@@ -168,7 +165,7 @@ import { draftsReading } from "../../records/drafts.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
-import { keeps } from "../../lib/keeps.js";
+import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -243,30 +240,6 @@ type ResponseOptions = Pick<
   revealResponseHome?: (() => unknown) | null;
   createPlacement?: typeof createFloatingResponsePlacement | null | undefined;
 };
-// The box's face while it rests (`restFab`): the words the empty box says, or a draft's
-// kept on the target in their place, and the key that opens it.
-const RestingFaceProps = Schema.Struct({
-  words: Schema.String,
-  kept: Schema.Boolean,
-  key: Schema.String,
-});
-const RestingFace = Html.component({
-  name: "RestingFace",
-  props: RestingFaceProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    h.span
-      .class("lf-compose-placeholder")
-      .attr("data-lf-words", h.props.kept ? "" : undefined)
-      .children(
-        h.span.class("lf-compose-placeholder-words").children(h.props.words),
-        h.kbd.class("lf-key-badge").children(h.props.key),
-      ),
-});
 
 export function createResponseSurface({
   rememberSelection,
@@ -311,7 +284,11 @@ export function createResponseSurface({
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
   let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
-  let restingFace: ChromeView<typeof RestingFaceProps.Type> | null = null;
+  let restingFace: {
+    wrap: HTMLSpanElement;
+    words: HTMLSpanElement;
+    key: HTMLElement;
+  } | null = null;
   const standingAnchor = () => fabAnchor.value ?? resting?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
@@ -1720,9 +1697,20 @@ export function createResponseSurface({
     // since `c` opens the box on them, as a box holding words shows them.
     const draft = keptDraft(target.anchor);
     const kept = draft ? draftWords(draft) : "";
-    const face = { words: kept || COMMENT_HINT, kept: Boolean(kept), key: commentKey };
-    restingFace ??= mountChrome(RestingFace, fabRest);
-    void restingFace.draw(face);
+    if (!restingFace) {
+      const wrap = document.createElement("span");
+      wrap.className = "lf-compose-placeholder";
+      const words = document.createElement("span");
+      words.className = "lf-compose-placeholder-words";
+      const keyBadge = document.createElement("kbd");
+      keyBadge.className = "lf-key-badge";
+      wrap.append(words, keyBadge);
+      fabRest.replaceChildren(wrap);
+      restingFace = { wrap, words, key: keyBadge };
+    }
+    keeps(restingFace.wrap, "data-lf-words", kept ? "" : null);
+    keepsText(restingFace.words, kept || COMMENT_HINT);
+    keepsText(restingFace.key, commentKey);
     const arrived = !resting;
     resting = target;
     if (!arrived) return;

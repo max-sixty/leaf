@@ -51,7 +51,7 @@ import {
   hasRows,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import {
   keySequenceElement,
   keySequenceModel,
@@ -758,9 +758,9 @@ export function createHintSession<C extends { code: string }>({
   let confirming: { putAway: () => void; animation: Animation } | null = null;
   // Bumped on each miss and cleared on any valid step or exit so a miss notice retires
   // as soon as the user recovers or leaves the sequence.
-  const miss = signal(0);
+  const miss = createStateAtom(0);
   const clearMiss = () => {
-    if (miss.peek()) miss.value = 0;
+    if (miss.peek()) miss.set(0);
   };
 
   function clearConfirm() {
@@ -974,11 +974,11 @@ export function createHintSession<C extends { code: string }>({
     const next = prefix + key;
     if (!mapped.some(({ code }) => code.startsWith(next))) {
       const stamp = miss.peek() + 1;
-      miss.value = stamp;
+      miss.set(stamp);
       announce(`No hint ${next}. The current hints are unchanged.`);
       notice(`No hint ${next}`, {
         announce: false,
-        stands: () => miss.value === stamp,
+        stands: () => miss.read() === stamp,
       });
       gesture("error");
       return;

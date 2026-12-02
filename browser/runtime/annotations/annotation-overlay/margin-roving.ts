@@ -466,7 +466,6 @@ export function createMarginRoving({
     unobserveMarker,
     noteRowsChanged,
     clearReveal,
-    reveal,
     focusForNavigation,
     reconcile,
     mount,

@@ -574,8 +574,6 @@ export function createReactionController({
             if (emoji)
               marginOffer?.activate(marginReactionKey(emoji, ordinal), {
                 origin: focused(),
-                input: "keyboard",
-                surface: "margin",
               });
             return;
           }

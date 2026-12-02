@@ -982,6 +982,36 @@ def test_g_shift_m_exposes_dense_suggestion_verdicts_as_real_buttons(browser, se
     )
 
 
+def test_a_decision_pressed_in_the_page_map_lands_on_its_undo(browser, serve):
+    """The map closes as a decision's press acts, and the user lands where they would
+    had they pressed it in the margin: on the decision's Undo, the next key's control."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a decision from the map",
+                """<h1 id="t">Retries</h1>
+<p id="s">Retry
+  <lf-suggestion id="sug"><lf-old>twice</lf-old><lf-new>three times</lf-new></lf-suggestion>.
+</p>""",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    reject = dialog.get_by_role(
+        "button", name="Reject the suggested change: three times", exact=True
+    )
+    reject.focus()
+    with sending(page, "the reject"):
+        page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(
+        page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=undo]")
+    ).to_be_focused()
+
+
 def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     """The Page Map is a vertical list: its arrows stop at its first and last markers,
     while Home and End remain direct routes to those edges."""

@@ -28,15 +28,7 @@ import { focusDestination, focused } from "../dom/focus.js";
 
 
 
-
-
-
-
-
-
-
-
-
+// The control the press was on, which a command the entry runs records as its origin.
 
 
 
@@ -201,38 +193,13 @@ export function registerContribution({
   const landFocus = () => {
     const key = owedFocus;
     owedFocus = null;
-    const request = offered.focusRequest;
-    try {
-      if (key != null) {
-        // The update already requested its surface. Finish that render and use its
-        // retained control; an explicit arrival would publish the same reading again.
-        settle({ immediate: true });
-        const destination = control(key, null, true);
-        if (destination) focusDestination(destination, "move");
-      }
-    } finally {
-      if (offered.focusRequest === request) offered.focusRequest = null;
-    }
-  };
-  // An explicit arrival materializes the current surface before its retained control
-  // is read. The request is mechanical and never enters the immutable contribution.
-  const arrive = (
-    entryKey        ,
-    surface                            ,
-    move                                   ,
-  ) => {
-    const request = { key: text(entryKey), surface };
-    const previous = offered.focusRequest;
-    offered.focusRequest = request;
-    try {
-      changed();
-      settle({ immediate: true });
-      const destination = control(request.key, surface, true);
-      if (!destination) return false;
-      return move(destination);
-    } finally {
-      if (offered.focusRequest === request) offered.focusRequest = previous;
-    }
+    if (key == null) return;
+    // The update already asked for its render. Finish it and use its retained control;
+    // an explicit arrival would publish the same reading again. The user is handed
+    // across from what the update replaced, a return.
+    settle({ immediate: true });
+    const destination = control(key, null, true);
+    if (destination) focusDestination(destination, "return");
   };
   const registration                           = Object.freeze({
     entry(entryKey) {
@@ -257,18 +224,7 @@ export function registerContribution({
         current.behavior === "status"
       )
         return false;
-      const originOwnsFocus = context.origin == null || context.origin === focused();
-      const focusCurrentSurface = (key        ) =>
-        arrive(key, context.surface ?? null, (destination) => {
-          if (context.focus) return context.focus(key);
-          focusDestination(destination, "return");
-          return true;
-        });
-      const activationContext = {
-        ...context,
-        entry: current,
-        focus: originOwnsFocus ? focusCurrentSurface : () => false,
-      };
+      const activationContext = { ...context, entry: current };
       const command = contributionCommand(current);
       const run = command && commandRun(command.row, command.binding);
       if (command && run) {
@@ -292,12 +248,15 @@ export function registerContribution({
       return true;
     },
     // Puts the user on the entry's control, saying what moved them (dom/focus.js,
-    // `focusDestination`).
+    // `focusDestination`). The arrival draws the current surface before it reads the
+    // control there.
     focus(entryKey, cause, surface = null) {
-      return arrive(entryKey, surface, (destination) => {
-        focusDestination(destination, cause);
-        return true;
-      });
+      changed();
+      settle({ immediate: true });
+      const destination = control(text(entryKey), surface, true);
+      if (!destination) return false;
+      focusDestination(destination, cause);
+      return true;
     },
     // A focus asked for with an update lands when the script's render does, on the
     // control that render leaves: two updates in one script (an undo shown pending, then
@@ -306,7 +265,6 @@ export function registerContribution({
       publishReading(offered);
       if (focus != null) {
         owedFocus = text(focus);
-        offered.focusRequest = { key: owedFocus, surface: null };
         afterScript(landFocus);
       }
       changed();
@@ -328,7 +286,6 @@ export function registerContribution({
     activate,
     ...publication,
     registration,
-    focusRequest: null,
   };
   contributions.add(offered);
   changed();

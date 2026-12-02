@@ -13,8 +13,7 @@ import { agentSays, linesOf, saidBy } from "../base/voice.js";
 import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
-import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { currentLocationIn } from "../dom/focus.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -79,8 +78,6 @@ type ControlActivation = {
   offered: ContributionSource;
   entry: OwnedEntry;
   control: Element;
-  surface: Surface;
-  event: UIEvent;
 };
 // Scopes belong to the browser declaration, not the immutable model record.
 const commandScopes = new WeakMap<object, CommandScope>();
@@ -694,26 +691,15 @@ export function forgetContributionControls(offered: ContributionSource) {
   presented.delete(offered);
 }
 
-/** Activate the current record and retain focus through its current surface: the
- *  activation's `focus(key)` hands the user on from the control they pressed to the
- *  entry `key` names, which is a return (dom/focus.js, `focusDestination`). `reveal` shows a
- *  destination its surface hides first, as the margin does a row annotations hide. */
-export function activateContributionControl(
-  { offered, entry, control, surface, event }: ControlActivation,
-  reveal: ((control: Element) => unknown) | null = null,
-) {
-  return offered.registration.activate(entry.key, {
-    origin: control,
-    surface,
-    input: pressIsKeyboardActivation(event) ? "keyboard" : "pointer",
-    focus: (key) => {
-      const destination = offered.registration.control(key, surface, true);
-      if (!destination) return false;
-      reveal?.(destination);
-      focusDestination(destination, "return");
-      return true;
-    },
-  });
+/** Activate the current record from the control pressed. Where the user goes once the
+ *  press retires that control is the contributor's to say, through the update its
+ *  activation publishes (`registration.update({ focus })`). */
+export function activateContributionControl({
+  offered,
+  entry,
+  control,
+}: ControlActivation) {
+  return offered.registration.activate(entry.key, { origin: control });
 }
 
 /** Materialize the chosen immutable reading while retaining its source's native controls.
@@ -743,8 +729,7 @@ export function materializeContributionControls(
       changed = true;
     } else changed = contributionEntryRecord(control) !== entry;
     const native = control;
-    native.onclick = (event) =>
-      activate({ offered: source, entry, control: native, surface, event });
+    native.onclick = () => activate({ offered: source, entry, control: native });
     trackContributionControl(source, surface, entry.key, native);
     return { entry, control: native, changed };
   };

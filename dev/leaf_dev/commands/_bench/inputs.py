@@ -655,7 +655,8 @@ def hint_letter(tab: Tab) -> None:
 
 
 def leave_go_to(tab: Tab) -> None:
-    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    """Close Go-to, which the last `hint_letter` or `arm_go_to` left with no letter
+    typed."""
     tab.page.keyboard.press("Escape")
 
 
@@ -665,9 +666,8 @@ def unfocus(tab: Tab) -> Goals:
 
 
 def arm_go_to(tab: Tab) -> None:
-    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
-    turn."""
-    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
+    """Arm Go-to, whose map draws a chip on each target in view."""
+    tab.page.keyboard.press("g")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -1310,7 +1310,7 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs="lf-toc#contents",
     ),
-    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
+    "arm": Input(arm_go_to, 8, unfocus, leave=leave_go_to, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(

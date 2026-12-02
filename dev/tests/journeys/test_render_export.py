@@ -387,7 +387,8 @@ def test_named_live_previews_serve_one_source_in_independent_runtime_slots(
     prefix, default = preview_slot
     installed = install_payload(tmp_path / "other-runtime")
     runtime_marker = "selected-preview-runtime"
-    installed_runtime = installed / "browser" / "leaf.js"
+    # The preview compiles the runtime's TypeScript, so the marker goes in the source.
+    installed_runtime = installed / "browser" / "leaf.ts"
     installed_runtime.write_text(
         installed_runtime.read_text(encoding="utf-8")
         + f"\nglobalThis.__previewRuntimeMarker = {json.dumps(runtime_marker)};\n",

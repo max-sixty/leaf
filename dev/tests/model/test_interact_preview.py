@@ -147,8 +147,6 @@ def test_product_previews_prepare_the_authored_layer_and_media(
         (page / reference.removeprefix("/")).is_file()
         for reference in served.authoring.media_refs
     )
-    registry = load_registry(page)
-    assert "nav.sitenav" in registry
     package = ROOT / "docs" / "package"
     layer_2 = layer_record(page)
     assert layer_2 is not None

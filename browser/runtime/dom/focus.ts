@@ -233,6 +233,15 @@ function lendStop(destination: Element, options: FocusOptions) {
     if (destination.getAttribute("tabindex") === "-1")
       destination.removeAttribute("tabindex");
   };
+  // A blur that the same script undoes, as when a change removes the node the user was
+  // on inside the element and a hold returns them to it, leaves the stop in place
+  // rather than taking it back and lending it again.
+  const leave = () =>
+    queueMicrotask(() => {
+      if (!lent.has(destination)) return;
+      if (landedOn(destination)) whenLeft(destination, leave);
+      else giveBack();
+    });
   lent.add(destination);
   destination.setAttribute("tabindex", "-1");
   nativeFocusTarget(destination).focus(options);
@@ -240,7 +249,7 @@ function lendStop(destination: Element, options: FocusOptions) {
     giveBack();
     return;
   }
-  whenLeft(destination, giveBack);
+  whenLeft(destination, leave);
 }
 
 // A press on a label can blur the element the user was on to the body, or let a

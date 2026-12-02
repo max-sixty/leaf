@@ -135,6 +135,28 @@ class AntigravityHarness(EnvironmentHarness):
             None,
         )
 
+    @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        roots: list[Path] = []
+        record = ANTIGRAVITY_ENDPOINT.read(session_file(session, "antigravity"))
+        if record and (app_data := record.get("app_data")):
+            roots.append(Path(app_data))
+        if env_data := os.environ.get("ANTIGRAVITY_APP_DATA_DIR"):
+            roots.append(Path(env_data))
+        roots.extend(
+            (
+                Path.home() / ".gemini" / "antigravity",
+                Path.home() / ".gemini" / "antigravity-cli",
+            )
+        )
+        for root in roots:
+            logs = root / "brain" / session / ".system_generated" / "logs"
+            for name in ("transcript_full.jsonl", "transcript.jsonl"):
+                candidate = logs / name
+                if candidate.is_file():
+                    return candidate
+        return None
+
     def record_endpoint(self, pid: int) -> None:
         """Persist this session's local Language Server endpoint (`0600`) when the
         current environment names `ANTIGRAVITY_LS_ADDRESS`.

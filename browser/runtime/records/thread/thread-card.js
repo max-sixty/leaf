@@ -305,7 +305,7 @@ function quoteReading(
 // a proactive progress message, which takes no request in hand, gives its own words.
 // `live` while the work runs; work whose turn ended or went stale without an answer
 // says so beside its last line. It stands where those words were said, at `position`,
-// the original log position (`workingPlace`): as the face of the step there, or as a
+// the original log position (`facePlaces`): as the face of the step there, or as a
 // face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
 // A step's face (transcript.js), the working message among them, standing for the work

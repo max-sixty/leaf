@@ -45,14 +45,7 @@ import {
   followingFocus,
   onCurrentLocation,
 } from "../focus.js";
-import {
-  Effect,
-  Equivalence,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Effect, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { computed, effect, untracked } from "/vendor/signals-core.js";
 import {
   ariaShortcuts,
@@ -88,6 +81,7 @@ import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
 import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 
 
 
@@ -987,9 +981,9 @@ export function keys(
 // A function compares as itself, so an owner that makes its declaration once declares
 // it once for each node drawn for it, and a view that makes it as it draws declares it
 // again on each draw.
-export const DeclaredKeysSchema = Schema.declare                   (
+export const DeclaredKeysSchema = strictRef(
   (value)                             => typeof value === "function",
-).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+);
 
 /** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
  *  that does other work on its node stands its keys this way, since a node takes one

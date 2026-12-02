@@ -44,11 +44,8 @@
    Enter do nothing. No package in the tree hides one. A disclosure's deferred child
    arrival yields to newer input while its revealed choices stay available.
 
-   The map's draws land a microtask after the call that starts them, so a contributor
-   that hands the user on to an entry the map hasn't drawn yet, through its activation's
-   `focus(key)` on the map's surface, finds no control there (features/contributions.js,
-   `arrive`): no contributor in the tree does, and a disclosure's revealed entries are
-   the map's own to reach, a frame later.
+   The map's draws land a microtask after the call that starts them, so a disclosure's
+   revealed entries are the map's own to reach, a frame later.
 
    Boot supplies the inventory and current annotation focus capabilities. Its
    mount attaches the dialog, mounts the component and binds controls; importing the
@@ -187,12 +184,12 @@ const PageMapMessage = UiSchema.TaggedEnum({
   SteppedIntoRows: {},
   // A key of the walk over the rows, from the row focus stands on, by its key.
   Walked: { binding: Schema.String, from: Schema.NullOr(Schema.String) },
-  Pressed: { key: Schema.String, keyboard: Schema.Boolean },
+  Pressed: { key: Schema.String },
   PressedClose: {},
 });
 
 const PageMapEvent = UiSchema.TaggedEnum({
-  Pressed: { key: Schema.String, keyboard: Schema.Boolean },
+  Pressed: { key: Schema.String },
   Closed: {},
 });
 type PageMapEventType = (typeof PageMapEvent)["Type"];
@@ -308,9 +305,11 @@ const SearchField = Mount.makeStream(
 // command reference can say what they do before the user opens it. The search's stand on
 // its editor, before its typing, which keeps Down and Enter as caret and form keys that
 // do nothing in a one-line box. Down steps into the first row the search shows, and
-// Enter presses it while it is drawn available, as its click, so the command the row
-// runs runs in the gesture the key began. Escape stays the dialog's. The walk over the
-// rows answers wherever else the user is in the map.
+// Enter clicks it, so the command the row runs runs in the gesture the key began. The
+// first row isn't named as Enter's `control` (module-input.md, "Command rows"), which
+// would give that row Enter as a shortcut of its own (`aria-keyshortcuts`). Escape
+// stays the dialog's.
+// The walk over the rows answers wherever else the user is in the map.
 const searchKeys =
   (first: HTMLElement | null): DeclaredKeys<Msg> =>
   (field, send) => ({
@@ -328,6 +327,7 @@ const searchKeys =
         id: "map.search.open",
         keys: ["Enter"],
         title: "open first",
+        // The row presses only while it is drawn available.
         when: () =>
           Boolean(
             first?.checkVisibility() &&
@@ -394,10 +394,6 @@ const Walk = Mount.make(
     }),
 );
 
-const pressed = (key: string) => (press: { pointerType: string }) =>
-  // A press no pointer made, a key's or a script's, as the search's Enter makes.
-  PageMapMessage.Pressed({ key, keyboard: press.pointerType === "" });
-
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
 // it as Threads does (`threadHeadingNodes`).
@@ -438,7 +434,7 @@ const itemRow = (h: H, action: ItemAction, heading: Heading | undefined) =>
       "aria-label",
       [action.label, wordsText(action.context ?? "")].filter(Boolean).join(", "),
     )
-    .on("click", pressed(action.key))
+    .on("click", PageMapMessage.Pressed({ key: action.key }))
     .onMount(PresentRow({ action, related: [] }))
     .children(...rowFace(h, action, heading));
 
@@ -475,7 +471,7 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
         .ref(RowRef.at(action.key))
         .attrs(pressAttributes("row", "lf-page-map-action"))
         .attrs(marks)
-        .on("click", pressed(action.key))
+        .on("click", PageMapMessage.Pressed({ key: action.key }))
         .onMount(present)
         .children(...face);
 };
@@ -577,7 +573,7 @@ export const PageMap = Html.component({
         ? $.model
         : $.evolve({ walk: { key, step: ($.model.walk?.step ?? 0) + 1 } });
     },
-    Pressed: ($, { key, keyboard }) => $.emit(PageMapEvent.Pressed({ key, keyboard })),
+    Pressed: ($, { key }) => $.emit(PageMapEvent.Pressed({ key })),
     PressedClose: ($) => $.emit(PageMapEvent.Closed()),
   },
   view: (h, model) => {
@@ -697,21 +693,18 @@ export function createPageMapDialog({
     return dialog.open && target === candidate && dialog.contains(node);
   }
 
-  function activateSheetControl(action: ControlAction, keyboard: boolean) {
+  function activateSheetControl(action: ControlAction) {
     const { offered, record } = action;
     if (record.behavior === "status" || record.disabled) return;
     const control = contributionControl(offered.source(), record.key, "map");
     if (!control) return;
-    const input = keyboard ? "keyboard" : "pointer";
     const relation = record.relation;
     // A disclosure that owns another contributed control unfolds within the map.
     // The first press can then reveal the exact second action without closing the
     // only surface where a spilled contribution is reachable.
     if (relation?.kind === "entries") {
       const currentIntent = retainUserIntent({ available: () => dialog.open });
-      offered
-        .source()
-        .registration.activate(record.key, { origin: control, surface: "map", input });
+      offered.source().registration.activate(record.key, { origin: control });
       nextRender(() => {
         if (!currentIntent()) return;
         const revealed = relation.keys
@@ -726,9 +719,7 @@ export function createPageMapDialog({
       () => closeNativeLayer(dialog),
       () => handBack(returnTo),
     );
-    offered
-      .source()
-      .registration.activate(record.key, { origin: control, surface: "map", input });
+    offered.source().registration.activate(record.key, { origin: control });
   }
 
   // What the component tells: a row pressed, by its key, or Close. `mountChrome`
@@ -737,7 +728,7 @@ export function createPageMapDialog({
     if (event._tag === "Closed") return cancelPageMap();
     const action = actions.get(event.key);
     if (action?.kind === "item") activateItem(action.item, action.entry);
-    else if (action) activateSheetControl(action, event.keyboard);
+    else if (action) activateSheetControl(action);
   }
 
   const present = () =>

@@ -73,7 +73,7 @@ and pickup says the rest, such as a hook refusing a page a newer Leaf re-vendore
 
 import statistics
 from bisect import bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -82,16 +82,16 @@ from leaf.base.files import list_revisions
 from leaf.log.events import is_answer
 from leaf.log.interaction_log import interaction_time, read_interactions
 from leaf.log.thread_context import thread_names
-from leaf.records.todos import start_reading
-from leaf.source.registry.kernel import kinds_declaring
-from leaf.source.revision_artifact import read_revision
-from leaf_dev.reply_phases import (
+from leaf.records.reply_phases import (
     claude_code_records,
     claude_code_transcript,
     leaf_commands_ms,
     pickup_wait,
     reply_breakdown,
 )
+from leaf.records.todos import start_reading
+from leaf.source.registry.kernel import kinds_declaring
+from leaf.source.revision_artifact import read_revision
 
 
 def visible_feedback(
@@ -180,34 +180,43 @@ def transcript_of(milestone: dict) -> list[dict] | None:
     return session_records(milestone["session"])
 
 
+# The observation types `page_timings` reads from `read_interactions`.
+TIMING_OBSERVATIONS = (
+    "event",
+    "event_submit",
+    "reply_visible",
+    "run_context",
+    "leaf_command",
+    "watch",
+    "fork_outcome",
+)
+
+
 def page_timings(
     page: Path,
     *,
     since: datetime | None,
     until: datetime,
     records: Records = transcript_of,
+    observations: list[dict] | None = None,
 ) -> dict:
     """Measure exact inputs and their feedback from recorded events.
 
     Events follow admission order even under wall-clock skew. Context declarations
     use host time; browser feedback uses its tab's clock. Every attention-bearing
     input version stays in the denominator, including missing feedback. `records`
-    reads the session records the reply breakdown and pickup wait need.
+    reads the session records the reply breakdown and pickup wait need. When
+    `observations` is supplied, it must already be bounded by `until` and include
+    every type in `TIMING_OBSERVATIONS`.
     """
     page = page.resolve()
-    observations = read_interactions(
-        page,
-        until=until,
-        types=(
-            "event",
-            "event_submit",
-            "reply_visible",
-            "run_context",
-            "leaf_command",
-            "watch",
-            "fork_outcome",
-        ),
-    )
+    if observations is None:
+        observations = read_interactions(
+            page,
+            until=until,
+            types=TIMING_OBSERVATIONS,
+            gaps=False,
+        )
     contexts = [
         row
         for row in observations
@@ -497,7 +506,7 @@ def distribution(rows: list[dict], milestone: str) -> dict:
     )
 
 
-def spread(rows: list[dict], observed: list[float]) -> dict:
+def spread(rows: Sequence[object], observed: list[float]) -> dict:
     """Observed seconds of `rows`, with missing and invalid-clock evidence counted.
 
     Percentiles use the standard library's inclusive interpolation. Negative

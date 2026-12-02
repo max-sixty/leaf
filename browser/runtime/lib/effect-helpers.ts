@@ -11,6 +11,7 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
+import { isNode } from "./shadow-tree.js";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding DOM nodes or opaque data
@@ -18,6 +19,12 @@ import {
  *  Component props compare with `Equal.equals` instead (`Equal.byReferenceUnsafe`). */
 export const strictRef = <T>(guard: (value: unknown) => value is T) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
+
+/** A node an arg or a prop holds, made in this window or another, compared as itself:
+ *  Effect UI compares args that differ by reference by their Schema's equivalence, and
+ *  the default one would walk the node. Both `defineWidget` and `mountChrome` mark DOM
+ *  nodes in props with `Equal.byReferenceUnsafe` (`markInputNodes`). */
+export const SameNode = strictRef(isNode);
 
 /** Wait until the current Effect UI patch commits to the DOM. Effect UI starts a
  *  Mount after its first draw commits, but delivers later args inline while still

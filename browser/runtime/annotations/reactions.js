@@ -170,20 +170,25 @@ export function paintBarReactions(anchor               ) {
   }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 export function createReactionController({
   marginEntryChoices,
   marginEntryContextContains,
   openMarginEntryOptions,
   designModeActive,
-  hideComposer,
-  syncResponseOptions,
-  fabAnchorAt,
-  fabReturnPlaces,
-  fabTargetAt,
-  hasPageSelectionTarget,
-  showFab,
-  showFabOptions,
-  updateFab,
+  response,
   currentTarget,
 }
 
@@ -192,17 +197,18 @@ export function createReactionController({
 
 
 
-
-
-
-
-
-
-
-
-
-
  ) {
+  const {
+    hideComposer,
+    syncResponseOptions,
+    fabAnchorAt,
+    fabReturnPlaces,
+    fabTargetAt,
+    hasPageSelectionTarget,
+    showFab,
+    showFabOptions,
+    updateFab,
+  } = response;
   const surfaces                                                                   =
     new WeakMap();
   const marginSurface = Symbol("margin reactions");
@@ -574,8 +580,6 @@ export function createReactionController({
             if (emoji)
               marginOffer?.activate(marginReactionKey(emoji, ordinal), {
                 origin: focused(),
-                input: "keyboard",
-                surface: "margin",
               });
             return;
           }

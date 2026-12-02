@@ -588,6 +588,23 @@ def test_antigravity_generate_structured_output_and_rate_limit(monkeypatch, tmp_
             "Comment", tmp_path, schema=schema, instructions=""
         )
 
+    # Long stderr (such as a model list after an invalid model error) keeps the
+    # opening error line rather than only the tail.
+    long_stderr = "invalid model selection: foo\nAvailable models:\n" + "\n".join(
+        f"  Gemini 4 Model {i}" for i in range(40)
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: SimpleNamespace(
+            returncode=1, stdout="", stderr=long_stderr
+        ),
+    )
+    with pytest.raises(RuntimeError, match="invalid model selection: foo"):
+        antigravity_inference.antigravity_generate(
+            "Comment", tmp_path, schema=schema, instructions=""
+        )
+
 
 def test_framed_loopback_cookie_headers(page_dir):
     """Framed loopback arrivals (`iframe` / `frame` on `127.0.0.1` or `localhost`)

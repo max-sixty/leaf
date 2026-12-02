@@ -3,7 +3,7 @@
     leaf-dev logs response-times PAGE... [--since ISO] [--until ISO] [--json]
 
 Each input's milestones, and what its reply and pickup waited on, are as
-`leaf_dev.page_timings`'s header says; this prints their spread over the pages'
+`leaf.records.page_timings`'s header says; this prints their spread over the pages'
 inputs. A survey of every page touched in a week:
 
     leaf-dev logs response-times --since 2026-10-20T00:00-07:00 $(find
@@ -20,8 +20,8 @@ import click
 from leaf.base.state import now_iso
 from leaf.log.event_log import initialized
 from leaf.log.interaction_log import interaction_time
-from leaf_dev.page_timings import distribution, page_timings, spread
-from leaf_dev.reply_phases import WAIT_CAUSES
+from leaf.records.page_timings import distribution, page_timings, spread
+from leaf.records.reply_phases import WAIT_CAUSES
 
 
 @click.command()

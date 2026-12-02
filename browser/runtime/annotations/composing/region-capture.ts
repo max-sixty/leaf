@@ -66,7 +66,7 @@ export function createRegionCapture({
           if (!event.isPrimary || event.button !== 0) return;
           claimed.keep(event, true);
           // The browser shows the cursor of the element holding the pointer, so the
-          // drag goes to the one wearing the crosshair (panel/page-geometry.js), which stays
+          // drag goes to the one wearing the crosshair (annotations/composing/aim.js), which stays
           // where the press landed until the release.
           (
             elementFromPointAcross(event.clientX, event.clientY) ??

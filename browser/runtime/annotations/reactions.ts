@@ -170,28 +170,7 @@ export function paintBarReactions(anchor: Anchor | null) {
   }
 }
 
-export function createReactionController({
-  marginEntryChoices,
-  marginEntryContextContains,
-  openMarginEntryOptions,
-  designModeActive,
-  hideComposer,
-  syncResponseOptions,
-  fabAnchorAt,
-  fabReturnPlaces,
-  fabTargetAt,
-  hasPageSelectionTarget,
-  showFab,
-  showFabOptions,
-  updateFab,
-  currentTarget,
-}: {
-  marginEntryChoices: Margin["marginEntryChoices"] | undefined;
-  marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
-  openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
-  designModeActive: () => boolean;
-  currentTarget: ReturnType<typeof createCurrentTarget>;
-} & Pick<
+type ReactionResponseSurface = Pick<
   ResponseSurface,
   | "hideComposer"
   | "syncResponseOptions"
@@ -202,7 +181,34 @@ export function createReactionController({
   | "showFab"
   | "showFabOptions"
   | "updateFab"
->) {
+>;
+
+export function createReactionController({
+  marginEntryChoices,
+  marginEntryContextContains,
+  openMarginEntryOptions,
+  designModeActive,
+  response,
+  currentTarget,
+}: {
+  marginEntryChoices: Margin["marginEntryChoices"] | undefined;
+  marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
+  openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
+  designModeActive: () => boolean;
+  response: ReactionResponseSurface;
+  currentTarget: ReturnType<typeof createCurrentTarget>;
+}) {
+  const {
+    hideComposer,
+    syncResponseOptions,
+    fabAnchorAt,
+    fabReturnPlaces,
+    fabTargetAt,
+    hasPageSelectionTarget,
+    showFab,
+    showFabOptions,
+    updateFab,
+  } = response;
   const surfaces: WeakMap<Element, { palette: HTMLElement; trigger: HTMLElement }> =
     new WeakMap();
   const marginSurface = Symbol("margin reactions");
@@ -574,8 +580,6 @@ export function createReactionController({
             if (emoji)
               marginOffer?.activate(marginReactionKey(emoji, ordinal), {
                 origin: focused(),
-                input: "keyboard",
-                surface: "margin",
               });
             return;
           }

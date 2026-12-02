@@ -261,6 +261,8 @@ type Size = { height: number; center: number };
  *  lens, which the scroll moves. It reports the rows it leaves off the map. */
 class MapFit {
   #rows: HTMLElement;
+  #markers: HTMLElement;
+  #lens: HTMLElement;
   #host: HTMLElement;
   #report: (offMap: readonly number[]) => void;
   #main: Element | null = null;
@@ -278,8 +280,14 @@ class MapFit {
   #listening = new AbortController();
   #following: AbortController | null = null;
 
-  constructor(rows: HTMLElement, report: (offMap: readonly number[]) => void) {
+  constructor(
+    rows: HTMLElement,
+    parts: { markers: HTMLElement; lens: HTMLElement },
+    report: (offMap: readonly number[]) => void,
+  ) {
     this.#rows = rows;
+    this.#markers = parts.markers;
+    this.#lens = parts.lens;
     this.#host = rows.closest("lf-toc") as HTMLElement;
     this.#report = report;
     const signal = this.#listening.signal;
@@ -337,7 +345,7 @@ class MapFit {
     const main = this.#main,
       scroller = this.#scroller;
     if (!main || !scroller || !this.#rows.isConnected) return;
-    const markers = this.#rows.querySelector(".lf-toc-markers") as HTMLElement;
+    const markers = this.#markers;
     const [first] = this.#destinations;
     if (!first || getComputedStyle(markers).display === "none") {
       this.#host.removeAttribute("data-lf-compact");
@@ -608,7 +616,7 @@ class MapFit {
   // and the floating panel's row over its bottom: the scroll-driven keyframes between
   // the scroll positions where the map bends.
   #standLens() {
-    const lens = this.#rows.querySelector(".lf-toc-window") as HTMLElement;
+    const lens = this.#lens;
     const scroller = this.#scroller;
     if (!scroller || !this.#measured.some(({ shown }) => shown)) {
       this.#lensMotion?.animation.cancel();
@@ -865,6 +873,8 @@ const TocMessage = UiSchema.TaggedEnum({
 // that choice comes back, or the outline stays open where focus is on a link in it.
 // Each fold made while the summary shows is the reader's, which the Mount says.
 const RowsRef = Html.ref("Toc.rows", "div");
+const MarkersRef = Html.ref("Toc.markers", "div");
+const LensRef = Html.ref("Toc.lens", "span");
 
 const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElement) =>
   Stream.callback<boolean, never, Renderer.Refs>((queue) =>
@@ -927,9 +937,15 @@ const FitMap = Mount.makeStream(
     },
   },
   (rows: HTMLElement, _args, changes) =>
-    Stream.callback<readonly number[]>((queue) =>
+    Stream.callback<readonly number[], never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const map = new MapFit(rows, (offMap) => Queue.offerUnsafe(queue, offMap));
+        const refs = yield* Renderer.Refs;
+        const markers = Option.getOrNull(yield* refs.lookup(MarkersRef));
+        const lens = Option.getOrNull(yield* refs.lookup(LensRef));
+        if (!markers || !lens) return;
+        const map = new MapFit(rows, { markers, lens }, (offMap) =>
+          Queue.offerUnsafe(queue, offMap),
+        );
         yield* Effect.addFinalizer(() => Effect.sync(() => map.close()));
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => map.follow(args)),
@@ -1085,12 +1101,13 @@ const Toc = Html.component({
                 ),
               )
               .children(
-                h.span.class("lf-toc-window").attr("aria-hidden", "true"),
+                h.span.ref(LensRef).class("lf-toc-window").attr("aria-hidden", "true"),
                 // A section's marker on the map's spine, which stands apart from its
                 // label so the labels reveal as one layer: its depth sets its size, and
                 // its marks ring it. The markers draw by position, so a heading whose
                 // key changes keeps its marker.
                 h.div
+                  .ref(MarkersRef)
                   .class("lf-toc-markers")
                   .attr("aria-hidden", "true")
                   .children(

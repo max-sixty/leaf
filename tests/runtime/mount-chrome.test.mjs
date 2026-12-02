@@ -19,7 +19,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
-import { SameNode, mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
+import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });

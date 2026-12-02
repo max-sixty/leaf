@@ -502,8 +502,11 @@ sed -n '20,44p' CHANGELOG.md | jq -Rs . | leaf data set PAGE release-notes
 leaf data clear PAGE release-ci
 ```
 
-`leaf data set` validates the value against the source's contract and replaces
-the source's file under `data/` in one step, or leaves it untouched. Open tabs pick up the new
+A source has a contract only once a widget the page source, a version, or a thread
+message holds binds it, so write that widget first; `leaf data set` refuses a source
+nothing binds. `leaf data set` validates the value against the source's contract and
+replaces the source's file under `data/` in one step, or leaves it untouched. Open tabs
+pick up the new
 value at once. `leaf data clear` removes the value, and each bound widget receives
 `null`. A value that stops fitting a later contract shows users an error for that
 source, and `page check` and `page state` report it. A stamped version keeps the

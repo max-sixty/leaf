@@ -861,7 +861,11 @@ function widgetReading(
 export function createSemanticApplication({
   presentation,
   registry,
+  claim = () => undefined,
 }
+
+
+
 
 
   = {}) {
@@ -1292,14 +1296,21 @@ export function createSemanticApplication({
       return publisher.publish(next);
     } finally {
       publicationDepth -= 1;
-      // Subscribers (both Effect Atoms and Preact mirrors) run synchronously. A
-      // subscriber may publish again in the same stack, so only the outermost return
+      // A subscriber may publish again in the same stack, so only the outermost return
       // seals the newest barrier opened by that stack; sealing the older publication
-      // cannot acknowledge its replacement.
+      // cannot acknowledge its replacement. Subscribers (Effect Atoms and Preact
+      // mirrors) hear a publication before `publish` returns only where no other Atom
+      // batch holds it. Inside one, as in an atom's listener, they hear it as that
+      // batch drains, after the seal, so a region that must claim before the seal
+      // reads the root here (`claim`).
       if (presentation && publicationDepth === 0 && activePresentation) {
         const current = activePresentation;
         activePresentation = null;
-        presentation.seal(current);
+        try {
+          claim();
+        } finally {
+          presentation.seal(current);
+        }
       }
     }
   }
@@ -1378,6 +1389,7 @@ export function createSemanticApplication({
 
   return Object.freeze({
     read: publisher.read,
+    peek: publisher.peek,
     select: publisher.select,
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current

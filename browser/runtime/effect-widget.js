@@ -475,7 +475,7 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices,                   } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
-import { share } from "./base/snapshot.js";
+import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { tick } from "./state/version-signal.js";
 import { drawsInto } from "./base/widget-roots.js";
@@ -587,21 +587,6 @@ const committedOf = new WeakMap                              ();
 // Each declared member on an element to the token of the call that last installed it,
 // so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
 const declaredOn = new WeakMap                                       ();
-
-// Whether props `a` and `b` hold the same value in each field, which Effect UI,
-// comparing them field by field with `Equal.equals` (its Renderer's "compared
-// shallowly"), draws nothing for. A field it finds equal though its value is new, as an
-// inputs reading of a fresh but equal array, draws nothing too, and the adapter's work
-// for it is spent; `Equal.equals` here would hash whole inputs where Effect UI stops at
-// a differing primitive.
-const sameProps = (a        , b        ) => {
-  const [x, y] = [a          , b          ];
-  const keys = Object.keys(x);
-  return (
-    keys.length === Object.keys(y).length &&
-    keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
-  );
-};
 
 // The widget whose root drew the nodes at `at` and below.
 const drawerOf = (at             ) => {
@@ -860,8 +845,6 @@ export const Contribute = ContributeMount
 
 
                                        ;
-
-
 
 // The boxes the adapter puts among a light widget's children: the one its view draws
 // in and Leaf's failure box. They are told by identity, since an author's node may be
@@ -1758,7 +1741,13 @@ export function defineWidget                                  (
     #give(phase           ) {
       const props = this.#props(phase.inputs);
       const { mounted } = phase;
-      if (!mounted || phase.failed || sameProps(props, mounted.props)) return false;
+      // Props that hold the same value in each field (`sameFields`) are props Effect
+      // UI, comparing them field by field with `Equal.equals` (its Renderer's
+      // "compared shallowly"), draws nothing for. A field it finds equal though its
+      // value is new, as an inputs reading of a fresh but equal array, draws nothing
+      // too, and the adapter's work for it is spent; `Equal.equals` here would hash
+      // whole inputs where Effect UI stops at a differing primitive.
+      if (!mounted || phase.failed || sameFields(props, mounted.props)) return false;
       mounted.props = props;
       mounted.root.setProps(props);
       return true;

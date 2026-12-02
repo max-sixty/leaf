@@ -479,13 +479,13 @@ import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
+import { mounted } from "./host/mounted.js";
 import {
   activeViewExit,
   emitViewReveal,
   ensureShadowViewReveal,
-  mounted,
   subscribeViewReveal,
-} from "./host/mounted.js";
+} from "./base/view-reveals.js";
 import { share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { tick } from "./state/version-signal.js";
@@ -1163,7 +1163,8 @@ const prepaintShow = (
  *  direct child without `data-lf-gen` is a member). */
 export function viewsOf(holder: Element): HolderViews {
   const leafViews = () => mounted()?.views;
-  const hasPrepaint = () => typeof window.lfViews === "object" && window.lfViews !== null;
+  const hasPrepaint = () =>
+    typeof window.lfViews === "object" && window.lfViews !== null;
   const prepaintOwns = () =>
     hasPrepaint() && holder.hasAttribute("data-lf-view-members");
   const ensureReveal = () => {

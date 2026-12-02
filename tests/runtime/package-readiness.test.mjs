@@ -166,7 +166,9 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       try {
         sv.show(sa);
         await drawn();
-        sb.dispatchEvent(new window.Event("beforematch", { bubbles: true, composed: false }));
+        sb.dispatchEvent(
+          new window.Event("beforematch", { bubbles: true, composed: false }),
+        );
         await drawn();
         assert.equal(sb.hasAttribute("hidden"), false);
         assert.equal(sa.getAttribute("hidden"), "until-found");
@@ -242,7 +244,9 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       assert.equal(p2.hasAttribute("hidden"), false);
 
       // Zero-subscriber `beforematch` switches plain-page selection and visibility.
-      p1.dispatchEvent(new window.Event("beforematch", { bubbles: true, composed: false }));
+      p1.dispatchEvent(
+        new window.Event("beforematch", { bubbles: true, composed: false }),
+      );
       assert.equal(p1.hasAttribute("hidden"), false);
       assert.equal(p2.getAttribute("hidden"), "until-found");
       assert.equal(pv.opening(), p1);

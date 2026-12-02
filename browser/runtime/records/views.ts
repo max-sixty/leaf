@@ -66,7 +66,7 @@ import {
   emitViewReveal,
   ensureShadowViewReveal,
   subscribeViewReveal,
-} from "../host/mounted.js";
+} from "../base/view-reveals.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";

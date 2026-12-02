@@ -437,7 +437,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         '    this.toggleAttribute("data-lf-page-views", true);\n'
         "    const views = viewsOf(this);\n"
         "    window.__revealedChapters = [];\n"
-        "    const nav = document.createElement(\"nav\");\n"
+        '    const nav = document.createElement("nav");\n'
         '    nav.setAttribute("data-lf-gen", "1");\n'
         "    const buttons = new Map();\n"
         "    const markActive = (active) => {\n"
@@ -592,7 +592,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
     url = serve(
         leaf_page(
             "Shadow tabs",
-            '<h1>Shadow</h1>'
+            "<h1>Shadow</h1>"
             '<lf-tabs id="outer"><lf-tab id="outer-a" label="Outer"><p>Outer</p></lf-tab></lf-tabs>'
             '<div id="host"></div>',
         ),

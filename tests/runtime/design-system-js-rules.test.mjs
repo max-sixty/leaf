@@ -21,7 +21,6 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { class M { #copyControl() { return copyControl("lf-x", { role: "symbol" }); } go() { this.#copyControl(); } } }
     { offerActionElement(document.createElement("button"), "symbol"); }
     { copyControl("lf-x", { role: "symbol" }); }
-    { copyControl("lf-x", { trigger: true }); }
     { const button = document.createElement("button"); offerActionElement(button, "word", "lf-x"); }
     { html\`<button class=\${\`\${actionClass("word", "lf-x")} lf-ui\`}>\`; }
     { selectableOffer("button", "lf-x", undefined, "row"); }
@@ -34,6 +33,7 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
   assert.deepEqual(ruleReports(pressRoleRule, dressed, { filename: pkgFile }), []);
 
   for (const undressed of [
+    `{ copyControl("lf-x", {}); }`,
     `{ document.createElement ("button"); }`,
     `{ html\`<div role = "button" class="lf-grip">\`; }`,
     `{ html\`<div role=\${"button"} class="lf-grip">\`; }`,

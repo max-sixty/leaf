@@ -87,7 +87,7 @@ export {
   whenNear,
   whileInterfaceConnected,
 } from "./readings/presentation.js";
-export { copyControl } from "./transport/copy-control.js";
+export { PresentCopy } from "./transport/copy-control.js";
 // The members a widget shows one at a time: Leaf remembers the one shown, names it in
 // the address where the widget's views are the page's, and keeps the user's place in
 // each view of the page's flow (records/views.js).

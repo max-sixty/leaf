@@ -594,7 +594,7 @@ export const pressRoleRule = {
               );
             const role =
               option("role") && wordsOf(option("role").value, visitorKeys).length > 0;
-            if (!role && !option("trigger")) {
+            if (!role) {
               context.report({ node, message: PRESS_MESSAGE });
             }
           }

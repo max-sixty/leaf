@@ -497,10 +497,6 @@ lf-playground-output output {
 .lf-playground-instruction-title {
   margin: 0;
 }
-/* The seat of Leaf's copy control, which the head lays out as its own child. */
-.lf-playground-copy-seat {
-  display: contents;
-}
 .lf-playground-instruction-body {
   min-block-size: 0;
   padding: 12px 18px 16px;

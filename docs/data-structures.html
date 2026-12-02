@@ -107,17 +107,15 @@
           <h1>Data structures</h1>
         </hgroup>
         <p class="lf-lede" id="lede">
-          Leaf uses JSON for the state the server sends to the browser, the
-          events in a page's log, and the records stored beside the log. Each
-          table below lists one structure's fields with their types, whether
-          each is required, and what it means.
+          Leaf uses JSON for the state the server sends to the browser, the events in a
+          page's log, and the records stored beside the log. Each table below lists one
+          structure's fields with their types, whether each is required, and what it
+          means.
         </p>
         <p id="lede-source">
-          The tables are generated from the schemas Leaf validates and tests
-          against, so they change when the code does. An event kind's meaning is
-          written once, in
-          <a
-            href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+          The tables are generated from the schemas Leaf validates and tests against, so
+          they change when the code does. An event kind's meaning is written once, in
+          <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
             >Events and threads</a
           >, which each kind below links to. How the pieces fit together is on
           <a href="/how-it-works/">How it works</a>.
@@ -128,9 +126,9 @@
           ><lf-toc id="served-contents"></lf-toc>
           <lf-dial id="served-dial"></lf-dial>
           <p id="served-lede" class="gist">
-            The page's runtime reads the state from <code>GET /api/state</code>.
-            The definitions below describe its nested types and POST responses
-            (user-view and interaction endpoints return no body).
+            The page's runtime reads the state from <code>GET /api/state</code>. The
+            definitions below describe its nested types and POST responses (user-view
+            and interaction endpoints return no body).
             <code>leaf page state</code>
             prints selected fields from the same state.
           </p>
@@ -139,31 +137,29 @@
           ><lf-toc id="events-contents"></lf-toc>
           <lf-dial id="events-dial"></lf-dial>
           <p id="events-lede" class="gist">
-            Each line of a page's <code>events.jsonl</code> is one event,
-            validated against the schema for its kind before it is appended. The
-            first table lists the fields every kind shares; open any kind below
-            to inspect its fields.
+            Each line of a page's <code>events.jsonl</code> is one event, validated
+            against the schema for its kind before it is appended. The first table lists
+            the fields every kind shares; open any kind below to inspect its fields.
           </p>
           <div class="schema-list" data-schemas="events"></div></lf-tab
         ><lf-tab id="records" label="Records"
           ><lf-toc id="records-contents"></lf-toc>
           <lf-dial id="records-dial"></lf-dial>
           <p id="records-lede" class="gist">
-            Leaf keeps these JSON files outside a page's log and document, in
-            the page directory, the machine's state home, or browser storage.
-            Each carries a
-            <code>format</code> naming the protocol at which its shape last
-            changed (as <code>drafts@51.json</code> for every file except
-            <code>layer.json</code>). <code>delivery</code> is the envelope an
-            agent reads with <code>leaf delivery read</code>.
+            Leaf keeps these JSON files outside a page's log and document, in the page
+            directory, the machine's state home, or browser storage. Each carries a
+            <code>format</code> naming the protocol at which its shape last changed (as
+            <code>drafts@51.json</code> for every file except <code>layer.json</code>).
+            <code>delivery</code> is the envelope an agent reads with
+            <code>leaf delivery read</code>.
           </p>
           <div class="schema-list" data-schemas="records"></div></lf-tab
         ><lf-tab id="interactions" label="Interaction batch"
           ><p id="interactions-lede">
-            The browser posts what it observed of the user's session, such as
-            DOM events, to the page's diagnostic trace,
-            <code>observations.jsonl</code>. Nothing in the page's state is read
-            from it.
+            The browser posts what it observed of the user's session, such as DOM
+            events, to the page's diagnostic trace,
+            <code>observations.jsonl</code>. Nothing in the page's state is read from
+            it.
           </p>
           <div class="schema-list" data-schemas="interactions"></div></lf-tab
       ></lf-tabs>
@@ -177,17 +173,12 @@
           }
           if (!id) return;
           const entry = document.getElementById(id);
-          const fields = entry?.querySelector(
-            ":scope > details.schema-fields-more",
-          );
+          const fields = entry?.querySelector(":scope > details.schema-fields-more");
           if (fields) fields.open = true;
         };
         openTargetSchema();
         addEventListener("hashchange", openTargetSchema);
-        window.navigation?.addEventListener(
-          "currententrychange",
-          openTargetSchema,
-        );
+        window.navigation?.addEventListener("currententrychange", openTargetSchema);
       </script>
 
       <footer class="site-footer" id="colophon">
@@ -196,9 +187,7 @@
           <a href="/how-it-works/">How it works</a> ·
           <a href="/extending/">Extending</a> ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
-          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE"
-            >MIT license</a
-          >
+          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>
         </p>
       </footer>
     </main>

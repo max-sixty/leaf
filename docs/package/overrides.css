@@ -92,17 +92,11 @@ body.site-page footer.site-footer p + p {
    beside each message, and a tint on each quoted piece and on the key. */
 #anatomy .from-cc {
   --from: light-dark(oklch(0.6 0.01 250), oklch(0.68 0.01 250));
-  --from-said: light-dark(
-    oklch(0.6 0.01 250 / 0.22),
-    oklch(0.68 0.01 250 / 0.3)
-  );
+  --from-said: light-dark(oklch(0.6 0.01 250 / 0.22), oklch(0.68 0.01 250 / 0.3));
 }
 #anatomy .from-leaf {
   --from: light-dark(oklch(0.6 0.13 150), oklch(0.7 0.13 150));
-  --from-said: light-dark(
-    oklch(0.6 0.13 150 / 0.22),
-    oklch(0.7 0.13 150 / 0.3)
-  );
+  --from-said: light-dark(oklch(0.6 0.13 150 / 0.22), oklch(0.7 0.13 150 / 0.3));
 }
 #anatomy .from-model {
   --from: light-dark(oklch(0.6 0.17 20), oklch(0.7 0.15 20));
@@ -161,10 +155,7 @@ body.site-page footer.site-footer p + p {
   padding-block-start: 8px;
 }
 @media (hover: hover) {
-  :is(.site-matrix, .site-compact)
-    tbody
-    tr:not(.site-group-row):hover
-    :is(th, td) {
+  :is(.site-matrix, .site-compact) tbody tr:not(.site-group-row):hover :is(th, td) {
     background: color-mix(in srgb, var(--lf-rule) 30%, var(--lf-ground));
   }
 }
@@ -224,14 +215,8 @@ body.site-page footer.site-footer p + p {
    Plain prose lf-gloss elements in table cells keep Leaf's default inline underline,
    and non-interactive renders keep the inline parenthetical fallback untouched. */
 @media screen {
-  html[data-lf-interactive]
-    body.site-page
-    .site-matrix
-    lf-gloss:has(> [popover]),
-  html[data-lf-interactive]
-    body.site-page
-    table
-    lf-gloss.note-cue:has(> [popover]) {
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> [popover]),
+  html[data-lf-interactive] body.site-page table lf-gloss.note-cue:has(> [popover]) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -262,16 +247,12 @@ body.site-page footer.site-footer p + p {
     background: var(--lf-muted);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='8' cy='5.2' r='0.95' fill='black'/%3E%3Cpath d='M8 7.5v3.6' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    transition: background-color var(--lf-motion-disclosure)
-      var(--lf-motion-ease);
+    transition: background-color var(--lf-motion-disclosure) var(--lf-motion-ease);
   }
   html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-yes) {
     padding: 1px 6px 1px 2px;
   }
-  html[data-lf-interactive]
-    body.site-page
-    .site-matrix
-    lf-gloss:has(> .m-partial) {
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-partial) {
     padding: 1px 6px 1px 8px;
     border-color: color-mix(in srgb, var(--lf-warn) 32%, transparent);
     background: var(--lf-warn-tint);
@@ -295,10 +276,7 @@ body.site-page footer.site-footer p + p {
   html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-no) {
     padding: 3px 6px 3px 8px;
   }
-  html[data-lf-interactive]
-    body.site-page
-    table
-    lf-gloss.note-cue:has(> [popover]) {
+  html[data-lf-interactive] body.site-page table lf-gloss.note-cue:has(> [popover]) {
     margin-inline-start: 6px;
     padding: 1px 6px 1px 7px;
     font: var(--lf-font-tip);

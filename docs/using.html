@@ -68,22 +68,21 @@
           <h1>Using a Leaf page</h1>
         </hgroup>
         <p class="lf-lede" id="intro">
-          An agent hands the user a page about its work. The user reads it,
-          comments on exact passages, makes the choices it asks for, and follows
-          what the agent is doing, by keyboard, pointer or touch.
+          An agent hands the user a page about its work. The user reads it, comments on
+          exact passages, makes the choices it asks for, and follows what the agent is
+          doing, by keyboard, pointer or touch.
         </p>
         <p id="using-scope">
-          This guide is for the person working on a page: the floating panel, On
-          Me, threads, and the keys and touch routes.
-          <a href="/how-it-works/">How it works</a> explains the mechanism
-          behind it, and <a href="/extending/">Extending</a> covers writing
-          pages and packages. Leaf is experimental software.
-          <a
-            href="https://github.com/max-sixty/leaf/blob/main/notes/browser-support.md"
+          This guide is for the person working on a page: the floating panel, On Me,
+          threads, and the keys and touch routes.
+          <a href="/how-it-works/">How it works</a> explains the mechanism behind it,
+          and <a href="/extending/">Extending</a> covers writing pages and packages.
+          Leaf is experimental software.
+          <a href="https://github.com/max-sixty/leaf/blob/main/notes/browser-support.md"
             >Browser support gaps</a
           >
-          lists what is known to differ in Chrome, Edge, Firefox and Safari and
-          their mobile versions.
+          lists what is known to differ in Chrome, Edge, Firefox and Safari and their
+          mobile versions.
         </p>
       </header>
       <lf-tabs id="using" flow="page"
@@ -103,13 +102,13 @@
           <section id="chrome">
             <h2>Panel, rail and thread cards</h2>
             <p id="chrome-what" class="gist">
-              Leaf adds three quiet surfaces around the authored page without
-              moving its content: the floating <strong>panel</strong> at the
-              foot (comment field plus the leaf button with your On Me count),
-              the <strong>rail</strong> of comment markers in the right margin,
-              and <strong>thread cards</strong> beside them. Press
-              <kbd>.</kbd> to fold the panel to its leaf, or <kbd>g</kbd>
-              <kbd>H</kbd> to hide markers and highlights.
+              Leaf adds three quiet surfaces around the authored page without moving its
+              content: the floating <strong>panel</strong> at the foot (comment field
+              plus the leaf button with your On Me count), the <strong>rail</strong> of
+              comment markers in the right margin, and
+              <strong>thread cards</strong> beside them. Press <kbd>.</kbd> to fold the
+              panel to its leaf, or <kbd>g</kbd> <kbd>H</kbd> to hide markers and
+              highlights.
             </p>
             <div class="panels gist" id="chrome-figure">
               <figure id="chrome-reserved">
@@ -119,14 +118,7 @@
                   role="img"
                   aria-label="Leaf's panel floats at the window's foot, and the rail sits in the margin beside the column"
                 >
-                  <rect
-                    class="frame"
-                    x="1"
-                    y="1"
-                    width="238"
-                    height="158"
-                    rx="6"
-                  />
+                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
                   <g id="chrome-rail">
                     <rect class="rail" x="194" y="2" width="44" height="156" />
                     <text x="216" y="20" text-anchor="middle">Rail</text>
@@ -134,14 +126,7 @@
                     <circle class="mark" cx="202" cy="104" r="4" />
                   </g>
                   <g id="chrome-page">
-                    <rect
-                      class="line"
-                      x="60"
-                      y="20"
-                      width="60"
-                      height="6"
-                      rx="2"
-                    />
+                    <rect class="line" x="60" y="20" width="60" height="6" rx="2" />
                     <rect
                       class="line soft"
                       x="60"
@@ -166,14 +151,7 @@
                       height="4"
                       rx="2"
                     />
-                    <rect
-                      class="box"
-                      x="40"
-                      y="58"
-                      width="140"
-                      height="30"
-                      rx="3"
-                    />
+                    <rect class="box" x="40" y="58" width="140" height="30" rx="3" />
                     <rect
                       class="line soft"
                       x="60"
@@ -208,23 +186,15 @@
                     />
                   </g>
                   <g id="chrome-panel">
-                    <rect
-                      class="over"
-                      x="56"
-                      y="136"
-                      width="128"
-                      height="18"
-                      rx="6"
-                    />
+                    <rect class="over" x="56" y="136" width="128" height="18" rx="6" />
                     <circle class="mark" cx="66" cy="145" r="4" />
                     <text x="76" y="149">Comment field</text>
                   </g>
                 </svg>
                 <figcaption id="cap-chrome-reserved">
-                  <strong>Panel and rail</strong> The panel's row floats over
-                  the foot of the window and takes no room from the page. On a
-                  column page, the rail sits in the margin beside the column and
-                  takes no width from it.
+                  <strong>Panel and rail</strong> The panel's row floats over the foot
+                  of the window and takes no room from the page. On a column page, the
+                  rail sits in the margin beside the column and takes no width from it.
                 </figcaption>
               </figure>
               <figure id="chrome-surfaces">
@@ -234,64 +204,15 @@
                   role="img"
                   aria-label="Threads, the On view and All pages open as a view above the panel's row"
                 >
-                  <rect
-                    class="frame"
-                    x="1"
-                    y="1"
-                    width="238"
-                    height="158"
-                    rx="6"
-                  />
+                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
                   <rect class="rail" x="194" y="2" width="44" height="156" />
-                  <rect
-                    class="line"
-                    x="60"
-                    y="20"
-                    width="60"
-                    height="6"
-                    rx="2"
-                  />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="32"
-                    width="100"
-                    height="4"
-                    rx="2"
-                  />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="40"
-                    width="94"
-                    height="4"
-                    rx="2"
-                  />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="48"
-                    width="100"
-                    height="4"
-                    rx="2"
-                  />
-                  <rect
-                    class="box"
-                    x="40"
-                    y="58"
-                    width="140"
-                    height="30"
-                    rx="3"
-                  />
+                  <rect class="line" x="60" y="20" width="60" height="6" rx="2" />
+                  <rect class="line soft" x="60" y="32" width="100" height="4" rx="2" />
+                  <rect class="line soft" x="60" y="40" width="94" height="4" rx="2" />
+                  <rect class="line soft" x="60" y="48" width="100" height="4" rx="2" />
+                  <rect class="box" x="40" y="58" width="140" height="30" rx="3" />
                   <g id="chrome-view">
-                    <rect
-                      class="over"
-                      x="56"
-                      y="62"
-                      width="128"
-                      height="70"
-                      rx="6"
-                    />
+                    <rect class="over" x="56" y="62" width="128" height="70" rx="6" />
                     <text class="strong" x="120" y="90" text-anchor="middle">
                       Threads, On
                     </text>
@@ -300,22 +221,15 @@
                     </text>
                   </g>
                   <g id="chrome-view-row">
-                    <rect
-                      class="over"
-                      x="56"
-                      y="136"
-                      width="128"
-                      height="18"
-                      rx="6"
-                    />
+                    <rect class="over" x="56" y="136" width="128" height="18" rx="6" />
                     <circle class="mark" cx="66" cy="145" r="4" />
                     <text x="76" y="149">Comment field</text>
                   </g>
                 </svg>
                 <figcaption id="cap-chrome-surfaces">
-                  <strong>A view above the row</strong> Threads, the On view and
-                  All pages open one at a time above the panel's row. The page
-                  keeps its width underneath.
+                  <strong>A view above the row</strong> Threads, the On view and All
+                  pages open one at a time above the panel's row. The page keeps its
+                  width underneath.
                 </figcaption>
               </figure>
               <figure id="chrome-card">
@@ -325,59 +239,17 @@
                   role="img"
                   aria-label="A thread card opens in the rail beside its marker"
                 >
-                  <rect
-                    class="frame"
-                    x="1"
-                    y="1"
-                    width="238"
-                    height="158"
-                    rx="6"
-                  />
+                  <rect class="frame" x="1" y="1" width="238" height="158" rx="6" />
                   <rect class="rail" x="194" y="2" width="44" height="156" />
                   <circle class="mark" cx="202" cy="104" r="4" />
-                  <rect
-                    class="line"
-                    x="60"
-                    y="30"
-                    width="60"
-                    height="6"
-                    rx="2"
-                  />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="42"
-                    width="100"
-                    height="4"
-                    rx="2"
-                  />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="50"
-                    width="94"
-                    height="4"
-                    rx="2"
-                  />
+                  <rect class="line" x="60" y="30" width="60" height="6" rx="2" />
+                  <rect class="line soft" x="60" y="42" width="100" height="4" rx="2" />
+                  <rect class="line soft" x="60" y="50" width="94" height="4" rx="2" />
                   <g id="chrome-passage">
-                    <rect
-                      class="box hot"
-                      x="58"
-                      y="56"
-                      width="104"
-                      height="8"
-                      rx="2"
-                    />
+                    <rect class="box hot" x="58" y="56" width="104" height="8" rx="2" />
                     <circle class="mark" cx="202" cy="60" r="4" />
                   </g>
-                  <rect
-                    class="box"
-                    x="40"
-                    y="68"
-                    width="140"
-                    height="30"
-                    rx="3"
-                  />
+                  <rect class="box" x="40" y="68" width="140" height="30" rx="3" />
                   <rect
                     class="line soft"
                     x="60"
@@ -386,14 +258,7 @@
                     height="4"
                     rx="2"
                   />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="114"
-                    width="92"
-                    height="4"
-                    rx="2"
-                  />
+                  <rect class="line soft" x="60" y="114" width="92" height="4" rx="2" />
                   <rect
                     class="line soft"
                     x="60"
@@ -402,23 +267,9 @@
                     height="4"
                     rx="2"
                   />
-                  <rect
-                    class="line soft"
-                    x="60"
-                    y="130"
-                    width="70"
-                    height="4"
-                    rx="2"
-                  />
+                  <rect class="line soft" x="60" y="130" width="70" height="4" rx="2" />
                   <g id="chrome-thread-card">
-                    <rect
-                      class="over"
-                      x="176"
-                      y="68"
-                      width="58"
-                      height="62"
-                      rx="5"
-                    />
+                    <rect class="over" x="176" y="68" width="58" height="62" rx="5" />
                     <text class="strong" x="205" y="94" text-anchor="middle">
                       Thread
                     </text>
@@ -427,22 +278,15 @@
                     </text>
                   </g>
                   <g id="chrome-card-row">
-                    <rect
-                      class="over"
-                      x="56"
-                      y="136"
-                      width="128"
-                      height="18"
-                      rx="6"
-                    />
+                    <rect class="over" x="56" y="136" width="128" height="18" rx="6" />
                     <circle class="mark" cx="66" cy="145" r="4" />
                     <text x="76" y="149">Comment field</text>
                   </g>
                 </svg>
                 <figcaption id="cap-chrome-card">
-                  <strong>A thread card</strong> It opens in the margin and
-                  overlaps the edge of the text only where the margin is too
-                  narrow. Nothing below it moves.
+                  <strong>A thread card</strong> It opens in the margin and overlaps the
+                  edge of the text only where the margin is too narrow. Nothing below it
+                  moves.
                 </figcaption>
               </figure>
             </div>
@@ -451,30 +295,27 @@
                 Which tab the leaf opens, unread dots, and rail breakpoints
               </summary>
               <p id="chrome-lists">
-                <strong>The leaf and its view.</strong> Coloured by agent state,
-                the leaf carries a dot for unread replies (green when a thread
-                waits on you, blue otherwise). Pressing it opens the On view
-                above the row: on the menu if there is an unseen error or active
-                mode, else On Me when items wait on you, else Threads when there
-                is news or a draft, otherwise the menu. Escape or a click on the
-                page closes it.
+                <strong>The leaf and its view.</strong> Coloured by agent state, the
+                leaf carries a dot for unread replies (green when a thread waits on you,
+                blue otherwise). Pressing it opens the On view above the row: on the
+                menu if there is an unseen error or active mode, else On Me when items
+                wait on you, else Threads when there is news or a draft, otherwise the
+                menu. Escape or a click on the page closes it.
               </p>
               <p id="chrome-markers">
-                <strong>Rail and pins.</strong> The right rail appears around
-                960px on a column page and 1920px on a sidebar page. On narrower
-                windows and inside scrolling panes, markers become pins placed
-                clear of text; thread cards overlap the text edge only when the
-                margin is narrower than the card. See
-                <a href="#phone">Phones and touch screens</a> for touch
-                behavior.
+                <strong>Rail and pins.</strong> The right rail appears around 960px on a
+                column page and 1920px on a sidebar page. On narrower windows and inside
+                scrolling panes, markers become pins placed clear of text; thread cards
+                overlap the text edge only when the margin is narrower than the card.
+                See <a href="#phone">Phones and touch screens</a> for touch behavior.
               </p>
             </details>
           </section>
           <section id="panel-line">
             <h2>What the panel's line says</h2>
             <p id="panel-line-lede" class="gist">
-              While empty, the comment field shows one status line at a time—the
-              first matching item below.
+              While empty, the comment field shows one status line at a time—the first
+              matching item below.
             </p>
             <table id="panel-line-order" class="site-compact gist">
               <thead>
@@ -493,20 +334,17 @@
                   <td><em>Comment…</em>, <em>Reply…</em></td>
                 </tr>
                 <tr id="panel-line-selection">
-                  <th scope="row">
-                    Selected words ready to comment (<kbd>c</kbd>)
-                  </th>
+                  <th scope="row">Selected words ready to comment (<kbd>c</kbd>)</th>
                   <td><em>“the queue fills”</em></td>
                 </tr>
                 <tr id="panel-line-notice">
                   <th scope="row">
-                    Temporary <a href="#updates-notices">notice</a>, empty Go-to
-                    filter, or walk position
+                    Temporary <a href="#updates-notices">notice</a>, empty Go-to filter,
+                    or walk position
                     <lf-gloss class="note-cue"
                       >Timing<span popover
-                        >Stands for 4 seconds—and until the next input for an
-                        undo or a notice answering your own action with a
-                        press.</span
+                        >Stands for 4 seconds—and until the next input for an undo or a
+                        notice answering your own action with a press.</span
                       ></lf-gloss
                     >
                   </th>
@@ -518,8 +356,8 @@
                 <tr id="panel-line-status">
                   <th scope="row">
                     Page
-                    <a href="/how-it-works/#updates-silence">status</a> (and
-                    version when not on latest)
+                    <a href="/how-it-works/#updates-silence">status</a> (and version
+                    when not on latest)
                   </th>
                   <td>
                     <em>running the browser suite</em>,
@@ -529,74 +367,68 @@
               </tbody>
             </table>
             <details id="panel-line-modes-details">
-              <summary>
-                Open threads, active modes, and end-of-line shortcuts
-              </summary>
+              <summary>Open threads, active modes, and end-of-line shortcuts</summary>
               <p id="panel-line-thread">
-                <strong>Open thread.</strong> The field becomes that thread’s
-                reply box, showing whose turn it is beside the leaf and
-                <em>Reply…</em> (or <em>Reopen</em> on a resolved thread) with
-                its shortcut when available; touchscreens show
-                <em>Reply…</em> or <em>Reply to reopen…</em> inside the field.
+                <strong>Open thread.</strong> The field becomes that thread’s reply box,
+                showing whose turn it is beside the leaf and <em>Reply…</em> (or
+                <em>Reopen</em> on a resolved thread) with its shortcut when available;
+                touchscreens show <em>Reply…</em> or <em>Reply to reopen…</em> inside
+                the field.
               </p>
               <p id="panel-line-mode">
-                <strong>Active mode.</strong> Modes such as Draw take over the
-                row with their name and a ✕ exit. <kbd>esc</kbd> exits a mode
-                entered from a thread before closing the thread (and closes a
-                thread opened inside a mode first).
+                <strong>Active mode.</strong> Modes such as Draw take over the row with
+                their name and a ✕ exit. <kbd>esc</kbd> exits a mode entered from a
+                thread before closing the thread (and closes a thread opened inside a
+                mode first).
               </p>
               <p id="panel-line-end">
-                <strong>End-of-line action.</strong> Offers the single timely
-                shortcut when its key applies: <em>Close</em> <kbd>esc</kbd> in
-                a mode, <em>Open latest</em> on an older version,
-                <em>Next On Me</em> <kbd>m</kbd>, <em>Next thread</em>
-                <kbd>t</kbd> after Resolve, <em>Show changes</em> <kbd>g</kbd>
-                <kbd>V</kbd> <kbd>v</kbd>, or <em>Comment…</em> <kbd>c</kbd>.
-                Hidden while typing or on touchscreens.
+                <strong>End-of-line action.</strong> Offers the single timely shortcut
+                when its key applies: <em>Close</em> <kbd>esc</kbd> in a mode,
+                <em>Open latest</em> on an older version, <em>Next On Me</em>
+                <kbd>m</kbd>, <em>Next thread</em> <kbd>t</kbd> after Resolve,
+                <em>Show changes</em> <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd>, or
+                <em>Comment…</em> <kbd>c</kbd>. Hidden while typing or on touchscreens.
               </p>
             </details>
             <details id="panel-line-typography-details">
-              <summary>
-                Voice, truncation, folded panel, and screen readers
-              </summary>
+              <summary>Voice, truncation, folded panel, and screen readers</summary>
               <p id="panel-line-grammar">
-                Middle dots join separate facts (<em>v1 of 2 · Thread 2 of 5</em
-                >); dashes attach detail. Words the agent wrote sit upright;
-                Leaf’s own observations sit in italic. Hovering or holding a
-                finger on a truncated line shows it whole; the leaf’s menu holds
-                the full sentence; a folded panel shows notices beside the leaf;
-                screen readers still hear notices while you type.
+                Middle dots join separate facts (<em>v1 of 2 · Thread 2 of 5</em>);
+                dashes attach detail. Words the agent wrote sit upright; Leaf’s own
+                observations sit in italic. Hovering or holding a finger on a truncated
+                line shows it whole; the leaf’s menu holds the full sentence; a folded
+                panel shows notices beside the leaf; screen readers still hear notices
+                while you type.
               </p>
             </details>
           </section>
           <section id="on-me">
             <h2>On Me</h2>
             <p id="on-me-what" class="gist">
-              The leaf at the end of the panel's row counts what waits on the
-              user: each choice a widget asks them to make, each question the
-              agent asks them in a thread, and each update of theirs that failed
-              to send. Pressing the leaf, or <kbd>o</kbd>, opens the list, and
-              <kbd>←</kbd> / <kbd>→</kbd> turn to the agent's list, Threads and
-              the menu beside it; <kbd>m</kbd> walks the items in the order the
-              list shows them, landing on each where it is answered.
+              The leaf at the end of the panel's row counts what waits on the user: each
+              choice a widget asks them to make, each question the agent asks them in a
+              thread, and each update of theirs that failed to send. Pressing the leaf,
+              or <kbd>o</kbd>, opens the list, and <kbd>←</kbd> / <kbd>→</kbd> turn to
+              the agent's list, Threads and the menu beside it; <kbd>m</kbd> walks the
+              items in the order the list shows them, landing on each where it is
+              answered.
             </p>
             <p id="on-me-answer">
-              The user answers an item where it asks: with the widget's own
-              pick, or with a reply in its thread, in words or a reaction such
-              as 👍. Leaf adds no control of its own to end one. The tab named
-              for the agent holds what it still owes: answers to the user's
-              updates, and its open to-dos. Done holds each list's finished
-              items.
-              <a href="/how-it-works/#progress-on-lists">The On lists</a> in How
-              it works says exactly what belongs on each.
+              The user answers an item where it asks: with the widget's own pick, or
+              with a reply in its thread, in words or a reaction such as 👍. Leaf adds
+              no control of its own to end one. The tab named for the agent holds what
+              it still owes: answers to the user's updates, and its open to-dos. Done
+              holds each list's finished items.
+              <a href="/how-it-works/#progress-on-lists">The On lists</a> in How it
+              works says exactly what belongs on each.
             </p>
           </section>
           <section id="updates-notices">
             <h2>Notices</h2>
             <p id="updates-notices-lede">
-              Notices stand in the panel’s line for four seconds (or until your
-              next input for an undo or action response) and announce to screen
-              readers; simultaneous news combines into one line.
+              Notices stand in the panel’s line for four seconds (or until your next
+              input for an undo or action response) and announce to screen readers;
+              simultaneous news combines into one line.
             </p>
             <table id="updates-notice-kinds" class="site-compact">
               <thead>
@@ -607,16 +439,14 @@
               </thead>
               <tbody>
                 <tr id="updates-notice-content">
-                  <td>
-                    I shortened the lede., Edited: …, 3 replies in 2 threads
-                  </td>
+                  <td>I shortened the lede., Edited: …, 3 replies in 2 threads</td>
                   <td>
                     Unread agent message arrives or is edited
                     <lf-gloss class="note-cue"
                       >Announced only<span popover
-                        >Shown on screen by the leaf’s dot and margin marker
-                        rather than replacing the panel’s status line. Opening a
-                        page announces only unread agent messages.</span
+                        >Shown on screen by the leaf’s dot and margin marker rather than
+                        replacing the panel’s status line. Opening a page announces only
+                        unread agent messages.</span
                       ></lf-gloss
                     >
                   </td>
@@ -624,8 +454,7 @@
                 <tr id="updates-notice-input">
                   <td>New On Me, 2 new On Me</td>
                   <td>
-                    Something new waits on you (a thread question or added
-                    choice).
+                    Something new waits on you (a thread question or added choice).
                   </td>
                 </tr>
                 <tr id="updates-notice-failure">
@@ -642,9 +471,8 @@
                     Your gesture was accepted or undone
                     <lf-gloss class="note-cue"
                       >Announced only<span popover
-                        >Acceptance is announced only because the widget already
-                        draws its result; undo also shows in the panel
-                        line.</span
+                        >Acceptance is announced only because the widget already draws
+                        its result; undo also shows in the panel line.</span
                       ></lf-gloss
                     >
                   </td>
@@ -669,46 +497,44 @@
             <h2>Comments and replies</h2>
             <p id="comment-route" class="gist">
               Select a passage, then use the comment control or press
-              <kbd>c</kbd> to write a comment. The thread keeps that passage as
-              its anchor. Its marker opens the conversation beside the passage,
-              where the agent's reply and the reply box appear. To comment on a
-              whole element, such as a table or figure, ⌥-click (Alt-click) it
-              or press <kbd>s</kbd> and choose it; <kbd>w</kbd> starts Draw
-              mode, for drawing on the page.
+              <kbd>c</kbd> to write a comment. The thread keeps that passage as its
+              anchor. Its marker opens the conversation beside the passage, where the
+              agent's reply and the reply box appear. To comment on a whole element,
+              such as a table or figure, ⌥-click (Alt-click) it or press
+              <kbd>s</kbd> and choose it; <kbd>w</kbd> starts Draw mode, for drawing on
+              the page.
             </p>
             <p id="panel-route">
-              The <strong>Threads</strong> tab of Leaf's On view, which the leaf
-              opens, lists the threads above the panel's row. Select a thread to
-              open it: a thread about a passage opens in its card beside the
-              passage, and a thread about the whole page in the panel, where you
-              read its messages and reply in the panel's comment field. A card's
-              <em>Open in panel</em> (<kbd>p</kbd>) moves its thread into the
-              panel, and the threads you open after it, by <kbd>t</kbd>, Threads
-              or a press on their words, open there too, until the panel's
+              The <strong>Threads</strong> tab of Leaf's On view, which the leaf opens,
+              lists the threads above the panel's row. Select a thread to open it: a
+              thread about a passage opens in its card beside the passage, and a thread
+              about the whole page in the panel, where you read its messages and reply
+              in the panel's comment field. A card's
+              <em>Open in panel</em> (<kbd>p</kbd>) moves its thread into the panel, and
+              the threads you open after it, by <kbd>t</kbd>, Threads or a press on
+              their words, open there too, until the panel's
               <em>Show on page</em>
-              (<kbd>p</kbd>) puts threads back beside their passages. A walk or
-              a row of Threads brings the thread's passage into view above the
-              panel. The choice lasts while the tab stays open. On a window too
-              narrow for cards, every thread opens in the panel.
+              (<kbd>p</kbd>) puts threads back beside their passages. A walk or a row of
+              Threads brings the thread's passage into view above the panel. The choice
+              lasts while the tab stays open. On a window too narrow for cards, every
+              thread opens in the panel.
             </p>
             <p id="reactions">
-              A reaction is a message of one emoji, put on a passage or an
-              agent's reply. It reaches the agent as words do; the agent acts on
-              a reaction that asks for a change, asks what you meant where it
-              can't tell, and settles a 👍 on its answer quietly with no reply.
-              The agent can answer with an emoji too.
+              A reaction is a message of one emoji, put on a passage or an agent's
+              reply. It reaches the agent as words do; the agent acts on a reaction that
+              asks for a change, asks what you meant where it can't tell, and settles a
+              👍 on its answer quietly with no reply. The agent can answer with an emoji
+              too.
             </p>
           </section>
           <section id="practice">
             <h2>Try a thread</h2>
             <p id="sample-introduction">
-              This fictional exchange shows an agent's reply after revising the
-              importer policy. Open the marker beside the sentence to read the
-              exchange, or open
-              <strong>Threads</strong> in the sample's top row. Select the
-              sentence to try a comment. The sample has its own temporary log;
-              no agent answers its practice comments. Reset restores the
-              fictional exchange.
+              This fictional exchange shows an agent's reply after revising the importer
+              policy. Open the marker beside the sentence to read the exchange, or open
+              <strong>Threads</strong> in the sample's top row. Select the sentence to
+              try a comment. The sample has its own temporary log; no agent answers its
+              practice comments. Reset restores the fictional exchange.
             </p>
             <script id="queue-history" type="application/json">
               [
@@ -736,20 +562,12 @@
                 }
               ]
             </script>
-            <lf-sample
-              id="queue-exchange"
-              label="fictional importer review"
-              window
-            >
-              <template
-                id="queue-page"
-                data-sample
-                data-sample-events="queue-history"
-              >
+            <lf-sample id="queue-exchange" label="fictional importer review" window>
+              <template id="queue-page" data-sample data-sample-events="queue-history">
                 <h1>Importer queue policy</h1>
                 <p id="queue-policy">
-                  When the queue is full, the importer discards the oldest
-                  queued job and admits the new one.
+                  When the queue is full, the importer discards the oldest queued job
+                  and admits the new one.
                 </p>
               </template>
             </lf-sample>
@@ -757,9 +575,8 @@
           <section id="thread-readings">
             <h2>What a thread shows</h2>
             <p id="thread-readings-lede" class="gist">
-              A thread reads the same everywhere it appears—Threads, margin,
-              Page Map, On Me, and activity feeds—so it never shows conflicting
-              names or statuses.
+              A thread reads the same everywhere it appears—Threads, margin, Page Map,
+              On Me, and activity feeds—so it never shows conflicting names or statuses.
             </p>
             <table id="thread-readings-table" class="site-compact gist">
               <thead>
@@ -786,16 +603,14 @@
                     Status
                     <lf-gloss class="note-cue"
                       >Labels<span popover
-                        ><em>Your turn</em>, <em>On it</em>,
-                        <em>Still to do</em>, a to-do’s wait (<em
-                          >Waiting on CI</em
-                        >), <em>Waiting</em>, or the latest update stage.</span
+                        ><em>Your turn</em>, <em>On it</em>, <em>Still to do</em>, a
+                        to-do’s wait (<em>Waiting on CI</em>), <em>Waiting</em>, or the
+                        latest update stage.</span
                       ></lf-gloss
                     >
                   </th>
                   <td>
-                    Threads and panel card header; margin and Page Map beside
-                    name
+                    Threads and panel card header; margin and Page Map beside name
                   </td>
                 </tr>
                 <tr id="reading-workflow">
@@ -803,9 +618,8 @@
                     <a href="/how-it-works/#stages">Delivery stage</a>
                     <lf-gloss class="note-cue"
                       >Stages<span popover
-                        ><em>Queued for Claude</em>, <em>Delivered</em>,
-                        <em>On it</em>, <em>Not answered</em>, or
-                        <em>Gone quiet</em>.</span
+                        ><em>Queued for Claude</em>, <em>Delivered</em>, <em>On it</em>,
+                        <em>Not answered</em>, or <em>Gone quiet</em>.</span
                       ></lf-gloss
                     >
                   </th>
@@ -816,14 +630,12 @@
                     Unread dot &amp; count
                     <lf-gloss class="note-cue"
                       >Colors<span popover
-                        >Green when an unread thread waits on you; blue
-                        otherwise.</span
+                        >Green when an unread thread waits on you; blue otherwise.</span
                       ></lf-gloss
                     >
                   </th>
                   <td>
-                    Dots on leaf, Threads, margin, and thread; counts on summary
-                    lists
+                    Dots on leaf, Threads, margin, and thread; counts on summary lists
                   </td>
                 </tr>
                 <tr id="reading-draft">
@@ -846,25 +658,24 @@
                 <tr id="resolving-user">
                   <th scope="row">Resolve &amp; reopen</th>
                   <td>
-                    Press <kbd>r</kbd> (or <strong>Resolve thread</strong>) to
-                    move a thread to <strong>Resolved</strong> and clear its
-                    marker; press <kbd>R</kbd> (or <kbd>⌘Z</kbd> immediately) to
-                    reopen it.
+                    Press <kbd>r</kbd> (or <strong>Resolve thread</strong>) to move a
+                    thread to <strong>Resolved</strong> and clear its marker; press
+                    <kbd>R</kbd> (or <kbd>⌘Z</kbd> immediately) to reopen it.
                   </td>
                 </tr>
                 <tr id="withdrawing">
                   <th scope="row">Undo &amp; delete</th>
                   <td>
-                    Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off
-                    Mac) withdraws your latest action or message; click a
-                    reaction again to remove it.
+                    Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off Mac)
+                    withdraws your latest action or message; click a reaction again to
+                    remove it.
                   </td>
                 </tr>
                 <tr id="unsent-words">
                   <th scope="row">Unsent drafts</th>
                   <td>
-                    Saved per passage or thread across tabs and devices, shown
-                    as grey margin entries and under Threads’
+                    Saved per passage or thread across tabs and devices, shown as grey
+                    margin entries and under Threads’
                     <strong>Drafts</strong>.
                   </td>
                 </tr>
@@ -873,13 +684,12 @@
             <details id="ending-reopen-details">
               <summary>When an agent reply reopens a resolved thread</summary>
               <p id="resolving-agent">
-                Agents resolve threads only when asked or when review cannot
-                change the outcome (reading “Resolved by <em>agent</em>”). Any
-                new user message reopens a resolved thread, and an agent reply
-                reopens a thread the agent resolved. On a thread you resolved,
-                an agent reply stays resolved unless it asks a question or the
-                agent explicitly reopens it. Reactions, progress lines, and
-                failure notices never reopen a thread.
+                Agents resolve threads only when asked or when review cannot change the
+                outcome (reading “Resolved by <em>agent</em>”). Any new user message
+                reopens a resolved thread, and an agent reply reopens a thread the agent
+                resolved. On a thread you resolved, an agent reply stays resolved unless
+                it asks a question or the agent explicitly reopens it. Reactions,
+                progress lines, and failure notices never reopen a thread.
               </p>
             </details>
             <details id="ending-drafts-details">
@@ -887,16 +697,16 @@
                 Deleting answered or older messages, and orphaned drafts
               </summary>
               <p>
-                <strong>Answered or older messages.</strong> Undoing a message
-                that has already been answered leaves a <em>Deleted</em> stub in
-                place; to remove an older message, edit it to empty.
+                <strong>Answered or older messages.</strong> Undoing a message that has
+                already been answered leaves a <em>Deleted</em> stub in place; to remove
+                an older message, edit it to empty.
               </p>
               <p>
-                <strong>Orphaned and offline drafts.</strong> While drafts wait
-                with no other news, the leaf wears a faint grey dot. If a new
-                revision removes a draft’s passage, Resume writing (<kbd>g</kbd>
-                <kbd>i</kbd>) opens it in the page comment box. Words typed
-                offline stay in their tab until the server answers.
+                <strong>Orphaned and offline drafts.</strong> While drafts wait with no
+                other news, the leaf wears a faint grey dot. If a new revision removes a
+                draft’s passage, Resume writing (<kbd>g</kbd> <kbd>i</kbd>) opens it in
+                the page comment box. Words typed offline stay in their tab until the
+                server answers.
               </p>
             </details>
           </section></lf-tab
@@ -913,11 +723,11 @@
           <section id="navigation-basics">
             <h2>Navigation</h2>
             <p id="navigation-lede">
-              Leaf's shortcuts act where focus is. A thread, its passage and its
-              margin card count as one place. Text fields keep typing and caret
-              movement; native controls keep their activation keys. Escape
-              leaves one interaction, browser Back returns to a reading place,
-              and Undo withdraws a recorded action.
+              Leaf's shortcuts act where focus is. A thread, its passage and its margin
+              card count as one place. Text fields keep typing and caret movement;
+              native controls keep their activation keys. Escape leaves one interaction,
+              browser Back returns to a reading place, and Undo withdraws a recorded
+              action.
             </p>
             <table id="navigation-keys">
               <thead>
@@ -944,13 +754,11 @@
                 <tr>
                   <td>Move through threads and drafts</td>
                   <td>
-                    <kbd>t</kbd> advances; <kbd>Shift</kbd> + <kbd>t</kbd> goes
-                    back
+                    <kbd>t</kbd> advances; <kbd>Shift</kbd> + <kbd>t</kbd> goes back
                     <lf-gloss class="note-cue"
                       >Drafts<span popover
-                        >Wraps at either end; reaching a saved comment opens its
-                        box with your words, and <kbd>c</kbd> puts the caret in
-                        them.</span
+                        >Wraps at either end; reaching a saved comment opens its box
+                        with your words, and <kbd>c</kbd> puts the caret in them.</span
                       ></lf-gloss
                     >
                   </td>
@@ -958,9 +766,8 @@
                 <tr>
                   <td>Open On Me, the agent's list or Threads</td>
                   <td>
-                    <kbd>o</kbd> presses the leaf, opening the list it points
-                    at, and closes it again; <kbd>←</kbd> / <kbd>→</kbd> move
-                    between the lists.
+                    <kbd>o</kbd> presses the leaf, opening the list it points at, and
+                    closes it again; <kbd>←</kbd> / <kbd>→</kbd> move between the lists.
                   </td>
                 </tr>
                 <tr>
@@ -974,24 +781,22 @@
                   <td>Find page text</td>
                   <td>
                     <kbd>/</kbd> opens search. <kbd>Enter</kbd> chooses a match;
-                    <kbd>n</kbd> / <kbd>Shift</kbd> + <kbd>n</kbd> then walk
-                    matches.
+                    <kbd>n</kbd> / <kbd>Shift</kbd> + <kbd>n</kbd> then walk matches.
                   </td>
                 </tr>
                 <tr>
                   <td>Link to a section</td>
                   <td>
-                    The link mark beside a heading, shown under the pointer or
-                    by a tap, copies the page's address of that section. On the
-                    section,
+                    The link mark beside a heading, shown under the pointer or by a tap,
+                    copies the page's address of that section. On the section,
                     <kbd>Enter</kbd> copies it.
                   </td>
                 </tr>
                 <tr>
                   <td>Find a thread or message</td>
                   <td>
-                    With focus in Threads, <kbd>/</kbd> opens search. Arrow keys
-                    move through result rows; <kbd>Enter</kbd> opens one.
+                    With focus in Threads, <kbd>/</kbd> opens search. Arrow keys move
+                    through result rows; <kbd>Enter</kbd> opens one.
                   </td>
                 </tr>
                 <tr>
@@ -1004,18 +809,17 @@
                 <tr>
                   <td>Leave or return</td>
                   <td>
-                    <kbd>Escape</kbd> leaves one interaction. Browser Back /
-                    Forward traverses reading history. <kbd>⌘Z</kbd>, or Undo in
-                    the leaf's menu, takes back a recorded action.
+                    <kbd>Escape</kbd> leaves one interaction. Browser Back / Forward
+                    traverses reading history. <kbd>⌘Z</kbd>, or Undo in the leaf's
+                    menu, takes back a recorded action.
                   </td>
                 </tr>
               </tbody>
             </table>
             <p id="navigation-context">
-              <kbd>?</kbd> opens the command reference for the current context;
-              menu rows show their own shortcuts. On touch screens, use thread
-              titles, markers, Page Map and the
-              <a href="#phone-scope">leaf’s menu</a>. The
+              <kbd>?</kbd> opens the command reference for the current context; menu
+              rows show their own shortcuts. On touch screens, use thread titles,
+              markers, Page Map and the <a href="#phone-scope">leaf’s menu</a>. The
               <a href="/how-it-works/#navigation-tab-rule">movement rules</a>
               distinguish walks that wrap from lists that stop.
             </p>
@@ -1024,8 +828,8 @@
             <section id="phone-scope">
               <h2>Phones and touch screens</h2>
               <p id="phone-scope-what">
-                Every page command has a direct touch gesture or control in the
-                leaf’s menu (<a href="/extending/#narrow">narrow windows</a>
+                Every page command has a direct touch gesture or control in the leaf’s
+                menu (<a href="/extending/#narrow">narrow windows</a>
                 shows how page regions stack).
               </p>
               <table id="phone-routes-table" class="site-compact">
@@ -1042,34 +846,32 @@
                       Tap the leaf for the
                       <lf-gloss
                         >menu<span popover
-                          >Includes Search page and Page Map (Navigate), Undo,
-                          and Select mode, Draw mode, Design mode, and Hide
-                          annotations (Annotations).</span
+                          >Includes Search page and Page Map (Navigate), Undo, and
+                          Select mode, Draw mode, Design mode, and Hide annotations
+                          (Annotations).</span
                         ></lf-gloss
-                      >, On Me, and Threads; hold a finger on the status field
-                      to read truncated text whole.
+                      >, On Me, and Threads; hold a finger on the status field to read
+                      truncated text whole.
                     </td>
                   </tr>
                   <tr>
                     <th scope="row">Comment on words</th>
                     <td>
-                      Select words to quote them in the panel, then tap the
-                      field.
+                      Select words to quote them in the panel, then tap the field.
                     </td>
                   </tr>
                   <tr>
                     <th scope="row">Comment on an element</th>
                     <td>
-                      Leaf’s menu → Annotations → <strong>Select mode</strong>,
-                      then tap the table, figure, or widget.
+                      Leaf’s menu → Annotations → <strong>Select mode</strong>, then tap
+                      the table, figure, or widget.
                     </td>
                   </tr>
                   <tr>
                     <th scope="row">Threads &amp; boards</th>
                     <td>
-                      Tap a pin on a block to open its thread; on boards ≤ 640px
-                      wide, use each card’s <em>Move to</em> row instead of
-                      dragging.
+                      Tap a pin on a block to open its thread; on boards ≤ 640px wide,
+                      use each card’s <em>Move to</em> row instead of dragging.
                     </td>
                   </tr>
                 </tbody>
@@ -1081,13 +883,10 @@
       <footer class="site-footer" id="colophon">
         <p id="links">
           <a href="/">Home</a> · <a href="/examples/">Examples</a> ·
-          <a href="/using/">Using</a> ·
-          <a href="/how-it-works/">How it works</a> ·
+          <a href="/using/">Using</a> · <a href="/how-it-works/">How it works</a> ·
           <a href="/extending/">Extending</a> ·
           <a href="https://github.com/max-sixty/leaf">GitHub</a> ·
-          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE"
-            >MIT license</a
-          >
+          <a href="https://github.com/max-sixty/leaf/blob/main/LICENSE">MIT license</a>
         </p>
       </footer>
     </main>

@@ -1603,15 +1603,14 @@ test("a batched contribution focus uses the completed render without publishing 
   const offered = [...contributionEntries()].find((item) => item.target() === owner);
   trackContributionControl(offered, "margin", "first", first);
   trackContributionControl(offered, "margin", "second", second);
-  const arrivals = [];
-  const stop = watchContributions(() => arrivals.push(offered.focusRequest?.key));
+  let renders = 0;
+  const stop = watchContributions(() => renders++);
   try {
     registration.update({ focus: "first" });
     registration.update({ focus: "second" });
     await Promise.resolve();
     assert.equal(document.activeElement, second);
-    assert.deepEqual(arrivals, ["second"]);
-    assert.equal(offered.focusRequest, null);
+    assert.equal(renders, 1);
   } finally {
     stop();
     registration.unregister();

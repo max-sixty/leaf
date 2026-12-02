@@ -56,6 +56,7 @@ from leaf.source.passages import (
     created_words,
     element_name,
     enclosing_of,
+    fitted,
 )
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import event_spec
@@ -396,3 +397,64 @@ class GestureWords:
             or self._created(event, identity)
             or identity
         )
+
+
+# Bound section excerpts attached to section-anchored threads without a quote so an
+# agent sees what a bare section id points at without pulling a multi-KB section.
+SECTION_EXCERPT_CHARS = 400
+
+
+def _placing_message(thread: dict, section: str) -> dict | None:
+    """The latest message in `thread` whose anchor named `section`."""
+    return next(
+        (
+            message
+            for message in reversed(thread["msgs"])
+            if (message.get("anchor") or {}).get("section") == section
+        ),
+        None,
+    )
+
+
+def thread_element(thread: dict, words: GestureWords) -> dict | None:
+    """The element `thread` is about (`anchor`, or `detached_from` when detached), as
+    the version of the message that placed the thread on it read it
+    (`GestureWords.element`). None for a thread about words or a datum, a page-level
+    thread, or one whose placing version holds no such element."""
+    about = thread["detached_from"] or thread["anchor"]
+    if not about or "quote" in about or "datum" in about:
+        return None
+    section = about.get("section")
+    if not section:
+        return None
+    placing = _placing_message(thread, section)
+    if placing is None or "revision" not in placing:
+        return None
+    return words.element(placing["revision"], section)
+
+
+def anchor_context(thread: dict, words: GestureWords) -> dict[str, str] | None:
+    """The heading and bounded excerpt of the section a whole-section thread points
+    at (`anchor`, or `detached_from` when detached), or None where the thread already
+    carries words or targets a narrower anchor."""
+    about = thread["detached_from"] or thread["anchor"]
+    if not about or any(key in about for key in ("quote", "datum", "visual", "part")):
+        return None
+    section = about.get("section")
+    if not section:
+        return None
+    placing = _placing_message(thread, section)
+    if placing is not None and (placing.get("drawing") or {}).get("says"):
+        return None
+    element = thread_element(thread, words)
+    if element is None:
+        return None
+    result: dict[str, str] = {}
+    name = element["name"]
+    says = element["says"]
+    if name:
+        result["name"] = name
+    body = says[len(name) :].lstrip() if name and says.startswith(name) else says
+    if body:
+        result["excerpt"] = fitted(body, SECTION_EXCERPT_CHARS)
+    return result or None

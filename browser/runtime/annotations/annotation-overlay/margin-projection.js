@@ -858,19 +858,12 @@ export function createMarginProjection({
     return node;
   }
 
-  function activateContributionControl({
-    offered,
-    entry,
-    control,
-    surface,
-    event,
-  }                                                  ) {
+  function activateContributionControl(
+    activation                                                  ,
+  ) {
     const consumesFocusedOwner =
-      expandedOptionsKey && expandedOptionsOwner === offered.key;
-    const activated = activateSharedContribution(
-      { offered, entry, control, surface, event },
-      roving.reveal,
-    );
+      expandedOptionsKey && expandedOptionsOwner === activation.offered.key;
+    const activated = activateSharedContribution(activation);
     // A disclosed contributor is a route to an action, not a mode that survives that
     // action. Its next immutable reading decides whether the resulting controls remain
     // open.
@@ -883,6 +876,7 @@ export function createMarginProjection({
 
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
+    placeContribution: roving.focusForNavigation,
     materializeReading: materializeReadingItem,
     openSpill: (entry, spill) =>
       openPageMap(entry, { invoker: spill, focusSpill: true }),

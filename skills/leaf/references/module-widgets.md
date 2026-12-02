@@ -107,11 +107,12 @@ a shadow root.
 
 ## Declarations, views, and failures
 
-- **View declarations (`Keys`, `Margin`, `Outputs`).** State keyboard scopes with `Keys`
-  (`module-input.md`, "Commands and keyboard routes"; rows press a `control` selector or
-  send a `message` to `update`), margin entries with `Margin`
-  (`module-annotations.md`, "Margin contributions"; actions send a `message`), and widget
-  outputs with `Outputs` (`package-data.md`, "Widget outputs").
+- **View and subscription declarations (`Keys`, `Margin`, `Outputs`).** State keyboard
+  scopes with `Keys` (`module-input.md`, "Commands and keyboard routes"; rows press a
+  `control` selector or send a `message` to `update`) and margin entries with `Margin`
+  (`module-annotations.md`, "Margin contributions"; actions send a `message`) on drawn
+  nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
+  (`package-data.md`, "Widget outputs").
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
   widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
@@ -170,9 +171,10 @@ a shadow root.
 
 - **Subscription**: use for an outside source that needs no DOM node (media queries,
   tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream), and for a listener, guard or hold
-  that lasts while a Model or query state holds, returned only in that state even when
-  it sends no message, such as a `beforeunload` warning while a draft is unsaved or
+  `Subscription.make(name, deps, build)` stream), and for a listener, guard, hold, or
+  DOM-less declaration that lasts while a Model or query state holds, returned only in
+  that state even when it sends no message, such as a `beforeunload` warning while a
+  draft is unsaved, `Outputs` (`package-data.md`, "Widget outputs"), or
   `HoldPresentation` while a query loads (`module-state.md`, "Asynchronous reads").
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`

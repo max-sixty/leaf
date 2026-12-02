@@ -335,7 +335,7 @@ test("a read waits while the news answers and ends when a look does not", async 
   t.mock.method(globalThis.AbortSignal, "timeout", () => new AbortController().signal);
   const looks = [];
   t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250) looks.push(callback);
+    if (delay === 250 || delay === 2000) looks.push(callback);
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
@@ -387,7 +387,7 @@ test("another page's change reads the list of pages, never this page's state", a
   });
   const looks = [];
   t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250) looks.push(callback);
+    if (delay === 250 || delay === 2000) looks.push(callback);
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});
@@ -467,7 +467,7 @@ test("a read of the list still out ends when the news names another or hears not
   });
   const looks = [];
   t.mock.method(globalThis, "setTimeout", (callback, delay) => {
-    if (delay === 250) looks.push(callback);
+    if (delay === 250 || delay === 2000) looks.push(callback);
     return 1;
   });
   t.mock.method(globalThis, "clearTimeout", () => {});

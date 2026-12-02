@@ -254,9 +254,9 @@ def _cmd_hook(harness: str, payload: dict) -> None:
 
 
 def reload_skill(session_id: str) -> str | None:
-    """What a compaction tells an agent holding pages: which of Leaf's instructions
-    it removed, and to read the skill again and, through it, what the work in progress
-    needs.
+    """What a compaction tells an agent holding pages: to reread the skill if its full
+    text isn't in context, and to reread any references or widget instructions the work
+    in progress needs, which compaction drops.
 
     Claude Code keeps a model-written summary, the last few files read and the skills
     loaded through its Skill tool. The rest of what the agent read is gone, which takes
@@ -274,8 +274,9 @@ def reload_skill(session_id: str) -> str | None:
         return None
     return (
         f"This session holds the Leaf page {', '.join(map(str, pages))}. Before your "
-        f"next `leaf` command, reread {SKILL_FILE} and any references or `leaf page "
-        "instructions` your work needs (compaction dropped their full text)."
+        f"next `leaf` command, reread {SKILL_FILE} if its full text isn't in context, "
+        "and reread any references or `leaf page instructions` your work needs "
+        "(compaction drops those)."
     )
 
 

@@ -851,7 +851,7 @@ function foldKeyHash(text: string): string {
 
 /** Group unchanged runs away from changes into native `<details>` folds, keeping
  * `context` unchanged blocks beside every change and folding only runs of at least
- * `minFold` hidden blocks. Any fold whose `data-fold-key` is in `openFoldKeys` starts
+ * `minFold` hidden blocks. Any fold whose `data-lf-fold-key` is in `openFoldKeys` starts
  * open so reader-expanded disclosures survive redraws. */
 export function buildFoldedProseTree(
   blocks: readonly ProseDiffBlock[],
@@ -900,7 +900,7 @@ export function buildFoldedProseTree(
 
       const details = doc.createElement("details");
       details.className = "lf-prose-diff-fold";
-      details.dataset.foldKey = foldKey;
+      details.dataset.lfFoldKey = foldKey;
       if (openFoldKeys?.has(foldKey)) details.open = true;
       const summary = doc.createElement("summary");
       summary.className = "lf-prose-diff-fold-summary lf-disclosure-marker";

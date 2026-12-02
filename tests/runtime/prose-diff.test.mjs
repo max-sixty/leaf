@@ -162,8 +162,8 @@ test("folds long runs of unchanged blocks outside 1-block context", () => {
   assert.equal(folds[1]?.querySelector("summary")?.textContent, "3 unchanged blocks");
   assert.equal(box.querySelectorAll(":scope > p").length, 3);
 
-  // Restoring open folds by data-fold-key preserves reader-expanded sections across edits elsewhere.
-  const firstKey = folds[0]?.dataset.foldKey;
+  // Restoring open folds by data-lf-fold-key preserves reader-expanded sections across edits elsewhere.
+  const firstKey = folds[0]?.dataset.lfFoldKey;
   assert.ok(firstKey);
   const afterEdit = frag(
     Array.from({ length: 10 }, (_, i) =>

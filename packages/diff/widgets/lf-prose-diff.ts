@@ -179,7 +179,7 @@ const RenderDiff = Mount.makeStream(
                 const result = diffProseFragments(beforeFrag, afterFrag, document);
                 const openFoldKeys = new Set<string>();
                 for (const fold of readFolds()) {
-                  const key = fold.dataset.foldKey;
+                  const key = fold.dataset.lfFoldKey;
                   if (fold.open && key) openFoldKeys.add(key);
                 }
                 const tree = buildFoldedProseTree(

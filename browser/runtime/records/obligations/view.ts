@@ -516,7 +516,7 @@ export function createObligationView({
     // card, which stands fixed over the page by the thread's words where no scroll of
     // the boxes around the obligation moves it, lands as an arrival at the thread
     // does (records/thread/placement.js, `threadLanding`). Which box either travel moves is the
-    // travel's own question (scrollerFor) rather than a second one asked here.
+    // travel's own question (enclosingScroller) rather than a second one asked here.
     // A context other than the widget itself is the group the author declared round it.
     const inGroup = next.source.id !== next.prompt.target;
     const destination = () => {

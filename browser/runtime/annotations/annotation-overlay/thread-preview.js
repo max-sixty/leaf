@@ -189,7 +189,8 @@ import { offerAction } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
-import { registerReadingRegion, scrollerFor } from "../../readings/reading-regions.js";
+import { registerReadingRegion } from "../../readings/reading-regions.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
@@ -873,7 +874,7 @@ export function createThreadPreview({
           column: null,
           direction: "ltr"         ,
           margin: null,
-          scroller: scrollerFor(cluster),
+          scroller: enclosingScroller(cluster),
         },
       };
     }

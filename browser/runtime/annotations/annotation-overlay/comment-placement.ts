@@ -39,7 +39,7 @@
    Both stand in one boundary (`commentBoundary`), the room the rules' `room-*` rows
    give: the part of the window the page shows, within the region whose flow holds the
    pointed row, else the target, where that region holds a card, else within the page
-   shell. That region is the box that scrolls the row (`scrollerFor`), unless the row
+   shell. That region is the box that scrolls the row (`enclosingScroller`), unless the row
    is in a bounded block; then it is the box that scrolls the block (margin-layout.js,
    `flowOf`), which also decides where the row's margin row stands, so the card and the
    row follow one rule. The boundary's `cut` holds the region's edges and each edge of

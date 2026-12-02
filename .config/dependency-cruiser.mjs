@@ -80,6 +80,7 @@ const exactClosures = {
   "records/pending/state.js": applicationState,
   "dom/keyboard/dispatch.js": [
     ...applicationState,
+    "base/state-atom.js",
     "state/context.js",
     "dom/focus.js",
     "dom/focus-holds.js",

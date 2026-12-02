@@ -33,7 +33,7 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
 import {
@@ -295,8 +295,8 @@ function landLabelPress() {
 // cannot subscribe a render to itself. Keyboard reflection follows where the user is
 // through this revision, either explicitly or by reading inside `followingFocus`, where
 // asking `focused` subscribes the reading: a move then reads again only what asked.
-const currentLocation = signal(0);
-export const focusRevision = () => currentLocation.value;
+const currentLocation = createStateAtom(0);
+export const focusRevision = currentLocation.read;
 let following = 0;
 export function followingFocus<T>(read: () => T): T {
   following += 1;
@@ -562,7 +562,7 @@ function publish(node: Element | null, cause: CurrentLocationCause) {
   departed = false;
   const left = published?.deref() ?? null;
   const reading = ++readings;
-  currentLocation.value = reading;
+  currentLocation.set(reading);
   // A drop leaves the place where readers last heard the user was, so the next
   // reading, the owner putting them back there included, is told against it.
   if (cause === "drop") departed = true;

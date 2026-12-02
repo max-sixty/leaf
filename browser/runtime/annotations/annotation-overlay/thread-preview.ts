@@ -169,9 +169,7 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { signal } from "/vendor/signals-core.js";
 import { createStateAtom } from "../../base/state-atom.js";
-import { tick } from "../../state/version-signal.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -345,7 +343,7 @@ export function createThreadPreview({
   // The entry the card hangs from changes as the card opens, closes or moves to another
   // entry, which a row asking whether the user is on that entry reads through this
   // revision, as it reads where the user is through dom/focus.js's (`onOpener`).
-  const cardRevision = signal(0);
+  const cardRevision = createStateAtom(0);
   const { targetFor, entryPoint, entryPlace } = inventory;
   // The card is the margin's, as the cluster it hangs from is, rather than a layer over
   // the page: a top-layer popover made every press on the page a light dismissal and
@@ -497,7 +495,7 @@ export function createThreadPreview({
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
   // opens, closes or moves while focus stays where it is.
   const onOpener = () => {
-    void cardRevision.value;
+    cardRevision.read();
     const target = opener();
     return Boolean(target) && focused() === target;
   };
@@ -718,7 +716,7 @@ export function createThreadPreview({
     previewSession = null;
     if (!switching) {
       syncShownThread();
-      tick(cardRevision);
+      cardRevision.set(cardRevision.peek() + 1);
     }
   }
 
@@ -1183,7 +1181,7 @@ export function createThreadPreview({
     if (!session) return;
     forgetThreadPreviewPlacement(session);
     session.control = button;
-    tick(cardRevision);
+    cardRevision.set(cardRevision.peek() + 1);
     if (carry && button) focusDestination(button, "return");
   }
 
@@ -1247,7 +1245,7 @@ export function createThreadPreview({
       previewSession = session;
     } finally {
       syncShownThread();
-      tick(cardRevision);
+      cardRevision.set(cardRevision.peek() + 1);
     }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than

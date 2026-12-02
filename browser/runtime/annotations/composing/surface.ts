@@ -76,7 +76,6 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { signal } from "/vendor/signals-core.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
@@ -170,7 +169,6 @@ import type { createCurrentTarget } from "./current-target.js";
 import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
-import type { Signal } from "@preact/signals-core";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
 import type { PressRecords } from "../../dom/press.js";
 import type { SelectionEnd } from "../../dom/native-selection.js";
@@ -275,10 +273,10 @@ export function createResponseSurface({
     NonNullable<ResponseOptions["createPlacement"]>
   > | null = null;
   let fabInlineOutlet: Element | null = null;
-  const fabInlineOutletSignal: Signal<Element | null> = signal(null);
+  const fabInlineOutletAtom = createStateAtom<Element | null>(null);
   const setFabInlineOutlet = (outlet: Element | null) => {
     fabInlineOutlet = outlet;
-    fabInlineOutletSignal.value = outlet;
+    fabInlineOutletAtom.set(outlet);
   };
   let fabPositionWaiters: ((ready: boolean) => void)[] = [];
   const fabFocused = () => focused(fabInlineOutlet ? null : document);
@@ -326,12 +324,14 @@ export function createResponseSurface({
   // records/thread/surfaces.js), a signal since the field draws its second send from it. A
   // comment holds the widget it is about and nothing in it, so the hold is offered only
   // on the widget's own target.
-  const fabHold: Signal<string | null> = signal(null);
+  const fabHold = createStateAtom<string | null>(null);
   const fabHoldAt = () =>
-    seatOf({ anchor: fabAnchor.read(), about: composerAbout() }) ? fabHold.value : null;
+    seatOf({ anchor: fabAnchor.read(), about: composerAbout() })
+      ? fabHold.read()
+      : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
-    fabHold.value = seatHold(fabInlineOutlet);
+    fabHold.set(seatHold(fabInlineOutlet));
   };
 
   // An outlet's geometry is judged only as the editor moves into it, as a floating
@@ -1820,7 +1820,7 @@ export function createResponseSurface({
     seatFab,
     restoreFab,
     finishPlacement,
-    fabInlineOutlet: () => fabInlineOutletSignal.value,
+    fabInlineOutlet: fabInlineOutletAtom.read,
     fabResponseHome: () => responseHome,
     mount,
   };

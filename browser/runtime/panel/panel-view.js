@@ -548,6 +548,9 @@ export const PresentView = Mount.make(
 
 // Owns the floating panel's roving `tabindex` (single writer across commits, focus moves,
 // and walk/column steps) and lands each list-walk or Versions column step via `PanelRowAnyRef`.
+// The stop is held by its walk key rather than its node, so a row drawn afresh under the
+// same key, as an On Me card that moves to another group is, keeps the stop before focus
+// follows it there.
 export const PanelWalk = Mount.make(
   "FloatingPanel.walk",
   {
@@ -585,6 +588,11 @@ export const PanelWalk = Mount.make(
         key === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(PanelRowAnyRef.at(key)), Option.getOrNull);
+      let stopKey                    ;
+      const roveTo = (listed                        , stop             ) => {
+        stopKey = stop.dataset.lfWalkKey;
+        rove(listed, stop);
+      };
       const roveElements = () => {
         const viewEl = card.querySelector             (".lf-fp-view");
         return viewEl
@@ -605,12 +613,14 @@ export const PanelWalk = Mount.make(
               })
             : undefined) ??
           listed.find((el) => el === focused()) ??
-          listed.find((el) => el.getAttribute("tabindex") === "0") ??
+          (stopKey !== undefined
+            ? listed.find((el) => el.dataset.lfWalkKey === stopKey)
+            : undefined) ??
           (defaultAtKey !== null
             ? listed.find((el) => el.dataset.lfWalkKey === defaultAtKey)
             : undefined) ??
           listed[0];
-        rove(listed, stop);
+        if (stop) roveTo(listed, stop);
       };
       const stopLocation = onCurrentLocation((node) => {
         if (
@@ -620,7 +630,7 @@ export const PanelWalk = Mount.make(
         )
           return;
         const listed = roveElements();
-        if (listed.includes(node)) rove(listed, node);
+        if (listed.includes(node)) roveTo(listed, node);
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
       let landed = args.walk?.step;
@@ -644,11 +654,11 @@ export const PanelWalk = Mount.make(
               noun: "Row",
               position: () => null,
               list: () => [first, last],
-              landed: (el) => rove(roveElements(), el),
+              landed: (el) => roveTo(roveElements(), el),
             });
           } else {
             focusDestination(target, "move");
-            rove(roveElements(), target);
+            roveTo(roveElements(), target);
           }
         }),
       );

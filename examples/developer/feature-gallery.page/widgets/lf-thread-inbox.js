@@ -391,7 +391,7 @@ export const TurnRow = Html.component({
               .on("click", TurnRowMessage.BeganEdit())
               .children("Edit")
           : null,
-        ...turn.reactions.map((choice) =>
+        turn.reactions.map((choice) =>
           h.button
             .key(`react:${choice.emoji}`)
             .attrs(pressAttributes("word", "", `React ${choice.emoji}`))

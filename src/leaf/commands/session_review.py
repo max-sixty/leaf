@@ -40,6 +40,7 @@ _OBS_TYPES = (
     "error",
     "offline",
     "turn_end_check",
+    "page_repair",
     "summary_fork",
     "thread_title_failed",
     "render_pass",
@@ -278,6 +279,10 @@ def _read_page(
                 _add_tokens(clerk_tokens, row)
                 # The completion that wrote the check's asks (`clerk.written`).
                 _add_tokens(clerk_tokens, row.get("writer") or {})
+            elif rtype == "page_repair":
+                # The agent the check started on a page's stale passages.
+                clerk["repairs"] += 1
+                _add_tokens(clerk_tokens, row)
             elif rtype == "fork_outcome":
                 fork_outcomes[str(row.get("outcome") or "unknown")] += 1
                 if why := row.get("why"):

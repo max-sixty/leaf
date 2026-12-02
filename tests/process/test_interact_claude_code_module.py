@@ -23,6 +23,7 @@ from interact_support import (
     wait_for,
 )
 
+from leaf.agents import clerk as clerk_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
@@ -64,6 +65,7 @@ class ClaudeCode:
         self.forks = queue.Queue()
         self.steps = queue.Queue()
         self.completions = queue.Queue()
+        self.spawns = queue.Queue()
         self.environ = queue.Queue()
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
@@ -83,6 +85,8 @@ class ClaudeCode:
                 self.steps.put(record["report"])
             elif "completed" in record:
                 self.completions.put(record["completed"])
+            elif "spawned" in record:
+                self.spawns.put(record["spawned"])
             elif "environ" in record:
                 self.environ.put(record["environ"])
             elif {"copied", "toast"} & record.keys():
@@ -598,6 +602,102 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
     [note] = read_interactions(page_dir, types=("turn_end_check",))
     assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
+    driven.quit()
+
+
+def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
+    page_dir, monkeypatch, spawn, sessionless
+):
+    """A stale passage the clerk's fork briefs a repair for starts Leaf's page-repair
+    agent in the page's directory. Its file tools there run without asking anyone,
+    any other call is denied, and so is a write once the session's next turn has
+    started. Its row stays out of the agent list, no model is offered Leaf's agent
+    types, and its answer goes to Leaf, which tells the agent the words it changed."""
+    page = page_dir.resolve()
+    brief = "Say the cutoff now lives in jobs/cutoff.py:12, moved there in #881."
+    finding = {
+        "kind": "stale",
+        "page": str(page),
+        "summary": "The cutoff has moved.",
+        "quote": "The cutoff is in jobs/cutoff.py now.",
+        "edit": None,
+        "brief": brief,
+        "declined": None,
+    }
+    reply = json.dumps({"asks": [], "findings": [finding]})
+    driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply})
+    holding_page(driven, page_dir, monkeypatch)
+    main_thread_request(driven)
+    ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
+    driven.emit("turn.complete", {**ended, "reason": "answer"})
+    started = driven.spawns.get(timeout=STATED_TIMEOUT)
+    assert started["subagentType"] == "leaf:page-repair"
+    assert Path(started["cwd"]).resolve() == page
+    assert brief in started["prompt"]
+    root = started["cwd"]
+
+    def check(tool: str, given: dict, read_only: bool = True) -> dict:
+        e = {
+            "tool": tool,
+            "input": given,
+            "isReadOnly": read_only,
+            "agentId": "agent-1",
+        }
+        return driven.emit("tool.check", e)["result"]
+
+    source = f"{root}/index.html"
+    assert check("Read", {"file_path": source}) == {"decision": "allow"}
+    assert check("Grep", {"pattern": "cutoff"}) == {"decision": "allow"}
+    assert check("Edit", {"file_path": source}, False) == {"decision": "allow"}
+    for tool, given in [
+        ("Read", {"file_path": str(page_dir.parent / "elsewhere.html")}),
+        ("Grep", {"pattern": "x", "path": f"{root}/../.."}),
+        ("Bash", {"command": f"cat {source}"}),
+    ]:
+        assert check(tool, given)["decision"] == "deny", (tool, given)
+    # Another agent's calls are left to the session's own permissions.
+    other = {"tool": "Bash", "input": {}, "isReadOnly": False, "agentId": "a9"}
+    assert driven.emit("tool.check", other)["result"] == other
+
+    row = {"component": "AgentRow", "props": {"spawnedBy": "leaf", "id": "agent-1"}}
+    assert driven.emit("ui.render:AgentRow", row)["result"]["props"]["isHidden"]
+    theirs = {**row, "props": {"spawnedBy": "user", "id": "a9"}}
+    assert driven.emit("ui.render:AgentRow", theirs)["result"] == theirs
+    offered = {"agent": "leaf:page-repair"}
+    assert driven.emit("agent.offer", offered)["result"] == {"isOffered": False}
+    assert driven.emit("agent.offer", {"agent": "Explore"})["result"] == {
+        "agent": "Explore"
+    }
+
+    index = page_dir / "index.html"
+    index.write_text(
+        index.read_text().replace(
+            "jobs/backfill.py:88</code></a>.",
+            "jobs/cutoff.py:12</code></a>, since #881.",
+        )
+    )
+    driven.emit("turn.start", {"turnId": "t2"})
+    assert check("Edit", {"file_path": source}, False)["decision"] == "deny"
+    assert check("Read", {"file_path": source}) == {"decision": "allow"}
+
+    answer = json.dumps({"undone": None})
+    driven.emit(
+        "turn.complete",
+        {**ended, "reason": "answer", "answer": answer, "agentId": "agent-1"},
+    )
+    told = wait_for(
+        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
+        lambda line: line.startswith("Leaf: the page repair"),
+        failure=lambda: f"the repair never reported: {list(driven.diagnostics.queue)}",
+    )
+    assert "changed 1 passage" in told, told
+    [line] = clerk_model.queued(driven.session)
+    assert line.startswith(
+        'Leaf changed "jobs/backfill.py:88." to "jobs/cutoff.py:12, since #881." in '
+    ), line
+    # Its calls are the session's own once it has ended.
+    after = {"tool": "Bash", "input": {}, "isReadOnly": False, "agentId": "agent-1"}
+    assert driven.emit("tool.check", after)["result"] == after
     driven.quit()
 
 

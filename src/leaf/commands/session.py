@@ -650,7 +650,7 @@ def _ended_watch(
 
 # What a watch wakes the session for: new input on a page, an answer the closed turn
 # left owed on it (`left_owed`), or a line Leaf queued that tells the session of work
-# it now owes (`clerk.waking`).
+# it now owes, such as a renewal Leaf held back (`clerk.waking`).
 Wake = Literal["input", "owed", "told"]
 
 
@@ -835,7 +835,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     Settled thread input alone never wakes; it remains in the next receipt batch.
     Once the turn has closed, the watch also wakes for an answer it left owed
     (`left_owed`), and for a line Leaf queued that tells the session of work it now
-    owes, such as a turn-end finding Leaf changed nothing for (`clerk.waking`),
+    owes, such as a renewal of one of its pages Leaf held back (`clerk.waking`),
     until a hook has printed it; the watch follows the queue's
     file itself (`Watch.told`), since no page's reading stamps it. Escape leaves the turn open, so after it both wait for the
     user's next prompt, as input the stopped turn confirmed does. The session lease

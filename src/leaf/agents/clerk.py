@@ -177,7 +177,14 @@ until the agent's answer reopens it (`obligations`).
 The fork reads each page's words as the user reads them, a block to a line
 (`page_text`, from the passage reading `leaf thread create` quotes against), so it
 sees what a page says now, text written before a compaction included, and can quote
-it exactly. A stale finding may carry an edit: the page's words and the words to put
+it exactly. Each check sends that text as uncached input, so a page of megabytes would
+cost about a dollar a check. So Leaf shows the fork at most `PAGE_TEXT_CHARS` of each
+page's text, about 100K tokens, cut at a line, and a line of Leaf's then says how much
+it cut, so the fork reports no work as unshown that the cut text could show. The user
+doesn't like this cap and accepts it as a place to start: the fork finds nothing stale
+in the text it doesn't see. A design that shows the fork only what it needs, such as
+what changed since its last check or the passages it asks to read, would replace it.
+A stale finding may carry an edit: the page's words and the words to put
 in their place. Leaf makes it (`_fix`) only while no turn has opened since the fork
 read the conversation, and only where the page shows the words once. The reading,
 not the file's text, says which place in the source the user reads the words that
@@ -854,12 +861,27 @@ def _reading(page_dir: Path, events: list, revision: int):
     return page_reading(reading, events, revision)
 
 
+# The most of a page's text the fork is shown: about 100K tokens, at the 3 to 5
+# characters a token measured on two pages' text. A stopgap the user doesn't like but
+# accepts as a place to start (the module's header says what would replace it).
+PAGE_TEXT_CHARS = 300_000
+
+
 def page_text(passages) -> str:
-    """`passages`' words with each block's on a line of its own."""
+    """`passages`' words with each block's on a line of its own, cut at the last line
+    that ends within `PAGE_TEXT_CHARS`, with a line saying how much was cut."""
     chars = list(passages.text)
     for index in passages.breaks:
         chars[index] = "\n"
-    return "".join(chars)
+    text = "".join(chars)
+    if len(text) <= PAGE_TEXT_CHARS:
+        return text
+    end = text.rfind("\n", 0, PAGE_TEXT_CHARS) + 1 or PAGE_TEXT_CHARS
+    return (
+        f"{text[:end].rstrip()}\n[Leaf cut the page's text here, leaving out its last "
+        f"{len(text) - end:,} characters. Report no work as unshown that they could "
+        "show.]\n"
+    )
 
 
 def apply_answer(

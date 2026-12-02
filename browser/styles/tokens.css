@@ -696,6 +696,19 @@
      alone, a code block Tab brings to a pane's top can stand 1.5px short of the ring's
      5px. */
   --lf-focus-ring-landing: calc(var(--lf-focus-region-room) + 2px);
+  /* The same band cast as a shadow, for the boxes that cannot spend an outline on it:
+     the anchored response bar, whose focused states already write `outline: none` so
+     the field and its choices keep one silhouette, and an item hint, a chip in a layer
+     nothing can focus. A spread with no offsets and no blur draws exactly what the
+     outline draws, in the same ink and through the same width, so there is still one
+     place the band's thickness and colour are decided. Rejected: the bar casting it at
+     a quarter of the accent, beside a border already tinted with it, where in dark that
+     ring all but vanished while every other control wore the solid band.
+
+     A rule draws the ring with this token or --lf-focus-ring and gives it no name of its
+     own: the suite asks the browser which rule drew a ring it sees, and the token is
+     what tells that rule from a contour painted in the same ink. */
+  --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
   /* An action's target wears its brackets at 1px in this quieter ink
      (element-marks.css). */
@@ -857,7 +870,8 @@
    root and again on each of the chrome's parts, so a role a theme or page sets on a part
    reaches them there (package-themes.md, "Leaf's chrome"). A custom property resolves
    where it is declared, so declared on the root alone, each would keep the root's
-   reading on every part. */
+   reading on every part. The focus band keeps the root's reading (--lf-focus-shadow,
+   above): no part draws it, and a part's --lf-focus-ring stays the one ring there. */
 :root,
 .lf-chrome [part] {
   /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
@@ -873,19 +887,6 @@
   --lf-raise-1: 0 var(--lf-raise-1-drop) var(--lf-raise-1-blur) var(--lf-shade);
   --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
   --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
-  /* The focus band (--lf-focus-ring) cast as a shadow, for the boxes that cannot spend an outline on it:
-     the anchored response bar, whose focused states already write `outline: none` so
-     the field and its choices keep one silhouette, and an item hint, a chip in a layer
-     nothing can focus. A spread with no offsets and no blur draws exactly what the
-     outline draws, in the same ink and through the same width, so there is still one
-     place the band's thickness and colour are decided. Rejected: the bar casting it at
-     a quarter of the accent, beside a border already tinted with it, where in dark that
-     ring all but vanished while every other control wore the solid band.
-
-     A rule draws the ring with this token or --lf-focus-ring and gives it no name of its
-     own: the suite asks the browser which rule drew a ring it sees, and the token is
-     what tells that rule from a contour painted in the same ink. */
-  --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
   /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
      panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
      sans, whatever the page sets its prose in, since these are the conversation about

@@ -212,8 +212,8 @@ with the page. To restyle one of them alone, name it by its part:
 Tokens set on a part change that surface alone, whether a theme's sheet or the page's
 own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; --lf-r: 2px; }` gives thread
 cards their own ground and corners. Each part resolves again what Leaf derives from a
-face, a rung, `--lf-r`, `--lf-shade` or `--lf-ok` (`styles/tokens.css`), so one set on
-the part reaches every word, corner, lift and focus band the surface shows. The values
+face, a rung, `--lf-r` or `--lf-shade` (`styles/tokens.css`), so one set on the part
+reaches every word, corner and lift the surface shows. The values
 a theme may restate keep the root's reading on a part: the neutrals stepped from the
 root's paper and ink, the link underline, which follows the root's `--lf-accent`, and
 `--lf-focus-ring`, which follows its `--lf-ok`. Set the ones the part should change

@@ -21,9 +21,10 @@
    (panel/field-controller.ts, `pressReading`): so never on a touchscreen, where the panel's
    menu and lists reach
    what it does. The live region hears the words alone, and a screen reader meets the
-   press as the button it is, its key inside. So a notice's words name no key: one
-   written into them would stand where it makes no press, as on a touchscreen or with
-   the caret in a box.
+   press as the button it is, its key inside. So a notice's words name no key to press:
+   one written into them would stand where it makes no press, as on a touchscreen or with
+   the caret in a box. The one exception is a shortcut-miss notice, which echoes the
+   attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
    A notice of a gesture stands no longer than its gesture does, so its press never
    acts for anything else. Any notice stands no longer than what its words say holds
    (`stands`), shown or waiting: news that a comparison would show changes goes once a

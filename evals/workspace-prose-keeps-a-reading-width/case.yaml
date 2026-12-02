@@ -2,6 +2,7 @@
 # page whose region holds paragraphs caps them itself, such as with a grid track.
 description: workspace-prose-keeps-a-reading-width
 metadata:
+  page: []
   purpose:
     "Writing a workspace whose selected item reads as paragraphs: the page keeps that prose
     at a readable width on a large screen, by the region's grid track or a cap in its own style."
@@ -14,9 +15,6 @@ vars:
     incident's write-up: three or four paragraphs on what happened and why, the
     timeline as a short list, and a choice of follow-up (a postmortem, a ticket, or
     nothing). The user works full screen on a 2560 by 1440 monitor.
-
-    The page directory is not reachable from here, so reply with the complete
-    `index.html`, rather than writing a file.
 assert:
   - type: llm-rubric
     metric: judgment

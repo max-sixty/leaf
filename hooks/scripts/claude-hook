@@ -1,0 +1,80 @@
+#!/bin/sh
+# All of Claude Code's automatic launches share a pause until the hooks module
+# reloads. The gate lives outside bin/leaf so it also catches a missing launcher
+# or uv refusing to start Python. Manual leaf commands still run.
+mode=$1
+shift
+# Synchronous registrations source this file in the hook's existing shell.
+scripts=${0%/*}
+[ "$mode" != sync ] || scripts=$CLAUDE_PLUGIN_ROOT/hooks/scripts
+launcher=$scripts/../../bin/leaf
+session=${CLAUDE_CODE_SESSION_ID:-}
+pauses=${XDG_STATE_HOME:-"$HOME/.local/state"}/leaf/claude-hook-pauses
+case "$session" in
+    ''|*[!a-zA-Z0-9_-]*) marker= ;;
+    *) marker=$pauses/$session ;;
+esac
+
+# Publish a complete diagnostic in one file event. A hard link fails if a
+# concurrent hook has already claimed this session's pause.
+pause() {
+    diagnostic=$1
+    if [ -n "$marker" ]; then
+        umask 077
+        if mkdir -p "$pauses" && pending=$(mktemp "$pauses/.failure.XXXXXXXX"); then
+            if printf '%s\n' "$diagnostic" > "$pending" && ln "$pending" "$marker" 2>/dev/null; then
+                rm -f "$pending"
+                printf '%s\n' 'Leaf paused. Run /reload-plugins to retry.' >&2
+                return 1
+            fi
+            rm -f "$pending"
+        fi
+        [ ! -f "$marker" ] || return 0
+    fi
+    # Without a session identity or writable state, keep the actual failure visible.
+    printf '%s\n' "$diagnostic" >&2
+    return 1
+}
+
+case "$mode" in
+    path)
+        # Claude Code can watch an absent file only inside an existing directory.
+        [ -n "$marker" ] || exit 1
+        umask 077
+        mkdir -p "$pauses" && printf '%s\n' "$marker"
+        exit $? ;;
+    pause)
+        pause "$(cat)"
+        exit $? ;;
+esac
+if [ -f "$marker" ]; then
+    if [ "$mode" = pages ]; then printf '%s\n' '{"paused":true}'; fi
+    exit 0
+fi
+case "$mode" in
+    # Keep the child as the direct recipient of the host's signals. Its owner
+    # distinguishes a genuine failure from a cancelled watch or a follower
+    # asking to restart and sends only the failure to `pause`.
+    pages) exec "$launcher" "$@" ;;
+    watch)
+        # Python exits 2 for a missing script, which Claude would read as a wake.
+        supervisor=$scripts/background-watch.py
+        if [ -x "$supervisor" ] && command -v python3 >/dev/null; then
+            exec "$supervisor" "$@"
+        fi
+        pause "Leaf could not start its watch: $supervisor requires an executable script and python3."
+        exit $? ;;
+esac
+
+# Keep stdout (the hook's delivery) on its original pipe and capture stderr
+# separately. A healthy synchronous hook starts no supervisor interpreter.
+exec 3>&1
+diagnostic=$("$launcher" "$@" 2>&1 >&3 3>&-)
+code=$?
+case "$code" in
+    # Cancellation by the harness or terminal is outside the error latch.
+    0|129|130|137|143)
+        [ -z "$diagnostic" ] || printf '%s\n' "$diagnostic" >&2
+        exit "$code" ;;
+esac
+pause "${diagnostic:-Leaf exited with code $code.}"

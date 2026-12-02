@@ -62,13 +62,14 @@ export function mountKeyboard({
   const press = (ev: KeyboardEvent) => {
     if (ev.isComposing) return;
     if (run(ev)) return;
-    // Any other key disarms the sequence and keeps its ordinary meaning, so a mistyped g costs
-    // nothing: g T is a panel navigation step and g g re-arms. A key naming no destination disarms the
-    // same way. Spelled as walking
-    // again rather than as a rule, so the meaning a key keeps is the meaning the register
-    // gives it. A modifier alone is half a press rather than a key: the Shift that
-    // capitalizes G arrives as a keydown of its own ahead of it, and disarming on that
-    // took the window down before the G it was armed for.
+    // Any key neither a live command nor a scope's `onMiss` consumed disarms the sequence
+    // and keeps its ordinary meaning — modified and named keys under Go-to (which consumes
+    // unmatched character presses via `Scope.onMiss`), and any unmatched key under
+    // reactions (which declares no `onMiss`). Spelled as walking again rather than as a
+    // rule, so the meaning a key keeps is the meaning the register gives it. A modifier
+    // alone is half a press rather than a key: the Shift that capitalizes G arrives as a
+    // keydown of its own ahead of it, and disarming on that took the window down before
+    // the G it was armed for.
     if (armed() && !MODIFIER_KEYS.includes(ev.key)) {
       disarm();
       run(ev);
@@ -93,8 +94,10 @@ export function mountKeyboard({
   // `body` with nothing focused, since no element of the page's has the user's focus to
   // answer it, so Leaf's command for it runs first and keeps it from a page listener
   // whatever that listener prevents; and, while Go-to or reactions are armed, a key they
-  // answer, since they own the keyboard. Any other key disarms them there and keeps its
-  // ordinary meaning, read below.
+  // answer, since they own the keyboard (including character presses Go-to consumes via
+  // `Scope.onMiss`). Any key left unconsumed — modified or named keys under Go-to, or any
+  // unmatched key under reactions — disarms them there and keeps its ordinary meaning,
+  // read below.
   document.addEventListener(
     "keydown",
     (ev) => {

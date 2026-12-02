@@ -6,7 +6,8 @@ working tree, and with `--base` a `base` at the merge base or a ref, as
 with the harness's login, and expands the catalog's task/context addresses into
 Promptfoo tests.
 Native probes install the complete arm as a plugin and read it in fresh sessions,
-with an initialized page where the case declares `metadata.page`;
+with a directory containing only their own fixtures and an initialized page where
+the case declares `metadata.page`;
 short authoring cases use isolated tool-capable children and grade the saved page;
 Codex shares one server per provider home while starting fresh ephemeral, read-only
 threads for each test.
@@ -150,6 +151,7 @@ def native_provider(
     packages it could select: Claude Code through `leaf page instructions`, `leaf page
     vocabulary` and `leaf package list` alone, Codex through the plugin's `leaf` tool,
     which runs any `leaf` command outside its read-only sandbox."""
+    working_dir = str(work / "{{leaf_fixture}}")
     if harness == ClaudeCodeHarness.name:
         child = claude_child(work)
         reading = [
@@ -165,7 +167,8 @@ def native_provider(
             "config": {
                 "model": model or MODELS[ClaudeCodeHarness.name],
                 "apiKeyRequired": False,
-                "working_dir": str(work),
+                "working_dir": working_dir,
+                "copy_working_dir": "copy",
                 "persist_session": False,
                 "plugins": [{"type": "local", "path": str(payload)}],
                 "additional_directories": [str(payload)],
@@ -193,6 +196,8 @@ def native_provider(
     home.mkdir(mode=0o700)
     config_home = codex_home(
         home / ".codex",
+        'web_search = "disabled"\n'
+        "[features]\napps = false\n"
         '[plugins."leaf@leaf".mcp_servers.leaf]\ndefault_tools_approval_mode = "approve"\n',
     )
     codex = codex_program()
@@ -221,7 +226,7 @@ def native_provider(
             "model": model or MODELS["codex"],
             "codex_path_override": str(codex),
             "model_reasoning_effort": "medium",
-            "working_dir": str(work),
+            "working_dir": working_dir,
             "skip_git_repo_check": True,
             "turn_timeout_ms": TURN_LIMIT * 1000,
             "cli_env": cli_env,
@@ -343,8 +348,9 @@ def prepare(
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
     definitions = catalog()
+    selected_harnesses = set()
     providers: dict[str, dict] = {}
-    payloads: dict[str, Path] = {}
+    probe_roots: dict[str, tuple[Path, Path]] = {}
     skills = {}
     tests = []
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
@@ -364,6 +370,7 @@ def prepare(
             for harness in harnesses:
                 if harness not in metadata.get("harnesses", HARNESSES):
                     continue
+                selected_harnesses.add(harness)
                 for arm, payload in columns.items():
                     label = (
                         f"{harness}/{arm}/workflow"
@@ -374,7 +381,6 @@ def prepare(
                         + (f"/instructions:{instructions}" if instructions else "")
                     )
                     if label not in providers:
-                        payloads[label] = payload
                         if executor or authoring:
                             configured = workflow_provider(
                                 harness,
@@ -386,12 +392,17 @@ def prepare(
                                 model,
                             )
                         else:
-                            # The agent's cwd, named for nothing in its label.
-                            (scratch / "work").mkdir(parents=True, exist_ok=True)
+                            # A probe can reach its own arm and case by their opaque
+                            # names. Listing a directory must not reveal its peers.
+                            (scratch / "work").mkdir(
+                                mode=0o300, parents=True, exist_ok=True
+                            )
                             work = Path(tempfile.mkdtemp(dir=scratch / "work"))
                             configured, skill = native_provider(
                                 harness, payload, work, model
                             )
+                            work.chmod(0o300)
+                            probe_roots[label] = work, payload
                             if skill is not None and not instructions:
                                 skills[label] = str(skill)
                             if instructions:
@@ -423,27 +434,30 @@ def prepare(
                 now = sample["vars"].pop("now", NOW)
                 if not authoring:
                     prompt = f"It is now {now}.\n\n{prompt}"
-                if not authoring and "page" in metadata:
-                    # Each column's probe finds the case's page at the same path
-                    # under its working directory, with Leaf's reading theme and the
-                    # packages the case names, named for nothing in the case.
-                    page = Path("pages") / secrets.token_hex(4)
+                    fixture = secrets.token_hex(8)
+                    sample["vars"]["leaf_fixture"] = fixture
                     for label in labels:
-                        config = providers[label]["config"]
-                        state = config.get("env", config.get("cli_env"))
-                        run_leaf(
-                            payloads[label],
-                            Path(state["XDG_STATE_HOME"]),
-                            "page",
-                            "init",
-                            *(
-                                f"--package={name}"
-                                for name in ("reading", *metadata["page"])
-                            ),
-                            str(Path(config["working_dir"]) / page),
-                            check=True,
-                        )
-                    prompt = PAGE_PROMPT.format(prompt=prompt, page=page)
+                        work, payload = probe_roots[label]
+                        directory = work / fixture
+                        directory.mkdir()
+                        stage_task_files(task, directory)
+                        if "page" in metadata:
+                            config = providers[label]["config"]
+                            state = config.get("env", config.get("cli_env"))
+                            run_leaf(
+                                payload,
+                                Path(state["XDG_STATE_HOME"]),
+                                "page",
+                                "init",
+                                *(
+                                    f"--package={name}"
+                                    for name in ("reading", *metadata["page"])
+                                ),
+                                str(directory / "page"),
+                                check=True,
+                            )
+                    if "page" in metadata:
+                        prompt = PAGE_PROMPT.format(prompt=prompt, page="page")
                 sample["vars"] = {
                     **sample["vars"],
                     "prompt": (
@@ -451,11 +465,6 @@ def prepare(
                     )
                     + prompt,
                 }
-                if not authoring:
-                    for label in labels:
-                        stage_task_files(
-                            task, Path(providers[label]["config"]["working_dir"])
-                        )
             tests.append(
                 {
                     **sample,
@@ -468,13 +477,33 @@ def prepare(
             "selected cases have no requested harness/condition",
             param_hint="--harness/--condition",
         )
-    return promptfoo_config(list(providers.values()), tests, skills)
+    return promptfoo_config(
+        list(providers.values()), tests, skills, scratch, selected_harnesses
+    )
 
 
 def promptfoo_config(
-    providers: list[dict], tests: list[dict], skills: dict[str, str]
+    providers: list[dict],
+    tests: list[dict],
+    skills: dict[str, str],
+    scratch: Path,
+    harnesses: set[str],
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
+    if harnesses == {"codex"}:
+        scratch.mkdir(parents=True, exist_ok=True)
+        text_judge = screenshot_judge(None, scratch / "text-judge-login")
+        text_judge["config"]["output_schema"] = VERDICT
+    else:
+        text_judge = {
+            "id": "anthropic:claude-agent-sdk",
+            "config": {
+                "model": JUDGE_MODELS[ClaudeCodeHarness.name],
+                "apiKeyRequired": False,
+                "persist_session": False,
+                "output_format": {"type": "json_schema", "schema": VERDICT},
+            },
+        }
     return {
         "prompts": [
             {
@@ -489,20 +518,7 @@ def promptfoo_config(
         "tests": tests,
         "defaultTest": {
             "options": {
-                "provider": {
-                    "id": "anthropic:claude-agent-sdk",
-                    "config": {
-                        "model": JUDGE_MODELS[ClaudeCodeHarness.name],
-                        "apiKeyRequired": False,
-                        "persist_session": False,
-                        # The judge returns its verdict as the SDK's structured
-                        # output, which Promptfoo grades as the object it is. From a
-                        # text answer Promptfoo grades the first braced span it
-                        # parses, which can be a template the judge quotes before its
-                        # verdict, such as `${row.deployedAt}`.
-                        "output_format": {"type": "json_schema", "schema": VERDICT},
-                    },
-                }
+                "provider": text_judge,
             }
         },
     }
@@ -532,6 +548,7 @@ def saved_config(
     names: by its case's current assertions, or by the named judgment."""
     selected: dict[str, dict[str, list[dict]]] = {}
     unjudged = 0
+    selected_harnesses = set()
     matched = set()
     for subject, columns in run_samples(runs).items():
         for column, members in columns.items():
@@ -544,6 +561,9 @@ def saved_config(
                 if judge and "comparison" not in sample["diagnostics"]:
                     unjudged += 1
                 else:
+                    selected_harnesses.add(
+                        sample["execution_metadata"]["author"]["harness"]
+                    )
                     selected.setdefault(subject, {}).setdefault(column, []).append(
                         sample
                     )
@@ -619,7 +639,7 @@ def saved_config(
         {"id": REPLAY, "label": label}
         for label in dict.fromkeys(test["providers"][0] for test in tests)
     ]
-    return promptfoo_config(providers, tests, {})
+    return promptfoo_config(providers, tests, {}, scratch, selected_harnesses)
 
 
 def saved(sample: dict, column: str) -> dict:

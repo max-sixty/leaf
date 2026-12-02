@@ -282,6 +282,12 @@ place, so the session's next hook runs the update. A path names no version there
 Leaf identifies a copy by its path and commit, or without `.git`, by its path and
 install timestamp (`layer.payload_provenance`).
 
+In Claude Code, a failed automatic launch pauses Leaf's hooks and follower for
+that session. Leaf keeps the first diagnostic and shows the retry command above
+the prompt. Running `/reload-plugins` permits another launch, even when the
+installed copy is the same. A manual `leaf` command remains available while the
+session is paused.
+
 Each hook records the root of the Leaf it runs (`sessions.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,
 "Page protocol"). The skill the agent read is the harness's to renew: Leaf tells

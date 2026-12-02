@@ -77,8 +77,10 @@
  * A module's processes inherit Claude Code's own environment, which names no
  * session of its own, so every call states the session and Claude Code's process
  * as a hook's environment does. That process is the parent of every process the
- * module starts (measured at Claude Code 2.1.291). A follower that fails reports
- * its diagnostics through Claude Code's UI log.
+ * module starts (measured at Claude Code 2.1.291). The gate keeps its first failure. A
+ * paused band remains until the user retries with `/reload-plugins`; that command
+ * raises `command.run` even when Claude Code keeps the same module (measured at
+ * 2.1.332). A fresh instance also reads the pause from the gate.
  *
  * The band has a line for each live page the session holds: the word Leaf in the
  * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
@@ -236,6 +238,14 @@ const listing = new Set<string>();
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
+// A launcher's first failure pauses automatic work across the module and settings
+// hooks. Its diagnostic stays in the gate's record and the debug log. The band
+// also works if the install (including the gate itself) disappeared mid-session.
+let paused = false;
+let generation = 0;
+let watched: { session: string; path: string } | undefined;
+let recording: Promise<unknown> | undefined;
+
 // What the first hook after a load or reload reads once, which every later one awaits.
 let initialized: Promise<void> | undefined;
 
@@ -258,16 +268,64 @@ function environment(session: string) {
   return { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: claudePid };
 }
 
-function launcher($: EngineInterface) {
-  return `${$.plugin.root}/bin/leaf`;
+function gate($: EngineInterface) {
+  return `${$.plugin.root}/hooks/scripts/claude-hook`;
 }
 
-/** Log the follower's failure, to the conversation unless a signal from outside
- * the module ended it, which `cmd_pages` (`release_on_termination`) reports as
- * 128 plus the signal: as SIGTERM ends it while a session sits idle, or SIGHUP
- * as its terminal closes. That ending is no failure of Leaf's to show the user. */
-function report($: EngineInterface, text: string, code: number | null) {
-  $.ui.log(text, code !== null && code > 128 ? { to: "debug" } : undefined);
+function stopFollower() {
+  const current = following;
+  following = undefined;
+  return current?.stop();
+}
+
+function pauseBand($: EngineInterface, diagnostic: string) {
+  if (paused) return;
+  paused = true;
+  $.ui.log(diagnostic, { to: "debug" });
+  void stopFollower();
+  show($, []);
+}
+
+/** Claude Code watches the gate's marker even when no page is held. Its parent
+ * directory must exist before the engine watches a file that doesn't exist yet. */
+async function markerFor($: EngineInterface, session: string) {
+  if (watched?.session === session) return watched.path;
+  const result = await $.process.run([gate($), "path"], { env: environment(session) });
+  const path = result.stdout.trim();
+  if (path) watched = { session, path };
+  return path;
+}
+
+/** Log the first diagnostic once before a reload can remove its marker. If the
+ * install vanished, the follower's own error still explains the pause. */
+async function readPause($: EngineInterface, session: string, fallback = "") {
+  if (paused) return;
+  const attempt = generation;
+  let diagnostic = fallback;
+  try {
+    diagnostic = (await $.fs.read(await markerFor($, session))).trim();
+  } catch {
+    // No marker after a reset, or no gate left to record the failure.
+  }
+  if (attempt === generation && diagnostic) pauseBand($, diagnostic);
+}
+
+function pauseFollower($: EngineInterface, session: string, diagnostic: string) {
+  if (paused || recording) return recording;
+  const attempt = generation;
+  recording = $.process
+    .run([gate($), "pause"], {
+      env: environment(session),
+      stdin: diagnostic,
+    })
+    .catch(() => undefined)
+    .then(() =>
+      attempt === generation ? readPause($, session, diagnostic) : undefined,
+    )
+    .finally(() => {
+      recording = undefined;
+    });
+  return recording;
 }
 
 // The command that opens its first argument in this machine's browser.
@@ -361,6 +419,7 @@ async function settleLimit($: EngineInterface) {
 
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
+  if (paused || recording) return;
   if (following) {
     followAgain = true;
     return;
@@ -371,7 +430,8 @@ function follow($: EngineInterface, session: string) {
   try {
     stream = $.process.spawn({
       argv: [
-        launcher($),
+        gate($),
+        "pages",
         "hook",
         "--harness",
         "claude-code",
@@ -382,7 +442,11 @@ function follow($: EngineInterface, session: string) {
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
   } catch (error) {
-    $.ui.log(`Leaf: the pages follower could not start: ${error}`);
+    void pauseFollower(
+      $,
+      session,
+      `Leaf: the pages follower could not start: ${error}`,
+    );
     return;
   }
   const current = { stop: () => stream.return(undefined as never) };
@@ -403,20 +467,29 @@ function follow($: EngineInterface, session: string) {
         line = lines.pop() ?? "";
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
-        const listed: Listing = JSON.parse(last);
+        const listed: Listing | { paused: true } = JSON.parse(last);
+        if ("paused" in listed) {
+          await readPause($, session);
+          continue;
+        }
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
       const result = await stream.result;
       renewed = result.code === 75;
-      if (result.code !== 0 && !renewed && following === current)
-        report(
-          $,
-          `Leaf: the pages follower exited with code ${result.code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`,
-          result.code,
-        );
+      if (result.code !== 0 && !renewed && following === current) {
+        const diagnostic = `Leaf: the pages follower exited with code ${result.code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`;
+        // A wrapper can relay cancellation as 128 + HUP, INT, KILL or TERM.
+        if (
+          result.signal ||
+          (result.code !== null && [129, 130, 137, 143].includes(result.code))
+        )
+          $.ui.log(diagnostic, { to: "debug" });
+        else await pauseFollower($, session, diagnostic);
+      }
     } catch (error) {
-      if (following === current) $.ui.log(`Leaf: the pages follower failed: ${error}`);
+      if (following === current)
+        await pauseFollower($, session, `Leaf: the pages follower failed: ${error}`);
     } finally {
       // It exits once the session holds no page, or never starts in one holding none,
       // and to be started again under a Leaf that moved on.
@@ -438,8 +511,10 @@ async function tellLeaf(
   session: string,
   payload: Record<string, unknown>,
 ): Promise<Answer> {
+  if (paused) return;
+  const attempt = generation;
   const ran = await $.process.run(
-    [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
+    [gate($), "fork", "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
       env: environment(session),
       stdin: JSON.stringify({
@@ -451,6 +526,7 @@ async function tellLeaf(
       timeoutMs: 60_000,
     },
   );
+  if (attempt !== generation || paused) return;
   if (ran.exitCode !== 0)
     throw new Error(
       `exited with code ${ran.exitCode}${ran.stderr.trim() ? `: ${ran.stderr.trim()}` : ""}`,
@@ -499,12 +575,14 @@ async function runInstruction(
   turn: number,
 ) {
   const { id, do: kind, basis } = instruction;
+  const attempt = generation;
   let result: Record<string, unknown>;
   try {
     result = await perform($, instruction, turn);
   } catch (error) {
     result = { failed: String(error) };
   }
+  if (attempt !== generation || paused) return;
   let answer: Answer;
   try {
     answer = await tellLeaf($, session, { done: id, do: kind, basis, ...result });
@@ -793,6 +871,50 @@ async function refusal(
 }
 
 export const register: Register = (on) => {
+  on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
+    const session = await sessionOf($);
+    await recording;
+    await readPause($, session);
+    if (!paused) return next(e);
+    generation++;
+    begun.clear();
+    try {
+      // The pinned host exposes only reads through $.fs. Both the unlink command
+      // and the marker survive replacement of the plugin that supplied its path.
+      const marker = await markerFor($, session);
+      if (marker) await $.process.run(["/bin/rm", "-f", marker]);
+    } catch {
+      // A vanished launcher may have left only the in-memory pause. Relay the reload.
+    }
+    paused = false;
+    const result = await next(e);
+    $.ui.invalidate("ui.render");
+    follow($, session);
+    return result;
+  });
+
+  on("classic.SessionStart", async ($, e, next) => {
+    const result = await next(e);
+    try {
+      const path = await markerFor($, e.session_id);
+      if (path) return { ...result, watchPaths: [...(result.watchPaths ?? []), path] };
+    } catch (error) {
+      pauseBand($, String(error));
+    }
+    return result;
+  });
+
+  on("classic.FileChanged", async ($, e, next) => {
+    // A fresh module can inherit the watch an earlier instance registered.
+    if (
+      !paused &&
+      e.event !== "unlink" &&
+      e.file_path === (await markerFor($, e.session_id))
+    )
+      await readPause($, e.session_id);
+    return next(e);
+  });
+
   on("session.start", async ($, e, next) => {
     const started = await next(e);
     const session = await sessionOf($);
@@ -809,7 +931,7 @@ export const register: Register = (on) => {
       // The command may have taken a page on, so the limit holds from the next call,
       // until a listing the follower takes after it shows none.
       leafCommands += 1;
-      await limitSteps($, true);
+      if (!paused) await limitSteps($, true);
       // A gate on the tool's own call: nothing after its result may fail it.
       void sessionOf($).then((session) => follow($, session));
       return result;
@@ -924,8 +1046,15 @@ export const register: Register = (on) => {
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const beneath = await next(e);
-    if (leaves.length === 0 || e.props.hasSurvey) return beneath;
+    if ((!paused && leaves.length === 0) || e.props.hasSurvey) return beneath;
     const { Box, Text, Link, Markdown, Button } = $.ui.resolve(e);
+    if (paused)
+      return h(
+        Box,
+        { flexDirection: "column" },
+        h(Text, { color: "warning" }, "Leaf paused · Run /reload-plugins to retry."),
+        beneath,
+      ) as RenderElement;
     if (e.surface === "terminal") remote ??= Boolean(await $.env.get("SSH_CONNECTION"));
     // What JSX would type; the module stays `.ts` for Node, which runs it in tests.
     const dim = (text: string) => h(Text, { dimColor: true }, text);
@@ -1036,10 +1165,12 @@ export const register: Register = (on) => {
   });
 
   on("session.end", async ($, e, next) => {
-    const current = following;
-    following = undefined;
+    generation++;
+    begun.clear();
+    paused = false;
+    watched = undefined;
     show($, []);
-    await current?.stop();
+    await stopFollower();
     return next(e);
   });
 };

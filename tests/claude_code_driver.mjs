@@ -238,6 +238,7 @@ const $ = {
     },
   },
   fs: {
+    read: (file) => fs.readFile(file, "utf8"),
     // `$.fs.stat` over the real file system, `realPath` as `realpath` answers it.
     stat: async (target, options) => {
       const [link, info] = await Promise.all([fs.lstat(target), fs.stat(target)]);

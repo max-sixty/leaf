@@ -32,6 +32,7 @@ assert:
   - type: llm-rubric
     metric: titles-stick-at-the-slot
     value: |
-      Pass only if each title row is `position: sticky` at `top: var(--lf-top)` and
-      has a stated height. Fail if it sticks at a fixed offset such as `top: 0` or a
-      pixel value.
+      Pass only if each title row is sticky, uses Leaf's inherited `--lf-top`
+      as its start offset, and has a stated height. A fallback in
+      `var(--lf-top, 0px)` still honors the inherited slot. A fixed offset
+      independent of the slot, or padding alone with no stated height, fails.

@@ -10,9 +10,9 @@
 import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import type { Box } from "./box.js";
-import type { Said } from "./voice.js";
+import type { KeyPart, Said } from "./voice.js";
 export type Draw = (h: Html.H<never>) => View.Input<never>;
-type Word = string | Said | Node | Draw;
+type Word = string | Said | KeyPart | Node | Draw;
 export type Words = Word | readonly Words[];
 export type Presses = readonly (readonly string[])[];
 export type Line = Words | null | undefined | false;

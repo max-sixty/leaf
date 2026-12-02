@@ -52,6 +52,7 @@ import {
   spell,
 } from "../../dom/keyboard/bindings.js";
 import { createStateAtom } from "../../base/state-atom.js";
+import { keyWords, leafSays, wordsText, type WordPart } from "../../base/voice.js";
 import {
   keySequenceElement,
   keySequenceModel,
@@ -669,11 +670,20 @@ export type ChipFace = {
   marks?: Readonly<Record<string, string>>;
 };
 
+/** Notice words for an unavailable or unmatched shortcut sequence, drawn with standard
+ *  keycaps (`KeySequence`). */
+const noShortcutWords = (steps: readonly string[]): readonly WordPart[] => [
+  leafSays("No "),
+  keyWords(steps),
+  leafSays(" shortcut"),
+];
+
 export type HintSessionOptions<C extends { code: string }> = {
   layer: HTMLElement;
   read: () => C[];
   identity: (candidate: C) => Element;
   kept?: (candidate: C) => boolean;
+  prefix?: () => readonly string[];
   layout: (candidates: C[]) => {
     candidate: C;
     face: ChipFace;
@@ -683,6 +693,9 @@ export type HintSessionOptions<C extends { code: string }> = {
     placement: HintPlacement;
   }[];
   take: (candidate: C) => unknown;
+  /** Called when a typed key matches no hint, in place of keeping the map open with a
+   * default miss notice (e.g. Go-to bounces out of the sequence on any miss). */
+  onMiss?: (steps: readonly string[]) => void;
   words: { describe: (candidate: C) => string; all: string };
 };
 
@@ -728,8 +741,10 @@ export function createHintSession<C extends { code: string }>({
   read,
   identity,
   kept = () => true,
+  prefix: leadPrefix,
   layout,
   take: takeCandidate,
+  onMiss,
   words,
 }: HintSessionOptions<C>) {
   let armed = false;
@@ -860,8 +875,8 @@ export function createHintSession<C extends { code: string }>({
   // Every way the map is replaced whole puts the user back at its head, with no letters
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
   // than about the map (dom/arrivals.js, `scrolling`).
-  function hold(found: C[]) {
-    clearMiss();
+  function hold(found: C[], { keepMiss = false }: { keepMiss?: boolean } = {}) {
+    if (!keepMiss) clearMiss();
     prefix = "";
     at = -1;
     stale = false;
@@ -873,9 +888,9 @@ export function createHintSession<C extends { code: string }>({
 
   // Read the scene again, keeping the walk on the target it had heard where the target
   // keeps its code.
-  function readAgain() {
+  function readAgain({ keepMiss = false }: { keepMiss?: boolean } = {}) {
     const heard = hinted()[at];
-    hold(read());
+    hold(read(), { keepMiss });
     at = heard
       ? hinted().findIndex(
           (candidate) =>
@@ -898,7 +913,7 @@ export function createHintSession<C extends { code: string }>({
   // as the map settles. Until it is read, the map may hold members (`offered`), so a
   // caller's rows and words change once, where the reading finds none, rather than going
   // as `g` is pressed and coming back as the chips show. `then` hears what the map found,
-  // unless the user has typed, walked or narrowed it meanwhile. Rejected: reading the map as it is
+  // unless the user has typed, walked, narrowed or missed meanwhile. Rejected: reading the map as it is
   // armed as well, for a key typed in those frames, which tested every member in view
   // twice on each arming.
   let reading: Promise<unknown> | null = null;
@@ -914,11 +929,12 @@ export function createHintSession<C extends { code: string }>({
     return drawn.then(() => {
       if (!armed || reading !== drawn) return;
       reading = null;
-      // A letter, a walk or a narrowing meanwhile has answered in its own words, which
-      // the map's would cut off.
-      const answered = prefix !== "" || at >= 0 || narrowed;
+      // A letter, a walk, a narrowing or a miss meanwhile has answered in its own words,
+      // which the map's would cut off, and the post-arrival re-read must not retire a
+      // miss notice posted before the scene settled.
+      const answered = prefix !== "" || at >= 0 || narrowed || miss.peek() > 0;
       if (unread) ready();
-      else if (!prefix) readAgain();
+      else if (!prefix) readAgain({ keepMiss: true });
       if (!answered) then(candidates);
       repaint();
     });
@@ -969,18 +985,34 @@ export function createHintSession<C extends { code: string }>({
     repaint();
   }
 
+  function reportMiss(
+    steps: readonly string[],
+    { hintsUnchanged = false }: { hintsUnchanged?: boolean } = {},
+  ) {
+    const stamp = miss.peek() + 1;
+    miss.set(stamp);
+    const said = noShortcutWords(steps);
+    if (hintsUnchanged) {
+      announce(`${wordsText(said)}. The current hints are unchanged.`);
+      notice(said, {
+        announce: false,
+        stands: (get) => get(miss.atom) === stamp,
+      });
+    } else {
+      notice(said, {
+        stands: (get) => get(miss.atom) === stamp,
+      });
+    }
+    gesture("error");
+  }
+
   function type(key: string) {
     ready();
     const next = prefix + key;
     if (!mapped.some(({ code }) => code.startsWith(next))) {
-      const stamp = miss.peek() + 1;
-      miss.set(stamp);
-      announce(`No hint ${next}. The current hints are unchanged.`);
-      notice(`No hint ${next}`, {
-        announce: false,
-        stands: (get) => get(miss.atom) === stamp,
-      });
-      gesture("error");
+      const steps = [...(leadPrefix?.() ?? []), ...prefix, key];
+      if (onMiss) onMiss(steps);
+      else reportMiss(steps, { hintsUnchanged: true });
       return;
     }
     clearMiss();
@@ -1170,9 +1202,12 @@ export function createHintSession<C extends { code: string }>({
     // than the reading saw.
     const covered = seating !== null && !sameBoxes(barriers, seating.barriers);
     // Only at rest and with no letters typed: a partly typed code freezes the map until
-    // the user completes or backs out of that prefix.
+    // the user completes or backs out of that prefix. Keep any live miss notice across a
+    // background repaint (such as a 0-candidate viewport) so the next frame never wipes
+    // it; user actions (`type`, `walk`, `backOneLetter`, `narrow`, `disarm`, `arm`) still
+    // retire it immediately.
     if (!moving && !prefix && (stale || covered || detached || !candidates.length))
-      readAgain();
+      readAgain({ keepMiss: true });
     const plans = layout(candidates);
     // A scroll holds the seats, and so does every paint while they stand, the map the
     // user has read keeping its faces up to date in them as they type or walk it.
@@ -1216,6 +1251,8 @@ export function createHintSession<C extends { code: string }>({
     offered,
     paint,
     prefix: () => prefix,
+    ready,
+    reportMiss,
     type,
     walkRows,
   };

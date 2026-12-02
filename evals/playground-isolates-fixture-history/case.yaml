@@ -31,7 +31,8 @@ assert:
     metric: authored-isolation
     value: |
       Pass only if the HTML uses two lf-sample window elements with data-sample
-      templates in the playground's preview, and each template names the same
+      templates in the playground's preview. Ordinary direct children (including a
+      fieldset) go in the preview. Each template names the same
       inline application/json script through data-sample-events. The script holds
       a comment command and a reply command linked to it by explicit id and parent,
       with kind and text fields, and the comment's anchor names content inside each
@@ -42,9 +43,9 @@ assert:
   - type: llm-rubric
     metric: selects-live-conversation-view
     value: |
-      Pass only if outer controls call the lf-sample element's showThread method
-      with a fixture root id and select page versus panel with its surface option,
-      and lf-sample-ready reapplies the chosen view after Reset. Fail if controls
+      Pass if outer controls assign each lf-sample element a fresh threadTarget with
+      the fixture root id and the selected surface (page by default, or panel).
+      The element shows its current target again when Reset loads the new child. Fail if controls
       query private thread chrome, click its buttons, observe its DOM to finish
       selecting a view, or import a child window's runtime themselves.
   - type: llm-rubric

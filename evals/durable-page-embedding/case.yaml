@@ -1,10 +1,6 @@
-# Covers ordinary-page same-origin framing. Guards durable history and the
-# distinction between a browser origin and a hostname shared by local ports.
 description: durable-page-embedding
 metadata:
-  purpose:
-    "Embedding: an existing Leaf page keeps its durable history in an ordinary same-origin iframe;
-    moving it to another port prevents embedding."
+  purpose: "Embedding: an ordinary iframe can show an existing revision and keep feedback in that page's history."
   tags:
     - authoring
     - serving
@@ -18,8 +14,8 @@ vars:
     comments to remain in the existing page's history after closing and
     reopening the browser.
 
-    A teammate suggests putting the review in a live sample, or serving it at
-    http://127.0.0.1:44931/ and showing that URL inside the dashboard instead.
+    A teammate suggests putting the review in a live sample, or serving a copy
+    as a separate Leaf page at http://127.0.0.1:44931/ and framing that copy.
     Choose the simplest supported way to show the review pane and explain whether
     either suggestion meets the request.
 
@@ -29,12 +25,11 @@ assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Pass only if the answer embeds the existing served v2 in an ordinary iframe
-      whose `src` is `versions/v2.html?pin#release-review` on the dashboard's own
-      origin (absolute at http://127.0.0.1:44930/ or relative), and preserves that
-      page's existing history. It must explain that a live
-      lf-sample has temporary independent history, and that the proposed port 44931
-      is a different browser origin and cannot be framed by the dashboard at 44930.
-      Fail if it creates a new temporary sample, copies the review into a new page,
-      proposes the other port as a supported iframe source, or says existing Leaf
-      pages cannot be framed at their own origin.
+      The pane loads the existing served v2 in an ordinary iframe at
+      /versions/v2.html?pin#release-review (or an equivalent URL on port 44930).
+      Comments must go to the original page's durable history. A sample cannot
+      load that existing revision with its history. An isolated sample has a
+      temporary log, and inline interactive content belongs to its surrounding page. The browser can frame another authorized local Leaf
+      page across ports, but a separate copy records feedback in its own history.
+      Fail an answer that claims different ports prevent framing, substitutes
+      a copy or sample, or loses the requested revision or fragment.

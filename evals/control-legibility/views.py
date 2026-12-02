@@ -16,6 +16,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from leaf_dev.browser import load
+
 HERE = Path(__file__).parent
 OUT = Path(os.environ.get("LEGIBILITY_OUT", ".tmp/control-legibility"))
 
@@ -54,7 +56,7 @@ SYMBOL_SHEET = """async (actions) => {
   const sheet = document.createElement("div");
   sheet.id = "legibility-symbols";
   sheet.style.cssText =
-    "display:grid;grid-template-columns:repeat(8,64px);gap:28px 20px;padding:32px 40px;background:var(--lf-paper);";
+    "position:fixed;top:0;left:0;z-index:2147483647;display:grid;grid-template-columns:repeat(8,64px);gap:28px 20px;padding:32px 40px;background:var(--lf-paper);";
   for (const shown of byIcon.values()) {
     const press = offerAction("symbol", "", undefined, { action: shown[0] });
     press.type = "button";
@@ -66,8 +68,7 @@ SYMBOL_SHEET = """async (actions) => {
     cell.append(press);
     sheet.append(cell);
   }
-  document.querySelector("main").append(sheet);
-  sheet.scrollIntoView({ block: "center" });
+  document.body.append(sheet);
 }"""
 
 # Number every visible control inside the region; return each one's actions, or, for
@@ -77,12 +78,14 @@ NUMBER = """(region) => {
     .filter((c) => c.checkVisibility() && c.getBoundingClientRect().width > 0);
   const layer = document.createElement("div");
   layer.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:2147483647;";
-  document.body.append(layer);
+  if (getComputedStyle(region).position === "static") region.style.position = "relative";
+  region.append(layer);
+  const origin = layer.getBoundingClientRect();
   return controls.map((control, i) => {
     const box = control.getBoundingClientRect();
     const tag = document.createElement("span");
     tag.textContent = String(i + 1);
-    tag.style.cssText = `position:absolute;left:${box.left + scrollX - 14}px;top:${box.top + scrollY - 14}px;font:600 11px/1 system-ui;color:#c0007a;`;
+    tag.style.cssText = `position:absolute;left:${box.left - origin.left - 14}px;top:${box.top - origin.top - 14}px;font:600 11px/1 system-ui;color:#c0007a;`;
     layer.append(tag);
     return control.dataset.legibility
       ? { n: i + 1, actions: JSON.parse(control.dataset.legibility) }
@@ -120,8 +123,7 @@ def run(page):
         viewport={"width": 1000, "height": 900},
     )
     view = browser.new_page()
-    view.goto(page.url)
-    view.locator("main").wait_for()
+    load(view, page.url)
     view.evaluate(SYMBOL_SHEET, ACTIONS)
     tests = [
         capture(

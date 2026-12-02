@@ -175,6 +175,12 @@ import { runtime } from "../../state/context.js";
 
 
 
+
+
+
+
+
+
 // Which platform's spelling, and which modifier is the sequence's. Up here rather than beside
 // the text inputs because the spelling table below is the first thing that needs it.
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -210,7 +216,7 @@ const MODIFIERS = ["Mod", "Alt", "Shift"];
 // hand-agreed splits is one representation too few — the moment one of them had to state
 // the modifier set, the other two were free to disagree about what a modifier is.
 export const parsed = (binding        ) => {
-  const separator = binding.lastIndexOf("+");
+  const separator = binding.length > 1 ? binding.lastIndexOf("+") : -1;
   return {
     key: binding.slice(separator + 1),
     mods: separator < 0 ? [] : binding.slice(0, separator).split("+"),
@@ -308,12 +314,22 @@ export const routedCommand = (route                                 ) =>
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
 export const quickShortcuts = () => window.lfKeyboard.quick;
 export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);
-export const bindingEnabledFor = (binding        , quick         ) => {
+export const isCharacterBinding = (binding        ) => {
   const { key, mods } = parsed(binding);
-  return (
-    quick || key.length !== 1 || key === " " || mods.some((mod) => mod !== "Shift")
-  );
+  return key.length === 1 && key !== " " && mods.every((mod) => mod === "Shift");
 };
+export const bindingEnabledFor = (binding        , quick         ) =>
+  quick || !isCharacterBinding(binding);
+/** The canonical binding a character keypress spells (matching `answers`), or null for
+ * modified platform shortcuts and non-character keys. Letters normalize through
+ * `ev.shiftKey` rather than `ev.key`'s case so CapsLock agrees with `answers`. */
+export function characterBindingOf(ev               )                {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;
+  if (ev.key.length !== 1 || ev.key === " ") return null;
+  const lower = ev.key.toLowerCase();
+  if (lower !== ev.key.toUpperCase()) return ev.shiftKey ? `Shift+${lower}` : lower;
+  return ev.key;
+}
 export const bindingEnabled = (binding        ) =>
   bindingEnabledFor(binding, quickShortcuts());
 export const bindings = (row         ) => declaredBindings(row).filter(bindingEnabled);

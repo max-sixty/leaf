@@ -26,9 +26,8 @@ def screenshot_judge(screenshots: Path | None, login: Path) -> dict:
         "config": {
             "model": JUDGE_MODELS["codex"],
             "codex_path_override": str(codex_program()),
-            # Promptfoo takes `@openai/codex-sdk` ^0.156.1 and checks for a CLI of
-            # exactly the SDK's version, but CLI 0.156.1 refuses the pinned model on
-            # a ChatGPT login, so the judge runs the host's newer CLI unchecked.
+            # The host CLI supports the pinned model on the host's ChatGPT login.
+            # Promptfoo separately checks the SDK against its supported range.
             "skip_codex_version_check": True,
             "screenshots": str(screenshots) if screenshots is not None else None,
             "pythonExecutable": sys.executable,
@@ -44,16 +43,24 @@ def native_config(home: Path, config: dict) -> dict:
     itself to start its sandbox helper, so grant the resolved executable too.
     A permission profile replaces the older `sandbox_mode` setting.
     """
-    screenshots = Path(config.pop("screenshots")).resolve()
+    screenshots = config.pop("screenshots")
     codex = home / ".codex"
     shutil.copytree(config.pop("login"), codex, symlinks=True)
     profile = "\n".join(
         [
+            'web_search = "disabled"',
             'default_permissions = "screenshots"',
+            "",
+            "[features]",
+            "apps = false",
             "",
             "[permissions.screenshots.filesystem]",
             '":minimal" = "read"',
-            f'{json.dumps(f"{screenshots}/**")} = "read"',
+            *(
+                [f'{json.dumps(f"{Path(screenshots).resolve()}/**")} = "read"']
+                if screenshots
+                else []
+            ),
             f'{json.dumps(config["codex_path_override"])} = "read"',
             "",
         ]

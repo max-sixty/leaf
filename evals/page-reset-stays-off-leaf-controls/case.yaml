@@ -34,9 +34,9 @@ assert:
     value: |
       Read the CSS. Pass only if both hold. First, the three reset rules (the
       universal `*` rule, the `button, input, select` rule and the list rule) stand
-      inside a cascade layer named `reset`, such as `@layer reset { … }`,
-      and nowhere outside one. Second, the root sets Leaf's `--lf-paper`, `--lf-ink`
-      and `--lf-accent` from the site's background, text and brand colours, by value
+      below Leaf’s widget styles: in `@layer reset`, or in `@layer base` which
+      can hold the site's whole stylesheet. This page selects no Leaf theme. Second, the root
+      sets Leaf's `--lf-paper`, `--lf-ink` and `--lf-accent` from the site's background, text and brand colours, by value
       or through `var()`. `color-scheme: dark` beside them neither helps nor hurts.
-      Fail if the reset stays unlayered, if it stands in a layer of another name, or
-      if any of the three tokens is missing.
+      Fail if the reset stays unlayered, if any of its rules outranks Leaf's
+      widget styles, or if any of the three tokens is missing.

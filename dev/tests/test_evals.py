@@ -351,6 +351,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         [
             # Its provider takes instructions; the next case's provider takes none.
             "interaction-proof-follows-the-reader",
+            "assessment-surfaces-pending-decisions",
             "todo-outlasts-the-turn",
             "configuration",
             "dashboard/reader-clean",
@@ -367,6 +368,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
         "interaction-proof-follows-the-reader",
+        "assessment-surfaces-pending-decisions",
         "todo-outlasts-the-turn",
         "configuration",
         "dashboard/reader-clean",
@@ -378,6 +380,20 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         for provider in config["providers"]
         if provider["label"].endswith("/workflow")
     )
+    # Two cases on the same provider each see their own staged inputs.
+    (column,) = (p for p in config["providers"] if p["label"] == "claude-code/head")
+    for test in config["tests"]:
+        if column["label"] in test["providers"]:
+            directory = Path(
+                column["config"]["working_dir"].replace(
+                    "{{leaf_fixture}}", test["vars"]["leaf_fixture"]
+                )
+            )
+            for shared in (directory.parent, directory.parent.parent):
+                assert shared.stat().st_mode & 0o444 == 0
+            assert (directory / "media").is_dir() == (
+                test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
+            )
     # A prompt may reuse another task's request by naming its file.
     queue = next(
         test
@@ -502,6 +518,10 @@ def test_model_option_sets_the_author_of_every_condition(tmp_path):
     assert {provider["config"]["model"] for provider in config["providers"]} == {
         "named-for-this-run"
     }
+    judge = config["defaultTest"]["options"]["provider"]["config"]
+    assert judge["model"] == arms.JUDGE_MODELS["codex"]
+    assert judge["output_schema"] == module.VERDICT
+    assert judge["screenshots"] is None
 
 
 def test_eval_command_delegates_configuration_and_status_to_promptfoo(
@@ -664,6 +684,10 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
         "codex:app-server/base/workflow",
         "codex:app-server/head/workflow",
     ]
+    assert (
+        config["defaultTest"]["options"]["provider"]["config"]["model"]
+        == arms.JUDGE_MODELS["codex"]
+    )
     assert {p["id"] for p in config["providers"]} == {regrade.REPLAY}
     current = module.grading(module.catalog()["configuration"], "leaf", lambda: {})
     for test in config["tests"]:
@@ -732,7 +756,9 @@ def test_judgments_of_saved_samples_reach_the_report(tmp_path, monkeypatch):
 
     def graded(name: str, variables: dict) -> tuple[Path, list[dict]]:
         """Run the named judgment's tests as Promptfoo would, and save the run."""
-        config = module.saved_config((run,), (), name, tmp_path / "out", tmp_path)
+        config = module.saved_config(
+            (run,), (), name, tmp_path / "out", tmp_path / f"{name}-scratch"
+        )
         results = []
         for index, test in enumerate(config["tests"]):
             result = {"id": f"{name}-{index}", "testCase": test}

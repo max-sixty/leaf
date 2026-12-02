@@ -9,11 +9,12 @@ names its tool (`machine.sandbox_remedy`).
 
 Both harnesses start a plugin's MCP servers with every session, whether or not it
 calls them, so every session with Leaf installed pays this process's start and keeps
-it running. `bin/leaf` syncs `.venv` whenever `pyproject.toml` or `uv.lock` changes,
-then execs `.venv/bin/python` directly, leaving no resident `uv` parent process.
-The maintainer chose the single `bin/leaf` entrypoint over stdlib-only isolation so
-`leaf.base.harness` owns every harness's metadata, timeout, and `_meta` mapping and
-`bin/leaf` remains the only launcher.
+it running. Routing through `bin/leaf` (`uv run`) costs ~58 MB RSS (~28 MB of which
+is the resident `uv` parent) and ~50–110 ms to answer `tools/list` depending on load,
+compared to ~19 MB and ~24 ms on Homebrew Python (or ~93 ms on macOS system Python
+3.9) for a standalone stdlib script. The maintainer chose the single `bin/leaf`
+entrypoint over stdlib-only isolation so `leaf.base.harness` owns every harness's
+metadata, timeout, and `_meta` mapping and `bin/leaf` remains the only launcher.
 
 The server speaks MCP's stdio transport (one JSON-RPC message per line) directly.
 Each call strips all sandbox markers (`machine.SANDBOX_REMEDIES`) and runs through
@@ -22,8 +23,9 @@ on Codex and Antigravity.
 
 Each call runs on a thread of its own, so a long command holds up no other. The server
 ends a call's process group before the harness's tool timeout so the agent reads the
-command's output and why it ended, and ends every call's group as it exits. The
-SIGTERM handler ignores further SIGTERMs immediately so a repeated signal cannot
+command's output and why it ended, and ends every call's group as it exits. Because
+Codex sends SIGTERM to the server's process group (holding both `uv` and Python), the
+SIGTERM handler ignores further SIGTERMs immediately so `uv`'s forwarded copy cannot
 interrupt the `finally` cleanup before running child groups are ended."""
 
 from __future__ import annotations

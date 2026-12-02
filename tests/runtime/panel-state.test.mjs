@@ -570,6 +570,7 @@ test("box-motion-controller syncRoom clears held height on refit and re-locks th
   opening.drawn = true;
   let roomHeldCalls = 0;
   const controller = createBoxMotionController({
+    restBox: host,
     host,
     card,
     head,

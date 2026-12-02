@@ -41,12 +41,12 @@ import {
   aimControl,
   anchorControl,
   pressedElsewhere,
+  readStand,
   releaseControl,
   revealControl,
   standInChrome,
   tabFromBlock,
 } from "./block-controls.js";
-import { headerLevels } from "../dom/css-anchors.js";
 import { leafSurface } from "../readings/passages.js";
 import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -268,16 +268,16 @@ export function watchCodeBlocks() {
           },
           "code",
         ),
-        levels: headerLevels(pre),
+        stand: readStand(pre),
       }));
-    for (const { pre, pending, levels } of prepared) {
+    for (const { pre, pending, stand } of prepared) {
       const copy = aimControl(pending);
       // Runtime surfaces keep their controls inside their own interaction boundary;
       // a press on a control in document chrome would dismiss an open panel.
       const parent = pre.parentNode;
       if (!parent) continue;
       if (leafSurface(pre)) move(parent, copy, pre.nextSibling);
-      else standInChrome(copy, pre, levels);
+      else standInChrome(copy, pre, stand);
       keeps(copy, "tabindex", -1);
       if (!wired.has(pre)) {
         const events = new AbortController();

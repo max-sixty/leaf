@@ -10,17 +10,17 @@
    over its block, as the block's own words do, standing in the frames that cut every
    box following scrolled content (dom/css-anchors.js, `headerLevels`), so a block scrolled
    under a stuck toolbar offers no control over the toolbar's. Standing in chrome, it
-   would inherit the chrome's colour scheme, so each time it shows it takes its block's
-   (`revealControl`): Copy over code a page draws dark is a dark control. A page that
-   changes a block's scheme while its control shows sees the control follow at its next
-   reveal.
+   would inherit the chrome's colour scheme, so it takes its block's wherever it stands
+   (`standInChrome`): Copy over code a page draws dark is a dark control from its first
+   showing. A page that changes a block's scheme while its control shows sees the
+   control follow at its next reveal.
    Document controls share one stable chrome child, including their clipping frames.
    Making every control a sibling of transient chrome lets a new margin measurement
    invalidate structural selectors on every block's control in a long page.
    A control a widget stands inside its own tree uses the anchor alone (`anchorControl`,
    `aimControl`), since the widget's tree is where its hover and focus are read.
 
-   Read every block before writing any control (`anchorControl`, `headerLevels`), since
+   Read every block before writing any control (`anchorControl`, `readStand`), since
    naming an anchor and connecting a control change layout. */
 import {
   anchorBox,
@@ -63,9 +63,8 @@ addEventListener("resize", () => {
     // when the user next reveals the control. Read every shown block before writing.
     const read = [...placed]
       .filter(([, block]) => !skipped(block))
-      .map(([control, block]) => ({ control, block, levels: headerLevels(block) }));
-    for (const { control, block, levels } of read)
-      standInChrome(control, block, levels);
+      .map(([control, block]) => ({ control, block, stand: readStand(block) }));
+    for (const { control, block, stand } of read) standInChrome(control, block, stand);
   });
 });
 
@@ -82,18 +81,26 @@ export function blockControlBoxes() {
   return read.map(({ control }) => control.getBoundingClientRect());
 }
 
-/** Stand `control` over `block` from chrome, cut by `levels`, its block's
- * `headerLevels` read before any control was written. `footprint`, read where the
- * control first stands, says whether other chrome keeps clear of it
- * (`blockControlBoxes`). A control made only when it shows, as a heading's link is,
- * has none, since a pin keeping clear of it would move as the pointer passed. */
+/** What a document control's place in chrome reads off its block: the frames its
+ * block's headers cut (`headerLevels`) and the block's colour scheme. */
+export function readStand(block         ) {
+  return { levels: headerLevels(block), scheme: getComputedStyle(block).colorScheme };
+}
+
+/** Stand `control` over `block` from chrome, cut by its block's headers and in its
+ * block's colour scheme, both from `stand`, read before any control was written
+ * (`readStand`). `footprint`, read where the control first stands, says whether other
+ * chrome keeps clear of it (`blockControlBoxes`). A control made only when it shows, as
+ * a heading's link is, has none, since a pin keeping clear of it would move as the
+ * pointer passed. */
 export function standInChrome(
   control             ,
   block         ,
-  levels                                 ,
+  { levels, scheme }                              ,
   footprint          = true,
 ) {
   if (footprint && !placed.has(control)) footprints.add(control);
+  if (control.style.colorScheme !== scheme) control.style.colorScheme = scheme;
   const frames = cutFrames(
     levels,
     (cuts.get(control) ?? []).map(({ frame }) => frame),
@@ -170,11 +177,7 @@ export function writeInsets(
   }
 }
 export function revealControl(control             , block         ) {
-  if (cuts.has(control)) {
-    const scheme = getComputedStyle(block).colorScheme;
-    standInChrome(control, block, headerLevels(block));
-    if (control.style.colorScheme !== scheme) control.style.colorScheme = scheme;
-  }
+  if (cuts.has(control)) standInChrome(control, block, readStand(block));
   writeInsets(control, readInsets(block));
   refreshAnchorView(control);
 }

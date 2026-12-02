@@ -178,8 +178,8 @@
    adapter gives the root only props with a field whose value is a new one
    (`Object.is`), and starts a draw for each of those and each member's message, but
    none on a failed root; where Effect UI finds the new field equal, as a fresh but
-   equal array an inputs reading returns, it draws nothing and the adapter's work for
-   that draw is spent. Each
+   equal array an inputs reading returns, it draws nothing, and the adapter's work
+   after that draw runs for nothing. Each
    set that starts a draw dispatches a `pending-task` whose promise settles after the
    flush. Effect UI draws every set made before its flush in that one flush, and a
    later one in the next, so the adapter's work for its draws runs once, after the

@@ -19,9 +19,10 @@ Leaf's Command services. Leaf drives a widget from outside:
   query results—never a DOM node, renderer, or cache. Pass authored nodes from
   `options.inputs` only as handles for a Command, a Mount, or `.prop()` (such as
   `.prop("ariaControlsElements", [card])`). Work that consults a renderer or cache runs
-  in a query or keyed Subscription where its result follows the Model, as lf-diff
-  renders the line ranges its Model expands, and otherwise in a Command whose result
-  message carries its output.
+  in the effect whose lifetime fits it ("Effect lifetimes"): a query or keyed
+  Subscription for a result that follows the current props or Model, as lf-diff
+  renders the line ranges its Model expands, a Mount for work tied to a node, and a
+  Command, whose result message carries its output, for work done once.
 - **Commands out**: issue Leaf's Command services (`RecordAction`, `SendDraft`,
   `TakeBack`, etc.) from `update`. Where no Leaf service covers an action, write a
   `Command.make` taking the nodes it acts on so Stories still observe the effect.
@@ -188,11 +189,12 @@ a shadow root.
   equivalence. Because `Schema.Any`, `Schema.Unknown`, and `Schema.instanceOf` use
   `Equal.equals` (which inspects DOM properties), `defineWidget` marks `inputs` nodes for
   identity comparison (`effect-widget.js`, "Props"); for any other node arg, use
-  `SameNode` from `/runtime/lib/effect-helpers.js`, and give large values a field
-  schema unless equal
-  deliveries must be distinguished (as `drawn` must; `module-state.md`, "Marking drawn
-  data"). Messages from separate Mounts arrive in no fixed order, so keep
-  order-sensitive events (such as pointer moves and release) in one Mount.
+  `SameNode` from `/runtime/lib/effect-helpers.js`, or its `strictRef` with a guard
+  where the Mount needs a particular kind of node, and give large values a field
+  schema unless equal deliveries must be distinguished (as `drawn` must;
+  `module-state.md`, "Marking drawn data"). Messages from separate Mounts arrive in no
+  fixed order, so keep order-sensitive events (such as pointer moves and release) in
+  one Mount.
 - **Mount timing**: a Mount starts after its draw commits (or before with `beforeCommit`).
   On a connection's first draw, it can start before `defineWidget` stores the root, so a
   member read then sees the previous root's Model or nothing. Later `changes` run as the

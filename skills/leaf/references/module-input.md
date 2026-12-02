@@ -147,8 +147,8 @@ both. Where a view hears its button's click (`.on("click", message)`), the row t
 names the button as `control` has nothing to run, so its keys press the button; the
 view draws `aria-disabled` while the press is unavailable, which Leaf reads as the
 row's availability, and keeps the click from acting then. Where a row names a native
-button with a `run` or a `message`, Leaf runs it for the button's click as for its
-key, so the button has no click handler of its own and `run` doesn't call its
+button with a `run`, `runKey` or `message`, Leaf runs it for the button's click as for
+its key, so the button has no click handler of its own and `run` doesn't call its
 `click()`. Put every condition of such a row in `when`: Leaf shows the button disabled
 with `aria-disabled` and refuses the press while keeping focus there. Any other
 control keeps its own pointer activation, and native inputs keep their own activation

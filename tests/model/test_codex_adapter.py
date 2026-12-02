@@ -2816,11 +2816,46 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
         leases_model.release_lease(waiter)
 
 
-@pytest.mark.parametrize(
-    "new_text", ["New comment B", "x" * 6000], ids=["inline", "pointer"]
-)
+def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
+    """Comment text sized so `json_block(cmd_delivery_read(...))` fits Codex's
+    hook-context limit on its own, while combining the inline delivery with a
+    trailing reminder or renewal pushes it over."""
+    limit = codex_harness_model.CodexHarness.hook_context_bytes
+    assert limit is not None
+    with transaction_model.PageTransaction(page_dir) as tx:
+        probe = {
+            "id": "00000000",
+            "seq": (tx.events[-1]["seq"] + 1) if tx.events else 1,
+            "ts": "2026-11-30T12:00:00.000-08:00",
+            "kind": "comment",
+            "author": "user",
+            "attention": True,
+            "revision": 1,
+            "text": "",
+        }
+        snapshot = SimpleNamespace(
+            events=[*tx.events, probe],
+            claim=tx.claim,
+            delivery_owner=tx.delivery_owner,
+        )
+        batch = delivery_model.batch_data(page_dir, snapshot, [probe])
+    delivery = delivery_model.envelope(
+        "0" * 16,
+        1_700_000_000.123456,
+        [
+            delivery_model.handled(
+                batch, delivery_model._registry(page_dir), "0" * 16, 0
+            )
+        ],
+        acknowledge=delivery_model.pointer_acknowledgement("0" * 16),
+    )
+    base = len(json_block(delivery).encode())
+    return "x" * (limit - base - headroom)
+
+
+@pytest.mark.parametrize("mode", ["inline", "pointer"])
 def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
-    page_dir, codex_loop, capsys, new_text
+    page_dir, codex_loop, capsys, mode
 ):
     """Codex Stop composes an offered delivery with owed reminders and sizes the
     combined output against `CodexHarness.fits_hook_context`, so an older owed
@@ -2837,6 +2872,7 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         batch = delivery_model.batch_data(page_dir, tx, [older])
     older_delivery = delivery_model.freeze_delivery([batch])
     delivery_model.receive(older_delivery, "codex-thread")
+    new_text = "New comment B" if mode == "inline" else _near_codex_limit_text(page_dir)
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": new_text}
     )
@@ -2854,7 +2890,7 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         assert codex_harness_model.CodexHarness.fits_hook_context(reason)
         assert "Leaf needs attention:" in reason
         assert older_delivery["id"] in reason
-        if new_text == "New comment B":
+        if mode == "inline":
             envelope, after = read_json_block(reason)
             assert envelope["batches"][0]["events"][0]["text"] == new_text
             assert older_delivery["id"] in after
@@ -2893,7 +2929,8 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         },
     )
     append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "x" * 6000}
+        page_dir,
+        {"kind": "comment", "author": "user", "text": _near_codex_limit_text(page_dir)},
     )
     hooks_model.cmd_hook(
         "codex",

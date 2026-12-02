@@ -56,6 +56,7 @@ import { createEngagement } from "./runtime/annotations/composing/engagement.js"
 import { publishInputHint, wireInput } from "./runtime/annotations/composing/input.js";
 import {
   composerOpen,
+  composerOpenSignal,
   fabBar,
   pendingAbout,
   pendingAnchor,
@@ -384,12 +385,13 @@ async function boot() {
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     compositionSurface: {
       active: () => {
-        const anchor = composerOpen ? responseSurface.fabAnchorAt() : null;
+        const anchor = composerOpenSignal.value ? responseSurface.fabAnchorAt() : null;
         return anchor ? { anchor, about: pendingAbout } : null;
       },
       node: () => fabBar,
       open: (...args) => responseSurface.commentOnTarget(...args),
       outlet: () => responseSurface.fabInlineOutlet() ?? null,
+      responseHome: () => responseSurface.fabResponseHome(),
       seat: (...args) => responseSurface.seatFab(...args),
       restore: (...args) => responseSurface.restoreFab(...args),
       finishPlacement: () => responseSurface.finishPlacement(),

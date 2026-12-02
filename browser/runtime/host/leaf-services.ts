@@ -88,7 +88,56 @@ export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
-  args: { thread: Schema.String, part: Schema.Literals(["thread", "reply"]) },
+  args: {
+    thread: Schema.String,
+    part: Schema.optional(Schema.Literals(["thread", "reply"])),
+    message: Schema.optional(Schema.String),
+  },
+}) {}
+
+export class ComposeThread extends Command.Service<ComposeThread>()(
+  "leaf/ComposeThread",
+  { args: { datum: Schema.optional(Schema.String) } },
+) {}
+
+const ThreadActionPayload = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("start"),
+    text: Schema.String,
+    anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+    datum: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("reply"),
+    thread: Schema.String,
+    text: Schema.String,
+    attempt: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("edit"),
+    thread: Schema.String,
+    message: Schema.String,
+    text: Schema.String,
+    base: Schema.String,
+    attempt: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("resolve"),
+    thread: Schema.String,
+    resolved: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("react"),
+    thread: Schema.String,
+    message: Schema.String,
+    emoji: Schema.String,
+    on: Schema.Boolean,
+  }),
+]);
+
+export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAction", {
+  args: { action: ThreadActionPayload },
+  success: Delivery,
 }) {}
 
 export class StartThread extends Command.Service<StartThread>()("leaf/StartThread", {
@@ -188,6 +237,8 @@ export type LeafServices =
   | Announce
   | KeepInTab
   | OpenThread
+  | ComposeThread
+  | ThreadAction
   | StartThread
   | ReplyInThread
   | ResolveThread
@@ -245,9 +296,12 @@ const staticServices = Effect.runSync(
           window.dispatchEvent(new CustomEvent(ANNOUNCE, { detail: words }));
         }),
       ),
-      OpenThread.toLayer(({ thread, part }) =>
+      OpenThread.toLayer(({ thread, part, message }) =>
         Effect.sync(() => {
-          void mounted()?.openThread(thread, { part });
+          void mounted()?.openThread(
+            thread,
+            message !== undefined ? { message } : { part: part ?? "thread" },
+          );
         }),
       ),
       StartThread.toLayer(({ text, anchor }) =>
@@ -303,6 +357,56 @@ export const leafServices =
   <A, E>(effect: Effect.Effect<A, E, LeafServices>): Effect.Effect<A, E> =>
     effect.pipe(
       Effect.provide(staticServices),
+      Effect.provideService(ComposeThread, ({ datum }) =>
+        Effect.sync(() => {
+          mounted()?.composeThread(element, datum);
+        }),
+      ),
+      Effect.provideService(ThreadAction, ({ action }) =>
+        delivered(() => {
+          const application = mounted();
+          if (!application || application.offlineInteractive) return null;
+          switch (action.kind) {
+            case "start": {
+              let anchor = action.anchor as Anchor | undefined;
+              if (!anchor && action.datum !== undefined) {
+                const resolved = application.datumAnchorFor(element, action.datum);
+                if (!resolved) return null;
+                anchor = resolved;
+              }
+              return application.startThread({
+                text: action.text,
+                ...(anchor && { anchor }),
+              })?.delivery;
+            }
+            case "reply":
+              return application.threadActions.reply(
+                action.thread,
+                action.text,
+                action.attempt ? { attempt: action.attempt } : {},
+              );
+            case "edit":
+              return application.threadActions.edit(
+                action.thread,
+                action.message,
+                action.text,
+                {
+                  base: action.base,
+                  ...(action.attempt && { attempt: action.attempt }),
+                },
+              );
+            case "resolve":
+              return application.threadActions.setResolved(action.thread, action.resolved);
+            case "react":
+              return application.threadActions.setReaction(
+                action.thread,
+                action.message,
+                action.emoji,
+                action.on,
+              );
+          }
+        }),
+      ),
       Effect.provideService(RecordAction, (args) =>
         delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
       ),

@@ -10,6 +10,7 @@ import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { Announce, KeepInTab } from "/runtime/widget-services.js";
+import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
   DiffFile,
@@ -170,15 +171,16 @@ test("the filter's words and the user's folds are kept in the tab, and start the
   );
 });
 
-test("Leaf's ask for outlets adds them, and its commit takes away those it left", () =>
+test("pressing Comment on a file or line issues ComposeThread with that datum", () =>
   story((s) => {
     const line = JSON.stringify(["a.py", "new", 1]);
     const file = JSON.stringify(["b.py", "file"]);
-    s.send(DiffMessage.RequestedSeats({ keys: [line] }));
-    s.send(DiffMessage.RequestedSeats({ keys: [file] }));
-    assert.deepEqual([s.model.outlets, s.model.seats], [[line, file], 2]);
-    s.send(DiffMessage.CommittedSeats({ keys: [file] }));
-    assert.deepEqual(s.model.outlets, [file]);
+    s.send(DiffMessage.PressedLineComment({ path: "a.py", key: line }))
+      .expectExact(ComposeThread.make({ datum: line }))
+      .resolve(ComposeThread, Component.noop);
+    s.send(DiffMessage.PressedFileComment({ path: "b.py" }))
+      .expectExact(ComposeThread.make({ datum: file }))
+      .resolve(ComposeThread, Component.noop);
   }));
 
 test("a step reads each walked file's hunks, and lands once its gesture still stands", () =>
@@ -243,8 +245,8 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
 /** Let the element mount and Effect UI's draws and Mounts settle. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-test("an outlet Leaf asks for is drawn before the call answers, and goes on its commit", async () => {
-  const el = /** @type {HTMLElement & {value: unknown, threadOutlets?: Function}} */ (
+test("a diff draws no thread outlets off Leaf, where no threads or composer stand", async () => {
+  const el = /** @type {HTMLElement & {value: unknown}} */ (
     document.createElement("lf-diff")
   );
   el.id = "patch";
@@ -256,43 +258,8 @@ test("an outlet Leaf asks for is drawn before the call answers, and goes on its 
     await settled();
     const root = /** @type {ShadowRoot} */ (el.shadowRoot);
     const head = root.querySelector('[data-lf-datum=\'["b.py","file"]\']');
-    assert.ok(head && el.threadOutlets);
-    const key = JSON.stringify(["b.py", "file"]);
-    const target = (/** @type {Element | null} */ datumElement) => ({
-      anchor: { section: "patch", datum: key },
-      placement: { status: "exact", datumElement },
-      thread: null,
-    });
-    /** @type {(() => void)[]} */
-    const commits = [];
-    const context = {
-      signal: new AbortController().signal,
-      onCommit: (/** @type {() => void} */ run) => commits.push(run),
-    };
-    const outlets = () => [...root.querySelectorAll("[data-lf-thread-datum]")];
-    // The outlet stands only once the draw the ask started has committed.
-    const asked = el.threadOutlets([target(head)], context);
-    assert.ok(asked instanceof Promise);
-    assert.deepEqual(outlets(), []);
-    const [outlet] = await asked;
-    assert.deepEqual(outlets(), [outlet]);
-    assert.equal(outlet?.getAttribute("data-lf-thread-datum"), key);
-    // Asked again, it answers at once with the outlet standing.
-    assert.deepEqual(el.threadOutlets([target(head)], context), [outlet]);
-    // A placement that seats nothing keeps it until Leaf commits, and a commit that
-    // keeps what stands draws nothing.
-    commits.at(-1)?.();
-    assert.deepEqual(el.threadOutlets([], context), []);
-    await settled();
-    assert.deepEqual(outlets(), [outlet]);
-    commits.at(-1)?.();
-    await settled();
-    assert.deepEqual(outlets(), []);
-    // A call still waiting as the widget leaves is answered, with no outlet standing.
-    const waiting = el.threadOutlets([target(head)], context);
-    el.remove();
-    const answered = await waiting;
-    assert.ok(answered.every((outlet) => outlet === null || !outlet.isConnected));
+    assert.ok(head);
+    assert.deepEqual([...root.querySelectorAll("[data-lf-thread-datum]")], []);
   } finally {
     el.remove();
   }
@@ -518,7 +485,6 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     rendering: drawn([1, 2, 3], null),
     error: null,
     openAtFirst: true,
-    kept: false,
     filtered: false,
     opener: true,
     manifest: false,

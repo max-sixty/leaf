@@ -271,6 +271,11 @@ export function createResponseSurface({
 
            = null;
   let fabInlineOutlet                 = null;
+  const fabInlineOutletSignal                         = signal(null);
+  const setFabInlineOutlet = (outlet                ) => {
+    fabInlineOutlet = outlet;
+    fabInlineOutletSignal.value = outlet;
+  };
   let fabPositionWaiters                               = [];
   const fabFocused = () => focused(fabInlineOutlet ? null : document);
 
@@ -369,13 +374,13 @@ export function createResponseSurface({
     const previousOutlet = fabInlineOutlet;
     const restoreFocus = holdFocus(fabBar);
     if (fabBar.parentNode !== outlet) move(outlet, fabBar, null);
-    fabInlineOutlet = outlet;
+    setFabInlineOutlet(outlet);
     presentFab();
     if (!fabDrawn()) {
       if (previousParent && fabBar.parentNode !== previousParent)
         move(previousParent, fabBar, null);
       else if (!previousParent) fabBar.remove();
-      fabInlineOutlet = previousOutlet;
+      setFabInlineOutlet(previousOutlet);
       presentFab();
       restoreFocus?.();
       return false;
@@ -401,7 +406,7 @@ export function createResponseSurface({
     // focus again only once it is placed.
     const restoreFocus = holdFocus(fabBar);
     stopFabPositioning({ reset: true, repositioning: place });
-    fabInlineOutlet = placement ? null : responseHome;
+    setFabInlineOutlet(placement ? null : responseHome);
     activePlacement = placement;
     presentFab();
     // Retiring an outlet must return the native editor even when its home is hidden.
@@ -1802,7 +1807,8 @@ export function createResponseSurface({
     seatFab,
     restoreFab,
     finishPlacement,
-    fabInlineOutlet: () => fabInlineOutlet,
+    fabInlineOutlet: () => fabInlineOutletSignal.value,
+    fabResponseHome: () => responseHome,
     mount,
   };
 }

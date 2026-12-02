@@ -1482,21 +1482,19 @@ def package_workspace(serve, *, before_reader="", primary=True, control_reader=F
     module = (companion / "widgets/lf-conversation-workspace.js").read_text()
     if control_reader:
         module = (
-            module.replace(
-                "  registerThreadPresentation,",
-                "  registerThreadPresentation as register,",
-            )
-            + """
-function registerThreadPresentation(owner, spec) {
+            """const __controlApp = (await window.__lfCheckApi()).mounted();
+const __registerPresentation = __controlApp.registerThreadPresentation;
+__controlApp.registerThreadPresentation = (owner, spec) => {
   const reader = { render: spec.render, presentation: null };
   window.packageReader = reader;
-  reader.presentation = register(owner, {
+  reader.presentation = __registerPresentation(owner, {
     ...spec,
     render: (...args) => reader.render(...args),
   });
   return reader.presentation;
-}
+};
 """
+            + module
         )
     url = serve(
         leaf_page(

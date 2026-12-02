@@ -115,11 +115,16 @@ export function holdFocus(
   const restore = holdOn(node, { itself: !alike });
   // A widget's hold leaves focus that isn't lost where the user has it, before any
   // search of the items. The place last heard of can be one they have since left, as
-  // for a frame they went on into.
+  // for a frame they went on into. A focused node rescued out of `scope` into another
+  // connected tree (such as Leaf's composer or reply park moving out of a retiring
+  // `ThreadSeat` while repositioning) is still owned by that rescue, not lost by `scope`.
+  const rescuedOut = () =>
+    deepFocus() === node && node.isConnected && !renderedUnder(node, scope);
   const guarded = (each: FocusRestore): FocusRestore =>
     alike
       ? each
-      : (...standIns) => (focusLost() ? each(...standIns) : deepFocus() === node);
+      : (...standIns) =>
+          rescuedOut() || !focusLost() ? deepFocus() === node : each(...standIns);
   if (!key) return guarded(restore);
   const isItem = (each: Element) => each.matches(`[${key}]`) && owns(each);
   let item: Element | null = node;

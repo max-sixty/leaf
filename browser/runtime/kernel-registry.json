@@ -14,6 +14,7 @@
       "/runtime/lib/element-word.js",
       "/runtime/effect-widget.js",
       "/runtime/widget-services.js",
+      "/runtime/threads.js",
       "/runtime/lib/elements.js",
       "/runtime/lib/exception.js",
       "/runtime/lib/failure.js",

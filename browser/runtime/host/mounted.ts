@@ -18,14 +18,51 @@ import type {
   PresentationSpec,
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
-import type { placePageThreads } from "../records/thread/surfaces.js";
+import type {
+  placePageThreads,
+  ThreadSeatHandle,
+} from "../records/thread/surfaces.js";
+import type { readThreads as readPageThreads } from "../records/thread/state.js";
+import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
 import type { generate } from "./llm-api.js";
 
 type ThreadActions = ReturnType<typeof createThreadActions>;
 
+export type ActiveComposition = Readonly<{
+  anchor: Anchor;
+  seated: boolean;
+  exact: boolean;
+}>;
+
+export type PageThreadsReading = ReturnType<typeof readPageThreads> & {
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type RegionThreadsReading = ReturnType<typeof readPageThreads> & {
+  readonly places: ReadonlyMap<string, Element>;
+  readonly outdated: ReadonlySet<string>;
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type ReadThreads = {
+  (): PageThreadsReading;
+  (region: Node): RegionThreadsReading;
+};
+
 export type MountedApplication = {
+  offlineInteractive: boolean;
+  readThreads: ReadThreads;
+  composeThread: (owner: Element, datum?: string) => boolean;
+  datumAnchorFor: (owner: Element, datum: string) => Anchor | null;
+  registerThreadSeat: (
+    owner: Element,
+    seat: { outlet: Element; datum: string | null; hold: string | null },
+  ) => ThreadSeatHandle;
+  releaseThreadSeats: (node: Node) => void;
   navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
   openObligation: (
     id: string,

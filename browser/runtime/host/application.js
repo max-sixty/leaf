@@ -4,7 +4,7 @@
    mounts the application before widget upgrade; runtime owners and the public widget
    facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
-import { annotationMode } from "../state/context.js";
+import { annotationMode, offlineInteractive } from "../state/context.js";
 import {
   applicationState,
   setPresentationFailureReporter,
@@ -53,9 +53,19 @@ import { showHeld, showHeldReadings } from "../records/thread/held-news.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { isThreadEvent } from "../state/pending/model.js";
 import {
+  composeThread as openThreadComposer,
+  datumAnchorFor,
   placePageThreads as registerPageConsumer,
+  registerThreadSeat as registerSeat,
+  releaseThreadSeats,
   watchThreadSurfaces as watchSurfaces,
 } from "../records/thread/surfaces.js";
+import {
+  pendingPlacement,
+  placedThread,
+  readThreads as readPlacementThreads,
+} from "../records/thread/placement.js";
+import { under } from "../lib/shadow-tree.js";
 import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
@@ -150,6 +160,12 @@ export function mountApplication                               (
   const mounted = createApplication(dependencies);
   application = mounted;
   setMounted({
+    offlineInteractive,
+    readThreads: mounted.readThreads,
+    composeThread: mounted.composeThread,
+    datumAnchorFor,
+    registerThreadSeat: mounted.registerThreadSeat,
+    releaseThreadSeats,
     navigateToDatum: mounted.navigateToDatum,
     openObligation: mounted.openObligation,
     nextObligation: mounted.nextObligation,
@@ -602,6 +618,87 @@ function createApplication                               (
     composition: dependencies.compositionSurface,
     reveal: openPageThread,
   };
+  const readActiveComposition = (region       ) => {
+    const active = dependencies.compositionSurface.active();
+    if (!active) return null;
+    const outlet = dependencies.compositionSurface.outlet();
+    const home = dependencies.compositionSurface.responseHome?.() ?? null;
+    const pending = pendingPlacement();
+    const exact = pending?.status === "exact";
+    if (region === undefined) {
+      return Object.freeze({
+        anchor: active.anchor,
+        seated: Boolean(outlet && outlet !== home),
+        exact,
+      });
+    }
+    const matchesRegion =
+      (region instanceof Element &&
+        Boolean(region.id) &&
+        active.anchor.section === region.id) ||
+      Boolean(pending?.place && under(pending.place, region));
+    if (!matchesRegion) return null;
+    return Object.freeze({
+      anchor: active.anchor,
+      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      exact,
+    });
+  };
+
+
+
+
+  function readThreadsWithComposing(region       ) {
+    if (region === undefined) {
+      const page = readPlacementThreads();
+      return {
+        phase: page.phase,
+        threads: page.threads,
+        get composing() {
+          return readActiveComposition(undefined);
+        },
+        get commentable() {
+          return !offlineInteractive;
+        },
+      };
+    }
+    const scoped = readPlacementThreads(region);
+    let outdated                             = null;
+    return {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      get places() {
+        return scoped.places;
+      },
+      get outdated() {
+        if (outdated) return outdated;
+        const ids = new Set        ();
+        const page = readPlacementThreads();
+        const regionId = region instanceof Element ? region.id : "";
+        for (const thread of page.threads) {
+          if (
+            (regionId && thread.anchor?.section === regionId) ||
+            scoped.places.has(thread.id)
+          ) {
+            if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+          }
+        }
+        return (outdated = ids);
+      },
+      get composing() {
+        return readActiveComposition(region);
+      },
+      get commentable() {
+        return !offlineInteractive && Boolean(region instanceof Element && region.id);
+      },
+    };
+  }
+  const composeThread = (owner         , datum         ) =>
+    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const registerThreadSeat = (
+    owner         ,
+    seat                                                                ,
+  ) => registerSeat(owner, seat, threadSurfaceCommands);
   // data-annotations=page is the one switch that hands presentation to the page: the
   // page's thread outlets refuse a document that keeps Leaf's own margin.
   const requirePageAnnotations = () => {
@@ -642,6 +739,9 @@ function createApplication                               (
     presentThread,
     watchThreadSurfaces,
     placePageThreads,
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    registerThreadSeat,
     // Leaf's own thread controls, and a widget's `ReplyInThread`, `ResolveThread` and
     // `ReactToMessage`.
     threadActions,

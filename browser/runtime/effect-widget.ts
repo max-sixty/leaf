@@ -318,6 +318,7 @@ import {
 import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { shadowHost } from "./lib/shadow-tree.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
@@ -422,8 +423,8 @@ const sameProps = (a: object, b: object) => {
 };
 
 // The widget whose root drew the nodes at `at` and below.
-const drawerOf = (at: Node | null) => {
-  while (at && !elementOf.has(at)) at = at.parentNode;
+export const drawerOf = (at: Node | null) => {
+  while (at && !elementOf.has(at)) at = at.parentNode ?? shadowHost(at);
   return at ? elementOf.get(at) : undefined;
 };
 
@@ -1401,6 +1402,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
     #teardown(phase: LivePhase) {
       if (phase.mounted) this.#ended = phase.mounted.root.model();
+      // Rescue any seated comment composer or live reply editors before removing the
+      // container so focus, caret and unsent words survive teardown synchronously.
+      mounted()?.releaseThreadSeats?.(phase.container);
       elementOf.delete(phase.container);
       phase.container.remove();
       const own = this as unknown as Record<PropertyKey, unknown>;

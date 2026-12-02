@@ -1868,7 +1868,10 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         "content": "empty",
         "shadow": True,
     }
-    module = (companion / "widgets/lf-conversation-workspace.js").read_text()
+    module = (
+        'import { Effect } from "/vendor/effect-ui.js";\n'
+        + (companion / "widgets/lf-conversation-workspace.js").read_text()
+    )
     module = module.replace(
         "          reader,",
         "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",

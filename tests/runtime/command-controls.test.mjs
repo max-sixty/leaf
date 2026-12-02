@@ -2785,6 +2785,42 @@ test("a key is named beside a row only while its press would run the row", (t) =
   assert.equal(liveEl.textContent, "Card grabbed — Escape cancel, w or q leave");
 });
 
+test("an announcement resolves the keys it names in one walk of the scopes, and Escape in another", (t) => {
+  const owner = document.createElement("div");
+  owner.tabIndex = -1;
+  document.body.append(owner);
+  t.after(() => owner.remove());
+  const run = () => {};
+  const letters = [..."abcdefghijklmnop"];
+  const rows = [
+    { id: "fixture.cancel", keys: ["Escape"], title: "cancel", run },
+    ...letters.map((key) => ({ id: `fixture.${key}`, keys: [key], title: key, run })),
+  ];
+  // The scope is asked whether it stands each time a walk of the scopes passes it.
+  let asked = 0;
+  keys(
+    owner,
+    commandScope("Fixture", rows, () => {
+      asked += 1;
+      return true;
+    }),
+  );
+  owner.focus();
+  const walking = (/** @type {typeof rows} */ named) => {
+    asked = 0;
+    const said = saying(named);
+    return { said, asked };
+  };
+  const oneKey = walking([rows[1]]).asked;
+  assert.equal(walking(rows.slice(1)).asked, oneKey);
+  const all = walking(rows);
+  assert.equal(all.asked, 2 * oneKey);
+  assert.equal(
+    all.said,
+    ["Escape cancel", ...letters.map((key) => `${key} ${key}`)].join(", "),
+  );
+});
+
 test("an announced scope says no key on a touchscreen", (t) => {
   Object.defineProperty(coarsePointer, "matches", {
     configurable: true,

@@ -38,10 +38,10 @@
 
    A surface that names a key beside a result asks whether pressing the key now would
    make that result. The answer is the press itself, resolved with no key behind it
-   (`invocationNow`): `activeCommandBinding` reads it for a command's keys
+   (`rowsPressed`): `activeCommandBinding` reads it for a command's keys
    (control-keys.js, `commandKeysNow`), which the destination composition box's
-   placeholder and a notice's press name, and `pressRuns` for each key an announcement
-   names (control-keys.js, `saying`). Each box's `aria-label` remains its shortcut-free
+   placeholder and a notice's press name, and an announcement for the keys it names
+   (control-keys.js, `saying`). Each box's `aria-label` remains its shortcut-free
    accessible name.
 
    Escape is an ordinary binding in each row and a semantic ordering in the dispatcher.
@@ -483,60 +483,81 @@ function unclaimedScopes(binding        ) {
 // an ordinary declined key. Every surface reading and real dispatch share the same
 // scope, claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
-function resolveKey(ev               )                                           {
-  const recovered = recoveredLabelFocus(ev);
-  const nearer = shadow();
-  for (const scope of stack(answers("Escape", ev) ? "Escape" : null)) {
-    let matched = null;
-    let pending = false;
-    for (const row of scope.rows) {
-      // Match the key before reading availability: its predicate may fold the whole
-      // event log. A sibling route cannot make this contribution ready or live.
-      const binding = bindings(row).find((b) => answers(b, ev));
-      if (!binding || nearer.takes(binding, row, scope)) continue;
-      const entries = commandEntries(row, [binding], { includeUnavailable: true });
-      pending ||= entries.some(({ route }) => !commandReady(row, route));
-      const entry = commandEntries(row, [binding])[0];
-      const invocation = invocationFor(row, binding, entry, recovered);
-      if (!invocation) continue;
-      if (matched)
-        throw new Error(
-          `leaf: ${scope.title ?? "a scope"} has two live meanings for ${binding}: ` +
-            `${titleOf(matched.row)}; ${titleOf(row)}`,
-        );
-      matched = invocation;
+
+// Each press resolved as it would be alone, in one walk of the scopes for the presses of
+// every key but Escape and one for Escape's, whose order is its own (`stack`). A press's
+// answer ends the walk for that press only; what the walk carries outward (`shadow`) is
+// the same whichever key asks.
+function resolveKeys(events                          )             {
+  const resolved             = events.map(() => null);
+  for (const escape of [false, true]) {
+    let open = events.flatMap((ev, at) =>
+      answers("Escape", ev) === escape
+        ? [{ ev, at, recovered: recoveredLabelFocus(ev) }]
+        : [],
+    );
+    if (!open.length) continue;
+    const nearer = shadow();
+    for (const scope of stack(escape ? "Escape" : null)) {
+      open = open.filter(({ ev, at, recovered }) => {
+        let matched = null;
+        let pending = false;
+        for (const row of scope.rows) {
+          // Match the key before reading availability: its predicate may fold the whole
+          // event log. A sibling route cannot make this contribution ready or live.
+          const binding = bindings(row).find((b) => answers(b, ev));
+          if (!binding || nearer.takes(binding, row, scope)) continue;
+          const entries = commandEntries(row, [binding], { includeUnavailable: true });
+          pending ||= entries.some(({ route }) => !commandReady(row, route));
+          const entry = commandEntries(row, [binding])[0];
+          const invocation = invocationFor(row, binding, entry, recovered);
+          if (!invocation) continue;
+          if (matched)
+            throw new Error(
+              `leaf: ${scope.title ?? "a scope"} has two live meanings for ${binding}: ` +
+                `${titleOf(matched.row)}; ${titleOf(row)}`,
+            );
+          matched = invocation;
+        }
+        resolved[at] = matched ?? (pending ? INPUT_PENDING : null);
+        return resolved[at] === null;
+      });
+      if (!open.length) break;
+      nearer.past(scope);
     }
-    if (matched) return matched;
-    if (pending) return INPUT_PENDING;
-    nearer.past(scope);
   }
-  return null;
+  return resolved;
 }
-// What a press of `binding` would do now, resolved as the press itself would be with no
-// key behind it, or null: the one reading of whether a key works where the user is.
+// What a press of each binding would do now, resolved as the press itself would be with
+// no key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
 // taking it goes through the row's `keep` where it declares one (bindings.js).
-const invocationNow = (binding        )                    => {
-  const { key, mods } = parsed(binding);
-  const matched = resolveKey(
-    new window.KeyboardEvent("keydown", {
-      key,
-      shiftKey: mods.includes("Shift"),
-      metaKey: mods.includes("Mod"),
-      altKey: mods.includes("Alt"),
+const invocationsNow = (wanted                   ) =>
+  resolveKeys(
+    wanted.map((binding) => {
+      const { key, mods } = parsed(binding);
+      return new window.KeyboardEvent("keydown", {
+        key,
+        shiftKey: mods.includes("Shift"),
+        metaKey: mods.includes("Mod"),
+        altKey: mods.includes("Alt"),
+      });
     }),
-  );
-  return matched && matched !== INPUT_PENDING ? matched : null;
-};
+  ).map((matched) => (matched && matched !== INPUT_PENDING ? matched : null));
 /** The step Escape would take now, or null: what a surface that names Escape's step
  * reads, as the floating panel's Close says `esc` only while Escape takes the stance
  * off. */
-export const escapeInvocation = () => invocationNow("Escape");
+export const escapeInvocation = () => invocationsNow(["Escape"])[0] ?? null;
 export const escapeTakesAStep = () => Boolean(escapeInvocation());
-/** Whether pressing `binding` now would run `row`: what an announcement asks of each key
- * it names (control-keys.js, `saying`). */
-export const pressRuns = (binding        , row         ) =>
-  invocationNow(binding)?.row === row;
+/** The row a press of each binding would run now, or null, by binding: what an
+ * announcement asks of the keys it names (control-keys.js, `saying`). One reading
+ * answers every key it is asked about, so naming many keys costs a walk of the scopes
+ * for each order they are walked in, Escape's being its own, not one a key. */
+export const rowsPressed = (wanted                  ) => {
+  const asked = [...new Set(wanted)];
+  const found = invocationsNow(asked);
+  return new Map(asked.map((binding, at) => [binding, found[at]?.row ?? null]));
+};
 export function answerCloseRequest() {
   const matched = escapeInvocation();
   if (!matched) return;
@@ -553,7 +574,7 @@ export function answerCloseRequest() {
 // The stack answers with the same row both times, so the read that is not the row's own
 // runs nothing, and no row further out takes its place.
 export function dispatchKey(ev               , waiting          = false) {
-  const matched = resolveKey(ev);
+  const [matched] = resolveKeys([ev]);
   if (!matched || matched === INPUT_PENDING) return false;
   if (Boolean(word(matched.row.waits)) !== waiting) return false;
   // Repeats are consumed even for a command that runs once. A native row performs
@@ -604,7 +625,7 @@ function commandFor(id        )                        {
 }
 // Which key of a capability a press would make now from where the user is, or null:
 // a binding of a row in the user's scopes that declares one of `ids`, pressed as
-// `pressRuns` presses it. Asked by command id rather than by row, so the asking surface
+// `rowsPressed` presses it. Asked by command id rather than by row, so the asking surface
 // holds no reference into another scope's declaration.
 export function activeCommandBinding(ids                  ) {
   const wanted = new Set(ids);
@@ -615,7 +636,7 @@ export function activeCommandBinding(ids                  ) {
           commandEntries(row, [binding], { includeUnavailable: true }).some(({ id }) =>
             wanted.has(id),
           ) &&
-          pressRuns(binding, row)
+          rowsPressed([binding]).get(binding) === row
         )
           return binding;
   return null;

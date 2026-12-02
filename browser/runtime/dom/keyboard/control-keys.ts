@@ -55,7 +55,11 @@ import {
   titleOf,
   word,
 } from "./bindings.js";
-import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispatch.js";
+import {
+  activeCommandBinding,
+  availableCommandRoutes,
+  rowsPressed,
+} from "./dispatch.js";
 import { ELEMENTS, pageScopes } from "./register.js";
 import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
@@ -206,20 +210,21 @@ export function paintCoreControls() {
 }
 
 /** What a listener hears of the keys that would run `rows` if pressed now, each resolved
- * as its press would be (dispatch.js, `pressRuns`), read out as key names, since a screen
+ * as its press would be (dispatch.js, `rowsPressed`), read out as key names, since a screen
  * reader renders a chip's "esc" literally. Every announcement that names a key names it
  * here, after words that name none, so it names no key a nearer scope, a focused field or
  * an earlier step of Escape takes, as a drawing's composer takes `z` and a grabbed card
- * Escape. Each key costs what its press would. Rows doing one thing under one title, as a
+ * Escape. Rows doing one thing under one title, as a
  * mode's own key and the Escape that leaves it, are said once ("w or Escape exit Draw
  * mode"). A touchscreen hears no keys, as it is shown none (`advertisesKeys`); a finger
  * uses the controls on screen. */
 export const saying = (rows: readonly Command[]) => {
   if (!advertisesKeys()) return "";
   const said = new Map<string, string[]>();
-  for (const row of rows) {
-    if (!live(row)) continue;
-    const reached = bindings(row).filter((binding) => pressRuns(binding, row));
+  const named = rows.filter(live);
+  const pressed = rowsPressed(named.flatMap(bindings));
+  for (const row of named) {
+    const reached = bindings(row).filter((binding) => pressed.get(binding) === row);
     if (!reached.length) continue;
     const title = titleOf(row);
     said.set(title, [...(said.get(title) ?? []), spoken(row, reached)]);

@@ -39,12 +39,12 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
+  watchDrafts,
 } from "../../records/drafts.js";
 import {
   registerDraftHost,
   rememberWriting,
   watchDraft,
-  watchDrafts,
 } from "../../records/draft-editors.js";
 import { sendMessage } from "../../records/draft-delivery.js";
 

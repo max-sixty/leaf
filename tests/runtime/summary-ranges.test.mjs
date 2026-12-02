@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { summaryRanges, workingPlace } from "/runtime/records/thread/summary-ranges.js";
+import { facePlaces, summaryRanges } from "/runtime/records/thread/summary-ranges.js";
 
 const messages = ["a", "b", "c", "d", "e"].map((id) => ({ id, key: id }));
 
@@ -49,12 +49,41 @@ test("a face stands after the range holding the last message said before it, or 
     covers: ["b", "c", "d"],
     text: "Checkpoint",
   };
-  const ranges = summaryRanges(thread, [folded]);
+  const place = facePlaces(summaryRanges(thread, [folded]));
   // After a message of its own, and after a summary holding the message before it,
   // even where the face falls inside the summary's interval.
-  assert.deepEqual(
-    [15, 25, 35, 45].map((position) => workingPlace(ranges, position)),
-    [0, 1, 1, 2],
+  assert.deepEqual([15, 25, 35, 45].map(place), [0, 1, 1, 2]);
+  assert.equal(place(0), -1);
+  // A turn the log hasn't placed yet stands before no face, even among turns it has.
+  const unplaced = facePlaces(
+    summaryRanges(
+      [10, Infinity, 30].map((sequence, index) => ({ id: `u${index}`, sequence })),
+      [],
+    ),
   );
-  assert.equal(workingPlace(ranges, 0), -1);
+  assert.deepEqual([5, 15, 35].map(unplaced), [-1, 0, 2]);
+});
+
+test("placing a thread's faces reads each turn once, however long the thread", () => {
+  // A thread where the agent's step follows each turn, its turns counting the reads of
+  // where each was said.
+  const reads = (length) => {
+    let read = 0;
+    const turns = Array.from({ length }, (_, index) =>
+      Object.defineProperty({ id: `m${index}` }, "sequence", {
+        get: () => {
+          read += 1;
+          return index * 10;
+        },
+      }),
+    );
+    const place = facePlaces(summaryRanges(turns, []));
+    const places = turns.map((_, index) => place(index * 10 + 5));
+    assert.deepEqual(
+      places,
+      turns.map((_, index) => index),
+    );
+    return read;
+  };
+  assert.deepEqual([reads(32), reads(128)], [32, 128]);
 });

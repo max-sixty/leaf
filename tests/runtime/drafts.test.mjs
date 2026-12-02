@@ -66,7 +66,7 @@ window.lfStorage.tabStore = {
 import { servedState } from "../served.mjs";
 
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft } =
+const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft, tellDraft, watchDrafts } =
   await import("/runtime/records/drafts.js");
 const {
   captureDraftEditing,
@@ -411,4 +411,62 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
   }
   assert.equal(captureDraftEditing(staticField), null);
   assert.equal(captureDraftEditing(dynamicField), null);
+});
+
+test("an edit to one draft wakes its own view and its kind's reader, however many drafts the page holds", () => {
+  // Every function a draft's news runs: each view's callback and each reader's of the
+  // drafts of its kind, and each listener they leave on the document or the window to
+  // hear the news there.
+  const woken = (drafts) => {
+    let count = 0;
+    let inListener = false;
+    const wakes = new WeakMap();
+    const spied = [document, window].map((target) => {
+      const { addEventListener, removeEventListener } = target;
+      target.addEventListener = (type, listener, options) => {
+        const wake = (event) => {
+          count += 1;
+          inListener = true;
+          try {
+            listener(event);
+          } finally {
+            inListener = false;
+          }
+        };
+        wakes.set(listener, wake);
+        addEventListener.call(target, type, wake, options);
+      };
+      target.removeEventListener = (type, listener, options) =>
+        removeEventListener.call(
+          target,
+          type,
+          wakes.get(listener) ?? listener,
+          options,
+        );
+      return () => {
+        target.addEventListener = addEventListener;
+        target.removeEventListener = removeEventListener;
+      };
+    });
+    let offs;
+    try {
+      const heard = () => {
+        if (!inListener) count += 1;
+      };
+      offs = [
+        ...Array.from({ length: drafts }, (_, index) =>
+          watchDraft(`reply:wakes-${drafts}-${index}`, heard),
+        ),
+        watchDrafts(`reply:wakes-${drafts}-`, heard),
+        watchDrafts("composer:", heard),
+      ];
+    } finally {
+      for (const restore of spied) restore();
+    }
+    count = 0;
+    tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
+    for (const off of offs) off();
+    return count;
+  };
+  assert.deepEqual([woken(8), woken(64)], [2, 2]);
 });

@@ -733,6 +733,15 @@
     style.positionAnchor === "auto" && node.matches(":popover-open")
       ? (implicitAnchors.get(node) ?? null)
       : null;
+  // The inset properties that can place `style`'s box on the physical `axis`: its two
+  // physical sides and the logical pair its writing mode maps onto them, as
+  // `inset-block-start` places a horizontal-tb box's top.
+  const insetsOn = (style, axis) => [
+    ...(axis === "left" ? ["left", "right"] : ["top", "bottom"]),
+    ...((axis === "top") === style.writingMode.startsWith("horizontal")
+      ? ["inset-block-start", "inset-block-end"]
+      : ["inset-inline-start", "inset-inline-end"]),
+  ];
   const anchoredInset = (node, style, property, axis) => {
     const inline = node.style.getPropertyValue(property);
     if (inline && priority(node.style, property)) return anchorInset(inline, axis);
@@ -1899,12 +1908,16 @@
           !range &&
           ["fixed", "absolute"].includes(position) &&
           (placedByArea(style) ||
-            ["left", "right"].some((side) => anchoredInset(node, style, side, "left"))),
+            insetsOn(style, "left").some((side) =>
+              anchoredInset(node, style, side, "left"),
+            )),
         anchorY:
           !range &&
           ["fixed", "absolute"].includes(position) &&
           (placedByArea(style) ||
-            ["top", "bottom"].some((side) => anchoredInset(node, style, side, "top"))),
+            insetsOn(style, "top").some((side) =>
+              anchoredInset(node, style, side, "top"),
+            )),
         nativeLeft: nativeOrigin.left,
         nativeTop: nativeOrigin.top,
         insetX: range ? null : `${node.style.left}|${node.style.right}`,

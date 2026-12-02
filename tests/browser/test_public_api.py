@@ -404,10 +404,11 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
 ):
     """A package's widget that shows one member at a time, and says its members are
     the page's views, gets what a root tab set gets from Leaf, by showing each member
-    with `keepView` and nothing more (module-state.md, "State only this tab keeps"):
+    with `viewsOf` and nothing more (module-state.md, "State only this tab keeps"):
     the open member is named in the address, a press adds a history entry and a reveal
-    adds none, a member reopens where the user last read it, and Back returns to the
-    member and to the place read on that entry, which is not the member's latest."""
+    adds none, a member reopens where the user last read it, Back returns to the
+    member and to the place read on that entry, and a direct fragment load opens the
+    owning member while keeping its deeper fragment."""
     package = tmp_path / "chapters-package"
     tag = "lf-chapters"
     add_test_widget(package, tag, upgrade=True)
@@ -428,31 +429,41 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
             f"{tag} > section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";\n'
+        'import { Effect, Stream } from "/vendor/effect-ui.js";\n'
+        'import { viewsOf } from "/runtime/effect-widget.js";\n'
         f'customElements.define("{tag}", class extends HTMLElement {{\n'
         "  connectedCallback() {\n"
         "    if (this._init) return; this._init = true;\n"
         '    this.toggleAttribute("data-lf-page-views", true);\n'
+        "    const views = viewsOf(this);\n"
+        "    window.__revealedChapters = [];\n"
         '    const nav = document.createElement("nav");\n'
         '    nav.setAttribute("data-lf-gen", "1");\n'
-        "    for (const member of viewMembers(this)) {\n"
+        "    for (const member of views.members) {\n"
         '      const press = document.createElement("button");\n'
         '      press.type = "button";\n'
         '      press.textContent = member.getAttribute("aria-label");\n'
-        '      press.addEventListener("click", () => keepView(this, member));\n'
-        '      member.addEventListener("beforematch", () => keepView(this, member));\n'
+        '      press.addEventListener("click", () => views.show(member));\n'
         "      nav.append(press);\n"
         "    }\n"
         "    this.prepend(nav);\n"
-        "    keepView(this, openingView(this));\n"
+        "    Effect.runFork(\n"
+        "      Stream.runForEach(views.reveals, (member) =>\n"
+        "        Effect.sync(() => {\n"
+        "          window.__revealedChapters.push(member.id);\n"
+        "          views.show(member);\n"
+        "        }),\n"
+        "      ),\n"
+        "    );\n"
+        "    views.show(views.opening());\n"
         "  }\n"
         "});\n"
     )
     chapters = "".join(
         f'<section id="{name.lower()}" aria-label="{name}">'
         + "".join(
-            f"<p>Chapter {name}, paragraph {line}, goes on with step {line} of its own "
-            "account.</p>"
+            f'<p id="{name.lower()}-p{line}">Chapter {name}, paragraph {line}, goes on '
+            f"with step {line} of its own account.</p>"
             for line in range(60)
         )
         + "</section>"
@@ -533,3 +544,11 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     assert page.url.endswith("#two")
     assert entries() == arrived + 3
     assert page.evaluate("navigation.currentEntry.index") == arrived - 1
+    assert page.evaluate("window.__revealedChapters") == ["one", "two", "one", "two"]
+
+    # Native fragment load before runtime interception opens the owning member and
+    # preserves the deeper fragment rather than clobbering it to `#two`.
+    direct = open_page(browser, f"{url}#two-p25")
+    expect(direct.locator("#two")).to_be_visible()
+    expect(direct.locator("#one")).to_be_hidden()
+    assert direct.url.endswith("#two-p25")

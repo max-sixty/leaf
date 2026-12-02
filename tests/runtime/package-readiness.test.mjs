@@ -44,9 +44,13 @@ for (const phase of ["waiting", "offline"])
     }
   });
 
-test("view reads leave generated holders untouched and keeping a choice paints them", async () => {
-  const { openingView, keepView, viewMembers } =
-    await import("../../browser/runtime/records/views.js");
+test("viewsOf leaves generated holders untouched on reads, commits on show, isolates superseded exits, and emits accepted reveals", async () => {
+  const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");
+  const { viewsOf } = await import("/runtime/effect-widget.js");
+  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
+  const { viewsHost } = await import("../../browser/runtime/records/views.js");
+  const previousApp = mounted();
+  setMounted({ ...(previousApp ?? {}), views: viewsHost });
   adoptRegistry({
     "lf-package-views": {
       views: { members: ".view", parts: true },
@@ -60,6 +64,7 @@ test("view reads leave generated holders untouched and keeping a choice paints t
     holder.innerHTML = `
       <article id="${id}-first" class="view">First</article>
       <article id="${id}-second" class="view">Second</article>
+      <article id="${id}-third" class="view">Third</article>
       <article class="view" data-lf-gen>Apparatus</article>
       <p data-lf-view hidden="until-found">Former member</p>
       <section><article class="view">Nested view</article></section>`;
@@ -68,29 +73,92 @@ test("view reads leave generated holders untouched and keeping a choice paints t
   });
   try {
     const [opening, keeping] = holders;
-    const [first, second, apparatus, former] = opening.children;
+    const [first, second, third, apparatus, former] = opening.children;
+    const openingViews = viewsOf(opening);
     const before = opening.outerHTML;
-    assert.equal(openingView(opening), first);
-    assert.equal(openingView(opening, null), null);
-    assert.deepEqual(viewMembers(opening), [first, second]);
+    assert.equal(openingViews.opening(), first);
+    assert.equal(openingViews.opening(null), null);
+    assert.deepEqual(openingViews.members, [first, second, third]);
     assert.equal(opening.outerHTML, before);
-    keepView(opening, first);
+    openingViews.show(first);
     assert.equal(opening.getAttribute("data-lf-views"), "parts");
     assert.equal(apparatus.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("hidden"), false);
 
     first.classList.remove("view");
-    assert.equal(openingView(opening), second);
-    keepView(opening, second);
+    assert.equal(openingViews.opening(), second);
+    openingViews.show(second);
     assert.equal(first.hasAttribute("data-lf-view"), false);
 
-    const [leaving, selected] = keeping.children;
-    keepView(keeping, selected);
-    assert.equal(leaving.getAttribute("hidden"), "until-found");
-    assert.equal(selected.hasAttribute("hidden"), false);
-    assert.equal(openingView(keeping), selected);
+    const [cardA, cardB, cardC] = keeping.children;
+    const keepingViews = viewsOf(keeping);
+    /** @type {Element[]} */
+    const revealed = [];
+    const scope = Scope.makeUnsafe();
+    Effect.runFork(
+      Stream.runForEach(keepingViews.reveals, (member) =>
+        Effect.sync(() => {
+          revealed.push(member);
+        }),
+      ).pipe(Scope.provide(scope)),
+    );
+    try {
+      // Show A, then transition A -> B keeping A visible as leaving.
+      keepingViews.show(cardA);
+      const finishAB = keepingViews.show(cardB, cardA);
+      assert.equal(cardA.hasAttribute("hidden"), false);
+      assert.equal(cardB.hasAttribute("hidden"), false);
+      assert.equal(cardC.getAttribute("hidden"), "until-found");
+
+      // Authoritative reveal of C during A -> B exit commits C, emits C on `reveals`,
+      // and supersedes `finishAB` so calling it later does not reselect B.
+      await Promise.resolve();
+      window.lfViews.reveal(keeping, cardC);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(cardC.hasAttribute("hidden"), false);
+      assert.equal(cardA.getAttribute("hidden"), "until-found");
+      assert.equal(cardB.getAttribute("hidden"), "until-found");
+      assert.deepEqual(revealed, [cardC]);
+
+      finishAB();
+      assert.equal(cardC.hasAttribute("hidden"), false);
+      assert.equal(cardB.getAttribute("hidden"), "until-found");
+      assert.equal(keepingViews.opening(), cardC);
+
+      // Show null hides all members while preserving the saved opening choice.
+      const finishToRecap = keepingViews.show(null, cardC);
+      assert.equal(cardC.hasAttribute("hidden"), false);
+      finishToRecap();
+      finishToRecap(); // idempotent
+      assert.equal(cardC.getAttribute("hidden"), "until-found");
+      assert.equal(keepingViews.opening(null), null);
+    } finally {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    }
+
+    // Off Leaf (no mounted application): viewsOf works with in-DOM fallback.
+    setMounted(null);
+    const plain = document.createElement("div");
+    plain.setAttribute("data-lf-view-members", "section");
+    plain.innerHTML = `<section id="p1">1</section><section id="p2">2</section><div data-lf-gen>bar</div>`;
+    document.body.append(plain);
+    try {
+      const [p1, p2] = plain.children;
+      const pv = viewsOf(plain);
+      assert.deepEqual(pv.members, [p1, p2]);
+      assert.equal(pv.opening(), p1);
+      const finish = pv.show(p2, p1);
+      assert.equal(p1.hasAttribute("hidden"), false);
+      assert.equal(p2.hasAttribute("hidden"), false);
+      finish();
+      assert.equal(p1.getAttribute("hidden"), "until-found");
+      assert.equal(p2.hasAttribute("hidden"), false);
+    } finally {
+      plain.remove();
+    }
   } finally {
     for (const holder of holders) holder.remove();
+    setMounted(previousApp);
   }
 });

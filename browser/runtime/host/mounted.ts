@@ -24,6 +24,7 @@ import type {
 } from "../records/thread/presentation.js";
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { readThreads as readPageThreads } from "../records/thread/state.js";
+import type { ViewsHost } from "../records/views.js";
 import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
@@ -89,6 +90,7 @@ export type MountedApplication = {
   saveFile: typeof saveFile;
   draft: typeof draft;
   deferredArrival: typeof deferredArrival;
+  views: ViewsHost;
   registerContribution: typeof registerContribution;
 };
 

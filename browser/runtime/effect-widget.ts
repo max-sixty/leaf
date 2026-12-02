@@ -388,7 +388,12 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
+import {
+  SameNode,
+  afterCommit,
+  listenEvents,
+  strictRef,
+} from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
@@ -981,6 +986,117 @@ export const HoldPresentation = (
     return () => resolve();
   });
 };
+
+export type HolderViews = {
+  readonly members: readonly Element[];
+  opening(fallback?: Element | null): Element | null;
+  show(member: Element | null, leaving?: Element | null): () => void;
+  readonly reveals: Stream.Stream<Element>;
+};
+
+const fallbackShown = new WeakMap<Element, Element | null>();
+const fallbackExit = new WeakMap<Element, symbol>();
+
+const fallbackMembers = (holder: Element): Element[] => {
+  const selector = holder.getAttribute("data-lf-view-members");
+  return [...holder.children].filter(
+    (child) =>
+      !child.hasAttribute("data-lf-gen") && (!selector || child.matches(selector)),
+  );
+};
+
+const fallbackPaint = (
+  holder: Element,
+  member: Element | null,
+  leaving: Element | null,
+) => {
+  for (const each of fallbackMembers(holder)) {
+    if (each === member || each === leaving) {
+      if (each.hasAttribute("hidden")) each.removeAttribute("hidden");
+    } else if (each.getAttribute("hidden") !== "until-found") {
+      each.setAttribute("hidden", "until-found");
+    }
+  }
+};
+
+const fallbackShow = (
+  holder: Element,
+  member: Element | null,
+  leaving: Element | null,
+): (() => void) => {
+  const token = leaving !== null && leaving !== member ? Symbol("view-exit") : null;
+  if (token) fallbackExit.set(holder, token);
+  else fallbackExit.delete(holder);
+  fallbackShown.set(holder, member);
+  fallbackPaint(holder, member, leaving);
+  if (!token) return () => {};
+  return () => {
+    if (fallbackExit.get(holder) !== token) return;
+    fallbackExit.delete(holder);
+    fallbackPaint(holder, member, null);
+  };
+};
+
+/** Holder-scoped view control for a widget declaring `views` (`module-state.md`,
+ *  "State only this tab keeps"):
+ *
+ *  - `members` returns the current direct, registry-matched authored children without
+ *    mutating DOM.
+ *  - `opening(fallback?)` returns prepaint's choice (fragment or tab's saved view), else
+ *    `fallback` (the first member when omitted; pass `null` to leave none selected).
+ *  - `show(member, leaving?)` commits synchronously (recording reading place, updating
+ *    history for `data-lf-page-views`, and hiding inactive members with
+ *    `hidden="until-found"`). Pass `null` to show no member while keeping the saved one.
+ *    Pass `leaving` to keep an outgoing member visible for an exit transition; the
+ *    returned idempotent function finishes that exit only (a no-op if a reveal or
+ *    another switch superseded it).
+ *  - `reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
+ *    authoritative capture listener accepts an external reveal (Find, fragment, travel,
+ *    Back/Forward).
+ *
+ *  Portable off Leaf: uses an in-DOM fallback without initializing Leaf's prepaint
+ *  runtime when no Leaf application is mounted. */
+export function viewsOf(holder: Element): HolderViews {
+  return {
+    get members() {
+      const host = mounted()?.views;
+      return host ? host.members(holder) : fallbackMembers(holder);
+    },
+    opening(fallback?: Element | null) {
+      const host = mounted()?.views;
+      if (host) return host.opening(holder, fallback);
+      if (fallbackShown.has(holder)) return fallbackShown.get(holder) ?? null;
+      return fallback === undefined ? (fallbackMembers(holder)[0] ?? null) : fallback;
+    },
+    show(member: Element | null, leaving: Element | null = null) {
+      const host = mounted()?.views;
+      return host
+        ? host.show(holder, member, leaving)
+        : fallbackShow(holder, member, leaving);
+    },
+    get reveals() {
+      return listenEvents<Element>((send, signal) => {
+        const host = mounted()?.views;
+        if (host) return host.onReveal(holder, send);
+        holder.addEventListener(
+          "beforematch",
+          (event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) return;
+            const member = fallbackMembers(holder).find(
+              (each) => each === target || each.contains(target),
+            );
+            if (member) {
+              fallbackShow(holder, member, null);
+              send(member);
+            }
+          },
+          { signal },
+        );
+      });
+    },
+  };
+}
 
 let nextHoldReading = 0;
 

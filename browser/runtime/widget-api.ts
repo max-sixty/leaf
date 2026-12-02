@@ -98,10 +98,6 @@ export function PresentCopy({
 }) {
   return presentCopy({ value, success, error });
 }
-// The members a widget shows one at a time: Leaf remembers the one shown, names it in
-// the address where the widget's views are the page's, and keeps the user's place in
-// each view of the page's flow (records/views.js).
-export { keepView, openingView, viewMembers } from "./records/views.js";
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory, readReports } from "./host/reports.js";
 export { aimedAt } from "./dom/widget-elements.js";

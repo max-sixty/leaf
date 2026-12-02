@@ -78,6 +78,10 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   border: 0;
 }
 
+.lf-worktree-disclosure::details-content {
+  grid-column: 1 / -1;
+}
+
 .lf-worktree-disclosure[open] {
   padding-block-end: var(--lf-sp-4);
 }

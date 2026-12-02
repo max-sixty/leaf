@@ -18,17 +18,17 @@ budget_summary:
       threads_bytes: 507
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1511
-      handling_bytes: 351
+      total_bytes: 1499
+      handling_bytes: 339
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 11502
+  delivery_clauses_distinct_total_chars: 11493
   typical_event_clause_chars:
     comment_untitled: 2426
     reply_titled: 2443
     reaction_on_reply: 3046
-    action_page_obligation: 801
+    action_page_obligation: 789
     action_in_thread: 2494
     resolve: 476
     edit_rewrite: 2740
@@ -196,11 +196,11 @@ delivery_clauses_index:
       - {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
     opening: Every later version keeps the action without an edit.
   c20:
-    chars: 96
+    chars: 99
     applies_to: [handling.action]
     when:
-      - {"allOf": [{"required": ["action"], "properties": {"action": {"const": "add"}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
-    opening: Every later version keeps the added option where the
+      - {"allOf": [{"required": ["meaning"], "properties": {"meaning": {"required": ["creates"]}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: Every later version keeps the item the user added where
   c21:
     chars: 226
     applies_to: [handling.action]
@@ -208,11 +208,11 @@ delivery_clauses_index:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c22:
-    chars: 173
+    chars: 161
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
-    opening: If you need clarification, ask in a thread on the picked
+    opening: If you need clarification, ask in a thread on the
   c23:
     chars: 38
     applies_to: [handling.action]

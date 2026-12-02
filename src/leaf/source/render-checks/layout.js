@@ -59,8 +59,8 @@ export function geometryReading(open) {
 // Whether a box that broke out takes words off the column: a text block starts at its
 // holder's edge (base.css), so in a box reaching before the prose it starts there too. A
 // widget arranges its own contents, so neither a widget nor one in it that declares a
-// width of its own, as a diagram does, is words. A figure's caption stays on the column
-// (layouts.css).
+// width of its own, as a diagram does, is words. A figure's caption belongs to its
+// figure rather than prose flow.
 /** @param {Element} el */
 function takesItsWords(el) {
   const holder = el.parentElement;

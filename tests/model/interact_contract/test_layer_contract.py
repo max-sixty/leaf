@@ -724,8 +724,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "pick on the page": {"kind": "action", "meaning": on_page, **owes("markup")},
         "option the user added": {
             "kind": "action",
-            "action": "add",
-            "meaning": on_page,
+            "meaning": {**on_page, "creates": "lf-option"},
         },
         "pick on a page with a held to-do": {
             "kind": "action",

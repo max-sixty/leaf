@@ -287,6 +287,10 @@
       padding: 0;
       font-size: 100%;
     }
+    pre mark {
+      background: var(--lf-hi-tint);
+      color: inherit;
+    }
     blockquote {
       margin: 18px 0;
       padding: 2px var(--lf-quote-inset);
@@ -515,8 +519,7 @@
        edge (dom/geometry.js, `clipsMarks`), over its first letters (the user's call).
        Hung past the block's edges, the room would keep its words in line with the
        column's, but a holder that scrolls, as a workspace's body does, scrolled
-       across by it, and down it met the margins a flow trims and the height a pane
-       gives its only block. At no weight, so a list keeps its own inset and margins,
+       across by it, and down it met the margins a flow trims. At no weight, so a list keeps its own inset and margins,
        and an author's own frame round the block keeps its edge. */
     :where(:is(div, section, article, aside, ul, ol, dl)[data-lf-bound]) {
       box-sizing: border-box;
@@ -680,9 +683,6 @@
       cursor: pointer;
       font-weight: 600;
       font-size: var(--lf-t-5);
-    }
-    details pre {
-      margin: 10px 0 6px;
     }
     dl {
       margin: 10px 0;

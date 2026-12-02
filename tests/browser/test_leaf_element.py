@@ -16,7 +16,6 @@ def test_a_host_updates_and_reconnects_a_portable_element(browser):
 <script type="module">
 try {{
   const {{ shadowStage, whileConnected, threadSurface }} = await import("/runtime/portable-api.js");
-  const {{ once }} = await import("/runtime/lib/once.js");
   const {{ keepsText }} = await import("/runtime/lib/keeps.js");
   window.reading = document.querySelector("#reading");
   shadowStage(document.querySelector("#host"), [reading]);
@@ -30,7 +29,7 @@ try {{
       if (this.isConnected) this.#draw();
     }}
     connectedCallback() {{
-      if (once(this)) {{
+      if (!this._init) {{ this._init = true;
         this.setups = (this.setups ?? 0) + 1;
         this.#p = document.createElement("p");
         this.append(this.#p);

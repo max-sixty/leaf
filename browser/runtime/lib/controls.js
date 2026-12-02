@@ -31,7 +31,6 @@ import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
 import { RoveRadioGroup } from "./roving.js";
-import "./role-button-press.js";
 
 // Whether this document runs without Leaf's runtime, where a symbol's `title` is the only
 // reading of its name a pointer gets: on Leaf the preview reads its accessible name on
@@ -44,7 +43,7 @@ const titlesName = () => !document.documentElement.hasAttribute("data-lf-interac
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
 // focus behavior, and platform accessibility contract without Leaf recreating any of it:
 // ordinary buttons and links need no Leaf activation binding, nor does a
-// `selectableOffer` with a button's role (role-button-press.js); one with another role
+// `selectableOffer` with a button's role (`ROLE_BUTTON_OFFER`, below); one with another role
 // registers its widget-specific keys. An input supplies its type here so the type and
 // the pressability marker cannot disagree. Custom controls opt in (`pressable`) when
 // their host exposes the complete activation method that the go-to sequence can call,
@@ -337,7 +336,7 @@ const selectableOfferElement = (
 // the role: `selectableOffer(role, className, label, face)`, where `face` is the role whose
 // face a press wears, named last as every press names it, as in
 // `selectableOffer("button", className, label, "row")`. One with a button's role takes a
-// button's Enter and Space from role-button-press.js, with Leaf or without, and any
+// button's Enter and Space below (`ROLE_BUTTON_OFFER`), with Leaf or without, and any
 // other role's widget, such as a tab's, supplies its own keys. Keeping this constructor
 // separate makes selectable control text a visible design decision instead of the
 // behavior of every injected control.
@@ -353,6 +352,42 @@ export const selectableOffer = (
   if (label !== undefined) node.textContent = label;
   return node;
 };
+
+// A button's keys for a span Leaf offers as a button (`selectableOffer("button", ...)` or
+// a margin reading entry): Enter presses on keydown, Space on keyup (preventing scroll on
+// keydown), as a default action on `window` so element and Leaf scopes still win first.
+// A listener on the element would press first, and a widget that still binds the press
+// would press twice. One gap is accepted: a listener that stops the key's propagation
+// without preventing its default silences the press, where a native button would activate.
+export const ROLE_BUTTON_OFFER = '[role="button"][data-lf-offer="button"]:not(button)';
+
+const roleButtonOfferPressed = (ev               ) => {
+  const target = ev.composedPath()[0];
+  return target instanceof HTMLElement &&
+    target.matches(ROLE_BUTTON_OFFER) &&
+    target.getAttribute("aria-disabled") !== "true" &&
+    !(ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey)
+    ? target
+    : null;
+};
+let spaceOnRoleButton                     = null;
+addEventListener("keydown", (ev) => {
+  const offer = roleButtonOfferPressed(ev);
+  if (!offer || ev.defaultPrevented || ev.isComposing) return;
+  if (ev.key === "Enter") {
+    if (!ev.repeat) offer.click();
+  } else if (ev.key === " ") {
+    ev.preventDefault();
+    spaceOnRoleButton = offer;
+  }
+});
+addEventListener("keyup", (ev) => {
+  if (ev.key !== " ") return;
+  const offer = spaceOnRoleButton;
+  spaceOnRoleButton = null;
+  if (offer && offer === roleButtonOfferPressed(ev) && !ev.defaultPrevented)
+    offer.click();
+});
 
 // A press that wears one of Leaf's control faces is built by its role, never by naming
 // the face's classes: `offerAction(role, className, label, {action})`,

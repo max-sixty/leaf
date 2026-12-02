@@ -1017,11 +1017,10 @@ def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serv
     expect(page.locator("#dd output")).to_have_text("two")
 
 
-GRIPPED = """import { once } from '/runtime/lib/once.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
+GRIPPED = """import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-gripped', class extends HTMLElement {
  connectedCallback() {
-  if (once(this)) {
+  if (!this._init) { this._init = true;
    const root = this.attachShadow({mode: 'open'});
    const button = document.createElement('button');
    button.dataset.lfCarry = 'grip';

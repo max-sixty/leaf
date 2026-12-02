@@ -305,12 +305,11 @@ customElements.define("lf-tally", class extends HTMLElement {
 
 
 LEAF_OWNER = """\
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 customElements.define("lf-owner", class extends HTMLElement {
   #state;
   connectedCallback() {
-    if (once(this)) {
+    if (!this._init) { this._init = true;
       this.addEventListener(CONNECT, (event) => {
         if (event.composedPath()[0] !== this && this.#state) this.#draw();
       });

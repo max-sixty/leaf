@@ -3,7 +3,6 @@ import { effect, signal } from "/vendor/signals-core.js";
 import { readWork, threadSurface, whileConnected } from "/runtime/widget-api.js";
 import { offer, offerAction } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
 customElements.define(
@@ -20,7 +19,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         keeps(this, "role", "group");
         this.ariaLabelledByElements = [this.querySelector(":scope > strong")].filter(
           Boolean,

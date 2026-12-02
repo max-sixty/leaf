@@ -295,10 +295,9 @@ def _button_pairs(serve):
         layer_widgets={
             "lf-button-pairs.js": """
 import {offerAction} from '/runtime/lib/controls.js';
-import {once} from '/runtime/lib/once.js';
 customElements.define('lf-button-pairs', class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     for (const [id, role, icon] of [
       ['quiet-back', 'symbol', 'previous'],
       ['quiet-next', 'symbol', 'next'],

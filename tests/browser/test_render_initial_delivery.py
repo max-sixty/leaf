@@ -174,14 +174,13 @@ def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, 
 
 
 PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
-import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-progressive-proof', class extends HTMLElement {
  static lfPatch = 'members';
  static observedAttributes = ['label'];
  #button = null;
  connectedCallback() {
-  if (once(this)) {
+  if (!this._init) { this._init = true;
    const root = this.attachShadow({mode: 'open'});
    const button = document.createElement('button');
    button.className = 'proof-control';

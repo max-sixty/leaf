@@ -2532,13 +2532,12 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { once } from "/runtime/lib/once.js";\n'
             'import { CONNECT } from "/runtime/lib/widget-events.js";\n\n'
             "customElements.define(\n"
             f'  "{tag}",\n'
             "  class extends HTMLElement {\n"
             "    connectedCallback() {\n"
-            "      if (once(this)) this.setup();\n"
+            "      if (!this._init) { this._init = true; this.setup(); }\n"
             "      this.dispatchEvent(\n"
             "        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),\n"
             "      );\n"

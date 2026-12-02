@@ -195,7 +195,7 @@ export function createBoxMotionController({
   let stood                = null;
   // Pending CSS height transition kind: set when a gesture initiates a panel size change
   // (fold, More room, view switch, list refit, or send) and played once the DOM commits.
-  let pendingHeight                                    = null;
+  let pendingHeight                                               = null;
   let sending = false;
   let sendGen = 0;
 
@@ -224,14 +224,16 @@ export function createBoxMotionController({
     return new DOMRect(rect.left, rect.bottom - h, rect.width, h);
   };
 
-  function playHeight(kind                            ) {
+  function playHeight(kind                                       ) {
     const played = heightMotion.play(
       kind === "fold"
         ? {
             durationToken: "--lf-motion-panel-fold",
             easingToken: "--lf-motion-panel-fold-ease",
           }
-        : undefined,
+        : kind === "expand"
+          ? { alignTop: true }
+          : undefined,
     );
     announceReach();
     return played;
@@ -287,7 +289,7 @@ export function createBoxMotionController({
     });
   }
 
-  function captureHeight(kind                    = "resize") {
+  function captureHeight(kind                               = "resize") {
     heightMotion.capture();
     if (pendingHeight !== "send") pendingHeight = kind;
   }

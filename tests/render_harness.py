@@ -1815,6 +1815,7 @@ def watch_sources(shifts: bool) -> str:
           };
           window.__lfWidgetApi = () => entry('runtime/widget-api.js');
           window.__lfWidgetServices = () => entry('runtime/widget-services.js');
+          window.__lfThreadsApi = () => entry('runtime/threads.js');
           window.__lfCheckApi = () => entry('runtime/check-api.js');
           window.__lfOverlayApi = () => entry('runtime/annotations/annotation-overlay/check-api.js');
           window.__lfClientApi = () => entry('runtime/transport/layer-client.js');
@@ -2273,9 +2274,10 @@ def issue(page, service, args=None):
     return page.evaluate(
         """async ([service, args]) => {
           const services = await window.__lfWidgetServices();
+          const command = services[service] ?? (await window.__lfThreadsApi())[service];
           const {leafServices} = await window.__lfCheckApi();
           const {Effect} = await window.__lfVendorImport('effect-ui.js');
-          const result = await Effect.runPromise(services[service].make(args).effect.pipe(
+          const result = await Effect.runPromise(command.make(args).effect.pipe(
             leafServices(document.body)));
           return typeof result === 'string' ? result : null;
         }""",

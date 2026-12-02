@@ -11,31 +11,32 @@ in [packages.md, "A widget"](packages.md#a-widget), its module and component mod
 
 Each capability a package leans on Leaf for has one form:
 
-| A package leans on Leaf for                    | The form it takes                       | Described in                               |
-| ---------------------------------------------- | --------------------------------------- | ------------------------------------------ |
-| What Leaf must know before any module runs     | A key of the tag's declaration          | `packages.md`, "A widget"                  |
-| What changes while the page runs               | A prop, a Command or a declaration      | `module-widgets.md`                        |
-| What a widget and a page's author both need    | An element Leaf defines on every page   | `module-state.md`, "Time readings"         |
-| What only Leaf can do or know                  | A function or a Command service         | "Functions"; `widget-services.js`          |
-| A theme's choice                               | A custom property the sheet reads       | `package-themes.md`, "Theme tokens"        |
-| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets | `packages.md`, "Styles and composition"    |
-| What the widget's box tells Leaf               | A custom property the sheet sets        | `package-themes.md`, "A theme change"      |
-| Leaf's look for a part the widget draws        | A control built by its role, or a class | `module-controls.md`                       |
-| A part of an element Leaf builds in the widget | A class on that part                    | `module-input.md`, "Text entry and drafts" |
+| A package leans on Leaf for                    | The form it takes                                      | Described in                               |
+| ---------------------------------------------- | ------------------------------------------------------ | ------------------------------------------ |
+| What Leaf must know before any module runs     | A key of the tag's declaration                         | `packages.md`, "A widget"                  |
+| What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | `module-widgets.md`                        |
+| What a widget and a page's author both need    | An element Leaf defines on every page                  | `module-state.md`, "Time readings"         |
+| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | "Functions"; `widget-services.js`          |
+| A theme's choice                               | A custom property the sheet reads                      | `package-themes.md`, "Theme tokens"        |
+| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | `packages.md`, "Styles and composition"    |
+| What the widget's box tells Leaf               | A custom property the sheet sets                       | `package-themes.md`, "A theme change"      |
+| Leaf's look for a part the widget draws        | A control built by its role, or a class                | `module-controls.md`                       |
+| A part of an element Leaf builds in the widget | A class on that part                                   | `module-input.md`, "Text entry and drafts" |
 
 Standard HTML, CSS, and browser APIs belong to the platform, not Leaf's interface, and
 nor does `/runtime/lib/` ("Shared web code"). Scroll and sticky-header custom properties
 are in `module-scroll-and-motion.md`, and resolved-thread parts in
 `module-annotations.md`.
 
-For capabilities outside props, Commands, and declarations (reading page words or
-obligations, holding scroll or focus, keeping a draft), import from
+For capabilities outside props, Commands, shared `UiAtom`s, and declarations (reading
+page words or obligations, holding scroll or focus, keeping a draft), import from
 `/runtime/widget-api.js` ("Functions"): read through them in `options.inputs`, and call
 them from a Command when no Leaf Command service covers the act (`module-widgets.md`).
 Of Leaf's other runtime modules, import only those listed in `$public-modules` in
 `browser/runtime/kernel-registry.json`: `effect-widget.js`, `widget-services.js`,
-`portable-api.js` ("A widget that also runs off Leaf"), and `/runtime/lib/` ("Shared web
-code"). Each module's header gives its contract.
+`threads.js` (`module-annotations.md`, "Threads module"), `portable-api.js` ("A widget
+that also runs off Leaf"), and `/runtime/lib/` ("Shared web code"). Each module's header
+gives its contract.
 
 Don't reach into Leaf's chrome DOM to read or style its elements, and don't copy a
 runtime helper. To check whether a node stands inside Leaf's chrome (such as a widget in
@@ -356,9 +357,9 @@ geometry or style another package's internals.
 ## A widget that also runs off Leaf
 
 A widget that also runs on a plain page without Leaf imports `/runtime/portable-api.js`
-(never `widget-api.js`, which can't load off Leaf), `effect-widget.js`, `widget-services.js`, and
-`/runtime/lib/`. See [`portable-api.js`](../../../browser/runtime/portable-api.js) for
-the portable exports. The host page serves `browser/runtime/` and `browser/vendor/`
+(never `widget-api.js`, which can't load off Leaf), `effect-widget.js`, `widget-services.js`,
+`threads.js`, and `/runtime/lib/`. See [`portable-api.js`](../../../browser/runtime/portable-api.js)
+and [`threads.js`](../../../browser/runtime/threads.js) for the portable exports. The host page serves `browser/runtime/` and `browser/vendor/`
 (from `leaf --root`) at `/runtime/` and `/vendor/` (or maps them with an import map),
 loads the widget module, gives it a box, and links `portable.css` beside `/widgets/`
 (`packages.md`, "Styles and composition").

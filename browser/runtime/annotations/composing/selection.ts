@@ -23,6 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
+import { signal } from "/vendor/signals-core.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -39,7 +40,6 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
-  watchDrafts,
 } from "../../records/drafts.js";
 import {
   registerDraftHost,
@@ -238,6 +238,10 @@ function wordsOf(element: Element) {
   return words?.quote?.trim() ? words : null;
 }
 export let composerOpen = false;
+// Reactive mirror of `composerOpen`, read by `compositionSurface.active` so widgets reading
+// `readThreads().composing` react only when an actual editor opens or closes (not for a
+// target-only or reaction bar).
+export const composerOpenSignal = signal(false);
 
 export function createSelectionComposer({
   setReact,
@@ -334,9 +338,6 @@ export function createSelectionComposer({
     if (!text && !drawing) clearDraft(ctx);
     else saveDraft(ctx, text, { ...payload, drawing });
   }
-  // News of any passage's draft, whose ink the page shows whether or not its box is up.
-  const watchHeldDrawings = (callback: () => void) =>
-    watchDrafts(COMPOSER_KEY, callback);
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
   function pendingComposer() {
@@ -494,6 +495,7 @@ export function createSelectionComposer({
     // which is the whole of what the user needs from this moment.
     if (composerOpen && !open && composerHolds()) noticeDraftKept();
     composerOpen = open;
+    composerOpenSignal.value = open;
     // The wrapper contributes no card or box. Its field is the extended Comment
     // control inside the response bar; the other composer controls stay hidden there.
     composer.toggleAttribute("data-lf-open", open);
@@ -654,12 +656,19 @@ export function createSelectionComposer({
         const outside =
           syncComposer.value() !== record.text ||
           JSON.stringify(record.drawing ?? null) !== JSON.stringify(pendingDrawing);
+        // What the page's threads draw of the composer (`ThreadDraft`,
+        // records/thread/anchor-placement.js): where it stands, what it is about and its
+        // drawing, which another tab's words alone leave as they were. Settling closes
+        // the box above, which presents them itself.
+        const drawn = () =>
+          JSON.stringify([pendingAnchor, pendingAbout, pendingDrawing]);
+        const was = drawn();
         const retargeted = adoptComposerDraft(record);
         if (retargeted && composerOpen) showFab(pendingAnchor);
         // Another tab's change is the draft this box takes up, not a step it can take back.
         if (outside) syncComposer.arrive();
         syncSuggestMode();
-        refreshThread();
+        if (drawn() !== was) refreshThread();
       },
       { input: fabInput, box: () => syncComposer.composition().frame },
     );
@@ -991,7 +1000,6 @@ export function createSelectionComposer({
     pendingComposer,
     draftDrawing,
     heldDrawings,
-    watchHeldDrawings,
     setDraftDrawing,
     composerHolds,
     responseOptionsAreOpen,

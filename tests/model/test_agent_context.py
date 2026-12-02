@@ -55,7 +55,7 @@ def _plan(
     *,
     activity: dict | None = None,
     owed: list[dict] | None = None,
-    stalled_todos: list[dict] | None = None,
+    due_todos: list[dict] | None = None,
     pending: list[dict] | None = None,
     watched: bool = False,
     listening: bool = False,
@@ -74,7 +74,7 @@ def _plan(
         pending=pending or [],
         batch=None,
         owed=owed or [],
-        stalled_todos=stalled_todos or [],
+        due_todos=due_todos or [],
         acknowledged=[],
         watched=watched,
         preview=False,
@@ -522,17 +522,17 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         ],
         watched=True,
     )
-    stalled_plan = _plan(
+    due_plan = _plan(
         page,
         claude,
-        stalled_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
+        due_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
     remedies = {
         "attention_opening": hook_transport.ATTENTION_OPENING,
         "answer_instruction": schema_model.ANSWER_INSTRUCTION,
         "owed_update": hook_transport.remedies([owed_plan])[0][0],
-        "stalled_todo": hook_transport.remedies([stalled_plan])[0][0],
+        "due_todo": hook_transport.remedies([due_plan])[0][0],
         "unpicked_claude": hook_transport.remedies(
             [_plan(page, claude, pending=[{"id": "c1"}])]
         )[0][0],
@@ -567,7 +567,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     )
     claude.nudge(page, lambda: "The user wrote “Add the camera first.”")
 
-    for kind in ("input", "owed", "stalled"):
+    for kind in ("input", "owed", "due"):
         monkeypatch.setattr(
             antigravity_model,
             "antigravity_send_message",
@@ -590,9 +590,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         ),
         "wake_input_bare": session_model.wake_line(page, "input", ""),
         "wake_owed": session_model.wake_line(page, "owed", ""),
-        "wake_stalled_todo": session_model.wake_line(
-            page, "owed", "", stalled_todo_only=True
-        ),
+        "wake_due_todo": session_model.wake_line(page, "owed", "", due_todo_only=True),
         "wake_told": session_model.wake_line(page, "told", ""),
         **captured_nudges,
     }

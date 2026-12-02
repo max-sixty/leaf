@@ -46,7 +46,12 @@ import { agentName, documentChanged } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextReading } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
-import { type Opening, type PanelRoute, threadByKey } from "./panel-routes.js";
+import {
+  type Opening,
+  type PanelRoute,
+  type QueueTab,
+  threadByKey,
+} from "./panel-routes.js";
 import type { PanelControlsProps } from "./panel-view.js";
 import { queueTitle } from "./queue-title.js";
 import type {
@@ -74,7 +79,6 @@ type PanelQueueItem =
   | ReturnType<typeof readQueues>["on_user"][number]
   | ReturnType<typeof readQueues>["done"][number];
 type PanelQueueList = "you" | "agent" | "done";
-type QueueTab = "you" | "agent";
 
 const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" } as const);
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"] as const);
@@ -108,10 +112,10 @@ const ageProps = (ts: string, { long = false } = {}): AgeProps => ({
 const planFace = (step: ServedPlanStep) =>
   step.state === "done" ? (step.outcome ?? "done") : step.state;
 
-// A blocked step says why, and a waiting one what it waits on, in the word its item
-// says on every other surface.
+// A blocked, held, or deferred step says so in the word its item says on every other
+// surface.
 const planWord = (step: ServedPlanStep) =>
-  step.state === "blocked" || step.waiting_on
+  step.state === "blocked" || step.waiting_on || step.lane === "later"
     ? todoWord(step).text
     : PLAN_STATES[step.state === "done" ? (step.outcome ?? "done") : step.state];
 
@@ -223,7 +227,9 @@ export interface QueueControllerOptions {
   withdraw: Withdraw;
   arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
-  unfolded: ReadonlySet<string>;
+  getQueueTab: () => QueueTab;
+  selectQueueTab: (tab: QueueTab) => boolean;
+  getUnfolded: () => ReadonlySet<string>;
   toggleFoldGroup: (key: string) => void;
   getTop: () => PanelRoute | undefined;
   getOpening: () => Opening;
@@ -249,7 +255,9 @@ export function createQueueController({
   withdraw,
   arrivesAt,
   onMe,
-  unfolded,
+  getQueueTab,
+  selectQueueTab,
+  getUnfolded,
   toggleFoldGroup,
   getTop,
   getOpening,
@@ -291,7 +299,6 @@ export function createQueueController({
   // carries, stay out of it: a view opened over On Me seats again what still waits on
   // the user (`seatOnMe`), so going back to On keeps those in their seats, one answered
   // in that view included.
-  let queueTab: QueueTab = "you";
   let seated: PanelQueueItem[] | null = null;
   const carrying = new Map<string, readonly string[]>();
   const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
@@ -311,8 +318,7 @@ export function createQueueController({
 
   // Turning to another list seats its items afresh, in a view that fits it.
   const chooseQueueTab = (tab: QueueTab): boolean => {
-    if (tab === queueTab) return false;
-    queueTab = tab;
+    if (!selectQueueTab(tab)) return false;
     seated = null;
     const opening = getOpening();
     opening.openItem = null;
@@ -358,7 +364,7 @@ export function createQueueController({
     return {
       you: reading.on_user,
       agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === QUEUE_TABS[queueTab]),
+      done: reading.done.filter((item) => item.owner === QUEUE_TABS[getQueueTab()]),
     };
   };
 
@@ -651,7 +657,7 @@ export function createQueueController({
     const stop = queueStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.place(item);
-    const walked = leads && queueTab === "you" && walkedStop() === stop.key;
+    const walked = leads && getQueueTab() === "you" && walkedStop() === stop.key;
     const seatHeight = opening.seatHeights.get(key) ?? null;
     let end: QueueItemProps["end"] = { kind: "none" };
     let previewAt: string | null = null;
@@ -787,7 +793,7 @@ export function createQueueController({
     );
     const waitsOnUser = (item: PanelQueueItem) =>
       lists.you.some((current) => current === item);
-    const doneOpen = unfolded.has("done:you");
+    const doneOpen = getUnfolded().has("done:you");
     forgetOpened(doneOpen ? finished : []);
     const groups: QueueGroupProps[] = onMe
       .groups(items, grouping, held)
@@ -827,28 +833,56 @@ export function createQueueController({
   }
 
   // On <agent>: the work as the user chose to see it, a list or a summary. The list's
-  // groups are states, not places: what the agent has in hand, what is up next, what
-  // waits on something the agent named (`waiting_on`), and what it finished, folded
-  // under Done. While the agent has a plan, its goals head the list, which then holds
-  // only the items no step names.
-  const waits = (item: ReturnType<typeof queueLists>["agent"][number]) =>
-    "waiting_on" in item.obligation && Boolean(item.obligation.waiting_on);
+  // groups are states, not places: what is running (`inHand`), what stalled
+  // (`state === "blocked"` outside `inHand`), what is up next (active to-dos and
+  // queued/delivered updates), what is deferred (`lane === "later"`), what is on hold
+  // (`lane === "on_hold"`), and what it finished, folded under Done. While the agent
+  // has a plan, its goals head the list, which then holds only the items no step names.
+  type AgentItem = ReturnType<typeof queueLists>["agent"][number];
+  const todoLane = (item: AgentItem) =>
+    item.obligation.source.kind === "todo" ? item.obligation.lane : null;
+  const isLater = (item: AgentItem) => todoLane(item) === "later";
+  const isOnHold = (item: AgentItem) => todoLane(item) === "on_hold";
 
   function workProps(lists: ReturnType<typeof queueLists>): QueueViewProps {
-    const held = (items: ReturnType<typeof queueLists>["agent"]) =>
+    const running = (items: ReturnType<typeof queueLists>["agent"]) =>
       items.filter((item) => inHand(item.obligation));
-    const queued = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter((item) => !inHand(item.obligation) && !waits(item));
-    const waiting = (items: ReturnType<typeof queueLists>["agent"]) =>
-      items.filter((item) => !inHand(item.obligation) && waits(item));
+    const stalled = (items: ReturnType<typeof queueLists>["agent"]) =>
+      items.filter(
+        (item) => !inHand(item.obligation) && item.obligation.state === "blocked",
+      );
+    const upNext = (items: ReturnType<typeof queueLists>["agent"]) =>
+      items.filter(
+        (item) =>
+          !inHand(item.obligation) &&
+          item.obligation.state !== "blocked" &&
+          !isLater(item) &&
+          !isOnHold(item),
+      );
+    const later = (items: ReturnType<typeof queueLists>["agent"]) =>
+      items.filter(
+        (item) =>
+          !inHand(item.obligation) &&
+          item.obligation.state !== "blocked" &&
+          isLater(item),
+      );
+    const onHold = (items: ReturnType<typeof queueLists>["agent"]) =>
+      items.filter(
+        (item) =>
+          !inHand(item.obligation) &&
+          item.obligation.state !== "blocked" &&
+          isOnHold(item),
+      );
     if (layoutOf() === "summary") {
       forgetOpened([]);
       return {
         kind: "summary",
         summary: workSummaryProps(
-          held(lists.agent),
-          queued(lists.agent),
-          waiting(lists.agent),
+          running(lists.agent),
+          stalled(lists.agent),
+          upNext(lists.agent),
+          later(lists.agent),
+          onHold(lists.agent),
           lists.done,
         ),
       };
@@ -857,12 +891,14 @@ export function createQueueController({
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));
     const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = unfolded.has("done:agent");
+    const doneOpen = getUnfolded().has("done:agent");
     forgetOpened([...agent, ...(doneOpen ? done : [])]);
     const groups: QueueGroupProps[] = [
-      { key: "in-hand", title: "In hand", items: held(agent), folds: false },
-      { key: "queued", title: "Up next", items: queued(agent), folds: false },
-      { key: "waiting", title: "Waiting", items: waiting(agent), folds: false },
+      { key: "running", title: "Running", items: running(agent), folds: false },
+      { key: "stalled", title: "Stalled", items: stalled(agent), folds: false },
+      { key: "up-next", title: "Up next", items: upNext(agent), folds: false },
+      { key: "later", title: "Later", items: later(agent), folds: false },
+      { key: "on-hold", title: "On hold", items: onHold(agent), folds: false },
       { key: "done:agent", title: "Done", items: done, folds: true },
     ]
       .filter((group) => group.items.length)
@@ -889,25 +925,29 @@ export function createQueueController({
     };
   }
 
-  // The work said in a few sentences: how much the agent has in hand and for how long,
-  // what is queued or waiting, what its newest step says, how far the plan has come,
-  // and what it finished last. Leaf says them, around the agent's own line and an
-  // item's name.
+  // The work said in a few sentences: how much the agent has running and for how long,
+  // what is stalled, up next, later, or on hold, what its newest step says, how far the
+  // plan has come, and what it finished last. Leaf says them, around the agent's own
+  // line and an item's name.
   function workSummaryProps(
-    inHandItems: ReturnType<typeof queueLists>["agent"],
-    queued: ReturnType<typeof queueLists>["agent"],
-    waiting: ReturnType<typeof queueLists>["agent"],
+    runningItems: ReturnType<typeof queueLists>["agent"],
+    stalled: ReturnType<typeof queueLists>["agent"],
+    upNext: ReturnType<typeof queueLists>["agent"],
+    later: ReturnType<typeof queueLists>["agent"],
+    onHold: ReturnType<typeof queueLists>["agent"],
     done: ReturnType<typeof queueLists>["done"],
   ): WorkSummaryProps {
-    const work = inHandItems.map(workOn);
+    const work = runningItems.map(workOn);
     const since = work
       .map((each) => each.since)
       .filter((value): value is string => Boolean(value))
       .toSorted()[0];
     const longest = since && shortAgo(since) !== "now" ? ageProps(since) : null;
     const owed = [
-      queued.length ? `${queued.length} up next` : "",
-      waiting.length ? `${waiting.length} waiting` : "",
+      stalled.length ? `${stalled.length} stalled` : "",
+      upNext.length ? `${upNext.length} up next` : "",
+      later.length ? `${later.length} later` : "",
+      onHold.length ? `${onHold.length} on hold` : "",
     ]
       .filter(Boolean)
       .join(", ");
@@ -918,7 +958,7 @@ export function createQueueController({
     const [last] = done;
     const lastEnded = last ? itemEnding(last).ended : null;
     return {
-      inHandCount: inHandItems.length,
+      inHandCount: runningItems.length,
       longest,
       owed,
       now,
@@ -934,11 +974,11 @@ export function createQueueController({
 
   function queueProps(): QueueViewProps {
     const lists = queueLists();
-    return queueTab === "agent" ? workProps(lists) : onMeProps(lists);
+    return getQueueTab() === "agent" ? workProps(lists) : onMeProps(lists);
   }
 
   function queueControlsAux(): PanelControlsProps["aux"] {
-    if (queueTab === "you") {
+    if (getQueueTab() === "you") {
       const grouping = onMe.grouping();
       return {
         kind: "chooser",
@@ -965,7 +1005,7 @@ export function createQueueController({
   }
 
   function selectArrangement(value: string) {
-    if (queueTab === "you") {
+    if (getQueueTab() === "you") {
       const option = ON_ME_GROUPINGS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
@@ -1019,7 +1059,7 @@ export function createQueueController({
     if (after?.view !== "queue") seated = null;
     // On Me, put away under a view opened over it, seats again what still waits on the
     // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
-    if (before?.view === "queue" && trail.at(-2) === before && queueTab === "you")
+    if (before?.view === "queue" && trail.at(-2) === before && getQueueTab() === "you")
       seatOnMe(queueLists());
   }
 
@@ -1064,7 +1104,6 @@ export function createQueueController({
   }
 
   return {
-    getQueueTab: () => queueTab,
     chooseQueueTab,
     openOnList,
     queueLists,

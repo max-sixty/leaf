@@ -724,8 +724,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "pick on the page": {"kind": "action", "meaning": on_page, **owes("markup")},
         "option the user added": {
             "kind": "action",
-            "action": "add",
-            "meaning": on_page,
+            "meaning": {**on_page, "creates": "lf-option"},
         },
         "pick on a page with a held to-do": {
             "kind": "action",
@@ -1182,7 +1181,7 @@ def test_the_key_docs_hold_to_the_keys_their_schema_admits(fact, admitted):
     assert all(isinstance(text, str) and text for text in members.values())
 
 
-@pytest.mark.parametrize("fact", ["$passages", "$names", "$marks"])
+@pytest.mark.parametrize("fact", ["$passages", "$names", "$marks", "$native-members"])
 def test_the_kernel_facts_are_not_a_layer_extension(page_dir, tmp_path, fact):
     """Python reads the running Leaf's kernel facts and the browser a copy generated
     from them, so a layer's change to one, even taking a member out, would reach

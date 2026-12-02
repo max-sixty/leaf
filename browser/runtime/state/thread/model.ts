@@ -236,7 +236,7 @@ export const seatOf = (message: {
 // server read until the log answers the gesture. A thread the user opened with words has
 // no log beyond the gesture: it waits on the agent for its send, whose record the
 // publisher makes under the pending id its local workflow shares
-// (`host/application.js`, `localUpdates`), and asks nothing yet.
+// (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
 const sending = (turn: { id: string }): Attention => `update:${turn.id}`;
 
 // A message as the log's answer will draw it once the rewrite the user is taking back

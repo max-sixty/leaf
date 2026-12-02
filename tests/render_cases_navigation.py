@@ -177,10 +177,44 @@ def painted(page, name):
         page.evaluate(
             """(name) => {
         const h = CSS.highlights.get(name);
-        return h ? [...h].map(r => r.toString()).join('') : '';
+        if (!h) return '';
+        return [...h].map(r => {
+            if (r instanceof Range) return r.toString();
+            const live = document.createRange();
+            live.setStart(r.startContainer, r.startOffset);
+            live.setEnd(r.endContainer, r.endOffset);
+            return live.toString();
+        }).join('');
     }""",
             name,
         ).split()
+    )
+
+
+def wait_for_search_mark(page, matches=None):
+    """Wait until an open page search paints its active match highlight, and optionally
+    at least `matches` total ranges in `lf-search-match`."""
+    page.wait_for_function(
+        """(min) => (CSS.highlights.get('lf-search-active')?.size ?? 0) > 0
+          && (min === null || (CSS.highlights.get('lf-search-match')?.size ?? 0) >= min)""",
+        arg=matches,
+    )
+
+
+def search_match_box(page, name="lf-search-active", index=0):
+    """Client bounding box of a painted search highlight StaticRange."""
+    return page.evaluate(
+        """([name, index]) => {
+        const h = CSS.highlights.get(name);
+        const r = h ? [...h][index] : null;
+        if (!r) return null;
+        const live = document.createRange();
+        live.setStart(r.startContainer, r.startOffset);
+        live.setEnd(r.endContainer, r.endOffset);
+        const { x, y, width, height, left, top, right, bottom } = live.getBoundingClientRect();
+        return { x, y, width, height, left, top, right, bottom };
+    }""",
+        [name, index],
     )
 
 

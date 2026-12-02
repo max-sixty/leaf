@@ -601,9 +601,10 @@ export function mountMarginLayer(root             , projection             ) {
 // taken out bring a pass, and a changed attribute or text brings one only where the face
 // no longer measures the size the last pass seated it at (`seatedFaces`). Either is a
 // change to that row alone, which drops its record (`seatings`). A face can be redrawn
-// and laid out in one task, as an immediate contribution update flushes the layout
-// (host/application.js), before these records are delivered, so a pass first hears the ones
-// still waiting (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
+// and laid out in one task, as a contribution's hand-off lays out a row its draw just
+// made before it places focus there (margin-projection.js, `placeContribution`), before
+// these records are delivered, so a pass first hears the ones still waiting
+// (`takeFaceRecords`). The pass's own writes to its rows are taken back at its
 // end, so they bring no pass of their own.
 const seatedFaces = new WeakMap                                            ();
 const restyled = new Set             ();
@@ -663,10 +664,20 @@ function takeFaceRecords() {
 // What changed in the page, on the document or a shadow tree holding a target. A change on
 // Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
 // attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
-// box's style is heard as any other restyle.
-//
+// box's style is heard as any other restyle. The head is watched as the body's sibling,
+// so a stylesheet put in or taken out there is heard, but not the tab's count title,
+// which the runtime puts in and takes out as On Me fills and empties (base/tab-title.js).
+// Like a change on Leaf's surfaces, it is Leaf's own: a page's CSS that matches it
+// could move a target unheard.
 function heardPage(records                  ) {
-  const page = records.filter((record) => !onSurface(record.target));
+  const countTitle = ({ type, addedNodes, removedNodes }                ) =>
+    type === "childList" &&
+    [...addedNodes, ...removedNodes].every(
+      (node) => node instanceof Element && node.matches("title[data-lf-runtime]"),
+    );
+  const page = records.filter(
+    (record) => !onSurface(record.target) && !countTitle(record),
+  );
   if (
     page.some(
       (record) =>

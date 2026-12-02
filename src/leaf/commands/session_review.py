@@ -305,9 +305,7 @@ def _read_page(
     unanswered = [
         sample
         for sample in samples
-        if sample["superseded_by_edit"] is None
-        and "answered" not in sample["milestones"]
-        and "failure" not in sample["milestones"]
+        if sample["owed"] and sample["superseded_by_edit"] is None
     ]
     counts["unanswered_inputs"] = len(unanswered)
     opened_s = [

@@ -71,18 +71,17 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // code's face round it and round a display formula's `<pre>` (readings/formulas.js).
   formula: "data-lf-formula",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (annotations/anchor-paint.js, `holdWords`; marks.css).
+  // name (lib/keeps.js, `holdWords`; marks.css).
   markedWords: "data-lf-marked-words",
+  // An element holding words a page search highlight paints, which the search highlight
+  // rules name (lib/keeps.js, `holdWords`; marks.css).
+  searchWords: "data-lf-search-words",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   class: "class",
   viewMembers: "data-lf-view-members",
   ...RUNTIME_PAINT_ATTRIBUTE,
-  // Delivery's, not a runtime writer's: the size of the page media an element names
-  // (revision_delivery.py, `mark_declared`).
-  mediaWidth: "data-lf-media-width",
-  mediaHeight: "data-lf-media-height",
   // A module's, not a runtime writer's: the quiet word it declares on a part, which the
   // runtime writes there (records/declared-words.js, `watchQuietWords`). Paint even on an
   // authored element, a suggestion's slot, since the word follows the slot's state.

@@ -1,0 +1,1139 @@
+/* Compiled from application.ts by build/typescript.mjs; edit that file. */ /* Private top-layer composition root for browser state, optimistic work, presentation,
+   and collaborating runtime owners.
+
+   Importing this module is inert. leaf.js supplies the initial document snapshot and
+   optional dynamically imported annotation overlay once, mounts the application before
+   widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
+   and the public widget facade reach the mounted application through host/mounted.js. */
+import { effect, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+import { annotationMode, offlineInteractive } from "./state/context.js";
+import {
+  applicationState,
+  setPresentationFailureReporter,
+  whenApplicationRegionsPresented,
+  whenWidgetsPresented,
+  presentDocument,
+  applicationPresenter,
+  readPart,
+} from "./state/semantic-state.js";
+import { announce } from "./transport/notifications.js";
+import { hasObligationSource } from "./state/obligations/source.js";
+import { answeredInWords } from "./records/obligations/model.js";
+import { readObligations } from "./records/obligations/place.js";
+import { createObligationView } from "./records/obligations/view.js";
+import { watchPendingTraffic } from "./transport/traffic.js";
+import { createCommandDispatch } from "./records/pending/dispatch.js";
+import { widgetAnswered } from "./host/widget-state.js";
+import { setMounted } from "./host/mounted.js";
+import { readFile, saveFile } from "./host/file-api.js";
+import { fetchConnection } from "./host/http-api.js";
+import { generate } from "./host/llm-api.js";
+import { createDelivery, deliverBookkeeping } from "./host/delivery.js";
+import { createStateApplication } from "./host/state-application.js";
+import { createStateFeed } from "./host/state-feed.js";
+import { createSinceSeen } from "./host/since-seen.js";
+import { draft } from "./records/draft-delivery.js";
+import { createWritingResume } from "./records/draft-resume.js";
+import { createProjectionPresentation } from "./records/projection/presentation.js";
+import { createUndo } from "./records/undo.js";
+import { createDataProjection } from "./records/projection/data.js";
+import { createThreadPresentation } from "./records/thread/presentation.js";
+import { createThreadDestinations } from "./records/thread/destination.js";
+import { createThreadActions } from "./records/thread/actions.js";
+import { createReadTracking } from "./records/thread/read.js";
+import { renderMarginThread } from "./records/thread/inline.js";
+import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
+import {
+  composeThread as openThreadComposer,
+  datumAnchorFor,
+  placePageThreads as registerPageConsumer,
+  registerThreadSeat as registerSeat,
+  releaseThreadSeats,
+  watchThreadSurfaces as watchSurfaces,
+} from "./records/thread/surfaces.js";
+import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
+import { threadList } from "./records/thread/state.js";
+import {
+  pendingPlacement,
+  placedThread,
+  readThreads as readPlacementThreads,
+  threadsInSection,
+} from "./records/thread/placement.js";
+import { currentLocationThreadId } from "./records/thread/focus.js";
+import { createQueueActions } from "./state/queue-api.js";
+import { isThreadEvent } from "./state/pending/model.js";
+import {
+  annotationSelection,
+  createAnnotationInventory,
+} from "./features/annotation-inventory.js";
+import { createInlineContributions } from "./features/inline-contributions.js";
+import {
+  presentingContributions,
+  registerContribution,
+  watchContributions,
+} from "./features/contributions.js";
+import { createMarginBars } from "./features/margin-bars.js";
+import { createAnchorTravel } from "./features/anchor-travel.js";
+import {
+  createVersionController,
+  openedChange,
+  selectedBase,
+
+} from "./features/version.js";
+import { createEngagement } from "./annotations/composing/engagement.js";
+import { publishInputHint, wireInput } from "./annotations/composing/input.js";
+import {
+  composerOpen,
+  composerOpenSignal,
+  fabBar,
+  pendingAbout,
+  pendingAnchor,
+  pendingDrawing,
+} from "./annotations/composing/selection.js";
+import { createResponseSurface } from "./annotations/composing/surface.js";
+import { createPassageSelection } from "./annotations/composing/capture.js";
+import { createDrawingController } from "./annotations/composing/drawing.js";
+import { createRegionCapture } from "./annotations/composing/region-capture.js";
+import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
+import { createAim } from "./annotations/composing/aim.js";
+import { createTargetPicker } from "./annotations/composing/target-picker.js";
+import { createCurrentTarget } from "./annotations/composing/current-target.js";
+import { createReactionController } from "./annotations/reactions.js";
+import { createAnchorControls } from "./annotations/anchor-controls.js";
+import { createAnchorPaint } from "./annotations/anchor-paint.js";
+import { createDesignMode } from "./annotations/design.js";
+import { ANNOTATIONS_TOGGLE } from "./annotations/annotation-layer.js";
+import { createPageGeometry } from "./panel/page-geometry.js";
+import { createFloatingPanel } from "./panel/floating-panel.js";
+import { createPageMapDialog } from "./panel/page-map-dialog.js";
+import { createQueueWalk } from "./panel/queue-walk.js";
+import { createChangeWalk } from "./panel/change-walk.js";
+import { createNavigation } from "./panel/navigation.js";
+import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
+import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
+import { paintStatusContext } from "./panel/page-keys/status-context.js";
+import { createCommandHints } from "./readings/key-badges/command-hints.js";
+import { aimTargets } from "./readings/anchor-resolution.js";
+import { chromeRoot } from "./base/chrome.js";
+import { focusDestination } from "./dom/focus.js";
+import { retainUserIntent,                 } from "./dom/user-intent.js";
+import { under } from "./lib/shadow-tree.js";
+import { paintCoreControls } from "./dom/keyboard/control-keys.js";
+import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
+import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
+import { reportCarried, reportPageError } from "./transport/layer-client.js";
+
+
+
+
+
+
+
+
+
+
+
+
+let application                                              = null;
+
+export function mountApplication(options                        ) {
+  if (application) throw new Error("Leaf application mounted twice");
+  const mounted = createApplication(options);
+  application = mounted;
+  return mounted;
+}
+
+function createApplication({
+  initialDocument,
+  annotationRenderer,
+}                        ) {
+  const overlaySelected = annotationMode === "overlay";
+  const commandDispatch = createCommandDispatch();
+  // A renderer's rejection reaches the coordinator after a paint may have reported it.
+  setPresentationFailureReporter(reportCarried);
+  documentRuntime.setDefectReporter((error, label) =>
+    reportCarried(error, label ?? "runtime fiber failed"),
+  );
+  const { ledger, post } = commandDispatch;
+  watchPendingTraffic(applicationState.select((root) => root.effective.sending));
+  const hasPending = () => ledger.snapshot().length > 0;
+
+  let threadPresenter                                             ;
+  let threadDestinations                                             ;
+  let stateApplication                                                       ;
+  let delivery                                   ;
+  let feed                                    ;
+  let overlay                                                                      ;
+  let engagement                                     ;
+  let pageMapDialog                                        ;
+  let items                                         ;
+  let queueWalk                                    ;
+  let floatingPanel                                        ;
+  let responseSurface                                          ;
+  let reactions                                             ;
+  let targets                                       ;
+  let drawing                                            ;
+  let regionCapture                                        ;
+  let aim                              ;
+  let pageGeometry                                       ;
+  let writingResume                                        ;
+
+  let queuedInvalidation = false;
+  const stateApplying = () => stateApplication?.isApplying() ?? false;
+
+  // The destinations are built after the overlay, whose thread preview they take, and
+  // the views built below before them hold this forwarder to open a thread.
+  const openPageThread
+
+                      = (...args) => threadDestinations.openPageThread(...args);
+
+  // Retire the entries the ledger's lifecycle says wait only for release, once every
+  // region that draws them has committed the reading that no longer does.
+  const releasePending = async () => {
+    const candidates = ledger.releasable();
+    if (!candidates.length) return false;
+    const attempts = new Set(candidates.map((entry) => entry.event.attempt));
+    const stillCurrent = () =>
+      ledger.releasable().some((entry) => attempts.has(entry.event.attempt));
+    await Promise.all([
+      whenWidgetsPresented([
+        ...new Set(
+          candidates.flatMap((entry) =>
+            entry.event.kind === "action" ? [entry.event.widget] : [],
+          ),
+        ),
+      ]),
+      whenApplicationRegionsPresented(
+        ["projection:chrome", "thread", "obligations"],
+        stillCurrent,
+      ),
+    ]);
+    // Waiting can cross a newer publication. Retire only the candidates selected
+    // before the wait and only if their semantic settlement still permits release.
+    const released = ledger
+      .releasable()
+      .filter((entry) => attempts.has(entry.event.attempt));
+    // Widget updates and the thread, projection, and obligation owners have now committed
+    // this surviving semantic reading; removing an accounted record is a semantic no-op,
+    // and a key whose liveness read the record hears it leave through its own reading.
+    if (!released.length) return false;
+    ledger.release(released);
+    return true;
+  };
+
+  const releasePendingSafely = (context        ) => {
+    void releasePending().catch((error) => reportCarried(error, context));
+  };
+
+  // The document-wide pass. Every presenter claims its region now and paints the current
+  // semantic root on the pass that follows, in the order state/semantic-state.js declares, so
+  // a caller that changes what the page shows only has to say so — it names no renderer
+  // and cannot leave one out. What comes back is the whole pass.
+  //
+  // A state application holds the pass: the reading it is presenting owns the retained
+  // surfaces, and a second pass arriving mid-recovery would supersede the one restoring
+  // them and leave the fault unaccounted. `flushQueuedInvalidation` runs the one it
+  // collected once that reading is on the page.
+  const invalidateDom = () => {
+    if (stateApplying()) {
+      queuedInvalidation = true;
+      return Promise.resolve();
+    }
+    return presentDocument();
+  };
+
+  createProjectionPresentation();
+  // A widget's drawn marks reach it through `projectMarked` (element-data.js).
+  createDataProjection({ invalidateDom });
+
+  const presentThread = () => threadPresenter.present();
+  // A mechanical repaint — a draft, a hover, a narrowing — owes only the threads.
+  // The presentation coordinator has already reported any paint that failed, once, for
+  // the region that owns it; this observes the rejection rather than accounting for the
+  // same fault a second time.
+  const refreshThread = () => presentThread().catch(() => undefined);
+
+  // A draft's drawing put in place, null taking it off, and the page's ink repainted.
+  const replaceDrawing
+
+                         = (anchor, drawn) => {
+    responseSurface.setDraftDrawing(anchor, drawn);
+    drawingPaint.paint();
+  };
+  // A composer's own controls for the drawing its draft holds, which the drawing
+  // controller answers, and its history's way of putting one back.
+  const drawingEdits                                                              = {
+    target: (anchor) => drawing.target(anchor),
+    undoStroke: (anchor) => drawing.undoStroke(anchor),
+    remove: (anchor) => drawing.removeDrawing(anchor),
+    replace: replaceDrawing,
+  };
+
+  const navigation = createNavigation({
+    showDraft: (context) => writingResume.showDraft(context),
+    threadDestinations: {
+      openPageThread,
+      threadAtCurrentLocation: (node) =>
+        threadDestinations.threadAtCurrentLocation(node),
+    },
+  });
+
+  // Every page marks its commented words, previews their threads under the pointer
+  // and opens one on a press, whoever draws its margin.
+  const anchorPaint = createAnchorPaint({
+    rowThread: (under) => floatingPanel.hoveredThread(under) ?? null,
+    threadRow: (id) => floatingPanel.threadRow(id) ?? null,
+    marginThread: () => overlay?.pointedThread() ?? null,
+  });
+  const drawingPaint = createDrawingInk({
+    drawings: () => [
+      ...(annotationRenderer?.postedDrawings(threadList()) ?? []),
+      ...drawing.drawings(),
+    ],
+  });
+  const designMode = createDesignMode({
+    refreshAim: () => aim.refreshAim(),
+    pageShifted: () => pageGeometry.pageShifted(),
+    syncGeneral: () => floatingPanel.pageComment.sync(),
+    composer: {
+      showFab: (...args) => responseSurface.showFab(...args),
+      openComposer: (...args) => responseSurface.openComposer(...args),
+    },
+    marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
+  });
+  aim = createAim({
+    marginTargetAt: (...args) => overlay?.marginTargetAt(...args) ?? null,
+    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
+    drawModeActive: () => drawing.drawModeActive(),
+    captureActive: () => regionCapture.active(),
+    designMode,
+    targetPicker: {
+      active: () => targets.choosing(),
+      choose: (...args) => targets.chooseTarget(...args),
+    },
+  });
+  pageGeometry = createPageGeometry({
+    refreshAnchorHover: anchorPaint.refreshHover,
+    refreshAim: aim.refreshAim,
+    shiftDrawings: drawingPaint.shifted,
+    queueLegend: designMode.queueLegend,
+    legendScrolled: designMode.legendScrolled,
+    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    refreshActionBar: () => responseSurface.refreshFab(),
+    scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
+    syncReactLayout: () => reactions.syncReactLayout(),
+  });
+  // A placement through the margin where it is mounted, which reveals a hidden row first,
+  // with `focusDestination`'s arguments.
+  const focusForNavigation                          = (node, cause, options) =>
+    overlay?.focusForNavigation
+      ? overlay.focusForNavigation(node, cause, options)
+      : focusDestination(node, cause, options);
+  const anchorTravel = createAnchorTravel({
+    refreshThread,
+    focusForNavigation,
+    threadFocusTarget: (id, options) =>
+      threadDestinations.threadFocusTarget(id, options),
+    clearFor: (destination, landed) =>
+      floatingPanel.clearFor(destination, landed) ?? null,
+  });
+  declareThreadKeys(() => threadDestinations.threadHere() ?? null);
+  const anchorControls = createAnchorControls({
+    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
+    openThread: openPageThread,
+    invalidateThread: refreshThread,
+  });
+
+  // Where the user is in the chrome's thread views, a margin card or entry and the
+  // panel's thread, which a live revision carries across a patch.
+  const keepLocation =
+       (
+      capture                ,
+      restore                                              ,
+    ) =>
+    () => {
+      const snapshot = capture();
+      return snapshot !== null
+        ? (intent            ) => restore(snapshot, intent)
+        : null;
+    };
+
+  const version = createVersionController({
+    initialDocument,
+    openThread: (id, options) =>
+      openPageThread(id, {
+        reader: "standing",
+        ...options,
+        travel: false,
+      }),
+    refreshThread,
+    midComposition: (...args) => engagement.midComposition(...args),
+    hasPending,
+    readAndApply: (...args) => feed.readAndApply(...args),
+    syncLayout: () => pageGeometry.refreshLayout(),
+    patchLocations: [
+      keepLocation(
+        () => floatingPanel.captureCurrentLocation(),
+        (snapshot, intent) => floatingPanel.restoreCurrentLocation(snapshot, intent),
+      ),
+      keepLocation(
+        () => overlay?.captureCurrentLocation() ?? null,
+        (snapshot, intent) => overlay?.restoreCurrentLocation(snapshot, intent),
+      ),
+    ],
+    captureObligationCurrentLocation: () => items.captureCurrentLocation(),
+    restoreObligationCurrentLocation: (currentLocation) =>
+      items.restoreCurrentLocation(currentLocation),
+    versions: {
+      press: () => floatingPanel.doors.versions.press(),
+      shows: () => floatingPanel.doors.versions.shows(),
+      get scope() {
+        return floatingPanel.doors.versions.scope;
+      },
+    },
+  });
+
+  engagement = createEngagement({
+    hasPending,
+    fabAnchorAt: () => responseSurface.fabAnchorAt(),
+    targetPickerOpen: () => targets.targetPickerOpen(),
+  });
+
+  function afterEnqueue(entry                ) {
+    // Enqueue has already published and claimed its presentation, whose coordinator
+    // reports any failed paint. The entry's answer describes the server's durable
+    // decision, so a local announcement failure is reported here rather
+    // than turning an accepted gesture into an apparent refusal, and it cannot strand
+    // the gesture before transport or leave later sends behind an unanswered entry.
+    try {
+      // A reaction announces its own emoji and place as it is sent (records/thread/actions.js).
+      if (isThreadEvent(entry.event) && !entry.event.emoji) announce("Message added");
+      if (entry.event.kind === "edit") announce("Message edited");
+    } catch (error) {
+      reportPageError(error, "optimistic presentation");
+    } finally {
+      void delivery.drain();
+    }
+  }
+
+  commandDispatch.mount({
+    afterEnqueue,
+    // A widget's gesture is announced by the name the widget gave it, the name its undo
+    // is announced by too. The live region alone says it: the pick is drawn where the
+    // user made it, and the margin's receipt says it was saved.
+    named: (entry, says) => {
+      undo.retainGesture(entry.event.attempt, { says });
+      void entry.answer.then((admitted) => {
+        if (admitted) announce(says);
+      });
+    },
+    withdraw: (candidate) => undo.withdraw(candidate),
+    answered: widgetAnswered,
+  });
+
+  const undo = createUndo({
+    post,
+    stateApplying,
+    unaccountedGesture: engagement.unaccountedGesture,
+    openThread: openPageThread,
+    arrive: anchorTravel.arrive,
+    resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
+  });
+
+  // The one bookkeeping door (delivery.js): the page draws the versions read as it
+  // sends them, and they stand read or unread again by whatever the answer says.
+  const markRead = async (messages                  ) => {
+    applicationState.markRead(messages);
+    try {
+      return await deliverBookkeeping({ kind: "read", messages }, receiveState);
+    } finally {
+      applicationState.settleMarkRead(messages);
+    }
+  };
+  // The revision a visible tab showed, sent as the user leaves; the event door keeps a
+  // send alive past its document (transport/layer-client.js, `postEvent`). Nothing draws it ahead
+  // of the answer.
+  createSinceSeen({
+    markSeen: (revision) =>
+      deliverBookkeeping({ kind: "seen", revision }, receiveState),
+  });
+  const read = createReadTracking({
+    markRead,
+    openThread: openPageThread,
+  });
+
+  const threadActions = createThreadActions({
+    post,
+    withdraw: undo.withdraw,
+    open: openPageThread,
+  });
+  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // starts as a send from Leaf's own comment box does
+  // (annotations/composing/selection.js): once the thread presentation draws it, with
+  // the page left where it stands, and only while the user hasn't moved on.
+  const startThread = (command               ) => {
+    const intent = retainUserIntent();
+    const started = threadActions.create(command);
+    if (started)
+      void refreshThread().then(() =>
+        threadActions.open(started.key, { part: "thread", travel: false, intent }),
+      );
+    return started;
+  };
+  const queueActions = createQueueActions({
+    arrive: (item) => queueWalk.arriveAtItem(item),
+  });
+  const compositionSurface = {
+    active: () => {
+      const anchor = composerOpenSignal.value ? responseSurface.fabAnchorAt() : null;
+      return anchor ? { anchor, about: pendingAbout } : null;
+    },
+    node: () => fabBar,
+    open: (...args                                                    ) =>
+      responseSurface.commentOnTarget(...args),
+    outlet: () => responseSurface.fabInlineOutlet() ?? null,
+    responseHome: () => responseSurface.fabResponseHome(),
+    seat: (...args                                            ) =>
+      responseSurface.seatFab(...args),
+    restore: (...args                                               ) =>
+      responseSurface.restoreFab(...args),
+    finishPlacement: () => responseSurface.finishPlacement(),
+  };
+  const replyView = {
+    actions: threadActions,
+    wireInput,
+    landSent,
+    landInThread,
+  };
+  const settlementView = {
+    pendingEntries: ledger.snapshot,
+    actions: threadActions,
+    undo,
+  };
+  const reactionView = {
+    registerSurface: (...args                                                   ) =>
+      reactions.registerReactSurface(...args),
+    actions: threadActions,
+  };
+  const inlineView = {
+    reply: replyView,
+    settlement: settlementView,
+    reaction: reactionView,
+    read,
+    openThread: openPageThread,
+    // Where a promise's word in a message's head leads: its to-do's row in On <agent>.
+    showTodo: (todo                                              ) =>
+      floatingPanel.showTodo(todo),
+  };
+  const surfaceView = {
+    ...inlineView,
+    composition: compositionSurface,
+  };
+
+  const annotations = createAnnotationInventory({
+    openThread: openPageThread,
+    goToObligation: (record) => queueWalk.goToObligation(record),
+    resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
+  });
+  const inlineContributions = createInlineContributions(annotations);
+  createMarginBars(annotations);
+  // Print hides contributed controls and cannot supply their visibility reading.
+  // Refuse the annotation pass whole until the document returns to screen media.
+  const onPaper = matchMedia("print");
+  function refreshAnnotationInventory() {
+    if (onPaper.matches) return annotations.read();
+    presentingContributions();
+    inlineContributions.present();
+    const entries = annotations.collect();
+    pageMapDialog.renderPageMapDialog(entries);
+    return entries;
+  }
+  // The margin's annotations, which the margin's own geometry also redraws directly,
+  // at once, since what it puts the user on next must stand when the call returns.
+  // `refresh()` redraws them once they have been drawn. A contribution's change draws
+  // through the presenter instead (below).
+  let annotationsDrawn = false;
+  const paintAnnotations = () => {
+    annotationsDrawn = true;
+    if (!onPaper.matches) {
+      const entries = refreshAnnotationInventory();
+      overlay?.paint(entries);
+    }
+  };
+  // A direct draw can show what the presenter's last paint did not read, such as the
+  // age of a message in a card a gesture just opened, so it follows its own reads until
+  // the presenter's next paint reads them all again, or until its caller stops it, and
+  // a change to one, such as the clock, repaints through the presenter.
+  const following                  = new Set();
+  const forget = () => {
+    for (const stop of following) stop();
+  };
+  const follow =    (draw         )                                 => {
+    let first = true;
+    let drawn               ;
+    const stopEffect = effect(() => {
+      if (first) {
+        first = false;
+        drawn = draw();
+      } else untracked(() => void marginPresentation?.present());
+    });
+    // The draw may itself have drawn something directly, which follows its own reads
+    // beside this one; a follow stopped leaves the set, so nothing it drew stays held.
+    const stop = () => {
+      following.delete(stop);
+      stopEffect();
+    };
+    following.add(stop);
+    return { drawn: drawn     , stop };
+  };
+  const renderAnnotations = () => {
+    forget();
+    follow(paintAnnotations);
+  };
+  renderAnnotations.refresh = () => {
+    if (annotationsDrawn) renderAnnotations();
+  };
+  // The inventory lists the marks the projection's chrome paints, reading their nodes,
+  // which signals cannot track, so it reads the parts that move them itself, and
+  // reads them once that region has committed. What the thread pass decides about
+  // each thread, where it is placed and whether a widget seats it, and the
+  // ages the margin shows are followed with the rest of what this paint reads, so a
+  // commit that moves one and the clock repaint them by the same proof.
+  const annotationInputs = readPart(annotationSelection);
+  let marginPresentation                                                 = null;
+  const mountAnnotations = () => {
+    const presentation = applicationPresenter({
+      region: "annotations",
+      reading: () => annotationInputs(),
+      paint: () => {
+        forget();
+        paintAnnotations();
+      },
+    });
+    marginPresentation = presentation;
+    void presentation.present();
+    // A paint on paper read no ages, so the return to screen paints through the
+    // presenter, which follows them again.
+    onPaper.addEventListener("change", () => {
+      if (!onPaper.matches) void presentation.present();
+    });
+    // A contribution's change draws through the annotations presenter, so a press
+    // paints the margin once, on its presentation pass in the press's task. A landing
+    // waits for the margin's own commit, not the whole pass, which a slow region's
+    // paint, such as a package's thread reader, can hold past the frame.
+    watchContributions(() => {
+      const presentation = marginPresentation;
+      if (!presentation) return;
+      void presentation.present();
+      return presentation.committed();
+    });
+  };
+  overlay = annotationRenderer?.createMarginProjection({
+    inventory: annotations,
+    refreshInventory: refreshAnnotationInventory,
+    renderAnnotations,
+    openPageThread,
+    returnToPage: () => threadDestinations.returnToPage(),
+    designModeActive: designMode.active,
+    pointerModeActive: () =>
+      designMode.active() || drawing.drawModeActive() || regionCapture.active(),
+    leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
+    openPageMap: (...args) => pageMapDialog.openPageMap(...args),
+    pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
+    // A card a gesture opens draws its thread outside the presenter's paint, and
+    // follows what it read, its messages' ages among them, until the card draws again
+    // or closes (thread-preview.js, `stopDraw`).
+    renderMarginThread: (host, thread, outlets) =>
+      follow(() => renderMarginThread(host, thread, inlineView, outlets)),
+    marksFor: (id) => anchorPaint.marksFor(id),
+    openInPanel: (id) => floatingPanel.openThread(id),
+  });
+  threadDestinations = createThreadDestinations({
+    primaryPresentation: () => threadPresenter.primaryPresentation(),
+    threadIdsAt: annotations.threadIdsAt,
+    scrollToThread: anchorTravel.scrollToThread,
+    revealThread: anchorTravel.revealThread,
+    arrive: anchorTravel.arrive,
+    ...(overlay ? { preview: overlay.threadPreview } : {}),
+  });
+
+  threadPresenter = createThreadPresentation({
+    surfaceView,
+    anchorPaint,
+    anchorControls,
+    drawingPaint,
+    pageGeometry,
+    readDraft: () => ({
+      open: composerOpen,
+      anchor: pendingAnchor,
+      about: pendingAbout,
+      drawing: pendingDrawing,
+    }),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(),
+    // Where a thread stands now, put up for a user carried there from a box a surface
+    // stopped drawing: the surface drawing it, its margin card, or the floating panel.
+    openThread: (id, options) =>
+      threadDestinations.openPageThread(id, { ...options, travel: false }),
+    // A native Tab visit outside a displaced row retains editing without taking focus.
+    continueThread: (id, intent) =>
+      threadDestinations.openPageThread(id, {
+        part: "reply",
+        focus: false,
+        travel: false,
+        scroll: false,
+        intent,
+      }),
+    returnToPage: threadDestinations.returnToPage,
+    // The thread a margin entry stands for, which a user on it goes on with when the
+    // thread leaves the margin.
+    threadAt: (node) => overlay?.entryThread(node ?? null) ?? null,
+    travellingTo: anchorTravel.travellingTo,
+    // The margin's own commit, which reply continuity waits for; before the margin
+    // mounts there is nothing to wait for.
+    marginCommitted: () => marginPresentation?.committed() ?? Promise.resolve(),
+    read,
+    onPrimaryChange: threadDestinations.cancelOpen,
+  });
+  const accountPending = (events                                      ) => {
+    ledger.present(events);
+    releasePendingSafely("receipt presentation");
+  };
+
+  const installedState = createStateApplication({
+    prepareActivation: (state) => version.prepareActivation(state),
+    accountPending,
+  });
+
+  stateApplication = installedState;
+
+  const flushQueuedInvalidation = () => {
+    if (!queuedInvalidation || stateApplying()) return Promise.resolve();
+    queuedInvalidation = false;
+    return invalidateDom();
+  };
+  const receiveState = (state                                                   ) =>
+    installedState
+      .receiveState(state)
+      // External wakes read the latest semantic root, including local gestures made
+      // while an accepted reading was still preparing its views.
+      .finally(() => flushQueuedInvalidation().catch(() => undefined));
+
+  delivery = createDelivery({
+    ledger,
+    applyAcceptedState: receiveState,
+    settleRejected: async (entry, state) => {
+      if (state)
+        await receiveState(state).catch((error) =>
+          reportCarried(error, "state in refused event response"),
+        );
+      let dependents                                   = [];
+      await installedState.runSerialized(async () => {
+        dependents = ledger.refuse(entry);
+        const prepared = invalidateDom();
+        releasePendingSafely("rejected event presentation");
+        await prepared;
+      });
+      return dependents;
+    },
+    settlementChanged: (entry, accepted) => {
+      if (accepted) {
+        // A poll can present the attempt before its POST answers. Retry after
+        // ledger.accept; release itself waits for every owning presentation region
+        // before undo and other semantic readers may observe the entry leave.
+        releasePendingSafely("accepted event reconciliation");
+        // In that ordering a gesture that is not an action leaves on accept rather
+        // than with the reading that logged it, so this edge claims the document pass
+        // that draws the page without it.
+        if (!applicationState.entry(entry.event.attempt)) invalidateDom();
+      }
+    },
+  });
+
+  feed = createStateFeed({
+    prepareActivation: (state) => version.prepareActivation(state),
+    stateInHand: installedState.stateInHand,
+    stateApplying,
+    invalidateDom,
+    receiveState,
+  });
+
+  const threadSurfaceCommands = {
+    invalidate: invalidateDom,
+    composition: compositionSurface,
+    reveal: openPageThread,
+  };
+  const readActiveComposition = (
+    region       ,
+  )                                                       => {
+    const active = compositionSurface.active();
+    if (!active) return null;
+    const outlet = compositionSurface.outlet();
+    const home = compositionSurface.responseHome();
+    const pending = pendingPlacement();
+    const exact = pending?.status === "exact";
+    if (region === undefined) {
+      return Object.freeze({
+        anchor: active.anchor,
+        seated: Boolean(outlet && outlet !== home),
+        exact,
+      });
+    }
+    const matchesRegion =
+      (region instanceof Element &&
+        Boolean(region.id) &&
+        active.anchor.section === region.id) ||
+      Boolean(pending?.place && under(pending.place, region));
+    if (!matchesRegion) return null;
+    return Object.freeze({
+      anchor: active.anchor,
+      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      exact,
+    });
+  };
+  const cachedPageReadings = new WeakMap
+
+
+   ();
+  const cachedRegionReadings = new WeakMap
+
+
+
+
+
+
+   ();
+
+
+
+
+  function readThreadsWithComposing(region       ) {
+    if (region === undefined) {
+      const page = readPlacementThreads();
+      const cached = cachedPageReadings.get(page);
+      if (cached) return cached;
+      const reading                                                 = {
+        phase: page.phase,
+        threads: page.threads,
+        get composing() {
+          return readActiveComposition(undefined);
+        },
+        get commentable() {
+          return !offlineInteractive;
+        },
+      };
+      cachedPageReadings.set(page, reading);
+      return reading;
+    }
+    const scoped = readPlacementThreads(region);
+    const cached = cachedRegionReadings.get(region);
+    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
+      return cached.reading;
+    const regionId = region instanceof Element ? region.id : "";
+    const reading                                                   = {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      get places() {
+        return readPlacementThreads(region).places;
+      },
+      get outdated() {
+        const ids = new Set        ();
+        const sectionThreads = regionId ? threadsInSection(regionId) : [];
+        for (const thread of sectionThreads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        for (const thread of scoped.threads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        return ids;
+      },
+      get composing() {
+        return readActiveComposition(region);
+      },
+      get commentable() {
+        return !offlineInteractive && Boolean(regionId);
+      },
+    };
+    cachedRegionReadings.set(region, {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      reading,
+    });
+    return reading;
+  }
+  const composeThread = (owner         , datum         ) =>
+    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const registerThreadSeat = (
+    owner         ,
+    seat                                                                ,
+  ) => registerSeat(owner, seat, threadSurfaceCommands);
+  // data-annotations=page is the one switch that hands presentation to the page: the
+  // page's thread outlets refuse a document that keeps Leaf's own margin.
+  const requirePageAnnotations = () => {
+    if (annotationMode !== "page")
+      throw new Error("Page annotation presentation requires data-annotations=page");
+  };
+  // The widgets whose element has `threadOutlets` (records/thread/surfaces.js), registered
+  // for as long as they stand.
+  const watchThreadSurfaces = () => watchSurfaces(threadSurfaceCommands);
+  const placePageThreads
+
+
+
+
+                                               = (owner, render) => {
+    requirePageAnnotations();
+    return registerPageConsumer(owner, render, threadSurfaceCommands);
+  };
+
+  // Goes to an obligation by its id, which is also its row's on an On list: an
+  // update's or a to-do's at its row's arrival, a question asked in words at its
+  // message, and any other where the walk would.
+  const openObligation = (id        ) => {
+    const item = readObligations().byId.get(id);
+    if (!item) return Promise.resolve(false);
+    if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
+      return queueActions.open(id);
+    if (item.thread !== null && answeredInWords(item)) {
+      showHeld(item.thread);
+      return threadDestinations.openPageThread(item.message, {
+        part: "message",
+      });
+    }
+    return queueWalk.goToObligation(item);
+  };
+
+  if (offlineInteractive) applicationState.setHostAvailable(false);
+
+  pageMapDialog = createPageMapDialog({
+    inventory: annotations,
+    activeInAnnotations: overlay?.pageMapActive,
+    releaseAnnotations: overlay?.releaseForMap,
+    annotationFocus: overlay?.mapFocusTarget,
+  });
+
+  // The control the user sees for `control`: the margin's copy of one it presents.
+  const presentedControl = (control         ) =>
+    overlay?.presentedControl(control) ?? control;
+  items = createObligationView({
+    focusForNavigation,
+    presentedControl,
+    arrive: anchorTravel.arrive,
+    openPageThread,
+  });
+  queueWalk = createQueueWalk({
+    arriveAtRecord: items.arriveAtRecord,
+    arriveAtThread: navigation.arriveAtThread,
+    arrive: anchorTravel.arrive,
+  });
+  createChangeWalk();
+  const commandHints = createCommandHints({
+    presentedControl,
+  });
+  const currentTarget = createCurrentTarget({
+    currentLocationIn: items.currentLocationIn,
+  });
+
+  floatingPanel = createFloatingPanel({
+    observeFeedback: read.observeFeedback,
+    threadActions,
+    registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
+    obligations: { choicesOf: items.choicesOf },
+    queueActions,
+    arrivesAt: (item) => queueWalk.arrivesAt(item),
+    onMe: queueWalk.onMe,
+    withdraw: undo.withdraw,
+    openThreadSubject: (id, options) =>
+      threadDestinations.openThreadSubject(id, options),
+    showsOnPage: (key) => threadDestinations.showsOnPage(key),
+    // Resume writing is built once the thread destinations it reveals in stand.
+    resumeDraft: (context) => writingResume.resumeDraft(context),
+  });
+  // The page's general comment box is the floating panel's field.
+  const generalComment = floatingPanel.pageComment;
+  const passageSelection = createPassageSelection({
+    restore: anchorTravel.restoreSelection,
+  });
+  responseSurface = createResponseSurface({
+    rememberSelection: passageSelection.remember,
+    createPlacement: annotationRenderer?.createFloatingResponsePlacement,
+    threadHere: () => threadDestinations.threadHere(),
+    threadAtCurrentLocation: () => threadDestinations.threadAtCurrentLocation(),
+    threadTarget: (id) => threadDestinations.threadTarget(id),
+    currentTarget,
+    markAt: anchorPaint.markAt,
+    visualActionAnchor: anchorControls.visualActionAnchor,
+    designModeActive: designMode.active,
+    designTarget: designMode.target,
+    openOnDesign: designMode.open,
+    isReactArmed: () => reactions.isReactArmed(),
+    reactionContextContains: (...args) =>
+      Boolean(reactions.reactionContextContains(...args)),
+    setReact: (...args) => reactions.setReact(...args),
+    openPageThread,
+    drawModeActive: () => drawing.drawModeActive(),
+    captureActive: () => regionCapture.active(),
+    refreshThread,
+    dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
+    pageComment: generalComment,
+    responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
+    revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
+    createComment: (command) => threadActions.create(command)?.delivery ?? null,
+    drawingEdits,
+  });
+  reactions = createReactionController({
+    marginEntryChoices: overlay?.marginEntryChoices,
+    marginEntryContextContains: overlay?.marginEntryContextContains,
+    openMarginEntryOptions: overlay?.openMarginEntryOptions,
+    designModeActive: designMode.active,
+    response: responseSurface,
+    currentTarget,
+  });
+  targets = createTargetPicker({
+    commentOnTarget: responseSurface.commentOnTarget,
+    updateFab: responseSurface.updateFab,
+    readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
+    armChanged: () => aim.armChanged(),
+    searchInPanel: floatingPanel.searchPage,
+  });
+  drawing = createDrawingController({
+    refreshAim: aim.refreshAim,
+    visibleTargets: targets.visibleTargets,
+    anchoredDrawing: responseSurface.draftDrawing,
+    heldDrawings: responseSurface.heldDrawings,
+    openAnchoredDrawing: (anchor, drawn) =>
+      responseSurface.openComposer(anchor, "", { drawing: drawn }),
+    replaceDrawing,
+    paintDrawings: drawingPaint.paint,
+    shiftDrawingPaint: drawingPaint.shifted,
+  });
+  regionCapture = createRegionCapture({
+    refreshCrosshair: aim.refreshCrosshair,
+    visibleTargets: targets.visibleTargets,
+    openComposerWithMedia: responseSurface.openComposerWithMedia,
+  });
+
+  writingResume = createWritingResume({
+    arriveEditor: anchorTravel.arriveEditor,
+  });
+  const goToSequence = createGoToSequence({
+    doors: floatingPanel.doors,
+    heldByStance: floatingPanel.heldByStance,
+    openPageMap: (...args) => pageMapDialog.openPageMap(...args),
+    directDestinations: () => [
+      writingResume.command,
+      passageSelection.command,
+      navigation.alignTop,
+      read.firstUnreadCommand,
+      version.PICKER,
+      ANNOTATIONS_TOGGLE,
+      responseSurface.pageCommentCommand,
+    ],
+    marginEntries: overlay ?? null,
+    stepReading: navigation.stepReading,
+  });
+
+  const liveRepaintPainters = [
+    // Head: reflect newly registered scopes before any register reader runs.
+    reflectFirstScopes,
+    // Current location, margin selection, touch stand-ins, close requests and status.
+    items.markHere,
+    () => anchorPaint.paintCurrentLocation(),
+    () =>
+      overlay?.paintSelectedMarginEntries([
+        { kind: "on-me", target: items.currentLocationIn() },
+        {
+          kind: "comment",
+          target: placedThread(currentLocationThreadId())?.place ?? null,
+        },
+      ]),
+    paintTouchControls,
+    paintCloseRequests,
+    () => paintStatusContext(goToSequence.goToStatus),
+    // Contextual entry hints and resting comment box.
+    () => publishInputHint(responseSurface.commentHint()),
+    responseSurface.restFab,
+    // Key chips and control bindings, ending with the page-wide key reflection tail.
+    goToSequence.paintGoToHints,
+    targets.paintTargetPickerHints,
+    commandHints.paint,
+    paintCoreControls,
+    reflectKeys,
+  ];
+  const offlineRepaintPainters = [
+    reflectFirstScopes,
+    paintCloseRequests,
+    () => publishInputHint(responseSurface.commentHint()),
+    paintCoreControls,
+    reflectKeys,
+  ];
+
+  const hasPageState = () =>
+    Boolean(
+      responseSurface.fabAnchorAt() ||
+      designMode.active() ||
+      drawing.drawModeActive() ||
+      openedChange() ||
+      selectedBase() ||
+      overlay?.optionsRung(),
+    );
+
+  setMounted({
+    offlineInteractive,
+    navigateToDatum: anchorTravel.navigateToDatum,
+    openObligation,
+    nextObligation: (options) => queueWalk.nextWithin(options),
+    openThread: threadActions.open,
+    startThread,
+    postComment: threadActions.create,
+    threadActions,
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    datumAnchorFor,
+    registerThreadSeat,
+    releaseThreadSeats,
+    dispatchWidget: commandDispatch.dispatchWidget,
+    invalidateDom,
+    placePageThreads,
+    registerThreadPresentation: threadPresenter.registerThreadPresentation,
+    wireInput,
+    showHeldReadings,
+    generate,
+    fetchConnection,
+    readFile,
+    saveFile,
+    draft,
+    registerContribution,
+  });
+
+  return {
+    post,
+    withdraw: undo.withdraw,
+    overlay,
+    threadDestinations,
+    mountAnnotations,
+    mountRead: read.mount,
+    presentThread,
+    watchThreadSurfaces,
+    startFeed: feed.startFeed,
+    version,
+    floatingPanel,
+    responseSurface,
+    reactions,
+    targets,
+    drawing,
+    aim,
+    anchorPaint,
+    anchorControls,
+    pageGeometry,
+    pageMapDialog,
+    items,
+    commandHints,
+    designMode,
+    drawingPaint,
+    anchorTravel,
+    writingResume,
+    goToSequence,
+    liveRepaintPainters,
+    offlineRepaintPainters,
+    hasPageState,
+  };
+}

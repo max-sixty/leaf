@@ -114,9 +114,10 @@ def test_reply_is_fenced_to_the_exact_current_obligation(page_dir):
 
 def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
     """Every thread has a title. Where nothing titled a user's thread as they posted,
-    as on a page no session claims, the agent's reply is refused without --title,
-    progress or answer, and names the thread with one; a later reply needs none.
-    Leaf's own writes, such as a line fork's working line, owe no title."""
+    as on a page no session claims, an `--ephemeral` progress reply succeeds without
+    `--title` and leaves the thread untitled, while the answer is refused without
+    `--title`; passing `--title` on either names the thread so a later reply needs
+    none. Leaf's own writes, such as a failure receipt, owe no title."""
 
     def titles() -> dict:
         events = events_model.read_events(page_dir)
@@ -127,16 +128,23 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "Which store?"}
     )
     reference = response_reference(page_dir, asked)
-    before = events_model.read_events(page_dir)
-    for declared in ("--ephemeral", "--done"):
-        [refused] = command_findings(
-            "thread", "reply", reference, declared, "--text", "Checking."
+    assert (
+        command_notes(
+            "thread", "reply", reference, "--ephemeral", "--text", "Checking."
         )
-        assert (refused.code, refused.severity) == ("untitled-thread", "error")
-        assert refused.values == {"thread": asked["id"]}
-    assert events_model.read_events(page_dir) == before
+        == []
+    )
+    assert titles() == {asked["id"]: None}
 
-    progress = ["--ephemeral", "--text", "Checking.", "--title", "Choosing a store"]
+    after_progress = events_model.read_events(page_dir)
+    [refused] = command_findings(
+        "thread", "reply", reference, "--done", "--text", "SQLite"
+    )
+    assert (refused.code, refused.severity) == ("untitled-thread", "error")
+    assert refused.values == {"thread": asked["id"]}
+    assert events_model.read_events(page_dir) == after_progress
+
+    progress = ["--ephemeral", "--text", "Narrowing.", "--title", "Choosing a store"]
     assert command_notes("thread", "reply", reference, *progress) == []
     assert titles() == {asked["id"]: "Choosing a store"}
     assert (
@@ -147,7 +155,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
         page_dir, {"kind": "comment", "author": "user", "text": "And the cache?"}
     )
     thread_model.post_reply(
-        page_dir, {"responds": other["id"]}, "On it.", ephemeral=True
+        page_dir, {"responds": other["id"]}, "Could not reach harness."
     )
     assert titles()[other["id"]] is None
 
@@ -363,7 +371,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     [noted] = delivered.pop("findings")
     assert noted["code"] == "promised-todo"
     assert (
-        f'`leaf task end {page_dir} {promise["id"]} done --text "<where the result'
+        f'`leaf task status {page_dir} {promise["id"]} done --text "<where the result'
         in noted["text"]
     )
     events = events_model.read_events(page_dir)
@@ -377,7 +385,7 @@ def test_a_done_answer_after_a_todo_answer_on_one_ref_names_the_open_todo(page_d
     assert events_model.read_events(page_dir) == events
     # With the to-do ended, another reply at the reference still goes in, since the
     # comment is still the thread's newest input, and names no to-do.
-    tasks_model.cmd_end(page_dir, promise["id"], "done", f"reply {delivered['id']}")
+    tasks_model.cmd_status(page_dir, promise["id"], "done", f"reply {delivered['id']}")
     again = reply("--done", "--text", "Rebuilt it again.")
     assert "responds" not in again and "findings" not in again
 
@@ -924,8 +932,8 @@ def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_d
             thread_model.post_response(reference, "This is not a revision.", **options)
         assert refused_on(refused.value).code == "not-a-reply"
         assert events_model.read_events(page_dir) == before
-    started = tasks_model.cmd_start(
-        page_dir, action["id"], "Recording the selected plan."
+    started = tasks_model.cmd_status(
+        page_dir, action["id"], "running", "Recording the selected plan."
     )
     assert started["item"] == action["id"]
     with transaction_model.PageTransaction(page_dir) as page:

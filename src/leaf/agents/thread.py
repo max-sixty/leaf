@@ -584,6 +584,7 @@ def post_reply(
     failure: str | None = None,
     validate_source: bool = False,
     todo: str | None = None,
+    lane: str | None = None,
     waiting_on: str | None = None,
     asks_back: bool = False,
     obligation: bool | list[str] = False,
@@ -614,7 +615,7 @@ def post_reply(
     whether or not that input is still owed, and answers it only where it is. So
     progress after an answer takes in hand the newest still-open to-do an earlier
     answer there opened, and an answer that declares nothing further is noted with
-    the `leaf task end` that ends such a to-do: `--todo` and then `--done` on one
+    the `leaf task status ... done` that ends such a to-do: `--todo` and then `--done` on one
     reference both go in.
 
     A repeated ``attempt`` returns the reply it appended, matched by kind,
@@ -662,12 +663,18 @@ def post_reply(
     runs under. A `Receipt`'s progress takes nothing in hand.
     """
     title = agent_title(title)
-    # The to-do's fields the reply carries. Admission refuses a blank one, and a wait
-    # with no to-do.
+    # The to-do's fields the reply carries. Admission refuses a blank one, a lane or
+    # wait with no to-do, or a wait with a non-on_hold lane.
+    effective_lane = (
+        lane
+        if lane is not None
+        else ("on_hold" if todo is not None and waiting_on is not None else None)
+    )
     promise = {
         field: value
         for field, value in (
             ("todo", agent_title(todo)),
+            ("lane", effective_lane),
             (
                 "waiting_on",
                 None if waiting_on is None else fitted(waiting_on, wait_limit()),
@@ -912,7 +919,7 @@ def _resolve_obligation(
         elif answered:
             # The to-dos earlier answers at this reference opened that are still
             # open: progress takes the newest in hand, and an answer that declares
-            # nothing further is noted with the `leaf task end` that ends each.
+            # nothing further is noted with the `leaf task status ... done` that ends each.
             opened = {reply["id"] for reply in successful_replies(events, responds)}
             open_todos = [
                 todo for todo in TodoReading(events).owed if todo["id"] in opened
@@ -1006,7 +1013,9 @@ def _compose_and_append(
       it stands. Nor does progress, a reaction or a quiet settlement, none of
       which can move a thread.
 
-    A quiet settlement says nothing in the thread, so it owes no title either."""
+    Progress (`--ephemeral`) and quiet settlements owe no title: progress is replaced
+    by the reply that answers the thread, which still owes one, and a quiet
+    settlement says nothing in the thread."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice = obligation
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -1040,6 +1049,7 @@ def _compose_and_append(
         [Finding("untitled-thread", values={"thread": thread_id})]
         if choices_owed
         and not quiet
+        and not ephemeral
         and title is None
         and before is not None
         and before["title"] is None

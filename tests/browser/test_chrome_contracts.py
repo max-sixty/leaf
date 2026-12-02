@@ -1316,7 +1316,7 @@ WIDE_PAGE = leaf_page(
 <header><h1 id="t">Wide page</h1></header>
 <div id="body">{paras}</div>
 <aside id="side">
-  <section class="lf-panel" id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section>
+  <section id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section>
 </aside>
 """,
     layout="sidebar",
@@ -1468,7 +1468,7 @@ def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
             'moving', () => document.querySelector(`#place-${at}`), 'Moving action');
           window.lfMoveToTop = () => {
             at = 0;
-            moving.update({immediate: true});
+            moving.update();
           };
         }"""
     )

@@ -410,9 +410,11 @@ const runtimeName = (file) =>
 
 // The runtime's import layers, top first (`architecture/import-layers`). A module names
 // only modules of its own layer and of the layers listed after it, whether it imports
-// them or names their types in its JSDoc. The entry points form the top layer and stay
-// at the runtime's top level, since pages, packages, the server and the render checks
-// load them by served path. Each other layer is a directory of the runtime. The library
+// them or names their types in its JSDoc. The entry points and the private composition
+// root (`application.js`) form the top layer at the runtime's top level, since pages,
+// packages, the server and the render checks load entries by served path and
+// `application.js` constructs owners across all layers. Each other layer is a directory
+// of the runtime. The library
 // of shared web code (`lib/`) keeps its served path and belongs to the bottom layer.
 // A module anywhere else fails too: move it into a layer no higher than any module that
 // names it and no lower than any module it names.
@@ -425,8 +427,9 @@ const runtimeName = (file) =>
 // wrong layer, move the module instead.
 const runtimeLayers = [
   {
-    name: "Entry points and diagnostics",
+    name: "Entry points, composition root, and diagnostics",
     paths: [
+      "application.js",
       "bootstrap.js",
       "prepaint.js",
       "check-api.js",
@@ -434,6 +437,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "widget-services.js",
+      "threads.js",
       "portable-api.js",
       "stage-integration.js",
       "age.js",

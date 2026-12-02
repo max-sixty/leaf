@@ -64,6 +64,7 @@ from interact_support import (
     revision_root,
     running_http_server,
     served_state_error,
+    state_json,
     stored_file,
     wait_for,
     write_record,
@@ -82,10 +83,12 @@ from leaf.base import machine as machine_model
 from leaf.base import rows as rows_model
 from leaf.base import schema as schema_model
 from leaf.base import server as server_model
+from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.base.schema import USER_VIEWS_FILE
 from leaf.commands import cli as cli_model
+from leaf.commands import session as session_model
 from leaf.log import event_log as event_model
 from leaf.log import events as event_folds_model
 from leaf.log import gesture_words as gesture_words_model
@@ -1409,6 +1412,78 @@ def test_a_bad_source_save_keeps_the_last_revision_live_and_reports_the_error(
     recovered = json.loads(fetch(f"{server}/api/state")[1])
     assert recovered["active"]["revision"] == 2
     assert recovered["source_error"] is None
+
+
+def test_mid_turn_source_error_waits_for_handover_while_agent_state_sees_it(
+    server, claimed
+):
+    """A live claimant's mid-turn invalid edit stays out of served `source_error`
+    (while `leaf page state` still sees it and valid edits still go live), and
+    handing over by closing the turn moves `/api/news` and surfaces the error."""
+    sessions_model.prompt_turn("s1")
+    before = json.loads(fetch(f"{server}/api/state")[1])
+    assert before["active"]["revision"] == 1
+    assert before["source_error"] is None
+
+    # A failing save mid-turn keeps r1 live without flashing `source_error` to the
+    # browser, while `leaf page state` still reports it to the agent immediately.
+    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
+    mid_turn = json.loads(fetch(f"{server}/api/state")[1])
+    assert mid_turn["active"]["revision"] == 1
+    assert mid_turn["source_error"] is None
+    agent_view = state_json(claimed)
+    assert agent_view["source"]["live"] is False
+    assert agent_view["source"]["error"]
+
+    # Fixing the edit before handover activates live without ever surfacing an error.
+    (claimed / "index.html").write_text(
+        PAGE.replace("<title>t</title>", "<title>Recovered</title>")
+    )
+    fixed = json.loads(fetch(f"{server}/api/state")[1])
+    assert fixed["active"]["revision"] == 2
+    assert fixed["source_error"] is None
+
+    # A failing save left in place at turn close moves `/api/news` and surfaces in
+    # both full and tail `/api/state` responses.
+    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
+    suppressed = json.loads(fetch(f"{server}/api/state")[1])
+    assert suppressed["active"]["revision"] == 2
+    assert suppressed["source_error"] is None
+    before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+    basis_key = suppressed["browser"]["basis"]["key"]
+
+    sessions_model.close_session_turn("s1")
+    after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+    assert after_news != before_news
+    tail = json.loads(
+        fetch(f"{server}/api/state", headers={"Leaf-Held-Basis": basis_key})[1]
+    )
+    error_patches = [
+        entry for entry in tail["patch"] if entry["at"] == ["source_error"]
+    ]
+    assert len(error_patches) == 1 and error_patches[0]["value"]
+    handed_over = json.loads(fetch(f"{server}/api/state")[1])
+    assert handed_over["active"]["revision"] == 2
+    assert handed_over["source_error"] == error_patches[0]["value"]
+
+
+def test_page_open_hands_over_a_failing_save_mid_turn(server, claimed):
+    """Declaring `leaf page open` after a failing save hands it over even while the
+    turn stays open, moving `/api/news` and surfacing `source_error`."""
+    sessions_model.prompt_turn("s1")
+    assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
+
+    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
+    suppressed = json.loads(fetch(f"{server}/api/state")[1])
+    assert suppressed["source_error"] is None
+    before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+
+    session_model.cmd_waiting(claimed)
+    after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+    assert after_news != before_news
+    handed_over = json.loads(fetch(f"{server}/api/state")[1])
+    assert handed_over["active"]["revision"] == 1
+    assert handed_over["source_error"]
 
 
 def test_state_validation_follows_css_edits_and_recovers_cached_readings(

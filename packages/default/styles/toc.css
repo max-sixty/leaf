@@ -150,6 +150,11 @@ lf-toc a {
   text-decoration: none;
   padding-block: max(2px, (var(--lf-aim-floor) - 1lh) / 2);
 }
+@media screen {
+  lf-toc [data-lf-toc-match="active"] > a {
+    color: var(--lf-ink);
+  }
+}
 lf-toc a[data-lf-focus] {
   color: var(--lf-accent);
 }
@@ -210,11 +215,16 @@ lf-toc [data-lf-toc-mark="on-me"] {
   --lf-toc-halo: 0 0 0 3.5px
     color-mix(in oklab, var(--lf-toc-mark) 38%, var(--lf-paper));
 }
-/* A changed stretch runs its round caps half its width past each end of its row, so two
-   changed rows' stretches overlap there and join at full width, rather than pinching
-   where their caps meet. */
+/* A changed or search-matched stretch runs its round caps half its width past each end
+   of its row, so two adjacent stretches overlap there and join at full width, rather
+   than pinching where their caps meet. Comparison and page search are mutually
+   exclusive page modes (`dom/page-modes.js`), so the stretch slot is free while
+   searching; match uses warm amber (`--lf-warn`), and the section holding the active
+   match uses the user's green (`--lf-ok`), matching the page highlights (`marks.css`). */
 lf-toc
-  :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-heading)[data-lf-toc-changed]::after {
+  :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-heading)[data-lf-toc-changed]::after,
+lf-toc
+  :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-heading)[data-lf-toc-match]::after {
   content: "";
   position: absolute;
   top: -1.5px;
@@ -223,6 +233,24 @@ lf-toc
   width: 3px;
   border-radius: 999px;
   background: var(--lf-muted);
+}
+lf-toc
+  :is(
+    .lf-toc-start,
+    li,
+    .lf-toc-toggle,
+    .lf-toc-heading
+  )[data-lf-toc-match="match"]::after {
+  background: var(--lf-warn);
+}
+lf-toc
+  :is(
+    .lf-toc-start,
+    li,
+    .lf-toc-toggle,
+    .lf-toc-heading
+  )[data-lf-toc-match="active"]::after {
+  background: var(--lf-ok);
 }
 :root:has(> .lf-chrome[data-lf-annotations-hidden])
   lf-toc
@@ -255,12 +283,9 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
 @media print {
   lf-toc .lf-toc-mark,
   lf-toc
-    :is(
-      .lf-toc-start,
-      li,
-      .lf-toc-toggle,
-      .lf-toc-heading
-    )[data-lf-toc-changed]::after {
+    :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-heading)[data-lf-toc-changed]::after,
+  lf-toc
+    :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-heading)[data-lf-toc-match]::after {
     display: none;
   }
 }
@@ -519,7 +544,8 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       lf-toc .lf-toc-marker:not([data-lf-depth="0"])[data-lf-toc-mark]::before {
         --lf-toc-dot: 5px;
       }
-      lf-toc .lf-toc-marker[data-lf-toc-changed]::after {
+      lf-toc .lf-toc-marker[data-lf-toc-changed]::after,
+      lf-toc .lf-toc-marker[data-lf-toc-match]::after {
         content: "";
         position: absolute;
         top: -1.5px;
@@ -529,12 +555,24 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         border-radius: 999px;
         background: var(--lf-muted);
       }
+      /* On the map spine, soften the search stretches toward paper so the 1px
+       * full-strength `--lf-ok` viewport lens (`z-index: 1`) stays legible over both
+       * amber match stretches and the green active stretch. */
+      lf-toc .lf-toc-marker[data-lf-toc-match="match"]::after {
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-paper));
+      }
+      lf-toc .lf-toc-marker[data-lf-toc-match="active"]::after {
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-paper));
+      }
       lf-toc
         :is(.lf-toc-start a, li a[aria-current="location"]):not(
           :hover,
           [data-lf-focus]
         ) {
         color: var(--lf-ink-2);
+      }
+      lf-toc [data-lf-toc-match="active"] > .lf-toc-link:not(:hover, [data-lf-focus]) {
+        color: var(--lf-ink);
       }
       lf-toc a {
         --lf-ring-at: var(--lf-focus-ring-inset);
@@ -567,6 +605,28 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
   lf-toc :is(.lf-toc-start, li, .lf-toc-marker)[data-lf-toc-changed]::after {
     forced-color-adjust: none;
     background: CanvasText;
+  }
+  lf-toc
+    :is(
+      .lf-toc-start,
+      li,
+      .lf-toc-toggle,
+      .lf-toc-heading,
+      .lf-toc-marker
+    )[data-lf-toc-match="match"]::after {
+    forced-color-adjust: none;
+    background: Mark;
+  }
+  lf-toc
+    :is(
+      .lf-toc-start,
+      li,
+      .lf-toc-toggle,
+      .lf-toc-heading,
+      .lf-toc-marker
+    )[data-lf-toc-match="active"]::after {
+    forced-color-adjust: none;
+    background: Highlight;
   }
   /* An On Me item's disc can't be a tint here, so it is a second ring the colours
      keep. */

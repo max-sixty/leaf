@@ -40,12 +40,7 @@ import {
   tellDraft,
   unmaskSentAttempt,
 } from "./drafts.js";
-import {
-  editorInput,
-  firstEditorForContext,
-  shownIn,
-  watchDraft,
-} from "./draft-editors.js";
+import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
 
 
 
@@ -71,7 +66,7 @@ export function discardDraft(ctx        ) {
   clearDraft(ctx);
   if (!record?.text) return;
   const editor = firstEditorForContext(ctx);
-  const at = (editor && editorInput(editor)) ?? null;
+  const at = editor?.input ?? null;
   keepDiscarded?.({ ctx, text: record.text, payload: record.payload, at });
 }
 

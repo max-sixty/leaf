@@ -9,7 +9,7 @@ export * as Exit from "effect/Exit";
 export * as Layer from "effect/Layer";
 export * as Option from "effect/Option";
 export * as Queue from "effect/Queue";
-export { AsyncResult } from "effect/reactivity";
+export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 export * as Schema from "effect/Schema";
 export * as Scheduler from "effect/Scheduler";
 export * as Scope from "effect/Scope";
@@ -21,6 +21,7 @@ export {
   Query,
   Renderer,
   Subscription,
+  UiAtom,
   UiSchema,
 } from "@effect/ui";
 export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html";

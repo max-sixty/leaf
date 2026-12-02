@@ -9,7 +9,7 @@ import { counted } from "../../lib/words.js";
 import { searchField } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
-import { keeps, keepsText } from "../../lib/keeps.js";
+import { holdWords, keeps, keepsText } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { signal } from "/vendor/signals-core.js";
 
@@ -21,17 +21,16 @@ import {
 import {
   passageStart,
   rangeOf,
+  segmentBounds,
   segmentPieces,
   segmentsBox,
 } from "../../readings/passage-geometry.js";
 import { contextAround, pageMatches } from "../../readings/passage-search.js";
-import { shownBox } from "../../dom/geometry.js";
 import { skipped } from "../../lib/shadow-tree.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
-import { holds, intersect, union } from "../../dom/rect.js";
-import { anchorFor } from "../../dom/css-anchors.js";
-import { paintSet } from "../../readings/target-paint-geometry.js";
+import { holds, union } from "../../dom/rect.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
   handBack,
   releaseFocus,
@@ -64,6 +63,12 @@ import {
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { scrollToPassage } from "../../features/anchor-travel.js";
+import {
+  EMPTY_PAGE_SEARCH,
+  EMPTY_SEARCH_MATCHES,
+  freezeSearchMatches,
+  publishPageSearch,
+} from "../../state/page-search.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { Signal } from "@preact/signals-core";
@@ -71,14 +76,17 @@ import type { Box } from "../../base/box.js";
 import type { Command, Scope, Step } from "../../dom/keyboard/bindings.js";
 import type { HintSessionOptions } from "../../readings/key-badges/hints.js";
 
-// Hints and the active search result are paint only. The floating panel seats the
-// search's own native field and match controls in its main row, keeping the comment
-// editor intact while search owns the field.
+// Hints are paint only; page search highlights paint through the CSS Custom Highlight
+// Registry (`marks.css`). The floating panel seats the search's own native field and
+// match controls in its main row, keeping the comment editor intact while search owns
+// the field.
 export const targetPickerHintLayer = el("div", "lf-ui lf-target-picker-hints");
 targetPickerHintLayer.setAttribute("aria-hidden", "true");
 const hintRoot = el("div", "lf-key-chips");
-const markRoot = el("div", "lf-key-chips");
-targetPickerHintLayer.append(hintRoot, markRoot);
+targetPickerHintLayer.append(hintRoot);
+const SEARCH_MATCH = "lf-search-match";
+const SEARCH_ACTIVE = "lf-search-active";
+const SEARCH_WORDS = RUNTIME_PAINT_ATTRIBUTE.searchWords;
 const pageSearchInput = searchField("lf-page-search-box", {
   name: "page-search",
   label: "Search page text",
@@ -249,11 +257,20 @@ export function createTargetPicker({
   // Each target's chip keeps its seat from one paint to the next by an opaque number for
   // the target's element.
   const hintRenderKey = objectIds();
-  // The open search's mark stands over its words in the frames that cut them, carried
-  // by what carries the words (readings/target-paint-geometry.js, `paintSet`), so no scroll
-  // writes it.
-  const marks = paintSet(markRoot);
-  const markBoxes = new Map<number, HTMLElement>();
+  // Search highlights paint every found match in `lf-search-match` (priority 4) and the
+  // active match above it in `lf-search-active` (priority 5), incrementally as slices
+  // arrive so stepping through matches or streaming a large document never rebuilds the
+  // whole set. `searchRun` moves each time `matches` starts fresh or clears.
+  let searchRun = 0;
+  let paintedRun = -1;
+  let paintedCount = 0;
+  let paintedMatch: Highlight | null = null;
+  let paintedActive: Match | null = null;
+  const heldSearchWords = holdWords(SEARCH_WORDS);
+  let refreshScheduled = false;
+  let publishedRun = -1;
+  let publishedRanges: StaticRange[] = [];
+  let publishedSnapshot: readonly StaticRange[] = EMPTY_SEARCH_MATCHES;
 
   // One reading of the room the user has, shared by every member of a pass: the clips
   // over their common ancestors are walked once, and admission, exposure, and paint read
@@ -385,6 +402,8 @@ export function createTargetPicker({
         ),
       );
     } else {
+      clearSearchPaint();
+      publishSearch();
       hints.disarm();
     }
     armChanged();
@@ -399,6 +418,7 @@ export function createTargetPicker({
     });
   }
   function clearMatches() {
+    searchRun++;
     matches.value = [];
     matchesIn = null;
     matchesFor = "";
@@ -415,10 +435,13 @@ export function createTargetPicker({
     if (on) {
       focusDestination(pageSearchInput, "move");
       presentSearchStatus();
+      publishSearch();
       announce("Search the page.");
     } else {
       pageSearchInput.value = "";
       clearMatches();
+      clearSearchPaint();
+      publishSearch();
       releaseFocus();
       // Search may have travelled to a match, so the map the user comes back to is read
       // again rather than being the one search covered.
@@ -519,6 +542,7 @@ export function createTargetPicker({
     query: string,
     to: { was: Match | null; index: number; show: boolean } | null,
   ): void {
+    searchRun++;
     matchesIn = pageReadingVersion();
     matchesFor = query;
     pending.value = query ? pageMatches(query) : null;
@@ -541,8 +565,8 @@ export function createTargetPicker({
   }
 
   // One slice of the standing search, and the next asked for while it stands. The count
-  // is drawn each slice, and the page after the first, where the search lands and where
-  // it ends.
+  // is drawn each slice, and the page repaints on the first slice, when matches arrive,
+  // when the search lands and when it ends.
   function findMore(first: boolean = false): void {
     const search = pending.value;
     if (search && pageReadingVersion() !== matchesIn) {
@@ -554,9 +578,11 @@ export function createTargetPicker({
       }
       return restart();
     }
+    const before = matches.value.length;
     const landed = search !== null && take(() => false, performance.now() + SLICE_MS);
     presentSearchStatus();
-    if (landed || !pending.value || first) repaint();
+    publishSearch();
+    if (landed || !pending.value || first || matches.value.length > before) repaint();
     if (pending.value) setTimeout(() => pending.value === search && findMore());
   }
 
@@ -617,16 +643,24 @@ export function createTargetPicker({
   // agent keeps revising runs no search the user has finished with.
   function refreshMatches() {
     const query = searchQuery();
-    const current = matches.value[active];
-    if (!pageSearchOpen() || !query || !current || pageReadingVersion() === matchesIn)
-      return false;
-    find(query, { was: current, index: active, show: false });
+    if (!pageSearchOpen() || !query || pageReadingVersion() === matchesIn) return false;
+    const current = matches.value[active] ?? null;
+    find(query, { was: current, index: Math.max(active, 0), show: false });
     return true;
   }
 
-  // Layout invalidation is the mechanical source of an active walk's refresh: a reflow
-  // moves the marked line boxes even where the words stand, so the walk repaints either
-  // way. The read handed to the shared walk remains a cheap cached lookup.
+  function scheduleSearchRefresh() {
+    if (refreshScheduled) return;
+    refreshScheduled = true;
+    setTimeout(() => {
+      refreshScheduled = false;
+      if (pageSearchOpen() && !pending.value && pageReadingVersion() !== matchesIn)
+        refreshMatches();
+    });
+  }
+
+  // Layout invalidation refreshes an active search walk's reading when the page changed
+  // under it. The read handed to the shared walk remains a cheap cached lookup.
   function refreshMatchWalk() {
     if (walkPosition()?.kind !== "page-search") return;
     if (refreshMatches() && pageSearchOpen()) presentSearchStatus();
@@ -648,14 +682,20 @@ export function createTargetPicker({
   function moveMatch(direction: Step) {
     settle((found) => direction < 0 || active + 1 < found.length);
     const found = matches.value;
-    if (!hasRows(found)) return presentSearchStatus();
+    if (!hasRows(found)) {
+      presentSearchStatus();
+      publishSearch();
+      return;
+    }
     if (stillFinding(active, direction)) {
       presentSearchStatus();
+      publishSearch();
       return notice(searching);
     }
     const selected = cycledRow(found, found[active], direction);
     active = found.indexOf(selected);
     presentSearchStatus();
+    publishSearch();
     showMatch();
     const query = searchQuery();
     const said =
@@ -756,8 +796,7 @@ export function createTargetPicker({
     announce("Target picker closed.");
   }
 
-  // The picker's hints and the open search's marks are two faces in one layer, and only
-  // one of them stands at a time: search covers the map that opened it.
+  // The picker's hints stand in `hintRoot`; page search hides them while open.
   const hintOptions: HintSessionOptions<ReturnType<typeof visibleTargets>[number]> = {
     layer: hintRoot,
     read: visibleTargets,
@@ -789,37 +828,116 @@ export function createTargetPicker({
   };
   const hints = createHintSession(hintOptions);
 
-  // A mark for each box the match's words take, while any of it is in sight, standing
-  // over the block that holds each piece's words, clipped by what clips that block and
-  // carried by what carries the piece (`anchorFor`).
-  function paintSearchMatches() {
-    const segments = matches.value[active];
-    if (!segments || !matchIsRangeable(segments)) return marks.place([]);
-    const reading = room();
-    const boxes = segmentPieces(segments).flatMap(({ segment, block, lines }) => {
-      const clip = block && reading.clipOver(block);
-      const own = block && shownBox(block);
-      if (!block || !clip || !own) return [];
-      const anchor = anchorFor(segment.node);
-      return lines
-        .filter((box) => reading.exposes(null, reading.clearPart(box, clip, block)))
-        .map((box) => ({ target: block, anchor, rect: intersect(box, own) }));
+  function matchRange(segments: Match): StaticRange {
+    const first = segments[0]!;
+    const last = segments.at(-1)!;
+    const [startContainer, startOffset] = segmentBounds(first);
+    const [, , endContainer, endOffset] = segmentBounds(last);
+    return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
+  }
+
+  function publishSearch() {
+    if (!pageSearchOpen()) {
+      publishedRun = -1;
+      publishedRanges = [];
+      publishedSnapshot = EMPTY_SEARCH_MATCHES;
+      publishPageSearch(EMPTY_PAGE_SEARCH);
+      return;
+    }
+    const found = matches.value;
+    if (publishedRun !== searchRun || found.length < publishedRanges.length) {
+      publishedRun = searchRun;
+      publishedRanges = [];
+      publishedSnapshot = EMPTY_SEARCH_MATCHES;
+    }
+    if (found.length > publishedRanges.length) {
+      for (let i = publishedRanges.length; i < found.length; i++) {
+        const segments = found[i];
+        if (segments?.length) publishedRanges.push(matchRange(segments));
+      }
+      publishedSnapshot = freezeSearchMatches(publishedRanges);
+    }
+    publishPageSearch({
+      open: true,
+      query: matchesFor,
+      finding: pending.value !== null,
+      active,
+      matches: publishedSnapshot,
     });
-    marks.place(
-      boxes.map((box, index) => {
-        let node = markBoxes.get(index);
-        if (!node) {
-          node = el("span", "lf-page-search-match");
-          markBoxes.set(index, node);
-        }
-        return { node, held: true, ...box };
-      }),
-    );
+  }
+
+  function matchRanges(segments: Match): StaticRange[] {
+    const ranges: StaticRange[] = [];
+    for (const segment of segments) {
+      if (segment.end <= segment.start) continue;
+      const [startContainer, startOffset, endContainer, endOffset] =
+        segmentBounds(segment);
+      ranges.push(
+        new StaticRange({ startContainer, startOffset, endContainer, endOffset }),
+      );
+    }
+    return ranges;
+  }
+
+  function clearSearchPaint() {
+    if (paintedMatch) CSS.highlights.delete(SEARCH_MATCH);
+    if (paintedActive) CSS.highlights.delete(SEARCH_ACTIVE);
+    heldSearchWords.clear();
+    paintedMatch = null;
+    paintedActive = null;
+    paintedRun = -1;
+    paintedCount = 0;
+  }
+
+  // StaticRanges avoid live DOM mutation overhead across thousands of matches, and
+  // `heldSearchWords.replace` keeps `SEARCH_WORDS` on elements that still match across
+  // edits without remove-and-readd churn. A page mutation under an open search schedules
+  // a fresh pass outside the render frame so `searchableWords()` reads styles outside
+  // paint.
+  function paintSearchMatches() {
+    if (matchesFor && !pending.value && pageReadingVersion() !== matchesIn) {
+      scheduleSearchRefresh();
+      return;
+    }
+    const found = matches.value;
+    if (!found.length) return clearSearchPaint();
+    const reset = paintedRun !== searchRun || found.length < paintedCount;
+    const addNew = () => {
+      for (let i = paintedCount; i < found.length; i++) {
+        const segments = found[i];
+        if (!segments || !matchIsRangeable(segments)) continue;
+        const ranges = matchRanges(segments);
+        heldSearchWords.add(ranges);
+        for (const range of ranges) paintedMatch?.add(range);
+      }
+      paintedCount = found.length;
+    };
+    if (reset) {
+      paintedMatch = Object.assign(new Highlight(), { priority: 4 });
+      paintedCount = 0;
+      paintedRun = searchRun;
+      CSS.highlights.set(SEARCH_MATCH, paintedMatch);
+      heldSearchWords.replace(addNew);
+    } else {
+      addNew();
+    }
+    const current = found[active] ?? null;
+    if (current !== paintedActive || reset) {
+      paintedActive = current;
+      if (current && matchIsRangeable(current)) {
+        CSS.highlights.set(
+          SEARCH_ACTIVE,
+          Object.assign(new Highlight(...matchRanges(current)), { priority: 5 }),
+        );
+      } else {
+        CSS.highlights.delete(SEARCH_ACTIVE);
+      }
+    }
   }
 
   function paintTargetPickerHints() {
     if (pageSearchOpen()) return paintSearchMatches();
-    marks.place([]);
+    clearSearchPaint();
     hints.paint();
   }
 
@@ -1031,9 +1149,6 @@ export function createTargetPicker({
     ];
     for (const type of mouseEvents) document.addEventListener(type, pressMatch, true);
     hints.mount();
-    addEventListener("resize", () => {
-      if (pageSearchOpen()) repaint();
-    });
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }
   pageScope("page search", PAGE_SEARCH_SCOPE);

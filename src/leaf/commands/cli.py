@@ -960,21 +960,30 @@ def interactions(
 
 
 @page.command(short_help="Connect a page to this session.")
-@page_argument(renew=True)
+# Renew after claiming so taking over an older-protocol page renews it too.
+@page_argument(renew=False)
 @click.option(
     "--manual-delivery",
     is_flag=True,
     help="claim for an explicit leaf wait watcher instead of preparing harness delivery",
 )
 def claim(page_dir: Path, manual_delivery: bool) -> dict:
-    """Connect PAGE's updates to this session without changing its server.
+    """Connect PAGE's updates to this session without starting or stopping its server.
 
-    Delivery is ready before ownership moves. A watch another session runs on PAGE
-    stops watching it. --manual-delivery leaves delivery to your explicit leaf wait.
+    Delivery is ready before ownership moves; renewing an older page protocol
+    still restarts a running server under this Leaf. A watch another session runs
+    on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
+    leaf wait.
     """
+    from leaf.base.findings import note
+    from leaf.base.harness import session_harness
     from leaf.pages.hosting import cmd_claim
+    from leaf.pages.vendoring import renew_layer
 
-    return cmd_claim(page_dir, manual_delivery=manual_delivery)
+    result = cmd_claim(page_dir, manual_delivery=manual_delivery)
+    if unready := renew_layer(page_dir, session_harness()):
+        note(unready)
+    return result
 
 
 @cli.group(short_help="Read a delivery by its id, and confirm you received it.")
@@ -1251,7 +1260,8 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-@page_argument(renew=True)
+# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+@page_argument(renew=False)
 @serve_flags("session", "persistent")
 def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     """Start a page's server and print its URL.
@@ -1264,14 +1274,22 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     persistent server claims no page and prepares no agent delivery. Beside the URL
     it prints the server's lifetime, the page's layer and the Leaf serving it.
     """
+    from leaf.base.findings import note
+    from leaf.base.harness import session_harness
     from leaf.pages.hosting import start_page, started_server
+    from leaf.pages.vendoring import renew_for_serve
 
+    if unready := renew_for_serve(
+        page_dir, session_harness(), host=host, lifetime=lifetime
+    ):
+        note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
     return started_server(page_dir, started.url)
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-@page_argument(renew=True)
+# Renewing needs the command's flags and takeover ownership (`vendoring.renew_for_serve`).
+@page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     """Serve a page in the foreground, printing its URL and running until stopped.
@@ -1280,13 +1298,18 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     Browser harnesses use `--lifetime temporary`; a user page in an agent session
     uses `server start`. A page already served prints that server's URL and exits.
     """
+    from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.leases import release_on_termination
     from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
+    from leaf.pages.vendoring import renew_for_serve
 
     # As for `_serve`, except that a temporary server, which holds no lease,
     # unwinds on every stop.
     release_on_termination()
+    harness = session_harness()
+    if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
+        note(unready)
     if lifetime == "temporary":
         cmd_serve_temporary(page_dir, host)
         return
@@ -1294,7 +1317,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
         page_dir,
         host,
         lifetime == "persistent",
-        harness=session_harness(),
+        harness=harness,
         acquire=True,
     )
 
@@ -1546,13 +1569,18 @@ def thread_create(
     "--todo",
     metavar="TITLE",
     help="the reply promises work it doesn't deliver; opens that to-do on the "
-    "thread, ended by `leaf task end` with the reply's id",
+    "thread, updated by `leaf task status` with the reply's id",
 )
 @click.option(
-    "--waiting-on",
+    "--later",
+    is_flag=True,
+    help="with --todo: defer the to-do to Later (no idle wake until started or promoted)",
+)
+@click.option(
+    "--on-hold",
     metavar="WHAT",
-    help="with --todo: what the work waits on that you don't control, in a few "
-    "words; the to-do reads Waiting on WHAT until you start or end it",
+    help="with --todo: park the to-do on hold waiting on WHAT (something you don't "
+    "control, in a few words); stays on hold until you change its status or end it",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
 @_title_option(required=False)
@@ -1602,18 +1630,28 @@ def thread_reply(
     from leaf.pages.render_gate.messages import message_check
 
     text, body_file = options.pop("text"), options.pop("body_file")
+    later = options.pop("later")
+    on_hold = options.pop("on_hold")
     if no_reply:
         if text is not None or body_file is not None or options["emoji"] is not None:
             raise click.UsageError(
                 "--no-reply posts no message; omit --text, --file and --emoji"
             )
-        if any(
-            options[flag]
-            for flag in ("quote", "section", "part", "detach", "waiting_on")
+        if any(options[flag] for flag in ("quote", "section", "part", "detach")) or (
+            later or on_hold is not None
         ):
             raise click.UsageError(
-                "--no-reply cannot move a thread or carry --waiting-on"
+                "--no-reply cannot move a thread or carry --later or --on-hold"
             )
+    if later and on_hold is not None:
+        raise click.UsageError("--later and --on-hold cannot be used together")
+    if (later or on_hold is not None) and options["todo"] is None:
+        raise click.UsageError("--later and --on-hold require --todo")
+    if later:
+        options["lane"] = "later"
+    elif on_hold is not None:
+        options["lane"] = "on_hold"
+        options["waiting_on"] = on_hold
     if options["emoji"] is not None and (text is not None or body_file is not None):
         raise click.UsageError("give the reply as --text, --file or --emoji, not two")
     text = (
@@ -1723,10 +1761,9 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
-@cli.group(short_help="Create or end to-dos, start work on your list, and plan.")
+@cli.group(short_help="Create to-dos, update work status, and plan.")
 def task() -> None:
-    """Create and end to-dos, say which item on your list you are working on, and
-    lay out your plan.
+    """Create to-dos, update the status of items on your list, and lay out your plan.
 
     Your list, On <your name>, holds each update you owe an answer and each to-do
     you opened. What waits on the user is asked by a widget or a message with
@@ -1741,90 +1778,76 @@ def task() -> None:
 @click.argument("subject", metavar="SUBJECT")
 @click.option("--title", required=True, help="the to-do, in a few words")
 @click.option(
-    "--waiting-on",
+    "--later",
+    is_flag=True,
+    help="defer the to-do to Later (no idle wake until started or promoted)",
+)
+@click.option(
+    "--on-hold",
     metavar="WHAT",
-    help="what the work waits on that you don't control, in a few words; the to-do "
-    "reads Waiting on WHAT until you start or end it",
+    help="park the to-do on hold waiting on WHAT (something you don't control, in a "
+    "few words); stays on hold until you change its status or end it",
 )
 def task_create(
-    page_dir: Path, subject: str, title: str, waiting_on: str | None
+    page_dir: Path, subject: str, title: str, later: bool, on_hold: str | None
 ) -> dict:
     """Create a to-do titled --title on SUBJECT and print it; its `id` names it later.
 
     SUBJECT is a thread id, an element's id, or `page` for the whole page.
     A thread attachment provides discussion context;
-    replying does not complete the task. To leave the user something to do or
+    replying does not complete the task. New to-dos start in `active` unless
+    `--later` or `--on-hold` is given. To leave the user something to do or
     answer, send a message with --obligation instead."""
     from leaf.commands.tasks import cmd_create
 
-    return cmd_create(page_dir, subject, title, waiting_on)
+    if later and on_hold is not None:
+        raise click.UsageError("--later and --on-hold cannot be used together")
+    lane = "later" if later else ("on_hold" if on_hold is not None else None)
+    return cmd_create(page_dir, subject, title, on_hold, lane=lane)
 
 
-@task.command(
-    "start", short_help="Start work on an update or to-do, with its status line."
-)
+@task.command("status", short_help="Update an update's or to-do's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
-@click.option(
-    "--text", "line", required=True, help="what you are doing, in one sentence"
+@click.argument(
+    "status",
+    type=click.Choice(
+        ["running", "active", "later", "on-hold", "done", "failed", "dropped"]
+    ),
 )
-def task_start(page_dir: Path, item: str, line: str) -> dict:
-    """Mark ID Working, with --text saying what you are doing.
-
-    ID is the event id of a user update you owe, as its delivery names it, or an
-    open to-do's id. --text names the work and its subject in one sentence; it shows
-    beside the update or to-do and in Leaf's panel. Your answer to the update, or the
-    to-do's end, ends the start. The start lasts through your turn, and after it while
-    your harness reports agents you started working in the background, as Claude Code
-    does. Once nothing holds it, the update or to-do reads stalled until you answer it
-    or start it again."""
-    from leaf.commands.tasks import cmd_start
-
-    return cmd_start(page_dir, item, line)
-
-
-@task.command("wait", short_help="Park an open to-do as waiting on something external.")
-@page_argument(renew=True)
-@click.argument("task_id", metavar="ID")
 @click.option(
-    "--on",
-    "waiting_on",
-    required=True,
-    metavar="WHAT",
-    help="what the work waits on that you don't control, in a few words; clears any "
-    "active start until you start or end the to-do",
+    "--text",
+    "detail",
+    help=(
+        "required with running (what you are doing) and on-hold (what you wait on); "
+        "optional with done/failed/dropped (where the result is, or why); "
+        "not used with active or later"
+    ),
 )
-def task_wait(page_dir: Path, task_id: str, waiting_on: str) -> dict:
-    """Park the open to-do named by ID as waiting on WHAT.
+def task_status(page_dir: Path, item: str, status: str, detail: str | None) -> dict:
+    """Set the status of ID (an owed update's event id or an open to-do's id).
 
-    Clears any active start lease on the to-do and suppresses idle wakes until you
-    take it up again with `leaf task start` or finish it with `leaf task end`. The
-    to-do stays listed in `held` on later deliveries so you notice when new input
-    ends the wait.
-    """
-    from leaf.commands.tasks import cmd_wait
-
-    return cmd_wait(page_dir, task_id, waiting_on)
-
-
-@task.command("end", short_help="End a to-do.")
-@page_argument(renew=True)
-@click.argument("task_id", metavar="ID")
-@click.argument("outcome", type=click.Choice(["done", "failed", "dropped"]))
-@click.option("--text", "detail", help="where the result is, or why there is none")
-def task_end(page_dir: Path, task_id: str, outcome: str, detail: str | None) -> dict:
-    """End the to-do named by ID in `page state`.
-
-    A to-do ends done, failed or dropped. --text says where
-    the result is, such as the version or reply holding it, or why there is none.
+    \b
+    running --text "<line>"   mark an owed update or open to-do Working (promotes
+                              later/on-hold to-dos to active)
+    active                    move an open to-do to active; clears any start/hold
+    later                     defer an open to-do to later (no idle wake); clears
+                              any start/hold
+    on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
+                              clears any start and keeps it in `held` on deliveries
+    done|failed|dropped       end an open to-do (optional --text "<detail>")
 
     A question you asked in a thread is the user's to answer, not a to-do: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer
     applies, resolve its thread with `leaf thread resolve`.
     """
-    from leaf.commands.tasks import cmd_end
+    from leaf.commands.tasks import cmd_status
 
-    return cmd_end(page_dir, task_id, outcome, detail)
+    if status in {"running", "on-hold"} and detail is None:
+        raise click.UsageError(f"{status} requires --text")
+    if status in {"active", "later"} and detail is not None:
+        raise click.UsageError(f"{status} does not take --text")
+    return cmd_status(page_dir, item, status, detail)
 
 
 @task.command("plan", short_help="Write your plan for the page's work as one outline.")
@@ -1836,9 +1859,9 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
 
     Each step has a `depth`, 0 for a goal and one more for each level under it. A
     heading has a `title` and groups the steps under it. Every other step is work:
-    `todo` opens a to-do with that title, and `item` names an open to-do's or an
-    obligation's id. A step shows its item's title and state, and a heading is done
-    once its steps are:
+    `todo` opens a to-do with that title in the `later` lane, and `item` names an
+    open to-do's or an obligation's id. A step shows its item's title and state, and
+    a heading is done once its steps are:
 
     \b
     [{"depth": 0, "title": "Review the pull request"},
@@ -1846,11 +1869,11 @@ def task_plan(page_dir: Path, text: str | None, body_file) -> dict:
      {"depth": 1, "item": "<to-do id>"},
      {"depth": 1, "item": "widget:<widget-id>"}]
 
-    The printed plan names each new to-do by its id. Start and end a step's to-do
-    with `leaf task start` and `leaf task end`. Rewrite the plan only when the
-    breakdown changes, naming the steps it already holds by `item`; a `todo` opens a
-    new to-do each time. Leaving out an open to-do ends nothing; it stays on your
-    list. `[]` clears the plan."""
+    The printed plan names each new to-do by its id. Update a step's to-do with
+    `leaf task status` (`running`, `active`, `later`, `on-hold`, `done`, `failed`,
+    `dropped`). Rewrite the plan only when the breakdown changes, naming the steps it
+    already holds by `item`; a `todo` opens a new to-do each time. Leaving out an
+    open to-do ends nothing; it stays on your list. `[]` clears the plan."""
     from leaf.commands.tasks import cmd_plan
 
     steps = json_body(text, body_file)

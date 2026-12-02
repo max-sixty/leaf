@@ -113,7 +113,7 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "ts": "2026-12-01T10:02:10+00:00",
                 "kind": "undo",
                 "author": "user",
-                "target": "m1",
+                "undoes": "m1",
             },
             {
                 "id": "re1",
@@ -474,3 +474,106 @@ def test_session_review_cli_and_unreadable_page(tmp_path: Path, monkeypatch):
         assert json.loads(res.output)["exclusions"]["unreadable_pages"] == 1
     finally:
         os.chmod(bad_page / "events.jsonl", 0o600)
+
+
+def test_review_sessions_unanswered_aligns_with_thread_settlement(tmp_path: Path):
+    """`unanswered_inputs` follows `events.settle` and `events.owed_turns`."""
+    state_dir = tmp_path / "state"
+    page = state_dir / "pages" / "settlement-page"
+    seq = 0
+
+    def ev(kind: str, identity: str, minute: int, **fields) -> dict:
+        nonlocal seq
+        seq += 1
+        return {
+            "id": identity,
+            "seq": seq,
+            "ts": f"2026-12-01T10:{minute:02d}:00+00:00",
+            "kind": kind,
+            "author": "user",
+            "attention": True,
+            **fields,
+        }
+
+    _touch_page(
+        page,
+        events=[
+            # Thread 1: two user messages settled by one agent reply naming the newer id.
+            ev("comment", "c1", 0, text="First thought."),
+            ev("reply", "r1", 1, parent="c1", text="Second thought."),
+            ev(
+                "reply",
+                "a1",
+                2,
+                author="agent",
+                attention=False,
+                parent="c1",
+                responds="r1",
+                text="Answered both.",
+            ),
+            # Thread 2: user 👍 reaction settled quietly with --no-reply.
+            ev("comment", "c2", 3, text="Looks good?"),
+            ev(
+                "reply",
+                "a2",
+                4,
+                author="agent",
+                attention=False,
+                parent="c2",
+                responds="c2",
+                text="Yes.",
+            ),
+            ev("reply", "rx2", 5, parent="a2", emoji="👍"),
+            ev(
+                "reply",
+                "nr2",
+                6,
+                author="agent",
+                attention=False,
+                parent="a2",
+                responds="rx2",
+                no_reply=True,
+            ),
+            # Thread 3: undone reaction and non-attention reaction are not unanswered.
+            ev("comment", "c3", 7, text="Check this."),
+            ev(
+                "reply",
+                "a3",
+                8,
+                author="agent",
+                attention=False,
+                parent="c3",
+                responds="c3",
+                text="Checked.",
+            ),
+            ev("reply", "rx3", 9, parent="a3", emoji="👍"),
+            ev("undo", "u3", 10, undoes="rx3"),
+            ev("comment", "rx_quiet", 11, attention=False, emoji="👍"),
+            # Thread 4: agent resolve answers for the thread.
+            ev("comment", "c4", 12, text="Never mind."),
+            ev("resolve", "res4", 13, author="agent", attention=False, parent="c4"),
+            # Thread 5: unanswered edited message counts once (the latest edit).
+            ev("comment", "c5", 14, text="Initial draft."),
+            ev("edit", "e5", 15, message="c5", base="c5", text="Revised ask."),
+            # Thread 6: undone edit leaves the original message still owed.
+            ev("comment", "c6", 16, text="Original ask."),
+            ev("edit", "e6", 17, message="c6", base="c6", text="Typo edit."),
+            ev("undo", "u6", 18, undoes="e6"),
+            # Thread 7: user resolve does not settle what the agent owes.
+            ev("comment", "c7", 19, text="Still waiting."),
+            ev("resolve", "res7", 20, attention=False, parent="c7"),
+        ],
+        obs=[],
+    )
+
+    report = review_sessions(
+        since=datetime(2026, 12, 1, 0, 0, tzinfo=UTC),
+        until=datetime(2026, 12, 2, 0, 0, tzinfo=UTC),
+        state_dir=state_dir,
+    )
+    assert report["pages"]["totals"]["unanswered_inputs"] == 3
+    assert [row["input_id"] for row in report["timings"]["unanswered"]] == [
+        "e5",
+        "c6",
+        "c7",
+    ]

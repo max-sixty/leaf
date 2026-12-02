@@ -685,7 +685,8 @@ customElements.define('lf-capture-art', class extends HTMLElement {
 def open_capture_area(page, *, touch=False):
     """Enter the screenshot tool through its ordinary page-control route: the leaf's
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
-    area drawn, inviting a drag."""
+    area drawn, inviting a drag. It returns once the panel has finished folding from
+    the menu to its one row, which a press on the page would otherwise land on."""
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,
@@ -695,4 +696,5 @@ def open_capture_area(page, *, touch=False):
     surface = page.get_by_role("region", name="Capture area", exact=True)
     expect(surface).to_be_visible()
     expect(surface.locator(".lf-region-selection")).to_be_hidden()
+    panel_settled(page, open=False)
     return surface

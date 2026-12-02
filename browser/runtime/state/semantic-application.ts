@@ -861,9 +861,13 @@ type PresentationLifecycle = {
 export function createSemanticApplication({
   presentation,
   registry,
+  claim = () => undefined,
 }: {
   presentation?: PresentationLifecycle;
   registry?: AtomRegistry.AtomRegistry;
+  // Run as each outermost publication ends, before it seals: the regions that claim a
+  // paint by reading the root as it now stands (`regionPresenter`).
+  claim?: () => void;
 } = {}) {
   // The fold, and each step of it that reads the whole page, run again only where an
   // argument it is given changed (`state/kept.js`). A step left alone hands back what it made
@@ -1292,20 +1296,21 @@ export function createSemanticApplication({
       return publisher.publish(next);
     } finally {
       publicationDepth -= 1;
-      // Subscribers (both Effect Atoms and Preact mirrors) run synchronously. A
-      // subscriber may publish again in the same stack, so only the outermost return
+      // A subscriber may publish again in the same stack, so only the outermost return
       // seals the newest barrier opened by that stack; sealing the older publication
-      // cannot acknowledge its replacement. Presenters claim as their subscribers hear
-      // the publication, so it seals only once every subscriber has. One made outside
-      // any Atom batch has been heard by the time its own batch returns, and seals
-      // here. One made inside another batch, as an atom's listener's is, is heard only
-      // as that batch drains, later in this task, so it seals at the task's microtask
-      // checkpoint.
+      // cannot acknowledge its replacement. Subscribers (Effect Atoms and Preact
+      // mirrors) hear a publication before `publish` returns only where no other Atom
+      // batch holds it. Inside one, as in an atom's listener, they hear it as that
+      // batch drains, after the seal, so a region that must claim before the seal
+      // reads the root here (`claim`).
       if (presentation && publicationDepth === 0 && activePresentation) {
         const current = activePresentation;
         activePresentation = null;
-        if (publisher.delivered()) presentation.seal(current);
-        else queueMicrotask(() => presentation.seal(current));
+        try {
+          claim();
+        } finally {
+          presentation.seal(current);
+        }
       }
     }
   }

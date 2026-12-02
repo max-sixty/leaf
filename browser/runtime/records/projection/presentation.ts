@@ -1,10 +1,10 @@
 /* The marks Leaf paints on every widget, whatever the widget's own module renders.
 
    Each widget's module renders its own state. This module's `projection:chrome` region
-   paints the marks the layer derives for every widget: the restated mark, the
-   user-override and reported origin marks (`paintStateOrigins`), and each widget's
-   settlement (`paintSettlements`). It also stamps `document.body` with how many log
-   events the projection covers, once every widget they touch has painted; a waiter
+   paints the marks the layer derives for every widget: the restated, user-override and
+   reported origin marks (`paintStateOrigins`), and each widget's settlement
+   (`paintSettlements`). It also stamps `document.body` with how many log events the
+   projection covers, once every widget they touch has painted; a waiter
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
 import { authoredStatesAtom } from "./authored.js";
@@ -25,25 +25,31 @@ import { keeps, keepsOnEach } from "../../lib/keeps.js";
 import { inChrome } from "../../base/ui-marks.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
+type Origin = ReturnType<typeof projectionOrigins>[number]["origin"];
+
 // Paint each unit's origin mark, through each origin attribute's writer
 // (lib/keeps.js, `keepsOnEach`), and return every element that wears one or just lost
-// one.
+// one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
+// reported mark.
 function paintStateOrigins(
   { projection, authored }: Reading,
-  paint: {
-    user: ReturnType<typeof keepsOnEach>;
-    reported: ReturnType<typeof keepsOnEach>;
-  },
+  paint: Record<Origin, ReturnType<typeof keepsOnEach>>,
 ) {
-  const user = new Map<Element, string>();
-  const reported = new Map<Element, string>();
+  const wearing: Record<Origin, Map<Element, string>> = {
+    restated: new Map(),
+    user: new Map(),
+    reported: new Map(),
+  };
   for (const { origin, unit } of projectionOrigins(authored, projection)) {
-    if (origin === "restated") continue;
     const target = elementById(unit);
-    if (!target || inChrome(target)) continue;
-    (origin === "user" ? user : reported).set(target, "1");
+    if (!target || (origin !== "restated" && inChrome(target))) continue;
+    wearing[origin].set(target, "1");
   }
-  return [...paint.user(user), ...paint.reported(reported)];
+  return [
+    ...paint.restated(wearing.restated),
+    ...paint.user(wearing.user),
+    ...paint.reported(wearing.reported),
+  ];
 }
 
 // A widget whose tag has a deciding verb (`decisionFor`) is settled when that verb's
@@ -86,8 +92,8 @@ const reading = (get: AtomRead) =>
 type Reading = NonNullable<ReturnType<typeof reading>>;
 
 export function createProjectionPresentation() {
-  // The region claims a paint as each publication that changes its reading reaches
-  // subscribers, before the coordinator seals which regions the pass must paint. So its
+  // The region claims a paint as each publication that changes its reading ends, before
+  // the coordinator seals which regions the pass must paint (`regionPresenter`). So its
   // previous paint cannot stand for a new reading while thread widget markup is still
   // joining the document; the pass paints it afterwards. It repaints for nothing else
   // but `presentDocument`, which a caller that changed the document calls. If painting
@@ -95,6 +101,7 @@ export function createProjectionPresentation() {
   // boundary; the next claim tries the current state again. The coverage stamp below
   // follows presentation (`watchPresentation`) rather than this region.
   const originPaint = {
+    restated: keepsOnEach(PAGE_PAINT_ATTRIBUTE.restated),
     user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
     reported: keepsOnEach(PAGE_PAINT_ATTRIBUTE.reported),
   };
@@ -102,19 +109,10 @@ export function createProjectionPresentation() {
     region: "projection:chrome",
     reading,
     paint: (painting) => {
+      paintSettlements(painting.widgets);
       // Every element this paint marks, or takes a mark off, says its marks again
       // quietly.
-      const marked = new Set<Element>();
-      for (const entry of painting.projection.classified.values())
-        for (const id of entry.restated ?? []) {
-          const target = elementById(id);
-          if (!target) continue;
-          keeps(target, PAGE_PAINT_ATTRIBUTE.restated, "1");
-          marked.add(target);
-        }
-      paintSettlements(painting.widgets);
-      for (const target of paintStateOrigins(painting, originPaint)) marked.add(target);
-      sayQuietFacts(marked);
+      sayQuietFacts(new Set(paintStateOrigins(painting, originPaint)));
     },
   });
 

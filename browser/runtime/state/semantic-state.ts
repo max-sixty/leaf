@@ -6,6 +6,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { sameFields } from "../base/snapshot.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -44,9 +45,14 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
+// What each `regionPresenter` claims as a publication ends, before it seals.
+const publicationClaims: Array<() => void> = [];
 export const applicationState = createSemanticApplication({
   presentation,
   registry: documentRuntime.registry,
+  claim: () => {
+    for (const claim of publicationClaims) claim();
+  },
 });
 export const readApplication = applicationState.read;
 // A selection of one part of the root, exposing both its Effect `atom` (in
@@ -88,37 +94,32 @@ export type Resume = <A extends unknown[], R>(
   run: (...args: A) => R,
 ) => (...args: A) => R;
 
-// Two readings are one where each holds the very same values.
-const sameReading = (one: object | null, other: object | null) =>
-  one === other ||
-  (one !== null &&
-    other !== null &&
-    Object.keys(one).length === Object.keys(other).length &&
-    Object.entries(one).every(([key, value]) =>
-      Object.is(value, (other as Record<string, unknown>)[key]),
-    ));
-
 // `regionPresenter` registers one region of the page, such as `projection:chrome` in
 // records/projection/presentation.js, that repaints when its reading changes.
 //
 // `reading(get)` is an Atom derivation. It reads through `get` every value the paint
 // needs, and no more than the case needs, and returns them as one object, or null where
-// the region has nothing to paint. A reading holding the very values the last one held
-// is the last one, so a publication that leaves those values as they were claims
-// nothing. A `get` kept past the derivation follows nothing once the reading next
-// changes, so nothing reads through one later.
+// the region has nothing to paint. A reading whose fields hold the very values the last
+// one's held (`sameFields`) is the last one, so a publication that leaves those values
+// as they were claims nothing. A `get` kept past the derivation follows nothing once
+// the reading next changes, so nothing reads through one later.
 //
-// A subscriber claims the region with each new reading as the publication that made it
-// reaches subscribers, which is before the publication seals (`publish`,
-// state/semantic-application.js). `paint(value, current)` runs on the next presentation
-// pass, in `DOCUMENT_STAGES` order, and paints from `value`. What else it reads, such as
-// the elements it marks, it looks up where it uses it and follows none of it; a caller
-// that changes the document presents it (`presentDocument`), which claims the region
-// with the reading as it stands, unless that is null, even where it has not changed.
-// Inside an Atom batch that has written what the reading reads, the reading as it
-// stands may still be the one from before the write; the subscriber claims the new one
-// as the batch drains, and the pass paints only the last claim. Registration records
-// the reading without painting it.
+// The region reads the root as each outermost publication ends, before it seals
+// (`claim` in `createSemanticApplication`), and claims a paint where the reading
+// changed. It reads there rather than in a subscriber, which inside another Atom batch,
+// as in an atom's listener, hears the publication only after the seal. Inside such a
+// batch the reading's node still holds what it built before the root moved, so the
+// read rebuilds it first (`refresh`), and the selections it reads rebuild as it reads
+// them. That reaches one level: a reading must `get` selections of the root itself
+// (`selectPart`), since a selection of another selection can still hold its old value
+// there.
+//
+// `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
+// order, and paints from `value`. What else it reads, such as the elements it marks, it
+// looks up where it uses it and follows none of it; a caller that changes the document
+// presents it (`presentDocument`), which claims the region with the reading as it
+// stands, unless that is null, even where it has not changed. Registration records the
+// reading without painting it.
 export const regionPresenter = <T extends object>({
   region,
   reading,
@@ -129,22 +130,29 @@ export const regionPresenter = <T extends object>({
   paint: (value: T, current: () => boolean) => unknown;
 }) => {
   const registry = documentRuntime.registry;
-  const readingAtom = Atom.make(reading).pipe(Atom.withEquality(sameReading));
+  const readingAtom = Atom.make(reading).pipe(
+    Atom.withEquality(sameFields),
+    Atom.keepAlive,
+  );
+  const current = () => {
+    registry.refresh(readingAtom);
+    return registry.get(readingAtom);
+  };
   const presenter = pipeline.presenter({
     stage: region,
     attach: () => presentation.attach(region),
     paint,
   });
-  let claimed: T | null = null;
+  let claimed = current();
   const claim = (value: T | null) => {
     claimed = value;
     return value === null ? pipeline.passed() : presenter.sync(value);
   };
-  registry.subscribe(readingAtom, (value) => {
+  publicationClaims.push(() => {
+    const value = current();
     if (value !== claimed) void claim(value);
   });
-  claimed = registry.get(readingAtom);
-  documentPresenters.push(() => claim(registry.get(readingAtom)));
+  documentPresenters.push(() => claim(current()));
 };
 
 // `applicationPresenter` registers one region of the page, such as `thread` in

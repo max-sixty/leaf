@@ -9,12 +9,14 @@
    events, and a mark can change while the count stands. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Atom } from "/vendor/effect-ui.js";
 import {
   applicationState,
   presentDocument,
   readApplicationPresentation,
   watchPresentation,
   whenApplicationPresented,
+  whenDocumentPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -25,20 +27,25 @@ import { servedState } from "../served.mjs";
 const REGION = "projection:chrome";
 const RESTATED = "data-lf-restated";
 const spec = { unit: "widget" };
-const action = (id, seq) => ({
+const action = (seq) => ({
   kind: "action",
   widget: "choice",
   action: "decide",
   detail: {},
   revision: 1,
-  attempt: `attempt-${id}`,
-  id,
+  attempt: `attempt-${seq}`,
+  id: `e${seq}`,
   seq,
 });
+// The log so far. A reading never holds fewer events than the last one adopted, which
+// the page would refuse as overtaken.
+let log = [action(1)];
+const grow = () => [...log, action(log.length + 1)];
 let taken = 0;
 // A reading whose log holds `events`, each in force, restating `restated` since.
-const reading = (events, restated = []) =>
-  servedState({
+const reading = (events, restated = []) => {
+  log = events;
+  return servedState({
     taken: ++taken,
     events,
     browser: {
@@ -67,10 +74,9 @@ const reading = (events, restated = []) =>
       },
     },
   });
+};
 
 adoptRegistry({ $layer: { generation: "projection-presentation" }, $decisions: {} });
-document.body.innerHTML = '<lf-choice id="choice"></lf-choice>';
-const choice = document.getElementById("choice");
 applicationState.identify(1);
 applicationState.captureDocument({
   ...applicationState.read().document,
@@ -92,21 +98,34 @@ applicationState.captureDocument({
   descriptors: new Map(),
 });
 createProjectionPresentation();
-applicationState.adopt(reading([action("e1", 1)]));
 
-// What a synchronous observer of the coordinator sees from `run` until the page has
-// caught up: whether the current publication is sealed, and whether the projection
-// region is owed a paint, each change once.
-async function observe(run) {
+// Start a test from a fresh widget, painted from a reading of the log that restates
+// `restated`.
+async function start(restated = []) {
+  document.body.innerHTML = '<lf-choice id="choice"></lf-choice>';
+  applicationState.adopt(reading(log, restated));
+  await presentDocument();
   await whenApplicationPresented();
+  return document.getElementById("choice");
+}
+
+// Whether the current publication is sealed, and whether the projection region is
+// owed a paint.
+const presented = () => {
+  const { sealed, pending } = readApplicationPresentation();
+  return { sealed, owed: pending.includes(REGION) };
+};
+// What a synchronous observer of the coordinator sees from `run` until the page has
+// caught up, each change once.
+async function observe(run) {
   const seen = [];
   const stop = watchPresentation(() => {
-    const { sealed, pending } = readApplicationPresentation();
-    const step = { sealed, owed: pending.includes(REGION) };
+    const step = presented();
     const last = seen.at(-1);
     if (!last || last.sealed !== step.sealed || last.owed !== step.owed)
       seen.push(step);
   });
+  // Subscribing calls the observer once with where the page stands before `run`.
   seen.length = 0;
   run();
   await whenApplicationPresented();
@@ -118,29 +137,84 @@ const CLAIMED = { sealed: false, owed: true };
 const SEALED_OWING = { sealed: true, owed: true };
 const PRESENTED = { sealed: true, owed: false };
 
-test("a publication an unrelated atom's listener makes seals after the region claims", async () => {
+test("a publication an unrelated atom's listener makes is claimed and sealed before the setter returns", async () => {
+  await start();
   const other = createStateAtom(0);
   const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
-    if (value === 1)
-      applicationState.adopt(reading([action("e1", 1), action("e2", 2)]));
+    if (value === 1) applicationState.adopt(reading(grow()));
   });
-  const seen = await observe(() => other.set(1));
+  let returned;
+  const seen = await observe(() => {
+    other.set(1);
+    returned = presented();
+  });
   stop();
+  assert.deepEqual(returned, SEALED_OWING);
   assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
 });
 
+test("a publication inside an outer Atom batch is claimed and sealed before the batch returns", async () => {
+  await start();
+  let returned;
+  const seen = await observe(() => {
+    Atom.batch(() => applicationState.adopt(reading(grow())));
+    returned = presented();
+  });
+  assert.deepEqual(returned, SEALED_OWING);
+  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+});
+
+test("a publication that changes nothing, made in an unrelated atom's listener, seals before the setter returns", async () => {
+  await start();
+  const other = createStateAtom(0);
+  const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
+    if (value === 1)
+      applicationState.setHostAvailable(applicationState.peek().hostAvailable);
+  });
+  let returned;
+  const seen = await observe(() => {
+    other.set(1);
+    returned = presented();
+  });
+  stop();
+  assert.deepEqual(returned, PRESENTED);
+  assert.deepEqual(seen, [OPENED, PRESENTED]);
+});
+
+test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {
+  const choice = await start();
+  let painted;
+  Atom.batch(() => {
+    applicationState.adopt(reading(log, ["choice"]));
+    // Waiting from inside the batch, as an async caller the batch runs would.
+    painted = whenDocumentPresented().then(() => choice.getAttribute(RESTATED));
+  });
+  assert.equal(await painted, "1");
+});
+
 test("a mark that changes while the event count stands is claimed before the seal", async () => {
-  const events = applicationState.read().authoritative.events;
+  const choice = await start();
   const stamp = document.body.getAttribute("data-lf-applied");
-  assert.equal(stamp, String(events.length));
+  assert.equal(stamp, String(log.length));
   assert.equal(choice.hasAttribute(RESTATED), false);
-  const seen = await observe(() => applicationState.adopt(reading(events, ["choice"])));
+  const seen = await observe(() => applicationState.adopt(reading(log, ["choice"])));
   assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
   assert.equal(choice.getAttribute(RESTATED), "1");
   assert.equal(document.body.getAttribute("data-lf-applied"), stamp);
 });
 
+test("a reading that stops restating a widget takes off its mark and its word", async () => {
+  const choice = await start(["choice"]);
+  assert.equal(choice.getAttribute(RESTATED), "1");
+  assert.match(choice.textContent, /rewritten since the decision/);
+  applicationState.adopt(reading(log, []));
+  await whenApplicationPresented();
+  assert.equal(choice.hasAttribute(RESTATED), false);
+  assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
+});
+
 test("presenting the document claims the region with a reading that has not changed", async () => {
+  const choice = await start(["choice"]);
   // Taken off behind the region's back, so only a paint puts it back.
   choice.removeAttribute(RESTATED);
   const seen = await observe(() => void presentDocument());
@@ -149,8 +223,9 @@ test("presenting the document claims the region with a reading that has not chan
 });
 
 test("a publication that moves nothing the region paints owes it no paint", async () => {
+  await start();
   const unread = await observe(() =>
-    applicationState.setHostAvailable(!applicationState.read().hostAvailable),
+    applicationState.setHostAvailable(!applicationState.peek().hostAvailable),
   );
   assert.deepEqual(unread, [OPENED, PRESENTED]);
   // The reading reads the phase, but going offline leaves everything it holds as it was.

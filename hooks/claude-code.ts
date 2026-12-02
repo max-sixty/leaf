@@ -5,15 +5,33 @@
  * (`limitSteps`), and the carrier of the model calls Leaf asks of the session
  * (`carry`): forks of the
  * conversation, such as the turn-end check's and the one that writes the agent's
- * working line on a thread's waiting messages, and completions on the session's
- * model, such as a thread's title. Leaf's Python decides each one and what its
+ * working line on a thread's waiting messages, completions on the session's
+ * model, such as a thread's title, and subagents Leaf starts, such as the
+ * page-repair agent. Leaf's Python decides each one and what its
  * result means, as instructions the module runs and reports on
  * (`src/leaf/agents/carrier.py`, whose header holds that contract), so a change to Leaf's
  * forks needs no change here. The module adds what only it sees: the tool calls the
- * main thread is running (`running`), the main thread's last request (`lastStep`)
- * and a main-loop turn's end (`turnEnded`). A subagent the session spawns runs these
- * hooks too, naming itself (`agentId`), and they leave its calls and turns alone, but
- * for starting the pages follower after a `leaf` command, as any session's does.
+ * main thread is running (`running`), the main thread's last request (`lastStep`),
+ * a main-loop turn's start (`turnsStarted`) and end (`turnEnded`). A subagent the
+ * session spawns runs these hooks too, naming itself (`agentId`), and they leave its
+ * calls and turns alone, but for starting the pages follower after a `leaf` command,
+ * as any session's does, and for an agent the module spawned itself.
+ *
+ * An agent Leaf starts works for Leaf, so the module keeps it to the directory it runs
+ * in and out of the user's sight (`spawnAgent`). Its calls are decided at
+ * `tool.check` by its id (`refusal`): a file tool's call on a path in that directory
+ * runs without asking anyone, any other call is denied, and so is a write once a
+ * main-loop turn has started since Leaf gave the instruction, since that turn's agent
+ * may be changing the same files. A deny alone would leave a call inside the
+ * directory to the session's permission mode, which asks the user about a file
+ * outside the project, as a page directory is. Its row is left out of the agent list
+ * under the prompt, though `/tasks` still lists it, and no model is offered Leaf's
+ * agent types, so only Leaf starts one. Claude Code neither tells the main thread of
+ * an agent a plugin spawned nor wakes it as the agent ends, in an interactive session
+ * as under `claude -p` (measured at 2.1.334), so Leaf tells the agent what its own
+ * agent did (`carrier.py`). A reload of the module while such an agent runs forgets
+ * it: the agent runs on under the session's own permissions, and its answer reaches
+ * no one, as a fork's in flight doesn't.
  * Claude Code loads the module from the copy of Leaf the session's process loaded,
  * whose `bin/leaf` its hooks run (`$.plugin.root`, measured at 2.1.305). A
  * `/reload-plugins` that loads another copy retires this instance, which ends its
@@ -122,11 +140,13 @@
  */
 
 import type {
+  AgentSpawnArgs,
   EngineInterface,
   ModelCompleteRequest,
   Register,
   RenderElement,
   RenderSurface,
+  TurnCompleteInput,
   UiPressArgument,
 } from "claude-code";
 
@@ -166,6 +186,10 @@ type Instruction = { id: string; do: string; basis: unknown; request?: unknown }
 
 // What a fork takes, as Claude Code declares it.
 type ForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
+
+// What a spawn takes: Claude Code's arguments, with the directory the agent runs in
+// and is kept to.
+type SpawnRequest = AgentSpawnArgs & { cwd: string };
 
 // What Leaf answers a report with: the instructions to run next, and a line for Claude
 // Code's debug log.
@@ -434,19 +458,26 @@ async function tellLeaf(
 // follower lists it.
 const begun = new Set<string>();
 
+// How many main-loop turns have started under this instance. Each instruction is
+// carried with the count when Leaf gave it, so an agent it spawns can tell that the
+// session's next turn has opened since (`refusal`).
+let turnsStarted = 0;
+
 /** Run each of `instructions` not yet begun, side by side, each reporting what it came
  * to and then running what Leaf answers with (`runInstruction`); settled once every
- * report is in. */
+ * report is in. `turn` is the count of main-loop turns started when Leaf gave them:
+ * by the report that began their chain, or now. */
 async function carry(
   $: EngineInterface,
   session: string,
   instructions: Instruction[] = [],
+  turn = turnsStarted,
 ) {
   const runs = [];
   for (const instruction of instructions) {
     if (begun.has(instruction.id)) continue;
     begun.add(instruction.id);
-    runs.push(runInstruction($, session, instruction));
+    runs.push(runInstruction($, session, instruction, turn));
   }
   await Promise.all(runs);
 }
@@ -459,11 +490,12 @@ async function runInstruction(
   $: EngineInterface,
   session: string,
   instruction: Instruction,
+  turn: number,
 ) {
   const { id, do: kind, basis } = instruction;
   let result: Record<string, unknown>;
   try {
-    result = await perform($, instruction);
+    result = await perform($, instruction, turn);
   } catch (error) {
     result = { failed: String(error) };
   }
@@ -482,13 +514,15 @@ async function runInstruction(
     return;
   }
   if (answer?.log) $.ui.log(`Leaf: ${answer.log}`, { to: "debug" });
-  await carry($, session, answer?.do);
+  await carry($, session, answer?.do, turn);
 }
 
-/** What running `instruction` came to, as its report gives it (`carrier.py`). */
+/** What running `instruction`, given at `turn`, came to, as its report gives it
+ * (`carrier.py`). */
 async function perform(
   $: EngineInterface,
   instruction: Instruction,
+  turn: number,
 ): Promise<Record<string, unknown>> {
   switch (instruction.do) {
     case "report":
@@ -497,6 +531,8 @@ async function perform(
       return forkConversation($, instruction.request as ForkRequest);
     case "complete":
       return complete($, instruction.request as ModelCompleteRequest);
+    case "spawn":
+      return spawnAgent($, instruction.request as SpawnRequest, turn);
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
@@ -522,10 +558,11 @@ async function turnEnded($: EngineInterface, session: string) {
   try {
     do {
       endedAgain = false;
+      const turn = turnsStarted;
       try {
         const answer = await tellLeaf($, session, { turn_end: true });
         if (answer?.log) $.ui.log(`Leaf: ${answer.log}`, { to: "debug" });
-        await carry($, session, answer?.do);
+        await carry($, session, answer?.do, turn);
       } catch (error) {
         // The user never meets the turn-end check, so its failures go to the debug
         // log, and a turn that ended meanwhile still reports.
@@ -660,6 +697,75 @@ async function complete(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
+// The agents this instance spawned and that still run, by id: the directory each is
+// kept to, the count of main-loop turns started when Leaf gave its instruction, and
+// what waits for its answer.
+type Spawned = { cwd: string; turn: number; ended: (e: TurnCompleteInput) => void };
+const spawned = new Map<string, Spawned>();
+
+/** Start the subagent `request` names, as Leaf wrote it (`carrier.spawn`), whose
+ * instruction Leaf gave at `turn`, and what Leaf notes of it once it ends: its
+ * `answer`, or why there is none (`failed`), with its usage and time. A plugin's
+ * spawn runs in the background and answers at the agent's own `turn.complete`. */
+async function spawnAgent(
+  $: EngineInterface,
+  request: SpawnRequest,
+  turn: number,
+): Promise<Record<string, unknown>> {
+  const started = await $.clock.now();
+  let ran: Record<string, unknown>;
+  try {
+    let ended: Spawned["ended"] = () => undefined;
+    const ending = new Promise<TurnCompleteInput>((resolve) => (ended = resolve));
+    const reply = await $.agent.spawn(request);
+    if (reply.agentId === undefined) {
+      ran = { failed: reply.deny ?? "Claude Code started no agent" };
+    } else {
+      spawned.set(reply.agentId, { cwd: request.cwd, turn, ended });
+      const end = await ending;
+      spawned.delete(reply.agentId);
+      ran = {
+        ...(end.reason === "answer" ? { answer: end.answer } : { failed: end.reason }),
+        ...(end.usage === undefined ? {} : { usage: end.usage }),
+      };
+    }
+  } catch (error) {
+    ran = { failed: String(error) };
+  }
+  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
+}
+
+// The tools whose calls name the file they touch, the only ones an agent the module
+// spawned may call: by `file_path`, or by `path`, which a search leaves out to search
+// the directory it runs in.
+const FILE_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write"];
+
+/** Why `agent` may not make the call of `tool` with `input`, or undefined where it
+ * may: a tool that names no file, a file outside the agent's directory, or a write
+ * once a main-loop turn has started since Leaf gave its instruction. */
+function refusal(
+  agent: Spawned,
+  tool: string,
+  input: Record<string, unknown>,
+  isReadOnly: boolean,
+) {
+  if (!FILE_TOOLS.includes(tool))
+    return `Leaf lets this agent call only ${FILE_TOOLS.join(", ")}.`;
+  const named = [input.file_path, input.path].find(
+    (value) => typeof value === "string",
+  );
+  const path = typeof named === "string" ? named : agent.cwd;
+  const target = path.startsWith("/") ? path : `${agent.cwd}/${path}`;
+  if (
+    target.split("/").includes("..") ||
+    (target !== agent.cwd && !target.startsWith(`${agent.cwd}/`))
+  )
+    return `Leaf keeps this agent to ${agent.cwd}.`;
+  if (!isReadOnly && turnsStarted !== agent.turn)
+    return "The session's next turn has opened, so Leaf lets this agent change nothing more.";
+  return undefined;
+}
+
 export const register: Register = (on) => {
   on("session.start", async ($, e, next) => {
     const started = await next(e);
@@ -716,14 +822,19 @@ export const register: Register = (on) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
+    turnsStarted += 1;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
 
-  // A main-loop turn ending; a subagent's ends with nothing for Leaf to do.
+  // A main-loop turn ending; a subagent's ends with nothing for Leaf to do but the
+  // answer of an agent the module spawned.
   on("turn.complete", async ($, e, next) => {
     const completed = await next(e);
-    if (e.agentId !== undefined) return completed;
+    if (e.agentId !== undefined) {
+      spawned.get(e.agentId)?.ended(e);
+      return completed;
+    }
     const session = await sessionOf($);
     follow($, session);
     // Only a turn the model answered: an interrupted one has no reply to read.
@@ -733,6 +844,36 @@ export const register: Register = (on) => {
     if (e.reason === "answer") void turnEnded($, session);
     return completed;
   });
+
+  // A call by an agent the module spawned is decided here, without asking anyone; a
+  // guard that fails denies that agent's call and leaves any other to the hooks
+  // beneath.
+  on("tool.check", async ($, e, next) => {
+    const agent = e.agentId === undefined ? undefined : spawned.get(e.agentId);
+    if (agent === undefined) return next(e);
+    const input = (e.input ?? {}) as Record<string, unknown>;
+    const denied = refusal(agent, e.tool, input, e.isReadOnly === true);
+    return denied === undefined
+      ? { decision: "allow" as const }
+      : { decision: "deny" as const, reason: denied };
+  }).catch(($, e, next) =>
+    e.agentId !== undefined && spawned.has(e.agentId)
+      ? { decision: "deny" as const, reason: "Leaf's guard on this agent failed." }
+      : next(e),
+  );
+
+  // Leaf's agents work out of the user's sight: the list under the prompt leaves out
+  // the row of one the module spawned, and no model is offered Leaf's agent types.
+  on("ui.render", { component: "AgentRow" }, ($, e, next) =>
+    next(
+      e.props.spawnedBy === $.plugin.name
+        ? { ...e, props: { ...e.props, isHidden: true } }
+        : e,
+    ),
+  );
+  on("agent.offer", ($, e, next) =>
+    e.agent.startsWith(`${$.plugin.name}:`) ? { isOffered: false } : next(e),
+  );
 
   // The band is shared: Leaf's lines go above whatever the plugins beneath draw.
   // Leaf's own rows in the conversation stay quiet, unless ctrl+o expands them; the

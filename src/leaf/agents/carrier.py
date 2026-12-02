@@ -2,17 +2,18 @@
 (`hooks/pi.ts`) run for Leaf, and what they report back of each. Leaf's Python
 decides every model call the session makes for it, as instructions, and the
 module or extension runs each and reports what it came to. Claude Code runs
-conversation forks and completions; Pi runs completions only. Claude Code's
-module adds what it alone sees: the tool calls the main thread is running, the
-main thread's last request, which a fork resends, and the end of a main-loop
+conversation forks, completions and subagents; Pi runs completions only. Claude
+Code's module adds what it alone sees: the tool calls the main thread is running,
+the main thread's last request, which a fork resends, the start of each main-loop
+turn, which ends what a subagent Leaf started may write, and the end of a main-loop
 turn the model answered.
 
 The user asked that the agent hear what every call Leaf runs did, at its next step and
-as its own record, which it keeps or changes as it would one it wrote: the turn-end
-check's records and fixes and the summary fork's summaries reach it as queued lines
-(`clerk.queue`), and the line fork's line in its thread's next delivery. A call that
-changes a page or a record tells the agent the same way, without waking it, unless it
-leaves the agent work it owes.
+as its own record, which it keeps or changes as it would one it wrote: what the
+turn-end check wrote, fixed, repaired and left to the agent, and the summary fork's
+summaries, reach it as queued lines (`clerk.queue`), and the line fork's line in its
+thread's next delivery. None of them wakes the agent, even where it leaves the agent
+work: the user chose that Leaf's upkeep of the page wait for the agent's next step.
 
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
@@ -40,6 +41,7 @@ is one to this contract.
 | `report` | nothing | nothing more |
 | `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
+| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, kept to the directory `cwd` it runs in: a file tool's call on a path there runs without asking anyone, any other call is denied, and so is a write once a main-loop turn has started since the report or listing that gave the instruction (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,
@@ -85,6 +87,13 @@ def complete(instruction: str, request: dict, basis: dict) -> dict:
     """The instruction `instruction` to make the completion `request`, whose report
     comes back with `basis`."""
     return {"id": instruction, "do": "complete", "request": request, "basis": basis}
+
+
+def spawn(instruction: str, request: dict, basis: dict) -> dict:
+    """The instruction `instruction` to start the subagent `request` names, which
+    runs in the directory `request["cwd"]` and is kept to it, and whose report, once
+    it ends, comes back with `basis`."""
+    return {"id": instruction, "do": "spawn", "request": request, "basis": basis}
 
 
 def run_facts(payload: dict) -> dict:

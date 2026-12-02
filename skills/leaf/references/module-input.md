@@ -35,7 +35,8 @@ A scope has:
 
 - `title`: heading in the command reference.
 - `rows`: command rows ("Command rows").
-- `when` (optional): boolean or predicate gating the entire scope in the command reference.
+- `when` (optional): boolean or predicate for whether the page has the scope at all; it
+  gates the scope's keys and presses as well as its entry in the command reference.
 - `ready` (optional): startup readiness predicate (`module-authoring.md`, "Startup and
   presentation").
 - `escape: "inner"` (optional): runs this scope's Escape before outer Escape handlers.
@@ -170,9 +171,14 @@ extends past the viewport. `rows()` supplies current rows; `scroll: false` suppr
 scrolling; `position: () => null` suppresses panel output (e.g. menus announcing their own
 positions); `steps` overrides `["previous", "next", "first", "last"]`.
 
-For custom stepping (such as diff hunks), use `lands(from)` on the row ("Command rows") or
-dispatch `lf-walk` on the stop element (or its enclosing drawn part if stops are not
-elements):
+A row whose press carries the user along a list of its own declares `lands(from)`
+("Command rows") to move focus rather than moving focus in its `run`; `lands(from)` moves
+focus and reports no panel position.
+
+A widget that steps through something itself (such as a diff's hunks) reports where each
+step landed for the panel readout—without moving focus—by dispatching `lf-walk` from the
+step's `run` (before or after focus moves) on the stop element (or its enclosing drawn part
+if stops are not elements):
 
 ```javascript
 hunk.dispatchEvent(
@@ -230,9 +236,9 @@ places a text caret. Focusing never scrolls—reveal separately via
   `data-lf-datum`, else the widget element (`effect-widget.js` header). To move a row
   across parents (such as sections or columns) while preserving its exact control, typed
   text, and caret, put `data-lf-datum` on each keyed row and wrap it in `h.keepAlive` (a
-  keyed child component) or render all rows under one shared keyed parent. **Write no
-  manual focus-restoration code**: no nearest-neighbour lookup, and no `focusDestination`
-  or `.focus()` calls for moves or removals that leave rows (use
+  keyed child component) or render `.key()`ed rows under one shared parent. For these
+  draws, **write no manual focus-restoration code**: no nearest-neighbour lookup, and no
+  `focusDestination` or `.focus()` calls for moves or removals that leave rows (use
   `focusDestination(opener, "return")` only when closing the widget's own popover; see
   "Layers").
 - **Local message-only draws**: a draw triggered solely by the component's own messages
@@ -364,8 +370,9 @@ one with `draft(ctx)` using a page-unique key (e.g. `option:${id}`):
   (other tabs, sends, refusals); load via `sync.load(text ?? "")` and clean up with the
   Mount or `whileConnected`.
 - `send(owns, deliver)`: called from `wireInput`'s `send`; invokes
-  `deliver(attempt, payload)` if the box still matches and `owns()` is true, reusing
-  `attempt` across reload retries.
+  `deliver(attempt, payload)` if the box still matches and `owns()` is true, and resolves
+  to what `deliver` returns (or `null` if the box no longer owns the draft or the page is
+  reloading). One `attempt` stands for one version of the words, so reload retries reuse it.
 - `clear()`: drops an unchanged draft quietly.
 - `discard()`: drops a changed draft with undoable "Edit discarded" recovery (⌘Z restores
   via `watch`'s `resume`). Call only when the draft differs from existing text.

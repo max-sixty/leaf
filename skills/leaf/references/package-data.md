@@ -126,7 +126,8 @@ Record kinds fix a closed payload object (all fields required):
   with an id whose declared tag matches `record.within`, either the widget itself or a
   child container), and string rank. Authored members rank `"1"`, `"2"`, … in base 36;
   containers sort members lexicographically by rank (`$verbs.record`). `leaf page state`
-  exposes the resulting per-container order under `elements.<id>.order`. If a new version
+  exposes the resulting order under `elements.<id>.order`, keyed by position verb and then
+  by container. If a new version
   changes container membership or order, prior moves remain in the log but stop placing
   members and can no longer be undone (the new version writes the active order directly).
 
@@ -173,8 +174,9 @@ decisions. If `when` stops holding, answered obligations stay answered and incom
 are withdrawn.
 
 `awaits.retired` names an attribute that closes an obligation while keeping the widget
-visible (`when` must require it absent). Wrap the widget in an `lf-group` for its On Me
-question and region (`authoring-on-me.md`, "On the page").
+visible (`when` must require it absent). Hold the widget in an element whose tag declares
+`reading-role: group` (such as `lf-group`) for its On Me question and region
+(`authoring-on-me.md`, "On the page"); the innermost group needs no prompt of its own.
 
 Modules draw and record state via `RecordAction`
 ([module-state.md, "Reading and recording state"](module-state.md#reading-and-recording-state)),
@@ -237,8 +239,8 @@ Map tags onto Leaf's four work roles in `$work.widgets`
 ```
 
 `page init`, `page check`, and `package check` validate `$work.widgets` against tag
-declarations and verify worker `on` targets are goals (`examples/command-hub.page/` is the
-worked example).
+declarations, and `page check` refuses a worker whose `on` names anything but a goal
+(`examples/command-hub.page/` is the worked example).
 
 ## External or derived data
 

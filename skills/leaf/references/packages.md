@@ -143,8 +143,9 @@ families; single-line UI fonts (`--lf-font-ui`, `--lf-font-compact`, `--lf-font-
 share line-height `--lf-ui-lh`. Only `--lf-*` properties named in these references are
 public API; never shrink controls below touch-target or focus clearance.
 
-Files in `icon.svg`, `widgets/`, and `vendor/` override earlier packages at the same path.
-Import Leaf APIs from `/runtime/widget-api.js` (or `/runtime/portable-api.js`) and shared
+Files in `icon.svg`, `widgets/`, and `vendor/` override earlier packages at the same path,
+and a `vendor/` file also replaces the runtime's own module at that path. Import Leaf APIs
+from `/runtime/widget-api.js` (or `/runtime/portable-api.js`) and shared
 helpers from `/runtime/lib/` (served from the active install's `browser/runtime/` and
 `browser/vendor/` under `leaf --root`). Because the serving Leaf supplies its runtime,
 `widget-api.js` may evolve across updates—`package check --render` and `page check

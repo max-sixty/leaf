@@ -55,9 +55,9 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
   copy in Model.
 - **Single-active-member views (`views`, `module-authoring.md`, "First paint")**:
   - `viewMembers(holder)` returns the canonical member list without touching DOM.
-  - `openingView(holder, fallback?)` returns the fragment's member, else the tab's saved
-    member, else `fallback` (first member by default; pass `null` to get `null` when
-    neither fragment nor tab names one).
+  - `openingView(holder, fallback?)` returns the member the fragment or the tab's saved
+    view names (the fragment first, the tab first on a reload), else `fallback` (first
+    member by default; pass `null` to get `null` when neither fragment nor tab names one).
   - `keepView(holder, member, leaving?)` shows `member` (or hides all when `null`, without
     forgetting the last member) and saves it for reload. Pass `leaving` to keep an outgoing
     member visible during an exit animation, then call `keepView(holder, member)` once the

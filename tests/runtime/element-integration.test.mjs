@@ -10,7 +10,12 @@
    suite's (tests/browser/test_plain_elements.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hostDeclaredElements, stateAgain } from "/runtime/host/element-integration.js";
+import { effect } from "/vendor/signals-core.js";
+import {
+  followStateAgain,
+  hostDeclaredElements,
+  stateAgain,
+} from "/runtime/host/element-integration.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
@@ -18,6 +23,7 @@ import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { widgetState } from "/runtime/state/widget-reading.js";
 import { failureOf, placesFailure } from "/runtime/lib/failure.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { CONNECT } from "/runtime/lib/widget-events.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { readApplicationPresentation } from "/runtime/state/semantic-state.js";
 
@@ -856,5 +862,180 @@ test("re-entrant stateAgain inside a queued state setter still flushes synchrono
   } finally {
     first.remove();
     second.remove();
+  }
+});
+
+// Widgets of a fresh tag the page captured, standing in the body with the reading the
+// application holds for each, on a page that is ready and has a host to send to.
+let captures = 0;
+function captureWidgets(tag, verbs, ...elements) {
+  const $states = {
+    [tag]: Object.fromEntries(
+      Object.entries(verbs).map(([verb, definition]) => [
+        verb,
+        { writer: "user", definition },
+      ]),
+    ),
+  };
+  adoptRegistry({
+    $layer: { generation: `capture-${++captures}` },
+    [tag]: { verbs },
+    $states,
+  });
+  document.body.append(...elements);
+  const { document: captured } = readApplication();
+  applicationState.identify(1);
+  applicationState.captureDocument({
+    ...captured,
+    authored: stageAuthoredStates(document.body),
+    descriptors: stageWidgetDescriptors(document.body).descriptors,
+    registry: { ...captured.registry, $states },
+  });
+  applicationState.setPhase("ready");
+  applicationState.setHostAvailable(true);
+  hostDeclaredElements();
+}
+const PICK = { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } };
+const connectEvent = () =>
+  new Event(CONNECT, { bubbles: true, composed: true, cancelable: true });
+
+test("a setter that moves what another of its element's inputs reads leaves that input set to the new value", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-${tags}`;
+  adoptRegistry({
+    [producerTag]: { outputs: { rows: { contract: "rows" } } },
+    [tag]: {
+      inputs: {
+        first: { reference: "first", contract: "rows", property: "first" },
+        second: { reference: "second", contract: "rows", property: "second" },
+      },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(producerTag, class extends HTMLElement {});
+  const producer = document.createElement(producerTag);
+  producer.id = `producer-${tags}`;
+  producer.rows = "old";
+  document.body.append(producer);
+  const seconds = [];
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its answer to the old value is to have the producer hold a new one.
+      set first(value) {
+        if (value !== "old") return;
+        producer.rows = "new";
+        producer.dispatchEvent(new Event("change"));
+      }
+      set second(value) {
+        seconds.push(value);
+      }
+    },
+  );
+  const element = document.createElement(tag);
+  element.setAttribute("first", producer.id);
+  element.setAttribute("second", producer.id);
+  try {
+    document.body.append(element);
+    await settled();
+    assert.equal(seconds.at(-1), "new", `the second input was set ${seconds}`);
+  } finally {
+    element.remove();
+    producer.remove();
+  }
+});
+
+test("a reading a widget's state setter moves on its first pass is the one its recorded property ends at", async () => {
+  const tag = `lf-plain-pick-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `pick-${tags}`;
+  element.setAttribute("pick", "a");
+  const verb = {
+    unit: "widget",
+    record: { kind: "value", attr: "pick", property: "pick" },
+  };
+  captureWidgets(tag, { pick: verb }, element);
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // Its answer to its first state moves the reading, as a gesture it sent from the
+      // setter would.
+      set state(next) {
+        this._state = next;
+        if (next.pick.value !== "a") return;
+        element.setAttribute("pick", "b");
+        applicationState.captureDocument({
+          ...readApplication().document,
+          authored: stageAuthoredStates(document.body),
+        });
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.equal(element.state.pick.value, "b");
+    assert.equal(element.pick, "b", "the recorded property holds the reading's value");
+  } finally {
+    element.remove();
+  }
+});
+
+test("a reader following a widget's requests to draw again still hears them once the widget has left and returned", async () => {
+  const tag = `lf-plain-moved-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `moved-${tags}`;
+  captureWidgets(tag, PICK, element);
+  customElements.define(tag, class extends HTMLElement {});
+  await settled();
+  let heard = 0;
+  const stop = effect(() => {
+    followStateAgain(element);
+    heard++;
+  });
+  try {
+    element.remove();
+    await settled();
+    document.body.append(element);
+    await settled();
+    const before = heard;
+    stateAgain(element)();
+    assert.equal(heard, before + 1, "the reader reads again as the request is made");
+  } finally {
+    stop();
+    element.remove();
+  }
+});
+
+test("an explicit lf-connect after a widget's id changed tells it its verbs are unavailable", async () => {
+  const tag = `lf-plain-renamed-${++tags}`;
+  const element = document.createElement(tag);
+  element.id = `renamed-${tags}`;
+  element.setAttribute("pick", "apples");
+  captureWidgets(tag, PICK, element);
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      set state(next) {
+        this._state = next;
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    assert.equal(element.state.pick.available, true);
+    element.id = `renamed-elsewhere-${tags}`;
+    element.dispatchEvent(connectEvent());
+    assert.equal(element.state.pick.available, false);
+  } finally {
+    element.remove();
   }
 });

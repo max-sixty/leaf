@@ -84,15 +84,12 @@ function createWidgetController(owner: Element) {
     completion?: Promise<unknown[]>;
   } | null = null;
 
-  const readWith = (get: AtomRead) => {
-    const reading = get(selected.atom);
-    return descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
-  };
-
-  const read = () =>
-    descriptorStillMatches(owner, descriptor)
-      ? selected.read()
-      : unavailable(selected.read());
+  // The check reads the DOM, which no atom follows, so a reading read through `get`
+  // learns of an id change only when it is read again.
+  const standing = (reading: WidgetReading) =>
+    descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
+  const readWith = (get: AtomRead) => standing(get(selected.atom));
+  const read = () => standing(selected.read());
 
   const prepared = () =>
     (preparationHandle ??= attachWidgetPresentation(descriptor.id, "preparation"));

@@ -210,14 +210,13 @@ with the page. To restyle one of them alone, name it by its part:
 | `composer` | the comment box, and the choices a selection offers |
 
 Tokens set on a part change that surface alone, whether a theme's sheet or the page's
-own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; }` gives thread cards their
-own ground. Each part resolves the chrome's fonts again
-(`--lf-font-*`, `styles/tokens.css`), so a face or rung set on it, such as `--lf-sans` or `--lf-t-5`,
-reaches every word the surface shows. Other values Leaf derives on the root keep the
+own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; --lf-r: 2px; }` gives thread
+cards their own ground and corners. Each part resolves the chrome's fonts and corners
+again (`styles/tokens.css`), so a face, rung or corner set on it, such as `--lf-sans`,
+`--lf-t-5` or `--lf-r`, reaches every word and corner the surface shows. Other values Leaf derives on the root keep the
 root's reading on a part: the neutrals stepped from the root's paper and ink, the
 link underline, which follows the root's `--lf-accent`, the focus ring, which follows
-its `--lf-ok`, the surface's own corners, which follow its `--lf-r`, and the raise
-shadows, which follow its `--lf-shade`. Set the ones the
+its `--lf-ok`, and the raise shadows, which follow its `--lf-shade`. Set the ones the
 part should change beside the token they follow, such as `--lf-card` beside
 `--lf-paper`, and `--lf-focus-ring` beside `--lf-ok`. Leaf draws each
 surface's ground, ring, corners and shadow from these tokens, and places and sizes the
@@ -241,6 +240,7 @@ since Leaf already scopes it.
 [part~="panel"],
 [part~="card"] {
   --lf-sans: var(--lf-mono);
+  --lf-r: 0;
 }
 [part~="panel"] {
   letter-spacing: -0.01em;

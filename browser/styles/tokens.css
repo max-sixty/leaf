@@ -224,17 +224,9 @@
      that holds controls (the Leaf panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
      meaning is round: a dot, a radio mark, a count's pill. A theme sets --lf-r, and
-     the other two are half and twice it, so one length squares or rounds every
+     the other two are half and twice it (below), so one length squares or rounds every
      corner. */
   --lf-r: 6px;
-  --lf-r-s: calc(var(--lf-r) / 2);
-  --lf-r-l: calc(var(--lf-r) * 2);
-  /* A box that meets a hairline frame's edge from inside, such as a toolbar's end mark
-     or an option group's corner cell, takes this rounding at the corners they share:
-     the frame's --lf-r less its hairline, so the box's edge, and a ring drawn inside
-     it, follows the frame's inner curve (browser/AGENTS.md, "A box inside a frame
-     either meets its edge or stands clear of it"). */
-  --lf-r-in: calc(var(--lf-r) - 1px);
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
      either meets its edge or stands clear of it"). A seat that stands a box clear of an
@@ -868,6 +860,19 @@
   :root {
     --lf-anchor-visible: anchor-visible;
   }
+}
+/* The corners stepped from --lf-r: half it for a mark, twice it for a floating surface,
+   and the frame's less its hairline for a box that meets a hairline frame's edge from
+   inside, such as a toolbar's end mark or an option group's corner cell, so the box's
+   edge, and a ring drawn inside it, follows the frame's inner curve (browser/AGENTS.md,
+   "A box inside a frame either meets its edge or stands clear of it"). Declared on the
+   root and on each of the chrome's parts, so --lf-r set on a part rounds or squares
+   that surface too (package-themes.md, "Leaf's chrome"). */
+:root,
+.lf-chrome [part] {
+  --lf-r-s: calc(var(--lf-r) / 2);
+  --lf-r-l: calc(var(--lf-r) * 2);
+  --lf-r-in: calc(var(--lf-r) - 1px);
 }
 /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
    panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own

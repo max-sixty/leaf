@@ -249,7 +249,7 @@ const Snippet = Html.component({
     const lines = h.queries.lines;
     const shown =
       AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
-    return h.pre.children(...shown.map((line) => h.span.children(line)));
+    return h.pre.children(shown.map((line) => h.span.children(line)));
   },
 });
 

@@ -2280,7 +2280,7 @@ function TreeRows(
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
-    ...(index && at && tree
+    index && at && tree
       ? tree.nodes.map((node, place) => {
           const datum = nodeId(index, at.action, at.phase, node);
           return h.li
@@ -2305,7 +2305,7 @@ function TreeRows(
               h.code.class("lf-trace-node-path").children(`path ${node.path}`),
             );
         })
-      : []),
+      : [],
   );
 }
 
@@ -2332,7 +2332,7 @@ function MomentList(
     .class("lf-trace-bookmark-list lf-rows")
     .attr("hidden", all.length ? undefined : "")
     .children(
-      ...all.map((one) => {
+      all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
         // The spaces between the row's parts keep its words apart in the text its
@@ -2995,8 +2995,8 @@ function draw(h             , props       , stored       ) {
                               ? "Loading captured image…"
                               : "No captured image is available at or before this timeline point.",
                         ),
-                      ...(shown ? [surface(shown, true)] : []),
-                      ...(picture.pending ? [surface(picture.pending, false)] : []),
+                      shown ? [surface(shown, true)] : [],
+                      picture.pending ? [surface(picture.pending, false)] : [],
                       h.span
                         .class("lf-trace-input-badge")
                         .attrs({
@@ -3078,7 +3078,7 @@ function draw(h             , props       , stored       ) {
                       Message.ToggledScale({ open: newState === "open" }),
                     )
                     .children(
-                      ...(
+                      (
                         [
                           ["fit", "Fit", "Fit image", fitView],
                           [

@@ -408,18 +408,18 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
   h.span
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
-      ...(heading
+      heading
         ? threadHeadingNodes(h, heading)
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
               action.visibleLabel,
-          )),
+          ),
     ),
   action.context
     ? h.span
         .class("lf-page-map-action-context lf-row-end")
-        .children(...voicedNodes(h, action.context))
+        .children(voicedNodes(h, action.context))
     : null,
 ];
 
@@ -436,7 +436,7 @@ const itemRow = (h: H, action: ItemAction, heading: Heading | undefined) =>
     )
     .on("click", PageMapMessage.Pressed({ key: action.key }))
     .onMount(PresentRow({ action, related: [] }))
-    .children(...rowFace(h, action, heading));
+    .children(rowFace(h, action, heading));
 
 // The ids of the controls a disclosure owns, which its `aria-controls` names.
 const relatedControlIds = (action: ControlAction, actions: readonly Action[]) => {
@@ -465,7 +465,7 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
         .class("lf-page-map-action lf-row-plain")
         .attrs(marks)
         .onMount(present)
-        .children(...face)
+        .children(face)
     : h.button
         .key(action.key)
         .ref(RowRef.at(action.key))
@@ -473,7 +473,7 @@ const controlRow = (h: H, action: ControlAction, actions: readonly Action[]) => 
         .attrs(marks)
         .on("click", PageMapMessage.Pressed({ key: action.key }))
         .onMount(present)
-        .children(...face);
+        .children(face);
 };
 
 // A group's rows depend on the group and the headings alone, which `deriveSheet`
@@ -483,7 +483,7 @@ const groupRows = (h: H, group: Group, headings: Headings) =>
   h.div
     .class("lf-page-map-actions lf-rows")
     .children(
-      ...group.actions.map((action) =>
+      group.actions.map((action) =>
         action.kind === "item"
           ? itemRow(h, action, headings.get(action.key))
           : controlRow(h, action, group.actions),
@@ -601,7 +601,7 @@ export const PageMap = Html.component({
         .class("lf-page-map-list")
         .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
         .attr("data-lf-scroll", "")
-        .children(...groups.map((group) => groupView(h, group, headings, query))),
+        .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")
         .attr("role", "status")

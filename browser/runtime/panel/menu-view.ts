@@ -135,7 +135,7 @@ const statePart = <Msg>(
   if (!show) return null;
   const base = h.span.key(name).class(`lf-fp-${name}`);
   return (held ? base.style({ "--lines": String(held[name]) }) : base).children(
-    ...statusNodes(h, words, observe),
+    statusNodes(h, words, observe),
   );
 };
 
@@ -266,7 +266,7 @@ export const menuView = <Msg>(
             statePart(h, "explain", status.explain, status.heldLines, observeFeedback),
           )
       : null,
-    ...rows.map((item) => renderRow(h, item, onEvent)),
+    rows.map((item) => renderRow(h, item, onEvent)),
     searchQuery !== null && rows.length === 0
       ? h.p
           .key("empty")

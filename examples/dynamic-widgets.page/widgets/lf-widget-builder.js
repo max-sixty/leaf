@@ -16,6 +16,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, Generate, KeepInTab } from "/runtime/effect-widget.js";
 import { dressCode, keptInTab } from "/runtime/widget-api.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";
@@ -49,27 +50,26 @@ const approaches = {
 /** @type {("leaf" | "html")[]} */
 const names = ["leaf", "html"];
 const Name = Schema.Literals(names);
-const ElementNode = Schema.instanceOf(HTMLElement);
 const Form = Schema.Struct({
-  form: Schema.instanceOf(HTMLFormElement),
-  field: Schema.instanceOf(HTMLTextAreaElement),
-  button: Schema.instanceOf(HTMLButtonElement),
-  status: ElementNode,
+  form: SameNode,
+  field: SameNode,
+  button: SameNode,
+  status: SameNode,
 });
 const Region = Schema.Struct({
-  section: ElementNode,
-  status: ElementNode,
-  clock: ElementNode,
-  metrics: ElementNode,
-  error: ElementNode,
-  preview: ElementNode,
-  empty: ElementNode,
-  request: ElementNode,
-  instructions: ElementNode,
-  code: ElementNode,
-  compiled: Schema.NullOr(ElementNode),
-  css: Schema.NullOr(ElementNode),
-  js: Schema.NullOr(ElementNode),
+  section: SameNode,
+  status: SameNode,
+  clock: SameNode,
+  metrics: SameNode,
+  error: SameNode,
+  preview: SameNode,
+  empty: SameNode,
+  request: SameNode,
+  instructions: SameNode,
+  code: SameNode,
+  compiled: Schema.NullOr(SameNode),
+  css: Schema.NullOr(SameNode),
+  js: Schema.NullOr(SameNode),
 });
 const Regions = Schema.Struct({ leaf: Region, html: Region });
 const Output = Schema.Struct({
@@ -306,7 +306,7 @@ const PresentBuilder = Mount.makeStream(
 const Preview = Mount.makeStream(
   "WidgetBuilderPreview",
   {
-    args: { name: Name, container: ElementNode, output: Output, start: Schema.Number },
+    args: { name: Name, container: SameNode, output: Output, start: Schema.Number },
   },
   (_marker, { name, container, output, start }) =>
     Stream.callback((queue) => {

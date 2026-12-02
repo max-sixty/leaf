@@ -217,7 +217,7 @@ export function searchFieldView                            (
       .attr("hidden", value ? undefined : "")
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", onClear),
-    ...trailing,
+    trailing,
   );
 }
 // Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with
@@ -258,7 +258,7 @@ export function radioGroup                   (
     .attrs({ role: "radiogroup", "aria-label": label })
     .onMount(RoveRadioGroup({}))
     .children(
-      ...items.map((item, index) => {
+      items.map((item, index) => {
         const selected = checked(item, index);
         const tabStop = selected || (!anyChecked && index === 0);
         const button = h.button.attrs(pressAttributes("word", optionClass)).attrs({

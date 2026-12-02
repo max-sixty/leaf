@@ -157,6 +157,8 @@ import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
 import { CardFace, cardHolding, gripOf, ownerOf } from "./lf-card.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -189,7 +191,7 @@ type CardInput = typeof CardInput.Type;
 
 const BoardProps = Schema.Struct({
   ...widgetProps,
-  host: Schema.optional(Schema.instanceOf(HTMLElement)),
+  host: Schema.optional(strictRef(isHTML)),
   exhibit: Schema.Boolean,
   columns: Schema.Array(Column),
   cards: Schema.Array(CardInput),
@@ -309,7 +311,7 @@ export const AskOwner = Command.make(
   "AskOwner",
   {
     args: {
-      host: Schema.instanceOf(HTMLElement),
+      host: strictRef(isHTML),
       card: Schema.String,
       value: Schema.String,
       says: Schema.String,
@@ -341,7 +343,7 @@ export const AnnounceGrab = Command.make(
   "AnnounceGrab",
   {
     args: {
-      host: Schema.instanceOf(HTMLElement),
+      host: strictRef(isHTML),
       card: Schema.String,
       words: Schema.String,
     },

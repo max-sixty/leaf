@@ -474,7 +474,7 @@ export function createFieldController({
       ? h.span
           .key("standing")
           .class("lf-fp-standing")
-          .children(...panelStatusNodes(h, lead))
+          .children(panelStatusNodes(h, lead))
       : null,
     ...panelStatusNodes(h, rest),
   ];

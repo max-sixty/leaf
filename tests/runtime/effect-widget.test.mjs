@@ -1170,8 +1170,8 @@ const Shelves = Html.component({
           )
         : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
     return h.div.children(
-      ...shelves.map((list, shelf) =>
-        h.section.key(`shelf-${shelf}`).children(...items(list)),
+      shelves.map((list, shelf) =>
+        h.section.key(`shelf-${shelf}`).children(items(list)),
       ),
     );
   },
@@ -1244,10 +1244,10 @@ test("a row a new state moves or removes lands the user on the row, never on a c
       update: {},
       view: (h) =>
         h.div.children(
-          .../** @type {{shelves: string[][]}} */ (h.props.state).shelves.map(
+          /** @type {{shelves: string[][]}} */ (h.props.state).shelves.map(
             (items, shelf) =>
               h.section.key(`shelf-${shelf}`).children(
-                ...items.map((item) =>
+                items.map((item) =>
                   h.div
                     .key(item)
                     .attr("data-lf-datum", item)
@@ -1306,11 +1306,11 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
       view: (h) => {
         const state = /** @type {{shelves?: string[][]}} */ (h.props.state);
         return h.div.children(
-          ...(state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
+          (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
             h.section
               .key(`shelf-${shelf}`)
               .children(
-                ...items.map((item) =>
+                items.map((item) =>
                   h.button.key(item).class("edit").attr("data-lf-datum", item),
                 ),
               ),
@@ -1457,7 +1457,7 @@ const Tally = Html.component({
   view: (h, /** @type {{presses: number}} */ model) =>
     h.div.children(
       h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      .../** @type {{items: string[]}} */ (h.props.state).items.map((name) =>
+      /** @type {{items: string[]}} */ (h.props.state).items.map((name) =>
         h.input.key(name).attr("data-lf-datum", name),
       ),
     ),
@@ -1824,7 +1824,7 @@ const Rows = Html.component({
   view: (h, /** @type {{open: string[], later: string[]}} */ model) =>
     h.div.children(
       h.section.children(
-        ...model.open.map((name) =>
+        model.open.map((name) =>
           h.button
             .key(name)
             .ref(Row.at(name))
@@ -1840,9 +1840,7 @@ const Rows = Html.component({
         ),
       ),
       h.section.children(
-        ...model.later.map((name) =>
-          h.button.key(name).ref(Row.at(name)).children(name),
-        ),
+        model.later.map((name) => h.button.key(name).ref(Row.at(name)).children(name)),
       ),
     ),
 });

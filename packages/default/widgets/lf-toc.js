@@ -113,13 +113,14 @@ import {
 import { defineWidget, KeepInTab, PageSearch } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
+import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
 import {
   createSectionSearchMatcher,
   marksWords,
   sectionMarks,
 
 } from "./toc-marks.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 
 
 
@@ -855,9 +856,9 @@ const MarksSchema = Schema.Struct({
 });
 // The nodes `inputs` reads, which compare as themselves (effect-widget.js), in the
 // props and in the Mounts' args alike.
-const Main = Schema.NullOr(Schema.instanceOf(Element));
-const Heading = Schema.NullOr(Schema.instanceOf(Element));
-const Destination = Schema.instanceOf(Element);
+const Main = Schema.NullOr(strictRef(isElement));
+const Heading = Schema.NullOr(strictRef(isElement));
+const Destination = strictRef(isElement);
 const OutlineSchema = Schema.declare(
   (value)                      =>
     value !== null &&
@@ -1271,7 +1272,7 @@ export const Toc = Html.component({
                   .class("lf-toc-markers")
                   .attr("aria-hidden", "true")
                   .children(
-                    ...rows.map((row, index) =>
+                    rows.map((row, index) =>
                       h.span
                         .class("lf-toc-marker")
                         .attr("data-lf-depth", String(row.depth))
@@ -1292,7 +1293,7 @@ export const Toc = Html.component({
                         .children(link(start, 0), markView(first))
                     : null,
                   h.ol.children(
-                    ...items.map((row, at) =>
+                    items.map((row, at) =>
                       h.li
                         .key(row.key)
                         .attr("data-lf-depth", String(row.depth))

@@ -24,11 +24,14 @@ export const isElement = (node: unknown): node is Element =>
   isNode(node) && node.nodeType === node.ELEMENT_NODE;
 export const isText = (node: Node | null | undefined): node is Text =>
   node != null && node.nodeType === node.TEXT_NODE;
-export function isHTML(node: unknown): node is HTMLElement;
+// An HTML element, of the named tag where one is given, in any window. The untagged
+// signature comes last, since a guard passed as a value, as to `strictRef`, takes its
+// type from the last one.
 export function isHTML<K extends keyof HTMLElementTagNameMap>(
   node: unknown,
   tag: K,
 ): node is HTMLElementTagNameMap[K];
+export function isHTML(node: unknown): node is HTMLElement;
 export function isHTML(node: unknown, tag?: string) {
   return (
     isElement(node) &&

@@ -762,9 +762,7 @@ const headView = (
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
           .children(
-            ...(head.threadHeading
-              ? viewHeadingNodes(h, head.threadHeading)
-              : [head.title]),
+            head.threadHeading ? viewHeadingNodes(h, head.threadHeading) : [head.title],
           ),
         head.threadKey !== null
           ? h.span
@@ -870,7 +868,7 @@ const controlsView = (
         .attr("role", "group")
         .attr("aria-label", "Show")
         .children(
-          ...controls.tabs.flatMap((tab, at) => {
+          controls.tabs.flatMap((tab, at) => {
             const button = h.button
               .key(`tab:${tab.id}`)
               .attrs(pressAttributes("word", "lf-fp-tab"))
@@ -934,7 +932,7 @@ const controlsView = (
                       emit(FloatingPanelEvents.SelectedArrangement({ value })),
                     )
                     .children(
-                      ...chooser.options.map((option) =>
+                      chooser.options.map((option) =>
                         h.option
                           .key(option.value)
                           .attr("value", option.value)
@@ -1132,7 +1130,7 @@ export const FloatingPanelView = Html.component({
                     .attr("data-lf-thread", headThreadId ?? undefined)
                     .attr("data-lf-thread-view", headThreadId !== null ? "" : undefined)
                     .children(
-                      ...(head ? headView(h, head, expanded, callbacks) : []),
+                      head ? headView(h, head, expanded, callbacks) : [],
                       joinedNotice
                         ? h.span
                             .key("joined")
@@ -1155,9 +1153,7 @@ export const FloatingPanelView = Html.component({
                   h.div
                     .class("lf-fp-controls")
                     .attr("hidden", controls === null ? "" : undefined)
-                    .children(
-                      ...(controls ? controlsView(h, controls, callbacks) : []),
-                    ),
+                    .children(controls ? controlsView(h, controls, callbacks) : []),
                 ),
               h.div.class("lf-fp-row").children(
                 actionPress(h, "symbol", "lf-fp-expand", roomLabel, {
@@ -1192,7 +1188,7 @@ export const FloatingPanelView = Html.component({
                         "lfPreview",
                         modePreview ? () => ({ name: modePreview }) : null,
                       )
-                      .children(...modeContent(h, mode)),
+                      .children(modeContent(h, mode)),
                     h.div
                       .class("lf-fp-actions")
                       .attr("hidden", searchMode === "page" ? undefined : "")
@@ -1200,7 +1196,7 @@ export const FloatingPanelView = Html.component({
                         searchMode === "page"
                           ? PageMatchCount(h, { key: "count", props: {} })
                           : null,
-                        ...(["previous-match", "next-match"] as const).map((action) =>
+                        (["previous-match", "next-match"] as const).map((action) =>
                           actionPress(
                             h,
                             "symbol",
@@ -1269,7 +1265,7 @@ export const FloatingPanelView = Html.component({
           .key("peek")
           .class("lf-fp-peek")
           .attr("data-lf-shown", peek !== null ? "" : undefined)
-          .children(...(peek === null ? [] : voicedNodes(h, peek.words))),
+          .children(peek === null ? [] : voicedNodes(h, peek.words)),
         actionPress(h, "mark", "lf-fp-minimize", "Fold to the leaf", {
           action: "minimize",
         })

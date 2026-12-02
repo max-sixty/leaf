@@ -92,7 +92,7 @@ export const KeySequence = <M>(h: Html.H<M>, model: KeySequenceModel) =>
     .attr("role", "group")
     .attr("aria-label", model.label)
     .children(
-      ...model.steps.flatMap((step) =>
+      model.steps.flatMap((step) =>
         step.keys.map((key, index) =>
           h.kbd
             .class("lf-key-badge")

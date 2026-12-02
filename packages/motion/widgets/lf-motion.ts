@@ -406,7 +406,7 @@ export const Motion = Html.component({
                     MotionMessage.ChoseRate({ rate: Number(value) }),
                   )
                   .children(
-                    ...RATES.map((rate) =>
+                    RATES.map((rate) =>
                       h.option.attr("value", String(rate)).children(`${rate}×`),
                     ),
                   ),

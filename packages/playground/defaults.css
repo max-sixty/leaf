@@ -278,9 +278,11 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   border: 0;
 }
 
+/* Its slot starts at its top padding's outer edge, so what sticks in it sticks at the
+ * body's edge where it scrolls (module-scroll-and-motion.md, "Sticky headers"). */
 .lf-playground-controls-region > :not(header, footer) {
-  padding: 12px 18px 16px;
   --lf-top-start: -12px;
+  padding: calc(-1 * var(--lf-top-start)) 18px 16px;
 }
 
 .lf-playground-controls-region > header.lf-playground-presets {

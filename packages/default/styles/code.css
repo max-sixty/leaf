@@ -7,6 +7,7 @@
    The rendered source and its docked notes share the light DOM. The original pre
    shows while the view waits for syntax coloring. */
 lf-code {
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   contain: inline-size;
   /* The authored source before upgrade and the notes after it wear markup's reading
      face (`reading.css`) whatever look the page takes, since the block's frame and

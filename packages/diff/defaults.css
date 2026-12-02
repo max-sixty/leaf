@@ -9,6 +9,10 @@
 
 /* The shared source primitive owns pre-upgrade appearance. The rendered diff
  * keeps code typography while its own shadow tree scrolls the evidence. */
+lf-diff,
+lf-call-diff {
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+}
 /* The diff is its own stacking context, so the z-indexes that order its pinned file
  * name, presses and line numbers order only its own boxes and never lift one over a
  * box the page stacks beside it, such as a control that sticks at the same edge. */

@@ -509,21 +509,26 @@
      Each is written from its drop and its blur, because a box that clips has to leave
      a lifted thing room to show its shadow, and that room is read from them: with no
      sideways offset or spread, a lift reaches its blur beside its box and its drop and
-     blur together below it. */
+     blur together below it. The shadows themselves are composed with the other values
+     each chrome part derives again (below). */
   --lf-raise-1-drop: 2px;
   --lf-raise-1-blur: 8px;
-  --lf-raise-1: 0 var(--lf-raise-1-drop) var(--lf-raise-1-blur) var(--lf-shade);
   --lf-raise-2-drop: 8px;
   --lf-raise-2-blur: 24px;
-  --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
   --lf-raise-3-drop: 12px;
   --lf-raise-3-blur: 36px;
-  --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
   /* A tooltip's room (chrome.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
-  /* A code block's colours. The block takes the scheme of whatever holds it, which a
-     page may set on any part of itself. */
+  /* A code block's colours. Each code surface's own sheet sets `color-scheme:
+     var(--lf-code-scheme, inherit)`, so a theme or page that sets --lf-code-scheme to
+     `dark` or `light` draws its code in that scheme whatever the page's is: every
+     light-dark() token inside the block, these, the syntax colours, the status inks and
+     the paper a thread among the code's rows stands on, takes that scheme's branch.
+     Unset, the block inherits the scheme of whatever holds it, which a page may set on
+     any part of itself, so the token has no value here: one naming the root's scheme
+     would draw light code in a page's dark panel. Chromium, Firefox and WebKit all read
+     `inherit` as a var() fallback. */
   --lf-pre-bg: light-dark(#fff, #1b1b1a);
   --lf-code-chrome: light-dark(#f6f8fa, #222220);
   --lf-code-ink: light-dark(#24292f, #e8e7e3);
@@ -691,19 +696,6 @@
      alone, a code block Tab brings to a pane's top can stand 1.5px short of the ring's
      5px. */
   --lf-focus-ring-landing: calc(var(--lf-focus-region-room) + 2px);
-  /* The same band cast as a shadow, for the boxes that cannot spend an outline on it:
-     the anchored response bar, whose focused states already write `outline: none` so
-     the field and its choices keep one silhouette, and an item hint, a chip in a layer
-     nothing can focus. A spread with no offsets and no blur draws exactly what the
-     outline draws, in the same ink and through the same width, so there is still one
-     place the band's thickness and colour are decided. Rejected: the bar casting it at
-     a quarter of the accent, beside a border already tinted with it, where in dark that
-     ring all but vanished while every other control wore the solid band.
-
-     A rule draws the ring with this token or --lf-focus-ring and gives it no name of its
-     own: the suite asks the browser which rule drew a ring it sees, and the token is
-     what tells that rule from a contour painted in the same ink. */
-  --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
   /* An action's target wears its brackets at 1px in this quieter ink
      (element-marks.css). */
@@ -861,32 +853,50 @@
     --lf-anchor-visible: anchor-visible;
   }
 }
-/* The corners stepped from --lf-r: half it for a mark, twice it for a floating surface,
-   and the frame's less its hairline for a box that meets a hairline frame's edge from
-   inside, such as a toolbar's end mark or an option group's corner cell, so the box's
-   edge, and a ring drawn inside it, follows the frame's inner curve (browser/AGENTS.md,
-   "A box inside a frame either meets its edge or stands clear of it"). Declared on the
-   root and on each of the chrome's parts, so --lf-r set on a part rounds or squares
-   that surface too (package-themes.md, "Leaf's chrome"). */
+/* The values Leaf derives from a theme's roles and no theme restates, declared on the
+   root and again on each of the chrome's parts, so a role a theme or page sets on a part
+   reaches them there (package-themes.md, "Leaf's chrome"). A custom property resolves
+   where it is declared, so declared on the root alone, each would keep the root's
+   reading on every part. */
 :root,
 .lf-chrome [part] {
+  /* The corners stepped from --lf-r: half it for a mark, twice it for a floating
+     surface, and the frame's less its hairline for a box that meets a hairline frame's
+     edge from inside, such as a toolbar's end mark or an option group's corner cell, so
+     the box's edge, and a ring drawn inside it, follows the frame's inner curve
+     (browser/AGENTS.md, "A box inside a frame either meets its edge or stands clear of
+     it"). */
   --lf-r-s: calc(var(--lf-r) / 2);
   --lf-r-l: calc(var(--lf-r) * 2);
   --lf-r-in: calc(var(--lf-r) - 1px);
-}
-/* What anyone wrote in a thread, wherever the thread stands (a card, the floating
-   panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
-   sans, whatever the page sets its prose in, since these are the conversation about
-   the page rather than the page. Declared on the root, it takes the root's rung, so a
-   density the page gives its `main` leaves it alone, and on each of the chrome's parts,
-   where a theme may restate the face or the ladder for that surface alone
-   (package-themes.md, "Leaf's chrome"). The line is a whole pixel at either size, so a
-   fold opening over several lines moves nothing by a fraction. It keeps the entry
-   floor, since a message turns into the editor that rewrites it. Its size is a token
-   of its own, so a measure set in it, such as the floating panel's widened field
-   (floating-panel.css, `data-lf-expanded`), follows the face. */
-:root,
-.lf-chrome [part] {
+  /* The three lifts, each cast in --lf-shade from its drop and blur (above). */
+  --lf-raise-1: 0 var(--lf-raise-1-drop) var(--lf-raise-1-blur) var(--lf-shade);
+  --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
+  --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
+  /* The focus band (--lf-focus-ring) cast as a shadow, for the boxes that cannot spend an outline on it:
+     the anchored response bar, whose focused states already write `outline: none` so
+     the field and its choices keep one silhouette, and an item hint, a chip in a layer
+     nothing can focus. A spread with no offsets and no blur draws exactly what the
+     outline draws, in the same ink and through the same width, so there is still one
+     place the band's thickness and colour are decided. Rejected: the bar casting it at
+     a quarter of the accent, beside a border already tinted with it, where in dark that
+     ring all but vanished while every other control wore the solid band.
+
+     A rule draws the ring with this token or --lf-focus-ring and gives it no name of its
+     own: the suite asks the browser which rule drew a ring it sees, and the token is
+     what tells that rule from a contour painted in the same ink. */
+  --lf-focus-shadow: 0 0 0 var(--lf-focus-ring-w) var(--lf-ok);
+  /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
+     panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
+     sans, whatever the page sets its prose in, since these are the conversation about
+     the page rather than the page. Declared on the root, it takes the root's rung, so a
+     density the page gives its `main` leaves it alone, and on each of the chrome's
+     parts, where a theme may restate the face or the ladder for that surface alone. The
+     line is a whole pixel at either size, so a fold opening over several lines moves
+     nothing by a fraction. It keeps the entry floor, since a message turns into the
+     editor that rewrites it. Its size is a token of its own, so a measure set in it,
+     such as the floating panel's widened field (floating-panel.css,
+     `data-lf-expanded`), follows the face. */
   --lf-msg-size: max(var(--lf-entry-floor), var(--lf-t-5));
   --lf-font-message: var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A name one rung larger than the small words beside it, such as a message's author

@@ -211,14 +211,14 @@ with the page. To restyle one of them alone, name it by its part:
 
 Tokens set on a part change that surface alone, whether a theme's sheet or the page's
 own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; --lf-r: 2px; }` gives thread
-cards their own ground and corners. Each part resolves the chrome's fonts and corners
-again (`styles/tokens.css`), so a face, rung or corner set on it, such as `--lf-sans`,
-`--lf-t-5` or `--lf-r`, reaches every word and corner the surface shows. Other values Leaf derives on the root keep the
-root's reading on a part: the neutrals stepped from the root's paper and ink, the
-link underline, which follows the root's `--lf-accent`, the focus ring, which follows
-its `--lf-ok`, and the raise shadows, which follow its `--lf-shade`. Set the ones the
-part should change beside the token they follow, such as `--lf-card` beside
-`--lf-paper`, and `--lf-focus-ring` beside `--lf-ok`. Leaf draws each
+cards their own ground and corners. Each part resolves again what Leaf derives from a
+face, a rung, `--lf-r`, `--lf-shade` or `--lf-ok` (`styles/tokens.css`), so one set on
+the part reaches every word, corner, lift and focus band the surface shows. The values
+a theme may restate keep the root's reading on a part: the neutrals stepped from the
+root's paper and ink, the link underline, which follows the root's `--lf-accent`, and
+`--lf-focus-ring`, which follows its `--lf-ok`. Set the ones the part should change
+beside the token they follow, such as `--lf-card` beside `--lf-paper`, and
+`--lf-focus-ring` beside `--lf-ok`. Leaf draws each
 surface's ground, ring, corners and shadow from these tokens, and places and sizes the
 surface itself, so restyle those through tokens rather than `background`, `border`, a
 position or a transform. The panel's ground is a second box carrying the `panel`
@@ -268,13 +268,13 @@ nothing in Leaf, the package or the layer it composes sets, as a renamed token l
 A theme sets these colours. Where the foreground and background need a deliberate
 contrast choice, they are independent tokens:
 
-| Role             | Tokens                                                                                                                                                      |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The page         | `--lf-paper`, its ground; `--lf-ink`, its text; `--lf-accent`, for links and the chosen item. With no theme the first two are the browser's canvas and text |
-| Status           | `--lf-ok`, `--lf-warn`, `--lf-danger` for markers; `--lf-ok-ink`, `--lf-warn-ink`, `--lf-danger-ink` for text                                               |
-| Code             | `--lf-pre-bg`, `--lf-code-chrome`, `--lf-code-ink`, `--lf-code-muted`, `--lf-code-border` for a block, while inline code stands on `--lf-chip`              |
-| Syntax           | `--lf-syn-comment`, `--lf-syn-keyword`, `--lf-syn-string`, `--lf-syn-number`, `--lf-syn-name`, `--lf-syn-type`                                              |
-| A chart's series | `--lf-series-1`, `--lf-series-2`, `--lf-series-3`, `--lf-series-4`, `--lf-series-5`                                                                         |
+| Role             | Tokens                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page         | `--lf-paper`, its ground; `--lf-ink`, its text; `--lf-accent`, for links and the chosen item. With no theme the first two are the browser's canvas and text                                                                                                                                                                                                                                                    |
+| Status           | `--lf-ok`, `--lf-warn`, `--lf-danger` for markers; `--lf-ok-ink`, `--lf-warn-ink`, `--lf-danger-ink` for text                                                                                                                                                                                                                                                                                                  |
+| Code             | `--lf-pre-bg`, `--lf-code-chrome`, `--lf-code-ink`, `--lf-code-muted`, `--lf-code-border` for a block, while inline code stands on `--lf-chip`; `--lf-code-scheme`, `dark` or `light`, draws every code block in that scheme whatever the page's, each token in it taking that scheme's `light-dark()` branch; setting the code tokens alone leaves the status inks and highlights inside in the page's scheme |
+| Syntax           | `--lf-syn-comment`, `--lf-syn-keyword`, `--lf-syn-string`, `--lf-syn-number`, `--lf-syn-name`, `--lf-syn-type`                                                                                                                                                                                                                                                                                                 |
+| A chart's series | `--lf-series-1`, `--lf-series-2`, `--lf-series-3`, `--lf-series-4`, `--lf-series-5`                                                                                                                                                                                                                                                                                                                            |
 
 Leaf derives these from the colours above, the neutrals as steps from `--lf-paper`
 toward `--lf-ink`, so they follow a palette that sets those. A page's or package's
@@ -313,7 +313,7 @@ Type, space and shape:
 | Sizes            | `--lf-t-3`, an h3's, down through `--lf-t-4`, the body's, `--lf-t-5`, `--lf-t-working-label` and `--lf-t-6`, in `rem`; `--lf-code-size` and `--lf-code-line` for source; `--lf-code-inline-size`, inline code's size against the words around it                                                                                                               |
 | A widget's words | A whole font for the `font` shorthand, by kind (`packages.md`, "Styles and composition"): `--lf-font-ui`, `--lf-font-widget`, `--lf-font-small`, `--lf-font-title`, `--lf-font-heading`, `--lf-font-status`, `--lf-font-compact`, `--lf-font-choice`, `--lf-font-chip`, `--lf-font-fine`, `--lf-font-code`, `--lf-font-message`                                |
 | Spacing          | `--lf-sp-1` to `--lf-sp-5`: 4, 8, 16, 24 and 32px, through `--lf-sp-2`, `--lf-sp-3` and `--lf-sp-4`; `--lf-clear`, the least room that stands a box clear of its frame's edge; `--lf-list-inset`, how far a list's items stand in; `--lf-chip-pad`, a chip's padding                                                                                           |
-| Corners          | `--lf-r`, a control's or box's; `--lf-r-s`, half of it, for a mark no taller than a line; `--lf-r-in`, for a box that meets a hairline frame's edge from inside it                                                                                                                                                                                             |
+| Corners          | `--lf-r`, a control's or box's, which a theme sets; Leaf steps the others from it: `--lf-r-s`, half of it, for a mark no taller than a line, and `--lf-r-in`, for a box that meets a hairline frame's edge from inside it                                                                                                                                      |
 | Lift             | `--lf-raise-1` and `--lf-raise-2`, the shadow of a box lying on the page or opening over it, each cast in `--lf-shade`; `--lf-raise-1-drop` and `--lf-raise-1-blur`, how far the first falls and spreads: a theme changes that lift by setting them, and a box reads them to keep room for it                                                                  |
 | Controls         | `--lf-line`, a one-line control's height; `--lf-aim-floor`, the smallest box a user aims at, larger under a finger; `--lf-reach-room`, the room a control's reach takes past its face; `--lf-choice-gap`, the room between a radio's or checkbox's mark and its words; `--lf-chooser`, the height of a radio group drawn as buttons, such as a choice of views |
 | Focus            | `--lf-focus-ring`, the ring as an outline; where a ring stands is `--lf-ring-at` ("A theme change")                                                                                                                                                                                                                                                            |

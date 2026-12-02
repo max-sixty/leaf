@@ -17,7 +17,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import evaluate_probe, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -889,8 +889,15 @@ CODE_CONTRAST = """() => {
         ['diff rows', diff.querySelector('.lf-diff-file > details')],
     ].map(([name, element]) =>
         [name, luminance(paint([getComputedStyle(element).backgroundColor]))]));
+    // Each block's Copy: the plain block's, which its hover shows in chrome, out of the
+    // block, and the one on lf-code's toolbar, beside its source.
+    const copies = Object.fromEntries([
+        ['plain', document.querySelector('.lf-block-controls .lf-code-copy')],
+        ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
+    ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
         canvases,
+        copies,
         // A block in a part of the page its author drew dark.
         panelled: luminance(paint([
             getComputedStyle(document.querySelector('#panelled')).backgroundColor])),
@@ -901,11 +908,18 @@ CODE_CONTRAST = """() => {
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_code_takes_the_scheme_of_what_holds_it(request, serve, engine):
-    """Every code surface takes the scheme of what holds it, a part of the page its
-    author drew dark included, so every number, sign, note, caption, highlighted line
-    and status ink reads at 4.5:1 or more against its ground."""
+def test_a_theme_draws_its_code_in_the_scheme_it_names(request, serve, engine):
+    """A theme or page sets `--lf-code-scheme` to draw code in a scheme of its own, as
+    dark code on a light page (package-themes.md, "Theme tokens"). Every code surface
+    takes that scheme's branch of each token inside it, so every number, sign, note,
+    caption, highlighted line and status ink reads at 4.5:1 or more against its ground,
+    and the syntax probe finds nothing. Unset, the code takes the scheme of what holds
+    it, a part of the page its author drew dark included. While a
+    theme could only restate the code tokens dark, the page's status inks, its muted
+    words and the highlight's tint stayed light: a diff's changed line numbers read
+    2.2:1, a note on a diff 1.1:1 and a highlighted line 1.2:1."""
     page = open_page(request.getfixturevalue(engine), serve(CODE_SURFACES))
+    page.locator("#plain").hover()
     rendered(page)
     light = page.evaluate(CODE_CONTRAST)
     # A surface that drew no numbers, signs or counts leaves the readings short.
@@ -918,6 +932,17 @@ def test_code_takes_the_scheme_of_what_holds_it(request, serve, engine):
     )
     assert light["unread"] == [], light["unread"]
     assert light["panelled"] < 0.05, "code left the scheme the page set around it"
+    page.evaluate(
+        "() => document.documentElement.style.setProperty('--lf-code-scheme', 'dark')"
+    )
+    rendered(page)
+    dark = page.evaluate(CODE_CONTRAST)
+    lit = {name: lum for name, lum in dark["canvases"].items() if lum >= 0.05}
+    assert not lit, f"the code scheme never reached these canvases: {lit}"
+    assert dark["unread"] == [], dark["unread"]
+    light_copies = {name: lum for name, lum in dark["copies"].items() if lum >= 0.1}
+    assert not light_copies, f"Copy stayed a light control on dark code: {light_copies}"
+    assert evaluate_probe(page, "unreadSyntax") == []
 
 
 # A framework's reset in the layer Tailwind keeps it in, beside the author's own base

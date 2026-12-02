@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from interact_support import (
@@ -121,8 +122,18 @@ def test_claude_code_runs_the_start_hook_only_after_a_compaction():
 
 def _registered_hook_arguments(harness, event):
     """The `leaf` arguments the synchronous registration for this event passes."""
-    words = shlex.split(_registered_hook_command(harness, event))
-    return words[1 : words.index("||")]
+    command = _registered_hook_command(harness, event)
+    if harness == "claude-code":
+        return shlex.split(command.split("set -- sync ", 1)[1].split(";", 1)[0])
+    return shlex.split(command.split(" || ", 1)[0])[1:]
+
+
+def _install_claude_hook(project):
+    """Put the automatic launcher in a test plugin, as a real install does."""
+    gate = project / "hooks/scripts/claude-hook"
+    gate.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(PLUGIN_ROOT / "hooks/scripts/claude-hook", gate)
+    return gate
 
 
 def _registered_watch():
@@ -158,7 +169,7 @@ def test_each_harness_registration_names_its_harness():
             for hook in registration["hooks"]
         ]
         named = [
-            words[words.index("--harness") + 1]
+            words[words.index("--harness") + 1].removesuffix(";")
             for words in map(shlex.split, (hook["command"] for hook in hooks))
             if "hook" in words
         ]
@@ -244,9 +255,14 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     )
     (broken / "bin").mkdir()
     shutil.copy(PLUGIN_ROOT / "bin/leaf", broken / "bin/leaf")
+    gate = _install_claude_hook(broken)
     failed = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
     assert (failed.returncode, failed.stdout) == (1, "")
-    assert "pyproject.toml" in failed.stderr
+    assert "/reload-plugins" in failed.stderr
+    marker = Path(subprocess.check_output([gate, "path"], text=True).strip())
+    assert "pyproject.toml" in marker.read_text()
+    quiet = run(env | {"CLAUDE_PLUGIN_ROOT": str(broken)})
+    assert (quiet.returncode, quiet.stdout, quiet.stderr) == (0, "", "")
 
 
 def test_cancelling_the_background_registration_never_wakes_the_session(
@@ -256,9 +272,7 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     project = tmp_path / "plugin"
     supervisor = project / "hooks/scripts/background-watch.py"
     supervisor.parent.mkdir(parents=True)
-    supervisor.write_bytes(
-        (PLUGIN_ROOT / "hooks/scripts/background-watch.py").read_bytes()
-    )
+    shutil.copy(PLUGIN_ROOT / "hooks/scripts/background-watch.py", supervisor)
     launcher = project / "bin/leaf"
     launcher.parent.mkdir()
     launcher.write_text(
@@ -275,8 +289,9 @@ def test_cancelling_the_background_registration_never_wakes_the_session(
     )
     launcher.chmod(0o755)
     ready = tmp_path / "ready"
+    gate = _install_claude_hook(project)
     watching = spawn(
-        [sys.executable, str(supervisor), str(ready)],
+        [str(gate), "watch", str(ready)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -311,16 +326,29 @@ def test_registered_hook_failures_remain_nonblocking_and_visible(harness, tmp_pa
             check=False,
         )
 
+    # Claude Code keeps a short notice in the conversation and its diagnostic
+    # available to the plugin. Other harnesses report their original stderr.
+    def diagnostic(result):
+        if harness != "claude-code":
+            return result.stderr
+        assert "/reload-plugins" in result.stderr
+        gate = PLUGIN_ROOT / "hooks/scripts/claude-hook"
+        marker = Path(subprocess.check_output([gate, "path"], text=True).strip())
+        message = marker.read_text()
+        marker.unlink()
+        return message
+
     crashed = run("not a hook payload")
     assert (crashed.returncode, crashed.stdout) == (1, "")
-    assert "hook expects" in crashed.stderr
+    assert "hook expects" in diagnostic(crashed)
     # The launcher finds its root with `dirname`; only uv is missing.
     tools = tmp_path / "no-uv"
     tools.mkdir()
-    (tools / "dirname").symlink_to(shutil.which("dirname"))
+    for tool in ["dirname", "mkdir", "mktemp", "ln", "rm"]:
+        (tools / tool).symlink_to(shutil.which(tool))
     unresolvable = run("{}", env=os.environ | {"PATH": str(tools)})
     assert (unresolvable.returncode, unresolvable.stdout) == (1, "")
-    assert "uv" in unresolvable.stderr
+    assert "uv" in diagnostic(unresolvable)
 
 
 @pytest.mark.parametrize(
@@ -349,6 +377,8 @@ def test_the_registered_hook_leaves_library_execution_to_uv(harness, event, tmp_
     uv witnesses the selected project, application command and unchanged payload.
     """
     project = tmp_path / "plugin"
+    if harness == "claude-code":
+        _install_claude_hook(project)
     launcher = project / "bin/leaf"
     launcher.parent.mkdir(parents=True)
     launcher.write_bytes((PLUGIN_ROOT / "bin/leaf").read_bytes())

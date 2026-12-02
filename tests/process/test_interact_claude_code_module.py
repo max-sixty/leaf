@@ -47,6 +47,11 @@ class ClaudeCode:
 
     def __init__(self, spawn, session: str, options: dict):
         self.session = session
+        if "pluginRoot" in options:
+            # The fixture supplies its own bin/leaf under the installed hook gate.
+            gate = Path(options["pluginRoot"]) / "hooks/scripts/claude-hook"
+            gate.parent.mkdir(parents=True, exist_ok=True)
+            gate.symlink_to(DRIVER.parents[1] / "hooks/scripts/claude-hook")
         self.ended = False
         self.process = spawn(
             ["node", str(DRIVER), session, json.dumps(options)],
@@ -361,11 +366,11 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
 ):
     """The native host runs an unavailable or failing external launcher. A follower
     that cannot spawn, cannot start, or exits with an error says so in the
-    conversation, with its stderr."""
+    debug log, with its stderr, and the band offers a retry."""
     launcher = tmp_path / "bin" / "leaf"
     if failure == "exit":
         launcher.parent.mkdir()
-        launcher.write_text('#!/bin/sh\necho "launcher failed" >&2\nexit 23\n')
+        launcher.write_text('#!/bin/sh\necho "launcher failed" >&2\nexit 255\n')
         launcher.chmod(0o755)
     driven = ClaudeCode(
         spawn,
@@ -373,19 +378,135 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
         {"pluginRoot": str(tmp_path), "throwSpawn": failure == "spawn"},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
-    diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
+    diagnostic = driven.debug.get(timeout=STATED_TIMEOUT)
     if failure == "spawn":
         assert diagnostic == (
             "Leaf: the pages follower could not start: Error: host cannot spawn"
         )
     elif failure == "startup":
-        assert "pages follower failed" in diagnostic, diagnostic
-        assert "ENOENT" in diagnostic, diagnostic
+        assert "pages follower exited with code" in diagnostic, diagnostic
+        assert "bin/leaf" in diagnostic, diagnostic
     else:
         assert diagnostic == (
-            "Leaf: the pages follower exited with code 23: launcher failed"
+            "Leaf: the pages follower exited with code 255: launcher failed"
         )
+    wait_for_pause(driven)
+    assert driven.diagnostics.empty()
     driven.quit()
+
+
+def wait_for_pause(driven: ClaudeCode) -> None:
+    wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        lambda draw: all(
+            band_lines(tree, surface)
+            == [("Leaf paused · Run /reload-plugins to retry.",)]
+            for surface, tree in draw.items()
+        ),
+        failure="the session's band never offered a retry",
+    )
+
+
+@pytest.mark.parametrize("holding", [True, False], ids=["following", "no-pages"])
+def test_a_settings_failure_pauses_the_band_until_reload(
+    spawn, sessionless, tmp_path, holding
+):
+    """A failed settings hook may share the session with a running page follower
+    or none at all. Its marker changes the band in either case; reloading in the
+    same module tries the repaired launcher again."""
+    launcher = tmp_path / "bin/leaf"
+    launcher.parent.mkdir()
+    starts = tmp_path / "starts"
+    launcher.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *--pages*)\n'
+        f"  echo started >> '{starts}'\n"
+        + ("  exec sleep 60\n" if holding else "  exit 0\n")
+        + ";; esac\n"
+        + "echo 'broken automatic hook' >&2; exit 1\n"
+    )
+    launcher.chmod(0o755)
+    driven = ClaudeCode(spawn, "cc-settings-failure", {"pluginRoot": str(tmp_path)})
+    watched = driven.emit("classic.SessionStart", {"session_id": driven.session})
+    [marker] = watched["result"]["watchPaths"]
+    driven.emit("session.start")
+    wait_for(starts.exists, bool, failure="the initial follower never started")
+    env = {
+        **os.environ,
+        "CLAUDE_CODE_SESSION_ID": driven.session,
+        "CLAUDE_PLUGIN_ROOT": str(tmp_path),
+    }
+    failed = subprocess.run(
+        [tmp_path / "hooks/scripts/claude-hook", "sync", "hook"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert failed.returncode == 1
+    assert Path(marker).read_text().strip() == "broken automatic hook"
+    driven.emit(
+        "classic.FileChanged",
+        {"session_id": driven.session, "file_path": marker, "event": "add"},
+    )
+    wait_for_pause(driven)
+    assert driven.debug.get(timeout=STATED_TIMEOUT) == "broken automatic hook"
+    # A paused module allows a manually typed leaf command through, then remains
+    # quiet at that tool boundary and at the next automatic turn boundaries.
+    manual = {"tool": "Bash", "command": "leaf --help", "tool_use_id": "u"}
+    assert driven.emit("tool.call", manual)["result"] == manual
+    driven.emit("turn.start")
+    driven.emit("turn.complete", {"reason": "answer"})
+    assert starts.read_text().splitlines() == ["started"]
+    assert driven.steps.empty()
+    request = {"command": "reload-plugins", "args": "--force"}
+    assert driven.emit("command.run", request)["result"] == request
+    assert not Path(marker).exists()
+    wait_for(
+        starts.read_text,
+        lambda text: text.splitlines() == ["started", "started"],
+        failure="reloading did not retry the follower",
+    )
+    assert driven.diagnostics.empty()
+    driven.quit()
+
+
+def test_one_reload_after_the_install_disappears_retries_in_its_replacement(
+    spawn, sessionless, tmp_path
+):
+    session = "cc-retired-plugin"
+    old, new = tmp_path / "old", tmp_path / "new"
+    for root in (old, new):
+        (root / "bin").mkdir(parents=True)
+    old_launcher = old / "bin/leaf"
+    old_launcher.write_text("#!/bin/sh\necho 'uv failed' >&2; exit 1\n")
+    old_launcher.chmod(0o755)
+    before = ClaudeCode(spawn, session, {"pluginRoot": str(old)})
+    [marker] = before.emit("classic.SessionStart", {"session_id": session})["result"][
+        "watchPaths"
+    ]
+    before.emit("session.start")
+    wait_for_pause(before)
+    assert Path(marker).is_file()
+
+    # The user's reload reaches the resident module even though its gate is gone.
+    (old / "hooks/scripts/claude-hook").unlink()
+    command = {"command": "reload-plugins", "args": ""}
+    assert before.emit("command.run", command)["result"] == command
+    before.quit()
+
+    started = tmp_path / "repaired"
+    new_launcher = new / "bin/leaf"
+    new_launcher.write_text(f"#!/bin/sh\ntouch '{started}'\n")
+    new_launcher.chmod(0o755)
+    after = ClaudeCode(spawn, session, {"pluginRoot": str(new)})
+    after.emit("session.start")
+    wait_for(
+        started.exists,
+        bool,
+        failure="the new install still had the retired install's pause",
+    )
+    assert not Path(marker).exists()
+    after.quit()
 
 
 def test_a_follower_terminated_from_outside_stays_out_of_the_conversation(

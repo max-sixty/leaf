@@ -32,6 +32,7 @@
 // and a toast as `{"toast": <text>}`.
 import { spawn } from "node:child_process";
 import * as path from "node:path";
+import { readFile } from "node:fs/promises";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { register } from "../hooks/claude-code.ts";
@@ -133,6 +134,7 @@ function stream(request) {
 
 const $ = {
   plugin: { name: "leaf", root: options.pluginRoot ?? ROOT },
+  fs: { read: (file) => readFile(file, "utf8") },
   session: {
     id: async () => session,
     messages: async ({ last, after }) => {

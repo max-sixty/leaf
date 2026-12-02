@@ -178,15 +178,16 @@ export const selectionEnds = (selection: Selection) => {
 // connected node can hold an end.
 //
 // Where the page holds no selection, Chromium recalculates style and lays the page out
-// for any read of it (`rangeCount`, its ends, `getComposedRanges`). Each widget's first
-// paint places the author's children, which already stand in the document, and the
-// widgets of a page that is starting paint in one run of script, where a read at every
-// placement would lay the page out once per widget. So a read that finds no selection
-// answers for the rest of the script running now, until its microtask checkpoint.
-// Within one run of script, only that script can make a selection. The user's input,
-// and the selection its default action makes, come between runs. Leaf's own write
-// (`selectEnds`) clears the answer, and a selection another call makes later in the
-// same run, as `addRange` or focusing an editable box does, is not held.
+// for any read of it (`rangeCount`, its ends, `getComposedRanges`). As a page starts,
+// its widgets paint in one run of script, and each first paint places the author's
+// children, which already stand in the document, so a read at every placement would
+// lay the page out once per widget. A read that finds no selection therefore answers
+// until a microtask it queues runs, after the rest of the script running now and the
+// microtasks already queued. Only script runs in that span, so only script can make a
+// selection there. The user's input, and the selection its default action makes, come
+// between runs of script. Leaf's own write (`selectEnds`) clears the answer, and a
+// selection another call makes in the span, as `addRange` or focusing an editable box
+// does, is not held.
 export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   const moving = new Set([...placed].filter((node) => node.isConnected));
   if (!moving.size || unselected) return null;

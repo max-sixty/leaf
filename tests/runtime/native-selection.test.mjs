@@ -1,7 +1,7 @@
-/* When a placement reads the page selection to hold it (dom/native-selection.js,
-   `holdSelection`). A read that finds no selection answers for the rest of the script
-   running now, since in Chromium each such read lays the page out. Any later run of
-   script reads again, and so does a placement after Leaf's own write. */
+/* A placement reads the page selection to hold it (dom/native-selection.js,
+   `holdSelection`), except where an earlier read found none in the script running now,
+   since in Chromium each such read lays the page out. A later run of script reads
+   again, and so does a placement after Leaf's own write. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { holdSelection, selectEnds } from "/runtime/dom/native-selection.js";
@@ -43,7 +43,8 @@ test("words selected after a run that found none are held in the next", async (t
   const { node, text } = await page(t);
   assert.equal(holdSelection([node]), null);
   await runEnds();
-  // The user selects, as an input's default action does, between runs of script.
+  // This selection stands for an input's default action, which runs between runs of
+  // script.
   getSelection().setBaseAndExtent(text, 0, text, 5);
   assert.equal(typeof holdSelection([node]), "function");
 });

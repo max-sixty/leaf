@@ -342,7 +342,7 @@ export function createPanelThreadController({
       landing: (resolved) => {
         // Enter on Resolve runs the thread's command before any click, so the press
         // holds the view here as a pointer's does on the head line (`head`).
-        if (holdThread(heightOf(openView()))) void paint();
+        holdThread(heightOf(openView()), { immediate: true });
         return resolved ? null : resolveLanding(thread.key);
       },
       drawn: threadDrawn(thread, view, outlet),
@@ -361,7 +361,7 @@ export function createPanelThreadController({
     return whenCommitted()
       .then(() => presentation?.update({ release }))
       .then(() => {
-        if (holdRoom()) return paint();
+        holdRoom();
       })
       .catch(() => {});
   }
@@ -414,6 +414,7 @@ export function createPanelThreadController({
   // reply cover the agent's last line.
   let regionCount = 0;
   function mountView(view             ) {
+    getOpening().drawn = true;
     declareView(view);
     const stopRegion = registerReadingRegion({
       id: `floating-panel-view-${++regionCount}`,

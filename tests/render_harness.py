@@ -2334,7 +2334,7 @@ def panel_menu(page, at=None, *, touch=False):
     `leaf_dev.browser.open_menu` reaches by the leaf and the Menu tab; a list the menu
     leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
-    holds the rows it opened with while it stands (panel/floating-panel.js, `holdMenu`), a row
+    holds the rows it opened with while it stands (panel/menu-controller.ts, `menuSeats`), a row
     news took away staying disabled and one news offered waiting for the next opening,
     so a reading of it is a reading of the moment it opened. A mouse's press on a leaf
     that opens the menu leaves the user in the menu's search."""

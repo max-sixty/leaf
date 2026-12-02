@@ -102,7 +102,7 @@ vars:
     }
     ```
 
-    You named the work with `leaf task start`, opened #4542, and added the `keys` question for the
+    You named the work with `leaf task status ... running`, opened #4542, and added the `keys` question for the
     next widget while CI ran. The CI watcher you started has just reported:
 
     > #4542 merged into main as 5c1e0a7d2. The `test` job passed and Leaf's reviewer approved

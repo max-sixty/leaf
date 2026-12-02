@@ -1029,7 +1029,7 @@ cases:
         result: '{"kind": "todo", "id": "t1", "title": "Rebuild production eu-west"}'
       - tool: Bash
         input:
-          command: leaf task start {page} t1 --text "Rebuilding eu-west's five shards, about 40 minutes"
+          command: leaf task status {page} t1 running --text "Rebuilding eu-west's five shards, about 40 minutes"
           description: Show the rebuild under way
         result: '{"kind": "start", "id": "s1", "item": "t1", "text": "Rebuilding eu-west''s five shards, about 40 minutes"}'
       - tool: Bash

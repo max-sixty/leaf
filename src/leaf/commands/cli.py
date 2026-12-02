@@ -1794,14 +1794,14 @@ def task_create(
 )
 @click.option(
     "--text",
-    "text",
+    "detail",
     help=(
         "required with running (what you are doing) and on-hold (what you wait on); "
         "optional with done/failed/dropped (where the result is, or why); "
         "not used with active or later"
     ),
 )
-def task_status(page_dir: Path, item: str, status: str, text: str | None) -> dict:
+def task_status(page_dir: Path, item: str, status: str, detail: str | None) -> dict:
     """Set the status of ID (an owed update's event id or an open to-do's id).
 
     \b
@@ -1820,11 +1820,11 @@ def task_status(page_dir: Path, item: str, status: str, text: str | None) -> dic
     """
     from leaf.commands.tasks import cmd_status
 
-    if status in {"running", "on-hold"} and text is None:
+    if status in {"running", "on-hold"} and detail is None:
         raise click.UsageError(f"{status} requires --text")
-    if status in {"active", "later"} and text is not None:
+    if status in {"active", "later"} and detail is not None:
         raise click.UsageError(f"{status} does not take --text")
-    return cmd_status(page_dir, item, status, text)
+    return cmd_status(page_dir, item, status, detail)
 
 
 @task.command("plan", short_help="Write your plan for the page's work as one outline.")

@@ -26,6 +26,7 @@ import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { widgetAnswered } from "./host/widget-state.js";
 import { setMounted } from "./host/mounted.js";
+import { deferredArrival } from "./readings/presentation.js";
 import { readFile, saveFile } from "./host/file-api.js";
 import { fetchConnection } from "./host/http-api.js";
 import { generate } from "./host/llm-api.js";
@@ -1098,6 +1099,7 @@ function createApplication({
     readFile,
     saveFile,
     draft,
+    deferredArrival,
     registerContribution,
   });
 

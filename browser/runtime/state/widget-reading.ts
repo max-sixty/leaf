@@ -2,7 +2,7 @@
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
    that `state` as the application's current reading holds it (`currentWidgetState`),
    which the class's statics read beside the answer they word or judge. */
-import { untracked } from "/vendor/signals-core.js";
+import { untrackedRead } from "../base/state-atom.js";
 import { applicationState, readApplication } from "./semantic-state.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -81,7 +81,7 @@ const selections: WeakMap<
 // without following the reading: a caller follows the answer it reads beside it, and
 // following every widget's state would read each caller again on every gesture.
 export const currentWidgetState = (id: string): WidgetState =>
-  untracked(() => {
+  untrackedRead(() => {
     const root = readApplication();
     const descriptor = root.document.descriptors.get(id);
     if (!descriptor)

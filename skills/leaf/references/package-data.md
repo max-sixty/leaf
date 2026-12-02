@@ -117,10 +117,7 @@ Record kinds fix a closed payload object (all fields required):
 
 - `body`: `{value}` string replacing the widget body.
 - `attribute`: `{value}` array of distinct member ids marked by boolean attribute
-  `record.attr` (Leaf elements, plus native elements HTML marks with `record.attr`, such
-  as `checked` checkboxes and radios). Optional `record.property` (plus `event` if not
-  `change`) binds each member's boolean property with no module code (`module-widgets.md`,
-  "`record.property`").
+  `record.attr`.
 - `value` (default when `kind` is omitted, e.g. `{"attr": "verdict"}`): `{value}` matching
   the string or string-enum schema of `record.attr` in `attributes` (numbers are stored as
   digit strings). Optional `record.property` (plus `event` if not `change`) lets Leaf sync
@@ -313,15 +310,15 @@ For `content: "data"` widgets with a `property: "value"` input (admitting string
 Widgets expose browser-local derived values to other widgets by declaring
 `"outputs": {"files": {"contract": "file-list"}}` (the key is a read-only element property
 name and cannot collide with built-in element properties like `id`). Return the full value
-or `null` when absent, and emit `change` on the element once drawn. In `defineWidget`,
-declare outputs from `subscriptions` with `Outputs` (properties also recorded by a verb
-stay in `options.members` instead; `module-widgets.md`, "`record.property`"):
+or `null` when absent, and emit `change` on the element when the value changes. In
+`defineWidget`, an output is a member, and Leaf says `change` for it
+(`module-widgets.md`, "Members"; a property a verb records keeps its `set`,
+"`record.property`"):
 
 ```js
-import { Outputs } from "/runtime/effect-widget.js";
-
-// In subscriptions:
-subscriptions: ({ model }) => [Outputs({ files: model.files })];
+defineWidget("lf-review", Review, {
+  members: { files: { get: (model, props) => model.files } },
+});
 ```
 
 Consumers bind either a source or another widget's output through the same input:

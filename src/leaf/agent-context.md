@@ -113,11 +113,11 @@ digest pruning rules, see `skills/leaf/references/event-batches.md`.
   prompt, two guidance paragraphs from `skills/leaf/references/threads.md`, and
   full thread JSON (`whole=True`).
 - **Bounds and unbounded edges**: `clerk` truncates each `on_me`, `held`, and
-  `asked` question summary to 300 chars (`src/leaf/agents/clerk.py`), and
-  `hooks/claude-code.ts` truncates each running tool's named string argument to
-  300 chars for `line_fork`. Unbounded today: `clerk` bundles every owned page
-  and its full rendered `page_text` into one prompt, and `line_fork` and
-  `summary_fork` serialize entire threads with `whole=True`.
+  `asked` question summary to 300 chars and each page's rendered `page_text` to
+  `PAGE_TEXT_CHARS` (`src/leaf/agents/clerk.py`), and `hooks/claude-code.ts`
+  truncates each running tool's named string argument to 300 chars for
+  `line_fork`. Unbounded today: `clerk` bundles every owned page into one prompt,
+  and `line_fork` and `summary_fork` serialize entire threads with `whole=True`.
 - **Owners**: `src/leaf/agents/clerk.py`, `src/leaf/agents/forks.py`,
   `src/leaf/agents/summary_fork.py`, `src/leaf/agents/carrier.py`,
   `hooks/claude-code.ts`.

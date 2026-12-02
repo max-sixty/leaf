@@ -27,7 +27,7 @@
  * replaced is the page module's to assign again when `lf-page-interface` fires.
  *
  * Playback, speed and scrubbing are local inspection, never page events: the clock's
- * time and speed are kept in the tab (`KeepInTab`) whenever it comes to rest. The clock
+ * time and speed are kept in the tab (`members`) whenever it comes to rest. The clock
  * starts still, stops on disconnect, inspection and the user's own input in the study
  * (a press, key, wheel, touch or text in the previews, the window losing focus or the
  * tab hiding), and resumes only on Play. Reduced motion turns Play into Show end, which
@@ -43,23 +43,17 @@
  * throws shows the failure box under the transport, with the study still standing, and
  * stops the clock: the box stays until a frame draws. */
 import {
-  type Component,
   Effect,
   Html,
   HtmlSubscription,
   Mount,
+  Option,
   Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  Contribute,
-  defineWidget,
-  KeepInTab,
-  widgetProps,
-} from "/runtime/effect-widget.js";
-import { keptInTab } from "/runtime/portable-api.js";
+import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -69,16 +63,16 @@ const RATES = [1, 0.5, 0.25];
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart"];
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
-const Saved = Schema.Struct({ time: Schema.Number, rate: Schema.Number });
+// The clock at rest, as the tab keeps it.
+const Clock = Schema.Struct({ time: Schema.Number, rate: Schema.Number });
+const decodeClock = Schema.decodeUnknownOption(Clock);
 
 const MotionProps = Schema.Struct({
   ...widgetProps,
   duration: Schema.Number,
   label: Schema.String,
-  saved: Schema.NullOr(Saved),
   renderFrame: Schema.optional(Schema.Any),
 });
-type MotionProps = typeof MotionProps.Type;
 
 const MotionModel = Schema.Struct({
   time: Schema.Number,
@@ -284,57 +278,10 @@ const DriveStudy = Mount.makeStream(
     ),
 );
 
-type Update = Component.Update<MotionModel, MotionMessage, never, MotionProps>;
-
-/** `next`, with the Model it leaves kept in the tab whenever the clock comes to rest. */
-const keep = ($: Update, next: ReturnType<typeof handle>) => {
-  const { time, rate, playing } = next.model;
-  const was = $.model;
-  if (playing || (time === was.time && rate === was.rate && !was.playing)) return next;
-  return next.run(
-    KeepInTab.make({ name: "clock", value: JSON.stringify({ time, rate }) }),
-  );
-};
-
-/** The step `message` takes, `$` where it changes nothing. */
-const handle = ($: Update, message: MotionMessage) => {
-  const { model, props } = $;
-  const { duration } = props;
-  return MotionMessage.match(message, {
-    ClickedPlay: () => {
-      if (!playable(model, props)) return $;
-      if (model.playing) return $.evolve({ playing: false });
-      if (model.reduced) return $.evolve({ time: duration, failure: null });
-      return $.evolve({
-        playing: true,
-        failure: null,
-        time: model.time >= duration ? 0 : model.time,
-      });
-    },
-    Sought: ({ time }) =>
-      $.evolve({ time: clamp(time, duration), playing: false, failure: null }),
-    ChoseRate: ({ rate }) => $.evolve({ rate }),
-    Interrupted: () => $.evolve({ playing: false }),
-    // The illustrations' clock, while no recording keeps the time.
-    TickedFrame: ({ delta }) => {
-      if (!model.playing || model.videos) return $;
-      const time = Math.min(duration, model.time + delta * model.rate);
-      return $.evolve({ time, playing: time < duration });
-    },
-    ReadVideos: ({ time, ended }) => {
-      const at = ended ? duration : Math.min(duration, time);
-      return $.evolve({ time: at, playing: model.playing && at < duration });
-    },
-    FoundVideos: ({ any }) => $.evolve({ videos: any }),
-    FailedPlayback: () => $.evolve({ failure: "Failed", playing: false }),
-    FailedDraw: ({ message: why }) => $.evolve({ broken: why, playing: false }),
-    Drew: () => $.evolve({ broken: null }),
-    ChangedMotion: ({ reduced }) =>
-      reduced && model.playing
-        ? $.evolve({ reduced, time: duration, playing: false })
-        : $.evolve({ reduced }),
-  });
-};
+/** The clock's time and speed at rest, which the tab keeps (`members`), and nothing
+ *  while it plays, so the tab keeps where the clock last came to rest. */
+export const clockOf = ({ time, rate, playing }: MotionModel) =>
+  playing ? undefined : { time, rate };
 
 export const Motion = Html.component({
   name: "Motion",
@@ -342,16 +289,56 @@ export const Motion = Html.component({
   model: MotionModel,
   message: MotionMessage,
 }).make({
-  init: ($) => ({
-    time: clamp($.props.saved?.time ?? 0, $.props.duration),
-    rate: $.props.saved?.rate ?? 1,
-    playing: false,
-    reduced: false,
-    videos: false,
-    failure: null,
-    broken: null,
-  }),
-  update: ($, message) => keep($, handle($, message)),
+  init: ({ props }) => {
+    const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
+    return {
+      time: clamp(kept?.time ?? 0, props.duration),
+      rate: kept?.rate ?? 1,
+      playing: false,
+      reduced: false,
+      videos: false,
+      failure: null,
+      broken: null,
+    };
+  },
+  update: ($, message) => {
+    const { model, props } = $;
+    const { duration } = props;
+    return MotionMessage.match(message, {
+      ClickedPlay: () => {
+        if (!playable(model, props)) return $;
+        if (model.playing) return $.evolve({ playing: false });
+        if (model.reduced) return $.evolve({ time: duration, failure: null });
+        return $.evolve({
+          playing: true,
+          failure: null,
+          time: model.time >= duration ? 0 : model.time,
+        });
+      },
+      Sought: ({ time }) =>
+        $.evolve({ time: clamp(time, duration), playing: false, failure: null }),
+      ChoseRate: ({ rate }) => $.evolve({ rate }),
+      Interrupted: () => $.evolve({ playing: false }),
+      // The illustrations' clock, while no recording keeps the time.
+      TickedFrame: ({ delta }) => {
+        if (!model.playing || model.videos) return $;
+        const time = Math.min(duration, model.time + delta * model.rate);
+        return $.evolve({ time, playing: time < duration });
+      },
+      ReadVideos: ({ time, ended }) => {
+        const at = ended ? duration : Math.min(duration, time);
+        return $.evolve({ time: at, playing: model.playing && at < duration });
+      },
+      FoundVideos: ({ any }) => $.evolve({ videos: any }),
+      FailedPlayback: () => $.evolve({ failure: "Failed", playing: false }),
+      FailedDraw: ({ message: why }) => $.evolve({ broken: why, playing: false }),
+      Drew: () => $.evolve({ broken: null }),
+      ChangedMotion: ({ reduced }) =>
+        reduced && model.playing
+          ? $.evolve({ reduced, time: duration, playing: false })
+          : $.evolve({ reduced }),
+    });
+  },
   view: (h, model) => {
     const { duration, label } = h.props;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
@@ -458,13 +445,10 @@ defineWidget("lf-motion", Motion, {
         return MotionMessage.Sought({ time });
       },
     },
+    clock: { get: clockOf, kept: true },
   },
-  inputs: (element) => {
-    const saved = keptInTab(element, "clock");
-    return {
-      duration: Number(element.getAttribute("duration")),
-      label: element.getAttribute("aria-label") ?? "",
-      saved: saved === null ? null : JSON.parse(saved),
-    };
-  },
+  inputs: (element) => ({
+    duration: Number(element.getAttribute("duration")),
+    label: element.getAttribute("aria-label") ?? "",
+  }),
 });

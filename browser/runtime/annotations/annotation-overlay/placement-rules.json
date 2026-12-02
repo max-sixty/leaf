@@ -99,7 +99,7 @@
         },
         {
           "id": "size-room",
-          "says": "Once it has stood, it grows into the room below its top, or to the tallest it has stood since its text last moved, before its transcript scrolls.",
+          "says": "Once it has stood, it grows into the room below its top, or to the tallest it has stood since its text last moved, before its transcript scrolls. Held by the window's top over its text itself, as over a section taller than the window, it grows down as you type in it, rather than scrolling its transcript, and gives that height back as the lines go, a send included.",
           "swept": ["capped"]
         },
         {

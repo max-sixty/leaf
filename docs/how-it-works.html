@@ -8,7 +8,7 @@
     <title>How Leaf works</title>
     <meta
       name="description"
-      content="Leaf's mechanism: how pages, packages, harness support, the event log, revisions, threads, progress and status, keys, agent sessions, the forks that take up thread messages in Claude Code, the browser runtime and the package interface work together."
+      content="Leaf's mechanism: how pages, packages, harness support, the event log, revisions, threads, progress and status, keys, agent sessions, the forks Leaf makes in Claude Code, the browser runtime and the package interface work together."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <style>
@@ -426,8 +426,8 @@ sequenceDiagram
                     <a href="#event-log">event log</a>,
                     <a href="#revisions">revisions</a>,
                     <a href="#progress">progress and status</a>,
-                    <a href="#threads">threads</a>, the <a href="#forks">forks</a> that
-                    take them up in Claude Code, <a href="#keys">keys</a>,
+                    <a href="#threads">threads</a>, the <a href="#forks">forks</a> Leaf
+                    makes in Claude Code, <a href="#keys">keys</a>,
                     <a href="#runtime">the browser runtime</a>, and the
                     <a href="#package-interface">package interface</a> between a widget
                     and Leaf.
@@ -1275,161 +1275,6 @@ flowchart TD
                 doesn't show that the agent read it.
               </p>
             </details>
-            <details id="turn-end-fork">
-              <summary>Turn-end check in Claude Code (experimental)</summary>
-              <p id="fork-purpose">
-                Late in a long session, the page can drift from the conversation: the
-                agent leaves something to the user only in its chat reply, so On Me
-                misses it, or a page goes on holding what no longer fits the work. In
-                Claude Code, when the agent finishes a reply in a session holding a
-                page, Leaf's hooks module forks the conversation. The fork is a copy of
-                the conversation that answers one question without calling tools, and
-                the agent never sees the exchange. Leaf sends it the skill's
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/turn-end-check.md"
-                  >turn-end check</a
-                >
-                with Leaf's rule for what goes On Me, as the agent reads it, and for
-                each page its text as the user reads it, its On Me, the questions On Me
-                no longer holds with their ids, and the items it shows under way. The
-                fork names:
-              </p>
-              <ul id="fork-checks">
-                <li>
-                  each decision, answer, permission or step the agent left to the user
-                  that no On Me item holds, such as which of two designs to keep or
-                  trying a build
-                </li>
-                <li>
-                  anything on a page that no longer fits the work as it now stands, such
-                  as a result the work has since changed, finished work told as news, or
-                  a section the user dropped in chat
-                </li>
-                <li>
-                  an On Me item the user answered elsewhere, or the work made moot
-                </li>
-                <li>
-                  work the agent promised or set running, such as a background job, that
-                  no page shows
-                </li>
-              </ul>
-              <figure id="turn-end-figure" class="diagram-figure">
-                <lf-diagram id="turn-end-sequence" data-height="514">
-                  <pre>
-sequenceDiagram
-  accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers with asks and findings in JSON. The module hands that answer to leaf hook, which posts each ask On Me as the agent's message and swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote and each change it made, which waits for the main thread's next step, and a line for each finding the agent owes, which wakes an idle session.
-  participant U as User
-  box Leaf's Python
-    participant H as leaf hook
-  end
-  box In Claude Code
-    participant K as Hooks module
-    participant C as Turn-end fork
-    participant M as Main thread
-  end
-  M-&gt;&gt;K: ends a turn with a reply
-  K-&gt;&gt;H: the turn's end
-  H-&gt;&gt;K: a fork, with its prompt
-  K-&gt;&gt;C: $.model.fork
-  C-&gt;&gt;K: asks, findings
-  K-&gt;&gt;H: the answer
-  H-&gt;&gt;U: each ask, On Me
-  H-&gt;&gt;U: stale words swapped
-  H--&gt;&gt;M: what Leaf did
-  H--&gt;&gt;M: what it owes, waking it
-</pre>
-                </lf-diagram>
-                <figcaption id="turn-end-caption">
-                  <strong>The turn-end check, in order.</strong>
-                  <code>leaf hook</code>, Leaf's Python, writes the check's prompt and
-                  acts on the fork's answer; the hooks module makes the fork and hands
-                  back its answer, as it does for a thread's <a href="#forks">forks</a>.
-                  Dashed arrows are lines Leaf queues for the main thread, read at its
-                  next prompt or tool call; a line telling it of work it owes also wakes
-                  an idle session.
-                </figcaption>
-              </figure>
-              <details id="turn-end-fork-prompt">
-                <summary>The turn-end check's prompt</summary>
-                <p id="turn-end-fork-prompt-values">
-                  Leaf's hooks module resends the main thread's last request with this
-                  message added. It holds
-                  <code>turn-end-check.md</code> whole, the paragraphs of the agent's
-                  guidance the check applies, quoted from the references the agent
-                  reads, each page's facts, and the answer's JSON form. Only the page
-                  facts change from turn to turn; the page here is illustrative.
-                </p>
-                <lf-text-document
-                  id="prompt-turn-end-check"
-                  label="fork_prompt, src/leaf/agents/clerk.py"
-                  preview="markdown"
-                  data-prompt="turn-end"
-                ></lf-text-document>
-              </details>
-              <p id="fork-excludes">
-                Among asks, the fork leaves out what an On Me item already holds, what
-                the user has answered since, and what the agent will settle itself. For
-                each ask it gives a thread title, a message of a few sentences that the
-                user can answer without the chat, the words of the passage it concerns,
-                if one does, and the id of a question it asks again, if any, such as a
-                step the user took that didn't work. The fork writes the message as the
-                agent's guidance has the agent write one. Where the agent left answers
-                the user picks among, or an action it takes once the user agrees, such
-                as merging a pull request, the message usually holds a choice of them. A
-                step only the user can take, such as trying a build, says what to do,
-                and asks for the user's answer only for what they alone can report or
-                the agent's next step waits on, usually as a choice where its answers
-                can be listed, such as installed or failed. Leaf skips an ask whose
-                title a question the agent asked already has.
-              </p>
-              <p id="fork-writes">
-                Leaf posts each remaining ask as the agent's message, as the agent's
-                <code>leaf thread</code> command would. The user's pick answers a
-                choice, and any other ask carries an obligation, which their reply
-                answers. A question asked again goes in its thread, and reopens the
-                thread if the user closed it. Any other opens a thread of its own, on
-                that passage, or on the page as a whole where the fork named none or the
-                page doesn't show its words once. Nothing on the page marks where an ask
-                came from.
-              </p>
-              <p id="fork-fixes">
-                Where a few of a page's words have gone stale, the fork can give the
-                words to put in their place. Leaf makes that change itself where the
-                page shows the old words once: it finds the place in the page's source
-                the user reads them from, swaps in just the words that change, checks
-                that the page then reads as the fork asked, saves it as any save is
-                checked, and tells the agent the old and new words, so the agent can
-                change them back or rewrite them. A fix that needs more than a sentence,
-                or that Leaf can't place, goes to the agent instead.
-              </p>
-              <p id="fork-findings">
-                Only the agent settles an On Me item or adds to its own list, so the
-                other findings reach it as messages. Each gives the fork's summary and
-                the words from the conversation it rests on, which lead the agent to the
-                original message even after a compaction. At its next prompt or tool
-                call, the agent reads these and each record and change Leaf made, and
-                withdraws a question it disagrees with by resolving its thread, as it
-                would its own. A finding Leaf changed nothing for is work the agent owes
-                before the user reads the page again, so when the session has gone idle
-                Leaf wakes it for one rather than waiting for the user's next message.
-              </p>
-              <p id="fork-off-path">
-                The fork starts after the turn has ended, so neither the turn nor the
-                user's next message waits for it. It reads the conversation from the
-                session's prompt cache and answers in a few seconds. Leaf writes no
-                record and changes no page once another turn has opened, since the
-                fork's reading is then out of date; a finding still reaches the agent,
-                naming the turn it came from. When a fork fails or its answer isn't the
-                JSON Leaf asked for, Leaf writes nothing and records the failure in
-                Claude Code's debug log.
-              </p>
-              <p id="fork-threads">
-                Leaf also forks the conversation when the user writes in a thread, to
-                post the agent's working line within seconds.
-                <a href="#forks">Forks</a> explains how.
-              </p>
-            </details>
             <details id="host-entry-points">
               <summary>Codex entry points and the public website</summary>
               <p id="host-codex-start">
@@ -2067,12 +1912,13 @@ sequenceDiagram
             <h2>Model calls and forks</h2>
             <p id="harness-inference-summary">
               Stateless completions power automatic thread titles and widget
-              <code>/api/llm</code> on every harness, while conversation forks (<a
+              <code>/api/llm</code> on every harness. Conversation forks (<a
                 href="#forks"
                 >line fork</a
               >, <a href="#path-beside">summary fork</a>, and
-              <a href="#turn-end-fork">turn-end check</a>) run only in Claude Code
-              because they require prompt-cache-sharing fork APIs.
+              <a href="#turn-end-fork">turn-end check</a>) run only in Claude Code,
+              because they need a fork that shares the session's prompt cache. The
+              turn-end check's writer, a completion, runs there with them.
             </p>
             <details id="harness-forks-details">
               <summary>Per-harness model APIs and why forks need cache sharing</summary>
@@ -4328,6 +4174,7 @@ EOF</code></pre>
                   <a href="#coordinator">The main thread stays in charge</a>
                 </li>
                 <li><a href="#anatomy">Anatomy of a fork journey</a></li>
+                <li><a href="#turn-end-fork">The turn-end check</a></li>
                 <li><a href="#forks-sources">Where each rule is written</a></li>
               </ul>
             </nav>
@@ -4343,24 +4190,25 @@ EOF</code></pre>
             the thread, which goes in within seconds. The main thread decides who does
             the work. Where the work can run beside its own, the main thread spawns a
             fork with the session's tools, which answers the message while the main
-            thread carries on.
+            thread carries on. Leaf also forks the main thread each time it ends a turn,
+            to check the session's pages against the conversation.
           </p>
           <p id="forks-kinds">
-            Leaf makes three kinds of fork, set off by two moments: the user writing in
-            a thread, and the main thread ending a turn. None can call tools, so each
-            answers in text and Leaf acts on the answer. The fork that does a message's
-            work is the main thread's own subagent, with the session's tools, which the
-            main thread spawns where it judges the work can run beside its own. This tab
-            follows a thread message, and the
-            <a href="#turn-end-fork">turn-end check</a> has its own section on the
-            Workflow tab.
+            Leaf makes three kinds of fork, at two moments. When the user writes in a
+            thread, Leaf makes a line fork and, on a long thread, a summary fork. When
+            the main thread ends a turn, it makes the turn-end check. None can call
+            tools, so each answers in text and Leaf acts on the answer. The fork
+            subagent is the main thread's own: it has the session's tools, and the main
+            thread spawns it where a message's work can run beside its own. This tab
+            follows a thread message, then the
+            <a href="#turn-end-fork">turn-end check</a>.
           </p>
           <figure id="forks-map" class="diagram-figure gist">
-            <lf-diagram id="forks-map-diagram" data-height="866">
+            <lf-diagram id="forks-map-diagram" data-height="990">
               <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page: Leaf posts On Me each question the agent left the user only in chat, swaps a few stale words itself, and passes anything else to the agent in a note that wakes an idle session.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself, and passes anything else to the agent in a note that wakes an idle session.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -4371,7 +4219,8 @@ flowchart TD
   work --&gt; ans["It answers&lt;br/&gt;in the thread"]
   work -. "Claude Code's notice as its run ends" .-&gt; main
   main -- ends a turn --&gt; check["Turn-end check&lt;br/&gt;no tools"]
-  check -- question left in chat --&gt; onme["Leaf posts it On Me"]
+  check -- "question left in chat:&lt;br/&gt;notes on it" --&gt; writer["Writer&lt;br/&gt;the notes only"]
+  writer --&gt; onme["Leaf posts it On Me"]
   check -- a few stale words --&gt; edit["Leaf swaps them"]
   check -- anything else --&gt; note["A note to the agent&lt;br/&gt;that wakes an idle session"]
   class line,sum,check fork
@@ -4381,7 +4230,8 @@ flowchart TD
             <figcaption id="forks-map-caption">
               <strong>Leaf's forks in Claude Code.</strong> Forks are tinted, and the
               fork subagent, outlined, is the one with the session's tools, which the
-              main thread spawns rather than Leaf.
+              main thread spawns rather than Leaf. The writer is a model call that reads
+              no conversation, not a fork.
             </figcaption>
           </figure>
           <details id="forks-carrier-details">
@@ -4391,12 +4241,12 @@ flowchart TD
             <p id="forks-carrier">
               Leaf's Python decides when to fork, what to ask, and how to act on the
               answer; the TypeScript hooks module only runs
-              <code>$.model.fork</code>
-              and reports what it alone sees (running tool calls, turn endings). Because
-              Claude Code keeps its loaded module until reload while a session may run a
-              newer checkout’s Python, keeping decisions in Python lets older modules
-              carry out new fork rules unchanged. The fork subagent is spawned directly
-              by the main thread via Claude Code’s Agent tool.
+              <code>$.model.fork</code> and <code>$.model.complete</code> and reports
+              what it alone sees (running tool calls, turn endings). Because Claude Code
+              keeps its loaded module until reload while a session may run a newer
+              checkout’s Python, keeping decisions in Python lets older modules carry
+              out new rules for forks and completions unchanged. The fork subagent is
+              spawned directly by the main thread via Claude Code’s Agent tool.
             </p>
           </details>
 
@@ -5079,6 +4929,206 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
             </details>
           </section>
 
+          <section id="turn-end-fork">
+            <h2>The turn-end check</h2>
+            <p id="fork-purpose" class="gist">
+              Late in a long session, the page can drift from the conversation: the
+              agent leaves something to the user only in its chat reply, so On Me misses
+              it, or a page goes on holding what no longer fits the work. So when the
+              agent finishes a reply in a session holding a page, Leaf's hooks module
+              forks the conversation, and the fork checks each of the session's pages
+              against it. The check is experimental. Leaf sends the fork the skill's
+              <a
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/turn-end-check.md"
+                >turn-end check</a
+              >
+              with Leaf's rule for what goes On Me, as the agent reads it, and for each
+              page its text as the user reads it, cut at the last line within 300,000
+              characters, its On Me, its questions still open while the agent's reply is
+              owed, the questions On Me no longer holds, each with its id, and the items
+              it shows under way. The fork names
+              <dfn>asks</dfn>, the decisions, answers, permissions and steps the agent
+              left to the user that no On Me item holds, such as which of two designs to
+              keep or trying a build, and <dfn>findings</dfn> for the agent:
+            </p>
+            <ul id="fork-checks">
+              <li>
+                anything on a page that no longer fits the work as it now stands, such
+                as a result the work has since changed, finished work told as news, or a
+                section the user dropped in chat
+              </li>
+              <li>an On Me item the user answered elsewhere, or the work made moot</li>
+              <li>
+                work the agent promised or set running, such as a background job, that
+                no page shows
+              </li>
+              <li>
+                an open thread the user would misread, because later work overtook its
+                latest message, or an earlier message of the agent's there gives an
+                answer a later one showed was wrong
+              </li>
+            </ul>
+            <figure id="turn-end-figure" class="diagram-figure">
+              <lf-diagram id="turn-end-sequence" data-height="780">
+                <pre>
+sequenceDiagram
+  accTitle: The turn-end check, from the turn's end to the main thread
+  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask On Me as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote and each change it made, which waits for the main thread's next step, and a line for each finding the agent owes, which wakes an idle session.
+  participant U as User
+  box Leaf's Python
+    participant H as leaf hook
+  end
+  box In Claude Code
+    participant K as Hooks module
+    participant C as Turn-end fork
+    participant W as Writer
+    participant M as Main thread
+  end
+  M-&gt;&gt;K: ends a turn with a reply
+  K-&gt;&gt;H: the turn's end
+  H-&gt;&gt;K: a fork, with its prompt
+  K-&gt;&gt;C: $.model.fork
+  C-&gt;&gt;K: notes for each ask, findings
+  K-&gt;&gt;H: the answer
+    opt the fork named asks
+    H-&gt;&gt;K: a completion, with the notes
+    K-&gt;&gt;W: $.model.complete
+    W-&gt;&gt;K: each ask's title and message
+    K-&gt;&gt;H: the threads
+    H-&gt;&gt;U: each ask, On Me
+  end
+  H-&gt;&gt;U: stale words swapped
+  H--&gt;&gt;M: what Leaf did
+  H--&gt;&gt;M: what it owes, waking it
+</pre>
+              </lf-diagram>
+              <figcaption id="turn-end-caption">
+                <strong>The turn-end check, in order.</strong>
+                <code>leaf hook</code>, Leaf's Python, writes the fork's prompt and the
+                writer's and acts on their answers; the hooks module makes the fork and
+                the writer's completion and hands back their answers, as it does for the
+                line fork. Dashed arrows are lines Leaf queues for the main thread, read
+                at its next prompt or tool call; a line telling it of work it owes also
+                wakes an idle session.
+              </figcaption>
+            </figure>
+            <details id="turn-end-fork-prompt">
+              <summary>The turn-end check's prompt</summary>
+              <p id="turn-end-fork-prompt-values">
+                Leaf's hooks module resends the main thread's last request with this
+                message added. It holds
+                <code>turn-end-check.md</code> whole, the paragraphs of the agent's
+                guidance the check applies, quoted from the references the agent reads,
+                each page's facts, and the answer's JSON form. Only the page facts
+                change from turn to turn; the page here is illustrative.
+              </p>
+              <lf-text-document
+                id="prompt-turn-end-check"
+                label="fork_prompt, src/leaf/agents/clerk.py"
+                preview="markdown"
+                data-prompt="turn-end"
+              ></lf-text-document>
+            </details>
+            <p id="fork-excludes">
+              Among asks, the fork leaves out what an On Me item already holds, what the
+              user has answered since, and what the agent will settle itself. For each
+              ask it gives a working title, the words of the passage it concerns, if one
+              does, and the id of a question it asks again, if any, such as a step the
+              user took that didn't work. It also gives notes, from which a second model
+              call, the <dfn>writer</dfn>, writes the ask's thread: the question, each
+              answer and what choosing it does, the agent's advice or that it gave none,
+              and the material the decision rests on, quoted. Where the agent proposed
+              words it hadn't yet written, the notes draft those words in full.
+            </p>
+            <p id="fork-writer">
+              The writer writes each ask's title and message. It sees each ask's notes,
+              working title and passage, and neither the conversation nor the page. A
+              fork made late in a long session writes as that session's replies do, and
+              the agent's guidance in its prompt didn't change that. The writer reads no
+              conversation, so only the guidance it is given shapes how it writes. Leaf
+              gives it the agent's own paragraphs on how a question and a thread read,
+              quoted from the references the agent reads, so a rule for how an ask reads
+              has one statement, which the agent and the writer both read. Where the
+              agent left answers the user picks among, or the go-ahead for an action it
+              takes once the user agrees, such as merging a pull request, the message
+              usually asks with a choice the user presses. A step only the user can
+              take, such as trying a build, says what to do, and asks for the user's
+              answer only for what they alone can report or the agent's next step waits
+              on, usually as a choice where its answers can be listed, such as installed
+              or failed.
+            </p>
+            <details id="turn-end-writer-prompt">
+              <summary>The writer's prompt</summary>
+              <p id="turn-end-writer-prompt-values">
+                Leaf asks Opus, whatever model the session runs. The system prompt is
+                Leaf's instruction followed by the agent's paragraphs. The one message
+                holds each ask's working title, passage and notes, and the reply's JSON
+                form. The ask here is illustrative.
+              </p>
+              <lf-text-document
+                id="prompt-turn-end-writer-system"
+                label="system prompt: WRITER and WRITING, src/leaf/agents/clerk.py"
+                preview="markdown"
+                data-prompt="turn-end-writer-system"
+              ></lf-text-document>
+              <lf-text-document
+                id="prompt-turn-end-writer-request"
+                label="request: writer, src/leaf/agents/clerk.py"
+                preview="markdown"
+                data-prompt="turn-end-writer-request"
+              ></lf-text-document>
+            </details>
+            <p id="fork-writes">
+              Leaf posts each ask as the agent's message, as the agent's
+              <code>leaf thread</code> command would. The user's pick answers a choice,
+              and any other ask carries an obligation, which their reply answers. A
+              question asked again goes in its thread, and reopens the thread if the
+              user closed it. Any other opens a thread of its own, on that passage, or
+              on the page as a whole where the fork named none. Where the page doesn't
+              show the passage's words once, the thread stands on the element around the
+              one copy the page's files hold, or else in Threads. Nothing on the page
+              marks where an ask came from.
+            </p>
+            <p id="fork-fixes">
+              Where a few of a page's words have gone stale, the fork can give the words
+              to put in their place. Leaf makes that change itself where the page shows
+              the old words once: it finds the place in the page's source the user reads
+              them from, swaps in just the words that change, checks that the page then
+              reads as the fork asked, saves it as any save is checked, and tells the
+              agent the old and new words, so the agent can change them back or rewrite
+              them. A fix that needs more than a sentence, or that Leaf can't place,
+              goes to the agent instead.
+            </p>
+            <p id="fork-findings">
+              Only the agent settles an On Me item or adds to its own list, so the other
+              findings reach it as messages. Each gives the fork's summary and the words
+              from the conversation it rests on, which lead the agent to the original
+              message even after a compaction. At its next prompt or tool call, the
+              agent reads these and each record and change Leaf made, and withdraws a
+              question it disagrees with by resolving its thread, as it would its own. A
+              finding Leaf changed nothing for is work the agent owes before the user
+              reads the page again, so when the session has gone idle Leaf wakes it for
+              one rather than waiting for the user's next message.
+            </p>
+            <p id="fork-off-path">
+              The fork starts after the turn has ended, so neither the turn nor the
+              user's next message waits for it. It reads the conversation from the
+              session's prompt cache and answers in a few seconds. Where it named asks,
+              Leaf asks the writer for their threads and applies the whole answer once
+              the writer has replied, so the asks, the fixes and the lines to the agent
+              go out together. Leaf writes no record and changes no page once another
+              turn has opened, since the fork's reading is then out of date; a finding
+              still reaches the agent, naming the turn it came from. When the fork fails
+              or its answer isn't the JSON Leaf asked for, Leaf writes nothing and notes
+              the failure in the page's diagnostics and Claude Code's debug log. When
+              the writer fails or Leaf can't read its reply, the rest of the answer
+              still applies. Each ask the writer wrote no thread for reaches the agent
+              with the fork's notes, and each message Leaf's markup check refuses
+              reaches it with the message. Either is work the agent owes, which wakes an
+              idle session, and the agent asks the user on the page itself.
+            </p>
+          </section>
+
           <section id="forks-sources">
             <h2>Where each rule is written</h2>
             <details id="forks-sources-details">
@@ -5139,9 +5189,19 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/clerk.py"
                     ><code>src/leaf/agents/clerk.py</code></a
-                  >: Leaf's clerk, which queues lines for the main thread, such as the
-                  summary fork's news, and decides which queued lines wake an idle
-                  session.
+                  >: Leaf's clerk, the turn-end check: its header holds what the check
+                  writes and why, and the user's choices behind it, the writer among
+                  them; <code>fork_prompt</code> writes the fork's prompt and
+                  <code>writer</code> the writer's. It also queues lines for the main
+                  thread, such as the summary fork's news, and decides which queued
+                  lines wake an idle session.
+                </li>
+                <li id="source-turn-end-check">
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/turn-end-check.md"
+                    ><code>skills/leaf/references/turn-end-check.md</code></a
+                  >: what the turn-end check asks the fork, as the agent can read it
+                  when one of the check's lines puzzles it.
                 </li>
                 <li id="source-carrier">
                   <a
@@ -5164,9 +5224,9 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hook_transport.py"
                     ><code>src/leaf/commands/hook_transport.py</code></a
-                  >: the module that makes the forks and leaves a subagent's calls
-                  alone, and the hooks that hand the main thread its input with the
-                  queued lines.
+                  >: the module that makes the forks and completions and leaves a
+                  subagent's calls alone, and the hooks that hand the main thread its
+                  input with the queued lines.
                 </li>
                 <li id="source-note">
                   <a

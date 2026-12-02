@@ -377,17 +377,15 @@
         ),
       };
       const playground = document.getElementById("alert-playground");
-      whileInterfaceConnected(playground, {
-        connect: (signal) => {
-          const draw = () => {
-            const { values } = playground;
-            if (!values) return;
-            paint(values, today);
-            playground.instruction = instruction(values);
-          };
-          playground.addEventListener("change", draw, { signal });
-          draw();
-        },
+      whileInterfaceConnected(playground, (signal) => {
+        const draw = () => {
+          const { values } = playground;
+          if (!values) return;
+          paint(values, today);
+          playground.instruction = instruction(values);
+        };
+        playground.addEventListener("change", draw, { signal });
+        draw();
       });
     </script>
   </head>

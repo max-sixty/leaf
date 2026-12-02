@@ -79,8 +79,8 @@
  * How it runs. The component draws everything from its props, the recording Leaf
  * sets as `value` and the bookmarks the author wrote, and from its Model, which holds
  * how the user looks at the recording: the scope, the selected point and the
- * playhead, each scope's image view and time window, and the pace. The Model keeps
- * that in the tab (`KeepInTab`), so a thread view's close
+ * playhead, each scope's image view and time window, and the pace. The tab keeps
+ * that (the `view` member), so a thread view's close
  * and reopen, or a reload, draws the recording as the user left it; playback and a
  * scrub in flight start over. Everything else is derived where it is read, from an
  * index each delivery builds once (`indexOf`). Playback is a Subscription to animation
@@ -113,8 +113,6 @@ import {
   widgetProps,
 
 
-  KeepInTab,
-
 } from "/runtime/effect-widget.js";
 import {
   alreadyShown,
@@ -124,7 +122,6 @@ import {
   scrollIntoView,
   showReadingSubject,
 } from "/runtime/widget-api.js";
-import { keptInTab } from "/runtime/portable-api.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import {
   actionPress,
@@ -761,7 +758,7 @@ const Kept = Schema.Struct({
   pace: Pace,
 });
 
-const readKept = Schema.decodeUnknownOption(Schema.fromJsonString(Kept));
+const readKept = Schema.decodeUnknownOption(Kept);
 
 const Model = Schema.Struct({
   ...Kept.fields,
@@ -828,7 +825,6 @@ const Props = Schema.Struct({
   id: Schema.String,
   bookmarks: Schema.Array(BookmarkSchema),
   quoted: Schema.Boolean,
-  saved: Schema.NullOr(Schema.String),
 });
 
 
@@ -1373,13 +1369,19 @@ function zoomView(model       , image                   , factor        ) {
 // give back as 1, give or take the float.
 const actualSize = (ratio        ) => Math.abs(ratio - 1) < 1e-6;
 
-const keptOf = (model       )       => ({
-  archive: model.archive,
-  scope: model.scope,
-  chosenBookmark: model.chosenBookmark,
-  views: model.views,
-  pace: model.pace,
-});
+/** What the tab keeps (`members`): how the user looks at the recording where nothing
+ *  plays. While it plays the tab keeps what it holds, since playback in flight starts
+ *  over, and where it stops is the user's place. */
+export const keptOf = (model       )                   =>
+  model.playing
+    ? undefined
+    : {
+        archive: model.archive,
+        scope: model.scope,
+        chosenBookmark: model.chosenBookmark,
+        views: model.views,
+        pace: model.pace,
+      };
 
 // Commands --------------------------------------------------------------------------
 
@@ -1408,18 +1410,11 @@ const OpenTree = Command.make("OpenTraceTree", {}, () =>
   }),
 );
 
-// The update and its draw: the next Model, with the view the tab keeps written where
-// nothing plays and the view changed or playback just stopped, since playback in
-// flight starts over and where it stopped is the user's place, and the saved tree
-// opened where the next Model opens it.
+// The update and its draw: the next Model, and the saved tree opened where the next
+// Model opens it.
 function commit($        , next       , ...commands          ) {
-  const kept = JSON.stringify(keptOf(next));
-  const persist =
-    !next.playing && ($.model.playing || kept !== JSON.stringify(keptOf($.model)))
-      ? [KeepInTab.make({ name: "view", value: kept })]
-      : [];
   const opened = next.treeOpen && !$.model.treeOpen ? [OpenTree.make()] : [];
-  return $.set(next).run(...commands, ...opened, ...persist);
+  return $.set(next).run(...commands, ...opened);
 }
 
 // Mounts -----------------------------------------------------------------------------
@@ -3207,7 +3202,7 @@ function draw(h             , props       , stored       ) {
 // The component ---------------------------------------------------------------------
 
 const initialModel = (props       )        => {
-  const kept       = Option.getOrElse(readKept(props.saved), () => ({
+  const kept       = Option.getOrElse(readKept(props.kept?.view), () => ({
     archive: null,
     scope: null,
     chosenBookmark: null,
@@ -3582,9 +3577,9 @@ defineWidget("lf-trace", Trace, {
       },
     ),
     quoted: host.matches("[data-lf-exhibit] *"),
-    saved: keptInTab(host, "view"),
   }),
   members: {
+    view: { get: keptOf, kept: true },
     playing: {
       get: (model) => model.playing,
       set: (value) => {

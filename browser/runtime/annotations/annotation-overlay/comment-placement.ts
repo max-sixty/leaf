@@ -116,7 +116,11 @@
    under that line now, so a surface the boundary's head holds in, as one beside a
    tall element scrolled part out of the window is, still grows down as its user
    types, and a line taken from the draft gives its height back rather than room to
-   the transcript, which would move the line. What joins it under its line never
+   the transcript, which would move the line. Over its subject, a surface counts what
+   stands under its line this way only once it covers the words it is about, as where
+   the boundary's head holds it over an element taller than the window. Any other
+   surface under or over its subject caps at the tallest it has stood, so a draft never
+   grows a card clear of its words down over them. What joins it under its line never
    stands it taller than the room, unless it has stood that tall: in a card that
    fills the room, the transcript gives way to the draft and the line rises. One
    that `rises` (`size-rises`, decided in thread-preview.js)
@@ -798,8 +802,9 @@ export function commentPlacement() {
   // Whether the user carried the surface to where it stands (surface-grip.js).
   let moved = false;
   // Where the rule last stood the surface: its top in client pixels from the
-  // attachment line, its height, and how much of it stood under its own line.
-  let held: HeldBox | null = null;
+  // attachment line, its height, how much of it stood under its own line, and whether
+  // it covered the words it is about.
+  let held: (HeldBox & { covers: boolean }) | null = null;
   // The tallest the surface, and what stands over its own line, have each stood since
   // the rule's line last moved, and that line.
   let tallest: { whole: number; over: number; line: number } | null = null;
@@ -1061,17 +1066,23 @@ export function commentPlacement() {
         // surface, so where the boundary's head holds it in, lower than that, only
         // this lets what joins it under its line grow it. It grows that way as far
         // as the room's height, or the tallest the whole surface has stood, and past
-        // that what stands over the line gives way.
+        // that what stands over the line gives way. Over its subject, it grows that
+        // way only where it covers the words it is about (`covers`); under or over
+        // them, it otherwise caps at the tallest it has stood.
         const stationary = Boolean(tallest && Math.abs(tallest.line - line) < 0.5);
         const tall =
           held &&
           (stationary && tallest
             ? tallest
             : { whole: held.height, over: held.height - held.under });
-        const stood = tall
-          ? Math.min(tall.over + (under?.() ?? 0), Math.max(tall.whole, shown.height)) /
-            scale.y
-          : 0;
+        const stood = !tall
+          ? 0
+          : (across && !held?.covers
+              ? tall.whole
+              : Math.min(
+                  tall.over + (under?.() ?? 0),
+                  Math.max(tall.whole, shown.height),
+                )) / scale.y;
         // Floating UI's available width runs from the edge its placement names, while a
         // surface under or over, or carried, may be held by its other edge, so the lane,
         // measured from the held edge, gives the width.
@@ -1340,7 +1351,10 @@ export function commentPlacement() {
         over: Math.max(last?.over ?? 0, height - under),
         line,
       };
-      held = { top, height, under };
+      // Over its subject, a surface whose foot stands below its attachment line covers
+      // the words it is about.
+      const covers = side === "top" && (y - line) * scale.y + height > 0.5;
+      held = { top, height, under, covers };
       return { scale };
     },
   };

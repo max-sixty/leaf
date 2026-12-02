@@ -18,9 +18,10 @@
  * such as a tab, a question or an animation, stays whole at Skim when a gist stands
  * inside it.
  *
- * Which depth stands is this tab's view of the page, as a tab set's open panel is
- * (`KeepInTab`): no event records it, and a reload comes back to it. Read is the
- * default, so a page shows as authored until the reader turns the dial.
+ * Which depth stands is this tab's view of the page, as a tab set's open panel is, so
+ * the tab keeps it (lf-dial.js, `members`): no event records it, and a reload comes
+ * back to it. Read is the default, so a page shows as authored until the reader turns
+ * the dial.
  *
  * Skim folds the rest with `hidden="until-found"`, so find-in-page, a fragment, the On
  * walk and travel to a comment still reach folded text and open the run holding it
@@ -128,7 +129,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, KeepInTab } from "/runtime/effect-widget.js";
+import { declare, widgetProps } from "/runtime/effect-widget.js";
 import {
   focusDestination,
   holdPlace,
@@ -781,7 +782,6 @@ const PressedGap = Command.make(
 );
 
 const isDepth = Schema.is(Depth);
-const checkedDepth = (value: unknown) => (isDepth(value) ? value : null);
 
 const ended = Schema.is(
   Schema.Struct({ declared: Schema.Struct({ serial: Schema.Number }) }),
@@ -962,7 +962,7 @@ const sizeHang = (
 
 const Props = Schema.Struct({
   ...Nodes,
-  stored: Depth,
+  kept: widgetProps.kept,
 });
 const measure = ({ host, scope }: typeof Props.Type) => ReadPage.make({ host, scope });
 
@@ -982,7 +982,7 @@ const Dial = Html.component({
 }).make({
   init: ($) =>
     $.set({
-      depth: $.props.stored,
+      depth: isDepth($.props.kept?.depth) ? $.props.kept.depth : "read",
       sizes: null,
       lastGap: null,
       revision: 0,
@@ -1006,10 +1006,7 @@ const Dial = Html.component({
     Turned: ($, { depth }) => {
       const { host } = $.props;
       const turn = $.evolve({ depth, lastGap: null });
-      const aimed = $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
-      return depth !== $.model.depth
-        ? aimed.run(KeepInTab.make({ name: "depth", value: depth }))
-        : aimed;
+      return $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
     },
     Reaimed: ($) =>
       $.model.preview ? $.run(AimPreview.make({ host: $.props.host, depth: null })) : $,
@@ -1086,4 +1083,4 @@ const Dial = Html.component({
       ),
 });
 
-export { Dial, checkedDepth };
+export { Dial };

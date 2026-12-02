@@ -61,7 +61,7 @@ In this file:
 
 In [module-state.md](module-state.md):
 
-- "State only this tab keeps": `keptInTab`, `viewMembers`, `openingView`, `keepView`.
+- "State only this tab keeps": `viewMembers`, `openingView`, `keepView`.
 - "Editing a bound file": `boundFile`.
 
 In [module-reading.md](module-reading.md):
@@ -134,7 +134,7 @@ page script", lists.
   skip no-op DOM writes ("Scheduling paints", "Writes that change nothing").
 - Put each state in its proper home (`module-state.md`, "Where a widget keeps its
   state"): recorded gestures via `RecordAction`, transient interaction in Model, per-tab
-  view choices via `KeepInTab`.
+  view choices in a `kept` member.
 - Declare keyboard routes from the view with `Contribute` (`module-input.md`, "Commands and
   keyboard routes").
 - Move focus with `HtmlCommand.focus` or `focusDestination`, never `element.focus()`
@@ -223,10 +223,9 @@ Two `document` startup events fire: `lf-presentation` once when first complete l
 ready (take initial geometry measurements here), and `lf-page-interface` at startup and
 on each in-place revision (rebuild authored-structure UI and pass async prep to
 `detail.present(promise)`). For page scripts targeting a widget's methods,
-`whileInterfaceConnected(element, {declare, connect})` runs `declare()` once, then
-`connect(signal)` at the first `lf-page-interface` (holding presentation until it
-returns) and on each reconnect (see the playground package's author instructions,
-"Stateful previews").
+`whileInterfaceConnected(element, connect)` runs `connect(signal)` at the first
+`lf-page-interface` (holding presentation until it returns) and on each reconnect
+(see the playground package's author instructions, "Stateful previews").
 
 Defer non-urgent heavy work with `afterPresentation(() => …)` (accepting a promise for
 already-started work that moves nothing visible) or `whenNear(element, () => …)` (returns
@@ -329,12 +328,14 @@ text, and lengths.
 
 ## Contained examples and scoped appearance
 
-`mountSample(frame, {template, window})` (or `{source}` for a full generated HTML
+`mountSample(frame, {template, window, signal})` (or `{source}` for a full generated HTML
 document; `live-samples.md`) asynchronously mounts an isolated Leaf page in an iframe
-(`window` defaults to `false`; `true` gives full-window layout). Await the returned host
-and its `ready` promise before reading presentation. Call `reset()` to reset history,
-`setWindow(boolean)` to toggle layout, and `destroy()` on disposal. Block frames size to
-their child automatically (don't set height); window frames keep CSS height.
+(`window` defaults to `false`; `true` gives full-window layout). Pass an `AbortSignal` in
+`signal` to tie mounting and disposal to a lifetime (aborting cancels a pending mount or
+destroys the host idempotently). Await the returned host and its `ready` promise before
+reading presentation. Call `reset()` to reset history, `setWindow(boolean)` to toggle
+layout, and `destroy()` on disposal. Block frames size to their child automatically
+(don't set height); window frames keep CSS height.
 
 The host's `ready` promise updates on reload, and `on(type, callback)` subscribes to
 `loading`, `departed`, `input` (`{type}`), and `current-location` (`{focused}`),
@@ -370,7 +371,7 @@ Leaf too:
   `@media (prefers-reduced-motion: no-preference)`.
 
 On a plain host, `state` stays `undefined`, Leaf Commands record nothing, server
-requests fail, `keptInTab` returns `null`, `langForPath` uses shipped defaults, and Leaf
+requests fail, the `kept` prop holds nothing, `langForPath` uses shipped defaults, and Leaf
 binds no keys, previews, comment targets, or announcements. Buttons that must work off
 Leaf handle their own `click` listener (with a command row naming `control` and no
 `run`, using `aria-disabled` for availability; `module-input.md`, "Command rows").

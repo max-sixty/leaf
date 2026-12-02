@@ -246,11 +246,9 @@ const ReportDrawn = Mount.make(
 
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
 // and opens the destination root when a new capture moves the user's focused row into a
-// folded root. Effect UI gives a mount its new args as it patches the mount's node,
-// after that node's earlier siblings and before its later ones, and a parent's after its
-// children. So the mount stands on the toolbar, ahead of the roots: it hears a capture
-// while the user's row is still in place, and opens its new root before the patch moves
-// the row there and defineWidget's hold puts the user back on it.
+// folded root. The mount keeps the datum key of the row the user is on as they move, not
+// the row's node: Effect UI may give it a capture's args after the patch has already
+// replaced that node, and the key still names the row in the new capture.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
   { args: { value: Schema.NullOr(Document) } },
@@ -260,22 +258,22 @@ const FollowFolds = Mount.makeStream(
         const box = tools.parentElement;
         if (!box) return;
         const refs = yield* Renderer.Refs;
-        let held                 = null;
+        let held                = null;
         const stop = onCurrentLocation((at, cause) => {
-          if (cause !== "drop") held = at && box.contains(at) ? at : null;
+          if (cause === "drop") return;
+          held =
+            at && box.contains(at)
+              ? (at.closest("[data-lf-datum]")?.getAttribute("data-lf-datum") ?? null)
+              : null;
         });
         yield* Effect.addFinalizer(() => Effect.sync(stop));
         yield* Effect.forkScoped(
           Stream.runForEach(changes, ({ value }) =>
             Effect.gen(function* () {
-              const key =
-                held && box.contains(held)
-                  ? held.closest("[data-lf-datum]")?.getAttribute("data-lf-datum")
-                  : null;
               const group =
-                key && value
+                held && value
                   ? recordsOf(value).groups.find(({ children }) =>
-                      children.some((record) => record.key === key),
+                      children.some((record) => record.key === held),
                     )
                   : undefined;
               if (group) {

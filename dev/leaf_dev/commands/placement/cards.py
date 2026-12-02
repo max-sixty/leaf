@@ -293,7 +293,17 @@ CASES = (
     ),
     Case("heading", "A question on a heading", "h-steps", None, (MEDIUM,)),
     Case("list-item", "A question on words in a list item", "step-1", STEP, (MEDIUM,)),
-    Case("widget", "A question on a choice widget", "choice", None, (MEDIUM,)),
+    # The choice's own question waits on the reader, and On Me lists a thread about a
+    # decision on the decision's row (served_state/queues.py). So `m` arrives at the
+    # choice's controls without opening the card, and its marker opens it instead.
+    Case(
+        "widget",
+        "A question on a choice widget",
+        "choice",
+        None,
+        (MEDIUM,),
+        route="marker",
+    ),
     Case(
         "chart-point",
         "A question on one point of a chart",
@@ -512,7 +522,7 @@ READ = (
   const script = document.querySelector('script[data-lf-entry]');
   const entry = new URL(script.dataset.lfEntry, location.href);
   const runtime = (path) => import(new URL(`runtime/${path}`, entry));
-  const [api, anchors, placement] = await Promise.all([runtime('widget-api.js'),
+  const [api, anchors, placement] = await Promise.all([runtime('threads.js'),
     runtime('readings/anchor-resolution.js'), runtime('annotations/annotation-overlay/comment-placement.js')]);
   const [thread] = api.readThreads().threads;
   const target = thread && anchors.resolveAnchor(thread.anchor);

@@ -190,8 +190,7 @@ to compute or apply a reading of it, grows no faster than n log n in the page's 
 n. The server checks each event against such a reading before admitting it to the
 log, so its work per event may grow with the events the log holds. On the largest
 page `leaf-dev bench` generates, a keystroke and a wheel step each fit in 12 ms of
-main-thread time, and a click shows the server's reading within 100 ms. The 12 ms is
-provisional, to be revisited once the architectural changes under way settle. A step that
+main-thread time, and a click shows the server's reading within 100 ms. A step that
 walks one of the page's collections once for each member of another grows with the
 square of the page, as finding each obligation's heading by reading every heading
 did. So does a style or layout pass forced once per element, since each pass can
@@ -199,6 +198,15 @@ cover the whole page (`browser/runtime/AGENTS.md`, "Runtime ownership"). `leaf-d
 measures how each cost grows with the page and reports it for a person to judge; no
 test or job passes or fails on a measurement (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
+
+Leaf's browser runtime is partway through a move onto idiomatic Effect
+(`browser/AGENTS.md`, "Renderers"). These targets apply to the runtime as it will stand
+once the move is done, and the 12 ms is provisional until then. Meanwhile, an input may
+miss a target where the idiomatic Effect form of the code behind the cost would meet it.
+Leave such a cost for the move to remove, or move that code onto Effect now. Don't meet
+the target sooner with a cache, index or other mechanism of Leaf's own that the
+idiomatic form wouldn't have, since the move would have to take it out again. Fix now a
+cost that the idiomatic form would also pay.
 
 ## Pages across Leaf updates
 

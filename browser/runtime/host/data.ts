@@ -2,10 +2,11 @@
 
    The browser orders data readings by when the server took them, independently of
    the log sequence, because overlapping poll and POST responses can order the authorities
-   differently. An element's bound input is read through `dataReader`, which yields
-   one copy a delivery of `{source, contract, revision, run, updated, value, origin}`,
-   or `null` while the bound source has no readable value, and hands the widget only its
-   `value` (element-data.js, "Bound values"). A widget-output binding yields
+   differently. An element's bound input is read through `dataReader`, whose reading
+   holds one copy a delivery of `{source, contract, revision, run, updated, value,
+   origin}`, `null` while the bound source has no readable value, or the failure to
+   read one, and the widget is handed only its `value` (element-data.js, "Bound
+   values"). A widget-output binding yields
    `{contract, value, origin}` with derived-widget provenance, without a fabricated
    source revision or run. Each object value names the snapshot that supplied it
    (`suppliedSnapshot`), so whoever holds the value can name its revision.
@@ -34,7 +35,9 @@
    (`joinDataDelivery`). Modules draw the value into the authored seat; they do not
    fetch it, mutate the accepted copy, or keep a hidden current-value map of their own.*/
 
-import { computed, signal, untracked } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { untrackedRead, type AtomRead } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { runtime } from "../state/context.js";
 import {
@@ -49,7 +52,6 @@ import { watchArrivals } from "../dom/arrivals.js";
 import { authoredElement } from "../readings/references.js";
 import { settledAway } from "../readings/passages.js";
 import { reportPageError } from "../transport/layer-client.js";
-import { tick } from "../state/version-signal.js";
 
 import type { SourceReading } from "../../types/domain.js";
 import type { DataOrigin } from "../records/projection/data.js";
@@ -58,6 +60,15 @@ type OutputReading = { contract: string; value: unknown };
 export type DataSnapshot =
   | (SourceReading & { source: string; origin: DataOrigin })
   | (OutputReading & { source?: never; revision?: never; origin: DataOrigin });
+// A reader's reading of one bound input: the snapshot it supplies, or null while it
+// supplies none, or the failure that kept it from reading one. A failure is a value
+// rather than a throw, so it faults only the reader that reads it, never the batch
+// that moved what it reads, and the next reading of a good value replaces it.
+export type InputReading =
+  | { readonly ok: true; readonly snapshot: DataSnapshot | null }
+  | { readonly ok: false; readonly error: unknown };
+type Supplied = Extract<InputReading, { ok: true }>;
+const NOTHING: Supplied = Object.freeze({ ok: true, snapshot: null });
 export function acceptData(
   candidate: { version: string | null; sources: Record<string, SourceReading> },
   taken: number,
@@ -70,7 +81,7 @@ const joined = new Set<string>();
 
 export async function notifyDataSubscribers() {
   const version = runtime.data.version;
-  tick(deliveries);
+  bumpIfMounted(deliveries);
   await whenApplicationRegionsPresented(
     [...joined],
     () => runtime.data.version === version,
@@ -93,20 +104,22 @@ const declaredInput = (element: Element, input: string) => {
   return declaration;
 };
 
-// A reader binds its producer by id. The id's signal moves when an element that may
+// Advance an element- or id-scoped revision counter only while a live reader holds it
+// in the registry, so unsubscribed or disconnected producers never allocate zombie nodes.
+const bumpIfMounted = (counter: Atom.Writable<number, number>) => {
+  if (!documentRuntime.registry.getNodes().has(counter)) return;
+  Atom.batch(() => documentRuntime.registry.update(counter, (n) => n + 1));
+};
+
+// A reader binds its producer by id. The id's counter moves when an element that may
 // hold an output arrives or leaves under it, so only the readers of that id resolve it
 // again, and a page of many producers loads without each arrival reaching every
-// reader. One watch covers every such tag, started by the first reader. Each producer
-// a reader has resolved has a signal its `change` moves.
-const standing: Map<string, { peek(): number; value: number }> = new Map();
-function standingUnder(id: string) {
-  let moved = standing.get(id);
-  if (!moved) standing.set(id, (moved = signal(0)));
-  return moved;
-}
+// reader. One watch covers every such tag, started by the first reader. An id's
+// counter lasts while a reader holds it. Each producer a reader has resolved has a
+// counter its `change` moves.
+const standingUnder = Atom.family((_id: string) => Atom.make(0));
 function moveStanding(element: Element) {
-  const moved = element.id ? standing.get(element.id) : undefined;
-  if (moved) tick(moved);
+  if (element.id) bumpIfMounted(standingUnder(element.id));
 }
 let producersWatched = "";
 function watchProducers() {
@@ -128,22 +141,22 @@ function watchProducers() {
     },
   });
 }
-const changes: WeakMap<Element, { peek(): number; value: number }> = new WeakMap();
+const changes: WeakMap<Element, Atom.Writable<number, number>> = new WeakMap();
 function changeOf(producer: Element) {
   let said = changes.get(producer);
   if (!said) {
-    const moved = (said = signal(0));
+    const moved = (said = Atom.make(0));
     changes.set(producer, moved);
     // A control inside the producer says `change` too; only the producer's own counts.
     producer.addEventListener("change", (event) => {
-      if (event.target === producer) tick(moved);
+      if (event.target === producer) bumpIfMounted(moved);
     });
     // A widget's element holds no output until its class is defined, and the class
     // may dispatch no `change` for the first value it holds, as a form control
     // dispatches none.
     const tag = producer.localName;
     if (isElementName(tag) && !customElements.get(tag))
-      void customElements.whenDefined(tag).then(() => tick(moved));
+      void customElements.whenDefined(tag).then(() => bumpIfMounted(moved));
   }
   return said;
 }
@@ -151,19 +164,23 @@ function changeOf(producer: Element) {
  * element may have dispatched no `change` on itself to report. */
 export function heldMoved(element: Element) {
   const said = changes.get(element);
-  if (said) tick(said);
+  if (said) bumpIfMounted(said);
 }
 
 // The reading of one source, which moves only as state application delivers: the
 // accepted one claims the element's region inside the publication that accepts it, and
 // the delivered one draws, so a reading accepted for a revision still being activated
 // never draws into the document it replaces. The first read takes the accepted reading.
+// A delivery after an acceptance claimed the region is a new one to its reader even
+// where it brings the reading the reader last drew, as when one acceptance brings a
+// source and the next takes it away again, so the reader draws it and that draw
+// settles the claim.
 function deliveredSource(
   source: string,
   declaration: InputDeclaration,
   input: string,
   accepted: () => void,
-) {
+): Atom.Atom<InputReading> {
   const selected = applicationState.select((root): DataSnapshot | null => {
     const reading = Object.hasOwn(root.data.sources, source)
       ? root.data.sources[source]
@@ -181,26 +198,32 @@ function deliveredSource(
         }
       : null;
   });
-  let stopAccepted: (() => void) | null = null;
-  return computed(
-    () => {
-      deliveries.value;
-      return untracked(selected.read);
-    },
-    {
-      watched() {
-        let seen = untracked(selected.read);
-        stopAccepted = selected.subscribe((now) => {
-          if (now === seen) return;
-          seen = now;
-          accepted();
-        });
+  // Mounted while the delivered atom is observed, so acceptance claims stay active
+  // across deliveries and tear down when the reader disconnects.
+  let claims = 0;
+  const watchAccepted = Atom.make((get) => {
+    let seen = get.once(selected.atom);
+    get.subscribe(
+      selected.atom,
+      (now) => {
+        if (now === seen) return;
+        seen = now;
+        claims++;
+        accepted();
       },
-      unwatched() {
-        stopAccepted?.();
-        stopAccepted = null;
-      },
-    },
+      { immediate: false },
+    );
+  });
+  type Delivered = Supplied & { readonly claims: number };
+  return Atom.make((get): Delivered => {
+    get(watchAccepted);
+    get(deliveries);
+    return { ok: true, snapshot: get.once(selected.atom), claims };
+  }).pipe(
+    Atom.withEquality(
+      (a: Delivered, b: Delivered) =>
+        a.snapshot === b.snapshot && a.claims === b.claims,
+    ),
   );
 }
 
@@ -214,43 +237,57 @@ function deliveredSource(
 // A producer holds a new value to change one: the object it held at the last reading
 // reads as unchanged at no cost, so a large value held beside one that changes often
 // costs its readers nothing as the other moves. A new value is copied as it is read, so
-// the reading is the reader's own, and an equal one keeps the reading it replaced.
-function heldOutput(element: Element, widget: string, contract: string) {
+// the reading is the reader's own, and an equal one keeps the reading it replaced. A
+// getter that throws, or a value that can't be copied, is the reading's failure.
+function heldOutput(
+  element: Element,
+  widget: string,
+  contract: string,
+): Atom.Atom<InputReading> {
   watchProducers();
   const moved = standingUnder(widget);
-  let held: DataSnapshot | null = null;
+  let held = NOTHING;
   // What the producer held when `held` was copied from it.
   let read: unknown;
-  return computed(() => {
-    moved.value;
-    const found = untracked(() => authoredElement(widget, element));
-    const producer = found && !settledAway(found) ? found : null;
-    if (!producer) return (held = null);
-    changeOf(producer).value;
-    return untracked(() => {
-      const outputs = registry[producer.localName]?.outputs ?? {};
-      const name = Object.keys(outputs).find(
-        (key) => outputs[key].contract === contract,
-      );
-      const value = name
-        ? (producer as unknown as Record<string, unknown>)[name]
-        : null;
-      if (value === null || value === undefined) return (held = null);
-      if (value === read && held) return held;
-      let copy;
+  return Atom.make((get): InputReading => {
+    get(moved);
+    const found = untrackedRead(() => authoredElement(widget, element));
+    const producer = found && !settledAway(found, get) ? found : null;
+    if (!producer) return (held = NOTHING);
+    get(changeOf(producer));
+    return untrackedRead(() => {
       try {
-        copy = structuredClone(value);
-      } catch (error) {
-        const named = producer.id ? `#${producer.id}` : "";
-        throw new Error(
-          `<${producer.localName}${named}> holds a ${contract} value that cannot be copied: ` +
-            (error as Error).message,
-          { cause: error },
+        const outputs = registry[producer.localName]?.outputs ?? {};
+        const name = Object.keys(outputs).find(
+          (key) => outputs[key].contract === contract,
         );
+        const value = name
+          ? (producer as unknown as Record<string, unknown>)[name]
+          : null;
+        if (value === null || value === undefined) return (held = NOTHING);
+        if (value === read && held.snapshot) return held;
+        let copy;
+        try {
+          copy = structuredClone(value);
+        } catch (error) {
+          const named = producer.id ? `#${producer.id}` : "";
+          throw new Error(
+            `<${producer.localName}${named}> holds a ${contract} value that cannot be copied: ` +
+              (error as Error).message,
+            { cause: error },
+          );
+        }
+        read = value;
+        const snapshot = share(held.snapshot, {
+          contract,
+          value: copy,
+          origin: { derived: [{ widget }] },
+        });
+        if (snapshot !== held.snapshot) held = { ok: true, snapshot };
+        return held;
+      } catch (error) {
+        return { ok: false, error };
       }
-      read = value;
-      held = share(held, { contract, value: copy, origin: { derived: [{ widget }] } });
-      return held;
     });
   });
 }
@@ -276,69 +313,71 @@ export const bindsInput = (element: Element, declaration: InputDeclaration) =>
 const dataRead = applicationState.select(
   (root) => root.data.version !== null || root.phase === "offline",
 );
-export function awaitsData(element: Element) {
+export function awaitsData(element: Element, get: AtomRead) {
   return (
     Object.values<InputDeclaration>(registry[element.localName]?.inputs ?? {}).some(
       (declaration) => declaration.source && element.getAttribute(declaration.source),
-    ) && !dataRead.read()
+    ) && !get(dataRead.atom)
   );
 }
 
-// An element's reader of one bound input (element-data.js), read through a signal, so a
-// render that reads it is drawn again when its reading moves. Markup owns the binding,
-// captured at the first read, so module code cannot turn a live attribute mutation into
-// an unvalidated rebind; a revision that rebinds mounts a new element.
+// An element's reader of one bound input (element-data.js), read through the `get` of
+// the derivation that reads it, so the derivation is read again when the input's
+// reading moves. `accepted` is called as a source's accepted reading claims the
+// element's region (`deliveredSource`). Markup owns the binding, captured at the first
+// read, so module code cannot turn a live attribute mutation into an unvalidated
+// rebind; a revision that rebinds mounts a new element.
 export function dataReader(
   element: Element,
   input: string,
   accepted: () => void,
-): () => DataSnapshot | null {
+): (get: AtomRead) => InputReading {
   const declaration = declaredInput(element, input);
   const source = declaration.source ? element.getAttribute(declaration.source) : null;
   const widget = declaration.reference
     ? element.getAttribute(declaration.reference)
     : null;
-  if (source && widget)
-    throw new Error(
+  if (source && widget) {
+    const error = new Error(
       `<${element.localName}> input binds both an external source and widget output`,
     );
+    return () => ({ ok: false, error });
+  }
   const bound = source
     ? deliveredSource(source, declaration, input, accepted)
     : widget && declaration.reference
       ? heldOutput(element, widget, declaration.contract)
       : null;
   let reported: DataSnapshot | null = null;
-  let copied: { store: DataSnapshot; value: DataSnapshot } | null = null;
-  return () => {
-    const sourceStore = bound?.value ?? null;
-    const incompatible = sourceStore && sourceStore.contract !== declaration.contract;
-    if (incompatible && reported !== sourceStore) {
-      reported = sourceStore;
+  let copied: { store: DataSnapshot; reading: Supplied } | null = null;
+  return (get) => {
+    const reading = bound ? get(bound) : NOTHING;
+    if (!reading.ok) return reading;
+    const store = reading.snapshot;
+    const incompatible = store && store.contract !== declaration.contract;
+    if (incompatible && reported !== store) {
+      reported = store;
       reportPageError(
-        `data source ${source} carries contract ${sourceStore.contract}; ` +
+        `data source ${source} carries contract ${store.contract}; ` +
           `<${element.localName}> input ${input} requires ${declaration.contract}`,
       );
     }
-    if (incompatible || !sourceStore || !Object.hasOwn(sourceStore, "value"))
-      return null;
+    if (incompatible || !store || !Object.hasOwn(store, "value")) return NOTHING;
     // One copy a delivery: a render that reads it again gets the same value, so a widget
     // tells a new delivery by identity, and none can mutate the accepted snapshot.
-    if (sourceStore !== copied?.store) {
-      copied = {
-        store: sourceStore,
-        value: structuredClone(sourceStore),
-      };
-      const { value } = copied.value;
-      if (value !== null && typeof value === "object")
-        supplied.set(value, copied.value);
+    if (store !== copied?.store) {
+      const snapshot = structuredClone(store);
+      copied = { store, reading: { ok: true, snapshot } };
+      const { value } = snapshot;
+      if (value !== null && typeof value === "object") supplied.set(value, snapshot);
     }
-    return copied.value;
+    return copied.reading;
   };
 }
 
 // A renderer that draws data as it reads it holds the data version until its region
 // presents; its readers hear the delivery itself.
-const deliveries = signal(0);
+const deliveries = Atom.make(0);
 export function joinDataDelivery(region: string) {
   joined.add(region);
   return () => joined.delete(region);

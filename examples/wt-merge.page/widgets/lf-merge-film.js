@@ -3,8 +3,8 @@
 // and its native disclosure in place when the film crosses that boundary.
 //
 // The film opens on the complete setup. Step buttons invoke --seek to hold a step's
-// outcome. The view states the frame it draws as the frame output, and Steps reads it
-// after change says the new drawing has committed.
+// outcome. The outcome the view draws is the element's `frame` member, an output, which
+// Steps follows.
 
 import {
   Command,
@@ -21,7 +21,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Contribute, Outputs } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Contribute } from "/runtime/effect-widget.js";
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -509,7 +509,6 @@ export const MergeFilm = Html.component({
   subscriptions: ({ model }) => [
     model.playing &&
       HtmlSubscription.onAnimationFrame((delta) => MergeMessage.Ticked({ delta })),
-    Outputs({ frame: reading(model) }),
   ],
   view: (h, model) => {
     const { id } = h.props;
@@ -626,5 +625,6 @@ export const MergeFilm = Html.component({
 });
 
 defineWidget("lf-merge-film", MergeFilm, {
+  members: { frame: { get: reading } },
   inputs: (host) => ({ id: host.id }),
 });

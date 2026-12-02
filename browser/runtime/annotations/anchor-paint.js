@@ -43,9 +43,9 @@ import {
 import { pointRange } from "./preview.js";
 import { declareRanges } from "./preview-placement.js";
 import { holds } from "../dom/rect.js";
-import { shadowHost, upFrom, closestAcross } from "../lib/shadow-tree.js";
+import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
-import { keepsOnOne } from "../lib/keeps.js";
+import { holdWords, keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pointerAt } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -197,23 +197,12 @@ export function createAnchorPaint({
   // keystroke in a comment box may start, reads none of them. A
   // placement that moves some and a new draft add theirs, and the next paint that
   // changes a mark lets go of the rest.
-  let wordsHeld = new Set         ();
-  function holdWords(ranges                         ) {
-    for (const range of ranges)
-      for (const node of [range.startContainer, range.endContainer]) {
-        const element = upFrom(node);
-        if (!element || wordsHeld.has(element)) continue;
-        wordsHeld.add(element);
-        if (!element.hasAttribute(MARKED_WORDS)) element.setAttribute(MARKED_WORDS, "");
-      }
-  }
+  const heldWords = holdWords(MARKED_WORDS);
   function holdOnlyWords() {
-    const before = wordsHeld;
-    wordsHeld = new Set();
-    holdWords([...passages.values()].flatMap(({ ranges }) => ranges));
-    holdWords(CSS.highlights.get(PENDING)?.keys() ?? []);
-    for (const element of before)
-      if (!wordsHeld.has(element)) element.removeAttribute(MARKED_WORDS);
+    heldWords.replace(() => {
+      heldWords.add([...passages.values()].flatMap(({ ranges }) => ranges));
+      heldWords.add(CSS.highlights.get(PENDING)?.keys() ?? []);
+    });
   }
 
   const marksFor = (id               ) => (id === null ? [] : (marked.get(id) ?? []));
@@ -443,7 +432,7 @@ export function createAnchorPaint({
     const ranges =
       marked && resolved?.kind === "passage" ? (resolved.ranges ?? []) : [];
     if (resolved) rememberVisual(resolved);
-    holdWords(ranges);
+    heldWords.add(ranges);
     CSS.highlights.set(
       PENDING,
       Object.assign(new Highlight(...ranges), { priority: 3 }),
@@ -493,7 +482,7 @@ export function createAnchorPaint({
       }
       passages.set(id, { order: old.order, segments, ranges });
       marked.set(id, [...ranges]);
-      holdWords(ranges);
+      heldWords.add(ranges);
       for (const range of ranges) mark?.add(range);
       for (const segment of segments) nodes.add(segment.node);
     }
@@ -733,7 +722,7 @@ export function createAnchorPaint({
     for (const element of [...hoverParts, hoveredRow])
       element?.classList.toggle(HOVER, false);
     for (const name of [MARK, PENDING, HOVER, HERE]) CSS.highlights.delete(name);
-    holdOnlyWords();
+    heldWords.clear();
     targetPaint.setTargets([]);
     visualTargets.clear();
     hovering = null;

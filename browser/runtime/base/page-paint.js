@@ -71,8 +71,11 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // code's face round it and round a display formula's `<pre>` (readings/formulas.js).
   formula: "data-lf-formula",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (annotations/anchor-paint.js, `holdWords`; marks.css).
+  // name (lib/keeps.js, `holdWords`; marks.css).
   markedWords: "data-lf-marked-words",
+  // An element holding words a page search highlight paints, which the search highlight
+  // rules name (lib/keeps.js, `holdWords`; marks.css).
+  searchWords: "data-lf-search-words",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

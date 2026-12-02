@@ -1606,7 +1606,7 @@ def contribution(page, built, target, place):
             key: 'joining', target: () => document.getElementById(target),
             read: () => ({entries: [{key: 'action', icon: 'dot', label: 'Joining action'}]}),
             activate: () => {},
-          }).update({immediate: true});
+          }).update();
         }""",
         target,
     )

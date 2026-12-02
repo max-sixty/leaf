@@ -17,6 +17,7 @@
    may be a margin card, and runs independently: its selected route may itself need
    this renderer to finish. Its caret follows the actual returned editor; its failures
    reach the page's existing asynchronous error channel. */
+import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { readThreads, threadList } from "./state.js";
@@ -25,7 +26,7 @@ import { holdReplyCompositions } from "./replies.js";
 import { createPrimaryReader,                    } from "./primary-reader.js";
 import { renderSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
-import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
+import { applicationPresenter } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
 import { draftAnchor, draftsReading } from "../drafts.js";
 import {
@@ -127,140 +128,143 @@ export function createThreadPresentation({
   // directly, through `present`, gets it: every phase owes a reading when asked.
   const presenter = applicationPresenter({
     region: "thread",
-    after: PRESENTATION_DOM.projection,
     reading: () =>
       runtime.statePhase === "waiting" && !threadList().length ? "waiting" : true,
     // A pass reads the latest root. The time it shows is followed with the rest of what
     // it reads, so a clock change claims another pass through the same presenter, whose
-    // current predicate also retires in-flight preparation.
-    paint: async (value, current, resume) => {
-      await startRender(current, resume);
-      return value;
-    },
+    // pipeline interrupts any in-flight preparation fiber synchronously.
+    paint: (_value, current, resume) => renderReading(current, resume),
   });
 
   const present = () => presenter.present();
 
-  let surfaceGeneration = 0;
-  let cancelCurrentRender = () => {};
-  const startRender = (presenting               , resume         = (run) => run) => {
-    cancelCurrentRender();
-    const { promise: cancelled, resolve }                             =
-      Promise.withResolvers();
-    cancelCurrentRender = resolve;
-    return renderReading(cancelled, presenting, resume);
-  };
-
-  // A continuation the pass resumes joins its reads, of the publication and the clock.
-  async function renderReading(
-    cancelled               ,
-    presenting               ,
+  // Each synchronous stretch wrapped in `resume` joins the presenter's signal reads,
+  // of the publication and the clock. Interruption from a superseding claim or
+  // disconnect aborts preparation and cancels surface callbacks without touching the
+  // primary reader's live DOM; an actual failure cleans up and retains prior seats.
+  function renderReading(
+    current               ,
     resume        ,
-  ) {
-    const generation = ++surfaceGeneration;
-    read.begin();
-    const current = () => generation === surfaceGeneration && presenting();
+  )                               {
+    const abort = new AbortController();
     const batch = beginThreadSeats();
-    // Where the user is on a thread, which this pass may take off the surface drawing
-    // it (records/thread/focus.js, `holdThreadPlace`).
-    const restorePlace = holdThreadPlace(openThread, {
-      threadAt,
-      seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
-      travellingTo,
-    });
     let surfaces                                           = null;
-    try {
-      const collection = readThreads();
-      const { threads } = collection;
-      const continueReplies = holdReplyCompositions(threads, continueThread);
-      const readTargets = () => {
-        const anchors = anchorPlacement.read({
-          threads,
-          draft: readDraft(),
-          actionAnchor: activeActionAnchor(),
-          saved: draftsReading().flatMap((saved) => {
-            const anchor = draftAnchor(saved);
-            return anchor ? [{ context: saved.context, anchor }] : [];
-          }),
-        });
-        if (anchors) {
-          anchorPaint.paint(anchors);
-          anchorControls.render(anchors);
-        }
-        drawingPaint.paint();
-      };
-      readTargets();
-      const surface = renderSurfaces(collection, surfaceView);
-      surfaces = surface;
-      void surface.completion.catch(() => {});
-      const primaryPreparation = primary?.owner.isConnected
-        ? primary.reader.prepare(collection, cancelled)
-        : null;
-      const paintPrepared = (
-        primaryCandidate                                               ,
-      ) => {
-        if (!current()) return;
-        // Capture every core message age before yielding to a package.
-        // Their shared clock refreshes this whole presentation, including its outlets.
-        // Register the cohort's commit before yielding: its synchronous writes belong
-        // to this requested reading, while preparation and continuity remain separate.
-        return Promise.race([
+
+    return Effect.gen(function* () {
+      const [restorePlace, continueReplies, readTargets, primaryPreparation] = resume(
+        () => {
+          read.begin();
+          // Where the user is on a thread, which this pass may take off the surface
+          // drawing it (records/thread/focus.js, `holdThreadPlace`).
+          const restore = holdThreadPlace(openThread, {
+            threadAt,
+            seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
+            travellingTo,
+          });
+          const collection = readThreads();
+          const { threads } = collection;
+          const replies = holdReplyCompositions(threads, continueThread);
+          const targets = () => {
+            const anchors = anchorPlacement.read({
+              threads,
+              draft: readDraft(),
+              actionAnchor: activeActionAnchor(),
+              saved: draftsReading().flatMap((saved) => {
+                const anchor = draftAnchor(saved);
+                return anchor ? [{ context: saved.context, anchor }] : [];
+              }),
+            });
+            if (anchors) {
+              anchorPaint.paint(anchors);
+              anchorControls.render(anchors);
+            }
+            drawingPaint.paint();
+          };
+          targets();
+          surfaces = renderSurfaces(collection, surfaceView);
+          void surfaces.completion.catch(() => {});
+          const prepared = primary?.owner.isConnected
+            ? primary.reader.prepare(collection, abort.signal)
+            : null;
+          return [restore, replies, targets, prepared]         ;
+        },
+      )();
+
+      const primaryCandidate =
+        primaryPreparation && "then" in primaryPreparation
+          ? yield* Effect.tryPromise({
+              try: () => primaryPreparation,
+              catch: (error) => error,
+            })
+          : primaryPreparation;
+
+      if (!current()) return;
+
+      // Capture every core message age before yielding to a package.
+      // Their shared clock refreshes this whole presentation, including its outlets.
+      // Register the cohort's commit before yielding: its synchronous writes belong
+      // to this requested reading, while preparation and continuity remain separate.
+      yield* Effect.tryPromise({
+        try: () =>
           Promise.all([
-            surface.completion,
+            surfaces .completion,
             // The reader paints after this stretch, so what it reads is its own.
             Promise.resolve().then(() =>
               current() && primaryCandidate?.current()
                 ? primaryCandidate.paint()
                 : null,
             ),
-          ]).then(() => true),
-          cancelled.then(() => false),
-        ]).then(
-          resume((completed) => {
-            if (!completed || !current()) return;
-            // Preparation may materialize or retire targets without another publication.
-            // Preserve immediate semantic paint, then refresh the same directory and its
-            // retained decoration before any nominated surface actually moves.
-            readTargets();
-            surface.commit();
-            commitThreadSeats(batch);
-            surfaceView.composition.finishPlacement();
-            pageGeometry.pageShifted();
-            read.present();
-            // Continuity lands the user where the pass left their thread, a margin card
-            // included, so it starts once the margin has committed (`marginCommitted`)
-            // rather than when the whole pass settles. The margin's claim for what this
-            // commit moved lands when this stretch's batch ends, so its commit is read a
-            // microtask later. A margin owing no repaint has already committed; one that
-            // repaints commits after the DOM upstream of it, so a widget holding its
-            // commit, as through a drag, still delays continuity. It may reveal a route
-            // needing this very presenter, and never joins the ticket it is completing.
-            // Once the user is placed, a thread the primary held as the last resort goes
-            // back to the page where the page now draws its place
-            // (records/thread/destination.js, `returnToPage`).
-            void Promise.resolve()
-              .then(marginCommitted)
-              .then(() => continueReplies(restorePlace))
-              .then(returnToPage)
-              .catch((error) => reportPageError(error, `Reply continuation failed`));
-          }),
-        );
-      };
-      await (primaryPreparation && "then" in primaryPreparation
-        ? primaryPreparation.then(resume(paintPrepared))
-        : paintPrepared(primaryPreparation));
-    } catch (error) {
-      surfaces?.cancel();
-      if (!current()) throw error;
-      // Placement and control preparation both read visual coordinates. A failure
-      // in either invalidates the proxies retained from the previous reading.
-      anchorControls.withholdVisualActions();
-      read.abort();
-      primary?.reader.cancel();
-      if (!current()) return;
-      retainThreadSeats(batch);
-      throw error;
-    }
+          ]),
+        catch: (error) => error,
+      });
+
+      resume(() => {
+        if (!current()) return;
+        // Preparation may materialize or retire targets without another publication.
+        // Preserve immediate semantic paint, then refresh the same directory and its
+        // retained decoration before any nominated surface actually moves.
+        readTargets();
+        surfaces .commit();
+        commitThreadSeats(batch);
+        surfaceView.composition.finishPlacement();
+        pageGeometry.pageShifted();
+        read.present();
+        // Continuity lands the user where the pass left their thread, a margin card
+        // included, so it starts once the margin has committed (`marginCommitted`)
+        // rather than when the whole pass settles. The margin's claim for what this
+        // commit moved lands when this stretch's batch ends, so its commit is read a
+        // microtask later. A margin owing no repaint has already committed; one that
+        // repaints commits in the pipeline pass that follows. Continuity may reveal a
+        // route needing this very presenter, and never joins the ticket it is completing.
+        // Once the user is placed, a thread the primary held as the last resort goes
+        // back to the page where the page now draws its place
+        // (records/thread/destination.js, `returnToPage`).
+        void Promise.resolve()
+          .then(marginCommitted)
+          .then(() => continueReplies(restorePlace))
+          .then(returnToPage)
+          .catch((error) => reportPageError(error, `Reply continuation failed`));
+      })();
+    }).pipe(
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit)
+          ? Effect.void
+          : Effect.sync(() => {
+              abort.abort();
+              surfaces?.cancel();
+              if (Cause.hasInterruptsOnly(exit.cause)) return;
+              if (!current()) return;
+              // Placement and control preparation both read visual coordinates. A
+              // failure in either invalidates the proxies retained from the previous
+              // reading.
+              anchorControls.withholdVisualActions();
+              read.abort();
+              primary?.reader.cancel();
+              if (!current()) return;
+              retainThreadSeats(batch);
+            }),
+      ),
+    );
   }
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own

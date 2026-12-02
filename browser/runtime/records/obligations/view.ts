@@ -58,7 +58,7 @@ import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-import { applicationPresenter, PRESENTATION_DOM } from "../../state/semantic-state.js";
+import { applicationPresenter } from "../../state/semantic-state.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -166,7 +166,6 @@ export function createObligationView({
   // and which keys each answers. A publication that changes them repaints it.
   const presenter = applicationPresenter({
     region: "obligations",
-    after: PRESENTATION_DOM.thread,
     reading: () => (mounted ? true : null),
     paint: () => {
       readObligations();

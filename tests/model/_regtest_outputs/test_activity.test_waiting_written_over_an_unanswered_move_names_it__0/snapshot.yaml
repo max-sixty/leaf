@@ -29,6 +29,6 @@ after reply:
     agent: Claude
     session: s1
     state: waiting
-    id: event-6
+    id: event-4
     attention: false
-    seq: 6
+    seq: 4

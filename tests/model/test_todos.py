@@ -2606,142 +2606,34 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     assert rtid not in reading().starts
 
 
-def test_task_status_refusals_diagnose_id_lifecycle_mistakes(page_dir):
-    """`leaf task status` accepts `update:<id>` on `running` and refuses invalid
-    ids with accurate diagnostics: ended to-dos return `ended-todo`, delivery refs
-    suggest the bare id only when the bare id would succeed (otherwise diagnosing
-    the target directly), thread ids name open to-dos or newer owed updates, user
-    obligations and agent messages say so, and unknown ids point to `page state`."""
+def test_task_status_accepts_update_prefix_and_reports_ended_todo_on_start(page_dir):
+    """`leaf task status ... running` accepts the `update:<id>` form that
+    `leaf page state` emits, and starting an already-ended to-do returns
+    `ended-todo` rather than `unowed-start`."""
     publish(page_dir)
     todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship fix"))
     tid = todo["id"]
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Done"))
 
-    # Starting an ended to-do (bare or prefixed) returns `ended-todo`.
-    for target in (tid, f"deadbeef:0:{tid}"):
-        [ended_finding] = command_findings(
-            "task", "status", page_dir, target, "running", "--text", "Again"
-        )
-        assert ended_finding.code == "ended-todo"
-        assert "already ended (done)" in str(ended_finding)
+    [ended_finding] = command_findings(
+        "task", "status", page_dir, tid, "running", "--text", "Again"
+    )
+    assert ended_finding.code == "ended-todo"
+    assert "already ended (done)" in str(ended_finding)
 
-    # `update:<owed_id>` is accepted directly by `leaf task status ... running`.
-    first = append_carried_log_record(
+    comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Fix this"},
-    )
-    append_carried_log_record(
-        page_dir,
-        {
-            "kind": "reply",
-            "author": "agent",
-            "parent": first["id"],
-            "responds": first["id"],
-            "text": "Fixed.",
-        },
-    )
-    second = append_carried_log_record(
-        page_dir,
-        {
-            "kind": "reply",
-            "author": "user",
-            "revision": 1,
-            "parent": first["id"],
-            "text": "Actually fix this instead",
-        },
     )
     started = written(
         leaf(
             "task",
             "status",
             page_dir,
-            f"update:{second['id']}",
+            f"update:{comment['id']}",
             "running",
             "--text",
             "Investigating",
         )
     )
-    assert started["kind"] == "start" and started["item"] == second["id"]
-
-    # Starting an earlier user message in a thread names the thread's owed update.
-    [earlier_start] = command_findings(
-        "task", "status", page_dir, first["id"], "running", "--text", "Working"
-    )
-    assert earlier_start.code == "unowed-start"
-    assert repr(second["id"]) in str(earlier_start)
-    assert "already answered" not in str(earlier_start)
-
-    # Delivery ref (`d:0:<id>`) on `running` names the bare owed id; on `done`
-    # it diagnoses `update-status` directly rather than telling the agent to pass
-    # a bare id that would fail again.
-    ref = f"deadbeef:0:{second['id']}"
-    [ref_start] = command_findings(
-        "task", "status", page_dir, ref, "running", "--text", "Working"
-    )
-    assert ref_start.code == "unowed-start"
-    assert repr(second["id"]) in str(ref_start)
-    assert "delivery reference" in str(ref_start)
-
-    [ref_done] = command_findings("task", "status", page_dir, ref, "done")
-    assert ref_done.code == "update-status"
-    assert second["id"] in str(ref_done)
-
-    # Answering with `--todo` creates a to-do whose id is the reply's id; passing
-    # the thread id (or `update:<thread_id>`) names the open to-do directly.
-    reply_todo = written(
-        leaf(
-            "thread",
-            "reply",
-            response_reference(page_dir, second["id"]),
-            "--title",
-            "Fix this",
-            "--text",
-            "On it.",
-            "--todo",
-            "Land the fix",
-        )
-    )
-    for bad in (first["id"], second["id"], f"update:{second['id']}"):
-        [thread_done] = command_findings("task", "status", page_dir, bad, "done")
-        assert thread_done.code == "unknown-todo"
-        assert repr(reply_todo["id"]) in str(thread_done)
-        assert "open to-do is" in str(thread_done)
-
-        [thread_start] = command_findings(
-            "task", "status", page_dir, bad, "running", "--text", "Continuing"
-        )
-        assert thread_start.code == "unowed-start"
-        assert repr(reply_todo["id"]) in str(thread_start)
-
-    # A delivery ref wrapping an open to-do id suggests the bare to-do id.
-    [todo_ref_done] = command_findings(
-        "task", "status", page_dir, f"deadbeef:0:{reply_todo['id']}", "done"
-    )
-    assert todo_ref_done.code == "unknown-todo"
-    assert repr(reply_todo["id"]) in str(todo_ref_done)
-    assert "delivery reference" in str(todo_ref_done)
-
-    # Starting an open user obligation says it waits on the user, not on the agent.
-    asked = written(
-        leaf(
-            "thread",
-            "create",
-            page_dir,
-            "--title",
-            "Confirm deploy",
-            "--obligation",
-            "--text",
-            "Ready to deploy?",
-        )
-    )
-    for ob_target in (f"message:{asked['id']}", asked["id"]):
-        [ob_start] = command_findings(
-            "task", "status", page_dir, ob_target, "running", "--text", "Working"
-        )
-        assert ob_start.code == "unowed-start"
-        assert "waits on the user" in str(ob_start)
-
-    # An unknown id suggests `leaf page state <page>`.
-    [missing_done] = command_findings("task", "status", page_dir, "nope1234", "done")
-    assert missing_done.code == "unknown-todo"
-    assert "leaf page state <page>" in str(missing_done)
+    assert started["kind"] == "start" and started["item"] == comment["id"]

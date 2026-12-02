@@ -186,7 +186,7 @@ def test_a_margin_entry_label_starts_at_its_settled_place(browser, serve):
     )
     page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           registerContribution({key: 'names', target: document.getElementById('target'),
             read: () => ({entries: ['action', 'disclosure'].map(behavior =>
@@ -268,7 +268,7 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
     page = open_page(browser, url, context=context)
     page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           window.pressed = [];
           registerContribution({key: 'held', target: document.getElementById('target'),
@@ -502,7 +502,7 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
     resized(page, 1440, 900)
     page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           let swapped = false;
           let changed = false;
@@ -602,7 +602,7 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
     open_threads(page)
     page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           let target = document.createElement('span');
           target.id = 'inline-margin-target';
@@ -712,7 +712,7 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
     rendered(page)
     unplaced = page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           await new Promise(requestAnimationFrame);
           const registration = registerContribution({
@@ -721,14 +721,11 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
               key: 'act', icon: 'dot', label: 'New margin action'
             }]}), activate: () => {}
           });
-          // The margin draws the row at the end of this script, on the
-          // annotations presenter's pass; placement comes in a later task.
-          let control = null;
-          for (let turn = 0; !control && turn < 20; turn++) {
-            await Promise.resolve();
-            control = registration.control('act', 'margin');
-          }
-          const row = control.closest('.lf-margin-cluster');
+          // The annotations presenter draws the row; placement comes in a
+          // later task.
+          await whenApplicationRegionsPresented(['annotations']);
+          const row = registration.control('act', 'margin')
+            .closest('.lf-margin-cluster');
           const rect = row.getBoundingClientRect();
           return {place: row.dataset.lfPlace ?? null,
             visibility: getComputedStyle(row).visibility,

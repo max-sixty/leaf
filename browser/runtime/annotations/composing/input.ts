@@ -316,8 +316,8 @@ export function wireInput(
 ) {
   // The seat the frame draws in, where the editor stood, which takes no box of its
   // own (response.css). An editor wired out of the document stays detached until the
-  // seat connects and the frame adopts it, so it first stands in its field rather than
-  // beside the seat until its first mount moves it; an already-connected editor stays
+  // seat connects and the frame adopts it, so it is placed once, in its field, rather
+  // than connected beside the seat and then moved; an already-connected editor stays
   // beside the seat so any focus or selection in it survives wiring.
   const seat = document.createElement("div");
   seat.className = "lf-compose-seat";

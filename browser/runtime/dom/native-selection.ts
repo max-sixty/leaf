@@ -1,7 +1,6 @@
 /* Native selection endpoints and the provenance of programmatic writes. Passage
  * capture, view restoration and control activation share the same composed range;
  * none reads Chromium's retargeted light-DOM endpoints as the selected words. */
-import { inputs } from "../base/inputs.js";
 import { declaredRoot } from "./shadow.js";
 import { holdingElement, isElement, isText } from "../lib/shadow-tree.js";
 
@@ -130,35 +129,9 @@ function letterAt(node: Node, offset: number) {
   return letter;
 }
 
-// Whether the page may hold a selection. `holdSelection` reads the selection only while
-// this is true, since where the page holds none, Chromium recalculates style and lays
-// the page out for any read of it: `rangeCount`, its ends and `getComposedRanges`
-// alike, and `isCollapsed` and `direction` whatever it holds. A widget's first paint
-// places the author's children, which already stand in the document, so reading the
-// selection there would lay the page out once per widget as the page starts.
-//
-// `selectionchange` arrives in a task after the one that made the selection, and a
-// task between the two can already see it, as a task a press posts sees the press's
-// caret. So `mayHold` turns true as each input that can make the user's selection
-// starts: a press or a key, which the page's input clock hears before any other
-// listener (base/document-inputs.js), or `selectstart`, which a long press fires in the
-// later task that makes its selection. It also turns true when Leaf writes a selection
-// (`selectEnds`) and at every `selectionchange`. A read that finds no selection turns
-// it false, except in the task of an input that has yet to make its selection. The
-// platform makes that selection after the input's handlers have run, and a placement
-// in those handlers comes before it. A selection that a page's script or an assistive
-// technology makes is therefore held only from its `selectionchange` on.
-let mayHold = true;
-let inputMaking = false;
-const inputMayMake = () => {
-  mayHold = inputMaking = true;
-  setTimeout(() => (inputMaking = false));
-};
-inputs.observe((event) => {
-  if (event.type === "pointerdown" || event.type === "keydown") inputMayMake();
-});
-addEventListener("selectstart", inputMayMake, { capture: true, passive: true });
-document.addEventListener("selectionchange", () => (mayHold = true));
+// Whether `holdSelection` found no selection earlier in the script running now
+// (`holdSelection` says why it keeps this).
+let unselected = false;
 
 // Native page selections share one endpoint writer, including their provenance.
 // Native selectionchange arrives asynchronously, so its endpoints say whether it is
@@ -174,7 +147,7 @@ export function selectEnds(anchor: SelectionEnd, focus: SelectionEnd) {
   const selection = getSelection();
   if (!selection) return;
   selection.setBaseAndExtent(...anchor, ...focus);
-  mayHold = true;
+  unselected = false;
   writtenBackward = selection.direction === "backward";
   writtenSelection = selectionEnds(selection);
 }
@@ -202,14 +175,25 @@ export const selectionEnds = (selection: Selection) => {
 // selection inside an open shadow stage on `getSelection()`, and Chromium reports one
 // `selectEnds` wrote there, so connected shadow-stage nodes stay in `moving`; an
 // editor's own shadow tree keeps its caret through `connectedMoveCallback`. Only a
-// connected node can hold an end, and the selection is read only where the page may
-// hold one (`mayHold`).
+// connected node can hold an end.
+//
+// Where the page holds no selection, Chromium recalculates style and lays the page out
+// for any read of it (`rangeCount`, its ends, `getComposedRanges`). Each widget's first
+// paint places the author's children, which already stand in the document, and the
+// widgets of a page that is starting paint in one run of script, where a read at every
+// placement would lay the page out once per widget. So a read that finds no selection
+// answers for the rest of the script running now, until its microtask checkpoint.
+// Within one run of script, only that script can make a selection. The user's input,
+// and the selection its default action makes, come between runs. Leaf's own write
+// (`selectEnds`) clears the answer, and a selection another call makes later in the
+// same run, as `addRange` or focusing an editable box does, is not held.
 export function holdSelection(placed: Iterable<Node>): (() => void) | null {
   const moving = new Set([...placed].filter((node) => node.isConnected));
-  if (!moving.size || !mayHold) return null;
+  if (!moving.size || unselected) return null;
   const selection = getSelection();
   if (!selection?.rangeCount) {
-    mayHold = inputMaking;
+    unselected = true;
+    queueMicrotask(() => (unselected = false));
     return null;
   }
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;

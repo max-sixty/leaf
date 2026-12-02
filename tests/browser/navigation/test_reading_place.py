@@ -616,12 +616,16 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
             leaf_page(
                 "Items",
                 """
+<header id="mast">Review</header>
 <h1 id="top">Items</h1>
 <p><a id="to-part" href="#items:a/2">Part 2 of item a</a></p>
 <lf-item-link id="jump" for="items" key="b/1"></lf-item-link>
 <lf-items id="items"></lf-items>
 <div style="height:1600px"></div>
 """,
+                head="<style>#mast { position: fixed; inset: 0 0 auto; height: 64px; "
+                "background: white; z-index: 1 } main { padding-top: 64px } "
+                "#items { scroll-margin-top: 64px }</style>",
             ),
             layer_registry=ITEMS_LAYER,
             layer_widgets=ITEMS_WIDGETS,
@@ -632,12 +636,15 @@ def test_a_url_naming_a_widget_key_reaches_its_part(browser, serve):
         return page.locator(f'#items [data-item="{item}"][data-part="{number}"]')
 
     def landed(item, number):
-        # At the window's top, where the fragment rule lands a target, rather than a
-        # 400px part or more below it, where landing on the widget's top leaves it.
+        # Each part lands below the mast that the addressed widget clears, including
+        # a part far down in the widget where landing on its opening would miss it.
         target = part(item, number)
         expect(target).to_be_in_viewport()
         scroll_settled(page)
-        assert 0 <= target.bounding_box()["y"] < 200
+        mast_bottom = page.locator("#mast").evaluate(
+            "el => el.getBoundingClientRect().bottom"
+        )
+        assert mast_bottom <= target.bounding_box()["y"] < 200
 
     page = open_page(browser, url + "#items:b/3")
     landed("b", 3)

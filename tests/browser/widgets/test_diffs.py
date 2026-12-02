@@ -379,7 +379,7 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
 
 # Scrolls the box with the given id 400px down and reads how far below the top of its
 # content and scrollport the diff's file header inside it stands. Ordinary scrollers
-# pin below their padding; tab panels put the header at the scrollport's edge.
+# pin below their padding. Reading's bounded blocks and tab panels pin at the edge.
 PINNED_IN_BOX = """async (id) => {
     const box = document.getElementById(id);
     box.scrollTop = 400;
@@ -412,7 +412,7 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
                 "Scrolling boxes",
                 f'<aside><div class="layout-track" id="side">{long_diff("in-side")}</div></aside>'
                 f'<div class="layout-column"><h1>Scrolling boxes</h1><div id="box" class="lf-scroll">{long_diff("in-box")}</div>'
-                '<div id="inline" class="lf-scroll" style="max-height: 320px; overflow: auto">'
+                '<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">'
                 f"{long_diff('in-inline')}</div>"
                 '<div id="hidden" class="lf-scroll" style="max-height: 320px; overflow: hidden">'
                 f"{long_diff('in-hidden')}</div>"
@@ -447,7 +447,10 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
     )
     for box in ("box", "inline", "hidden", "side"):
         assert read[box]["scrolled"] == 400, read
+    for box in ("box", "hidden", "side"):
         assert read[box]["gap"] == pytest.approx(0, abs=1.5), read
+    # Scrolling code must not show above its pinned name in a padded Reading block.
+    assert read["inline"]["scrollportGap"] == pytest.approx(0, abs=1.5), read
     assert read["root"] == "40px" and read["panel"] == read["root"], read
 
 

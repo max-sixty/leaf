@@ -48,6 +48,18 @@ class PiHarness(EnvironmentHarness):
     def process_pid(cls) -> int | None:
         return int(pid) if (pid := os.environ.get("LEAF_PI_PID")) else None
 
+    @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        sessions = (
+            Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent")
+            / "sessions"
+        )
+        for pattern in (f"*/*{session}.jsonl", f"*{session}.jsonl"):
+            found = sorted(sessions.glob(pattern))
+            if found:
+                return found[-1]
+        return None
+
     def lifetime(self) -> dict:
         if (pid := self.process_pid()) is None:
             raise Refused(

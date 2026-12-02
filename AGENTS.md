@@ -292,6 +292,8 @@ and the page's packages into the page's layer.
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.
+- `skills/leaf-session-review/`: shipped local session-review skill (backed by
+  `leaf session-review` in `src/leaf/commands/session_review.py`).
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks

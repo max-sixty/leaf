@@ -73,30 +73,28 @@ export function createFieldSettling(
     if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
     const leaves = (source        ) =>
       placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
-    const read = leaves(doc.toString());
+    const read = broken ? [] : leaves(doc.toString());
     // On a blank line inside code they are the code's while it holds them, as indented
     // code doesn't once they stand left of its indent, and what follows them still parts
     // from them. Otherwise a block above reaching into them, as a paragraph they continue,
     // a heading whose underline they make or a table whose row they make, and then, with
     // them parted from it, a block from them reaching past their last line.
-    const held =
-      block !== undefined &&
-      isCode(block.token) &&
-      read.some((c) => isCode(c.token) && c.from <= at && at < c.to);
     const above =
       broken !== undefined ||
-      (!held && read.some(({ from, to }) => from < line.from && to > at));
-    const before = above ? begin : "";
+      read.some(
+        ({ from, to, token }) =>
+          from < line.from &&
+          to > at &&
+          !(block && isCode(block.token) && isCode(token)),
+      );
     // A paste that opens a block ends the preceding paragraph. Its break's
     // backslash would become visible at that paragraph's end.
     const slash =
       broken && state.sliceDoc(broken.from, broken.from + 1) === "\\"
         ? { from: broken.from, to: broken.from + 1 }
         : null;
-    const changes = [
-      ...(slash ? [slash] : []),
-      ...(before ? [{ from: at, insert: before }] : []),
-    ];
+    const changes               = slash ? [slash] : [];
+    if (above) changes.push({ from: at, insert: begin });
     const apart = ChangeSet.of(changes, doc.length);
     const parted = apart.apply(doc);
     const past = apart.mapPos(end, 1);
@@ -153,33 +151,27 @@ export function createFieldSettling(
     const line = lineParts(state, state.doc.lineAt(start));
     const { block, containers, markers } = line;
     const begin = start < markers ? null : carriedLine(containers);
-    const code = (block && isCode(block.token)) || /^ {0,3}(`{3,}|~{3,})/m.test(put);
-    const indent =
-      block?.token.type === "code_block" && line.code && start >= line.code.words
-        ? state.sliceDoc(markers, line.code.words)
-        : "";
-    const lines = ChangeSet.of(
-      pasted && begin
-        ? [...put.matchAll(/\n/g)].flatMap(({ index }) => {
-            const insert =
-              !code &&
-              item(containers.at(-1)) &&
-              /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(put.slice(index + 1))
-                ? carriedLine(containers.slice(0, -1))
-                : begin + indent;
-            return insert === "\n"
-              ? []
-              : [
-                  {
-                    from: at + index,
-                    to: at + index + 1,
-                    insert,
-                  },
-                ];
-          })
-        : [],
-      doc.length,
-    );
+    const prefixes               = [];
+    if (pasted && begin && put.includes("\n")) {
+      const code = (block && isCode(block.token)) || /^ {0,3}(`{3,}|~{3,})/m.test(put);
+      const sibling =
+        !code && item(containers.at(-1)) ? carriedLine(containers.slice(0, -1)) : null;
+      // Indented code drops four columns after its containers.
+      const continuation =
+        block?.token.type === "code_block" && line.code && start >= line.code.words
+          ? begin + "    "
+          : begin;
+      for (const { index } of put.matchAll(/\n/g)) {
+        const insert =
+          sibling &&
+          /^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(put.slice(index + 1))
+            ? sibling
+            : continuation;
+        if (insert !== "\n")
+          prefixes.push({ from: at + index, to: at + index + 1, insert });
+      }
+    }
+    const lines = ChangeSet.of(prefixes, doc.length);
     const gap =
       empty && begin
         ? gapAround(

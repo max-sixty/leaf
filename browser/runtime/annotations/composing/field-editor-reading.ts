@@ -300,6 +300,12 @@ export const carried = (c: ContainerPlacement) =>
 export const carriedLine = (containers: ContainerPlacement[]) =>
   `\n${containers.map(carried).join("")}`;
 
+// A join takes the continuation we write, keeping any whitespace past it.
+export function endOfContinuation({ line, containers, markers }: LineParts) {
+  const prefix = carriedLine(containers).slice(1);
+  return line.text.startsWith(prefix) ? line.from + prefix.length : markers;
+}
+
 // The number of the last line a block holds: the draft's last where the block takes in
 // the word the field reads a bare last line as holding (`read`).
 export const lastLine = (state: EditorState, block: Placement) =>

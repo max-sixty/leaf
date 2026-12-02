@@ -37,6 +37,7 @@ import {
   breaksAt,
   carried,
   differing,
+  endOfContinuation,
   isCode,
   item,
   lastLine,
@@ -145,7 +146,7 @@ export function createFieldDeletion(
   // An escape can keep a line's first mark from opening a block or inline format.
   // Try keeping the escape first, then taking it if the joined words need it gone.
   function joinHardBreak(state             , from        , next           )           {
-    const join = { from, to: next.markers };
+    const join = { from, to: endOfContinuation(next) };
     const at = next.words;
     const escaped = state
       .field(reading)

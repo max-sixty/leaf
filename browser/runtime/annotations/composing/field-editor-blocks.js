@@ -438,6 +438,22 @@ export function createFieldBlocks(
       ({ from: a, to: b }) => b > to && /\S/.test(state.sliceDoc(Math.max(a, to), b)),
     );
     if (from === to && (before || after)) {
+      const parting = words?.token.type === "heading_open";
+      const constructs = inline.flatMap((c) => constructsOf(state, c));
+      if (
+        parting &&
+        inline.some(
+          ({ token, from: a, to: b }) =>
+            a < from &&
+            from < b &&
+            (token.type === "link_open" || token.type === "image"),
+        )
+      )
+        return actAt(
+          Math.max(
+            ...constructs.filter(([a, b]) => a < from && from < b).map(([, b]) => b),
+          ),
+        );
       // A delimiter the parser kept as text, as each `*` of `**`, shows nothing, and
       // code shows what stands between its backticks (`shownSpan`).
       const shown = inline.flatMap((c) =>
@@ -453,26 +469,6 @@ export function createFieldBlocks(
       const shownAfter = shown.some(
         ([a, b]) => b > to && /\S/.test(state.sliceDoc(Math.max(a, to), b)),
       );
-      const parting = words?.token.type === "heading_open";
-      // Split after a heading's link or picture when the caret is inside it.
-      // Escapes in a label and the length of a destination don't move that edge.
-      const indivisible = parting
-        ? inline.find(
-            ({ token, from: a, to: b }) =>
-              a < from &&
-              from < b &&
-              (token.type === "link_open" || token.type === "image"),
-          )
-        : undefined;
-      const constructs = inline.flatMap((c) => constructsOf(state, c));
-      if (indivisible) {
-        // Keep the formatting around the link or image with it.
-        const end = Math.max(
-          indivisible.to,
-          ...constructs.filter(([a, b]) => a < from && from < b).map(([, b]) => b),
-        );
-        return actAt(end);
-      }
       let edge =
         before && !shownBefore && shownAfter
           ? Math.min(...inline.map(({ from: a }) => a))

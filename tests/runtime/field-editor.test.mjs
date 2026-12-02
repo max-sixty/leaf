@@ -600,12 +600,34 @@ test("pasting two lines into quoted indented code keeps the following code", asy
   assert.deepEqual([anchor, head], [21, 14]);
 });
 
+test("pasting in an item's code preserves the pasted indentation and following line", async () => {
+  assert.equal(await loadMarkdown(), true);
+  for (const [start, indent, original = indent, extra = "  "] of [
+    ["- a\n\n", "      "],
+    ["10. a\n\n", "        "],
+    ["> - a\n>\n", ">       "],
+    ["- a\n\n", "      ", "\t  ", "\t"],
+    ["> A quote.\n>\n", ">     ", "> \t  "],
+  ]) {
+    const source = `${start}${indent}A\n${original}▏\n${indent}B`;
+    await checkDraftEdit(
+      source,
+      `x\n${extra}out`,
+      `${start}${indent}A\n${original}x\n${indent}${extra}out▏\n${indent}B`,
+    );
+  }
+});
+
 test("Backspace after Return inside a bare URL restores the link and caret", async () => {
   assert.equal(await loadMarkdown(), true);
   for (const source of [
     "https://example.org/a▏/b",
     "https://example.org/▏---",
     "https://example.org/a▏_part_",
+    "- https://foo.net/a▏/b tail",
+    "10. https://foo.net/a▏_part_  tail",
+    "> - https://foo.net/a▏/b tail",
+    "- https://foo.net/a  ▏tail",
   ])
     await checkDraftEdit(source, returnAndBackspace, source);
 });
@@ -615,8 +637,11 @@ test("Backspace over a hard break keeps the surrounding source when it still rea
   for (const [source, expected] of [
     ["A \\\n▏B", "A ▏B"],
     ["A\\\n▏\\_part_", "A▏\\_part_"],
+    ["- A\\\n  ▏  B", "- A▏  B"],
+    ["- A\\\n  ▏\tB", "- A▏\tB"],
   ])
     await checkDraftEdit(source, (field) => field.press("Backspace"), expected);
+  await checkDraftEdit("- A▏\\\n    B", (field) => field.press("Delete"), "- A▏  B");
 });
 
 test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
@@ -1014,6 +1039,13 @@ const FUZZ_LINES = [
     "Tail &amp; entity",
   ],
   ...["Setext", "===", "*em* and _em_", "~~struck~~", "![alt](/p.png)", "<b>html</b>"],
+  // Keep a code block together when drawing fragments to place beside other blocks.
+  "# A [a&bcde](u) B",
+  "# A [a&amp;bcde](u) B",
+  "# A ![link](/long-target) B",
+  ">     A\n>     \n>     B",
+  "> - Item\n>\n>       A\n>       \n>       B",
+  "https://foo.net/a/b tail",
 ];
 const FUZZ_KEYS = [
   ...["Enter", "Enter", "Shift-Enter", "Backspace", "Backspace", "Backspace", "Delete"],
@@ -1028,6 +1060,7 @@ const FUZZ_KEYS = [
     "paste:a\nb",
   ],
   "paste:p\n\nq",
+  "paste:word\n---",
 ];
 
 /** Generate edits where the surrounding blocks give an exact rendering and caret oracle. */
@@ -1035,6 +1068,8 @@ async function checkGeneratedEdit(n, next, label) {
   const word = () => `w${next().toString(36).slice(2, 8)}`;
   const [a, b, c] = [word(), word(), word()];
   const quote = "> ".repeat(Math.floor(next() * 3));
+  const before = next() < 0.5 ? "" : "Before **words**.\n\n";
+  const after = next() < 0.5 ? "" : "\n\nAfter `words`.";
   switch (n % 4) {
     case 0: {
       const image = next() < 0.5 ? "!" : "";
@@ -1045,9 +1080,9 @@ async function checkGeneratedEdit(n, next, label) {
       const labelAt = next() < 0.5 ? `a${amp}▏${b}` : `${a}${amp}▏b`;
       const span = `${style}${image}[${labelAt}](${url})${style}`;
       await checkDraftEdit(
-        `${heading} Start ${span} ${c}`,
+        `${before}${heading} Start ${span} ${c}${after}`,
         pressReturn,
-        `${heading} Start ${marked(span).text}\n${quote}▏${c}`,
+        `${before}${heading} Start ${marked(span).text}\n${quote}▏${c}${after}`,
         label,
       );
       break;
@@ -1056,20 +1091,22 @@ async function checkGeneratedEdit(n, next, label) {
       const delimiter = next() < 0.5 ? "\\" : "  ";
       const underline = "-".repeat(3 + Math.floor(next() * 8));
       await checkDraftEdit(
-        `${quote}${a}${delimiter}\n${quote}▏`,
+        `${before}${quote}${a}${delimiter}\n${quote}▏`,
         `${b}\n${underline}`,
-        `${quote}${a}\n${quote.trimEnd()}\n${quote}${b}\n${quote}${underline}▏`,
+        `${before}${quote}${a}\n${quote.trimEnd()}\n${quote}${b}\n${quote}${underline}▏`,
         label,
       );
       break;
     }
     case 2: {
-      const indent = quote + "    ";
+      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
+      const start = marker ? `${quote}${marker}Item\n${quote.trimEnd()}\n` : "";
+      const indent = quote + " ".repeat(marker.length + 4);
       const code = next() < 0.5 ? b : `  ${b}`;
       await checkDraftEdit(
-        `${indent}${a}\n${indent}▏\n${indent}${c}`,
+        `${before}${start}${indent}${a}\n${indent}▏\n${indent}${c}${after}`,
         `${b}\n${code}`,
-        `${indent}${a}\n${indent}${b}\n${indent}${code}▏\n${indent}${c}`,
+        `${before}${start}${indent}${a}\n${indent}${b}\n${indent}${code}▏\n${indent}${c}${after}`,
         label,
       );
       break;
@@ -1077,7 +1114,8 @@ async function checkGeneratedEdit(n, next, label) {
     case 3: {
       const tails = [`/${b}?word=${c}`, `_${b}_`, "---"];
       const tail = tails[Math.floor(next() * tails.length)];
-      const source = `${quote}https://example.org/${a}▏${tail}`;
+      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
+      const source = `${before}${quote}${marker}https://example.org/${a}▏${tail}${after}`;
       await checkDraftEdit(source, returnAndBackspace, source, label);
       break;
     }

@@ -452,20 +452,6 @@ function createApplication<Overlay extends MarginOverlay>(
   // commit that moves one and the clock repaint them by the same proof.
   const annotationInputs = readPart(annotationSelection);
   let marginPresentation: ReturnType<typeof applicationPresenter> | null = null;
-  // A newer claim releases an older one's commit before its own draw, so a landing
-  // follows to the claim that stands once it settles, as the schedule's own waiters
-  // follow a replaced dependency (base/presentation.js, `collect`).
-  const committedNow = async (
-    presentation: ReturnType<typeof applicationPresenter>,
-  ) => {
-    let current = presentation.committed();
-    for (;;) {
-      await current;
-      const latest = presentation.committed();
-      if (latest === current) return;
-      current = latest;
-    }
-  };
   const mountAnnotations = () => {
     const presentation = applicationPresenter({
       region: "annotations",
@@ -491,7 +477,7 @@ function createApplication<Overlay extends MarginOverlay>(
       const presentation = marginPresentation;
       if (!presentation) return;
       void presentation.present();
-      return committedNow(presentation);
+      return presentation.committed();
     });
   };
   const overlay = dependencies.createMarginProjection?.({

@@ -194,14 +194,15 @@ export function createPresentationCoordinator({
  * change does. The coordinator alone decides when each region has completed.
  *
  * The callback binder preserves each claim's input context around the synchronous
- * paint, after its DOM dependencies finish. Superseded and disconnected claims
- * release their DOM waiters; started asynchronous paints retain their tickets so
- * even late failures reach the coordinator. `passed` joins the whole pass's completion.
+ * paint, after its DOM dependencies finish. A superseded claim's DOM waiters wait on
+ * for the claim that replaced it, whose DOM is what they read; a disconnected
+ * presenter releases them. Started asynchronous paints retain their tickets so even
+ * late failures reach the coordinator. `passed` joins the whole pass's completion.
  */
 
 /** `sync` claims a value's ticket now and paints it on the pass that follows.
- * `committed` settles once the DOM its dependents need has committed, regardless of
- * held semantic completion. `disconnect` retires the renderer: it releases what it holds
+ * `committed` settles once the DOM its dependents need has committed, the DOM of
+ * whichever claim stands by then, regardless of held semantic completion. `disconnect` retires the renderer: it releases what it holds
  * and leaves the region to its successor. */
 
 
@@ -246,7 +247,8 @@ export function createPresentationSchedule(
       let dependencies = after?.() ?? [];
       while (dependencies.length && (!retired || retired.current())) {
         // A failed owner leaves DOM too. Its coordinator reports the failure; other
-        // owners must still draw. Retirement releases obsolete waiters immediately.
+        // owners must still draw. A superseded claim's waiter goes once the claim
+        // that replaced it has committed.
         const settled = Promise.allSettled(dependencies);
         await (retired ? Promise.race([settled, retired.ready]) : settled);
         const latest = after?.() ?? [];
@@ -317,12 +319,12 @@ export function createPresentationSchedule(
       handle ??= attach();
       const previous = dom;
       dom = Promise.withResolvers();
-      previous.resolve();
+      void dom.promise.then(previous.resolve);
       return { claimed, value, dom, presentation: handle.present(failSoft) };
     }
 
     async function run({ claimed, value, presentation, dom }              ) {
-      // Superseded before it painted: the newer claim's ticket already released this one.
+      // Superseded before it painted: its commit settles with the newer claim's.
       if (claimed !== generation) return;
       let painted         ;
       try {

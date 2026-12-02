@@ -425,14 +425,14 @@ so no output takes the name of a property the element already has, such as `id`.
 Leaf relies on two things: the property gives the complete value, or `null` while
 there is none, and the element says `change` after each new value, once it is drawn,
 as a form control does for `value`. A component meets both by stating every output
-with `Outputs` on each draw, from its Model and props, on a node no other Mount stands
-on, and the element gives each as a read-only property:
+with `Outputs` in `subscriptions`, from its Model and props, and the element gives each
+as a read-only property:
 
 ```js
 import { Outputs } from "/runtime/effect-widget.js";
 
-// In the view:
-h.div.onMount(Outputs({ files: model.files }));
+// In subscriptions:
+subscriptions: ({ model }) => [Outputs({ files: model.files })];
 ```
 
 A property a verb also records stays one of the component's `members` instead

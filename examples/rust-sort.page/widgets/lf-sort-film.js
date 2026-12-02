@@ -327,6 +327,7 @@ export const SortFilm = Html.component({
     ),
     model.playing &&
       HtmlSubscription.onAnimationFrame((delta) => SortMessage.Ticked({ delta })),
+    Outputs({ playhead: playhead(model) }),
   ],
   view: (h, model) => {
     const { film, time, input, seed, speed } = model;
@@ -396,7 +397,6 @@ export const SortFilm = Html.component({
               "data-phase": step.phase,
               "data-lf-said": "",
             })
-            .onMount(Outputs({ playhead: playhead(model) }))
             .children(
               h.strong(PHASE_NAME[step.phase]),
               h.span

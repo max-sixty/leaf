@@ -4,6 +4,7 @@
    an `lf-action`, are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Story } from "@effect/ui/testing";
 import {
   Command,
   Component,
@@ -494,10 +495,10 @@ test("a member the page set before the tag was defined reaches the Model once it
   }
 });
 
-// A widget whose view states, as its outputs, the decision Leaf's reading holds and
-// the number its Model holds, and draws both in an `<output>` after the node that
-// states them, so each `change` can be checked against what the element shows. A
-// reading marked `swapped` states the outputs from another node.
+// A widget whose component states, as its outputs, the decision Leaf's reading holds and
+// the number its Model holds, and draws both in an `<output>`, so each `change` can be
+// checked against what the element shows. A reading marked `swapped` draws a different
+// sibling tag to verify DOM churn with unchanged outputs stays silent.
 const Held = Html.component({
   name: "Held",
   props: Schema.Struct({ ...widgetProps }),
@@ -506,12 +507,17 @@ const Held = Html.component({
 }).make({
   init: () => ({ at: 0 }),
   update: (_$, /** @type {{at: number}} */ message) => ({ at: message.at }),
+  subscriptions: ({ props, model }) => [
+    Outputs({
+      decision: /** @type {any} */ (props.state)?.decide ?? null,
+      count: model.at,
+    }),
+  ],
   view: (h, /** @type {{at: number}} */ model) => {
     const state = /** @type {any} */ (h.props.state);
     const decision = state?.decide ?? null;
-    const carrier = state?.swapped ? h.b : h.span;
     return h.div.children(
-      carrier.attr("hidden", "").onMount(Outputs({ decision, count: model.at })),
+      (state?.swapped ? h.b : h.span).attr("hidden", ""),
       h.output.children(`${decision?.value ?? "none"}@${model.at}`),
     );
   },
@@ -546,7 +552,8 @@ test("an output named as one of the element's properties fails the widget and le
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.children(h.span.onMount(Outputs({ id: "drawn" }))),
+    subscriptions: () => [Outputs({ id: "drawn" })],
+    view: (h) => h.div,
   });
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Clash);
@@ -629,9 +636,8 @@ const Paint = Mount.make("Paint", { args: {} }, (/** @type {Element} */ node) =>
 const Bump = Mount.makeStream("Bump", { args: {} }, () =>
   Stream.make(BumpMessage.Bumped()),
 );
-// A widget whose first draw starts both: `Paint` on the node around its outputs, and
-// `Bump` on a node before them, which moves the number its outputs state and so draws
-// them from another node.
+// A widget whose first draw starts both: `Paint` on the root node and `Bump` on a
+// child, which moves the number its `Outputs` subscription states on the first commit.
 const Bumped = Html.component({
   name: "Bumped",
   props: Schema.Struct({ ...widgetProps }),
@@ -640,16 +646,11 @@ const Bumped = Html.component({
 }).make({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
+  subscriptions: ({ model }) => [Outputs({ n: model.n })],
   view: (h, model) =>
     h.div
       .onMount(Paint({}))
-      .children(
-        h.span.onMount(Bump({})),
-        (model.n % 2 ? h.b : h.span)
-          .attr("hidden", "")
-          .onMount(Outputs({ n: model.n })),
-        h.output.children(String(model.n)),
-      ),
+      .children(h.span.onMount(Bump({})), h.output.children(String(model.n))),
 });
 
 test("a first change waits for every Mount the first draw started, and says the draw one of them started", async () => {
@@ -2273,10 +2274,8 @@ test("teardown cancels pending Outputs microtasks and focus restoration", async 
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) =>
-      h.div
-        .onMount(Outputs({ note: h.props.note }))
-        .children(h.button.attr("type", "button").children(h.props.note)),
+    subscriptions: ({ props }) => [Outputs({ note: props.note })],
+    view: (h) => h.div.children(h.button.attr("type", "button").children(h.props.note)),
   });
   const note = signal("first");
   const tag = `lf-effect-${++tags}`;
@@ -2521,3 +2520,34 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
     el.remove();
   }
 });
+
+test("Outputs runs safely off defineWidget in Story tests and keys structurally without copying payloads", () =>
+  Effect.gen(function* () {
+    const story = yield* Story.make(Held, {
+      state: /** @type {any} */ ({ decide: { a: 1, b: [2, 3] } }),
+    });
+    assert.equal(story.subscriptions.length, 1);
+    const [initialKey] = story.subscriptions;
+    assert.ok(initialKey?.startsWith('Outputs:"'));
+
+    // Reordering plain-object keys keeps the exact same subscription key.
+    const reordered = yield* Story.make(Held, {
+      state: /** @type {any} */ ({ decide: { b: [2, 3], a: 1 } }),
+    });
+    assert.deepEqual(reordered.subscriptions, [initialKey]);
+
+    // Changing Model moves the subscription key.
+    story.send(DialMessage.Set({ at: 4 }));
+    assert.notEqual(story.subscriptions[0], initialKey);
+
+    // Large strings, non-plain objects, and cyclic objects hash cleanly into compact keys.
+    const big = "x".repeat(20_000);
+    const node = document.createElement("div");
+    /** @type {Record<string, unknown>} */
+    const cyclic = { label: "loop" };
+    cyclic.self = cyclic;
+    const subA = Outputs({ big, node, cyclic });
+    const subB = Outputs({ big: `${big}y`, node, cyclic });
+    assert.ok(subA.key.length < 64);
+    assert.notEqual(subA.key, subB.key);
+  }).pipe(Effect.scoped, Effect.runSync));

@@ -104,11 +104,12 @@ a shadow root.
 
 ## Declarations, views, and failures
 
-- **View declarations (`Keys`, `Margin`, `Outputs`).** State keyboard scopes with `Keys`
-  (`module-input.md`, "Commands and keyboard routes"; rows press a `control` selector or
-  send a `message` to `update`), margin entries with `Margin`
-  (`module-annotations.md`, "Margin contributions"; actions send a `message`), and widget
-  outputs with `Outputs` (`package-data.md`, "Widget outputs").
+- **View and subscription declarations (`Keys`, `Margin`, `Outputs`).** State keyboard
+  scopes with `Keys` (`module-input.md`, "Commands and keyboard routes"; rows press a
+  `control` selector or send a `message` to `update`) and margin entries with `Margin`
+  (`module-annotations.md`, "Margin contributions"; actions send a `message`) on drawn
+  nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
+  (`package-data.md`, "Widget outputs").
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
   widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
@@ -167,10 +168,10 @@ a shadow root.
 
 - **Subscription**: use for outside sources that need no DOM node and feed `update`
   (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). Conditional guards and holds — such as
-  a `beforeunload` warning while unsaved, or `HoldPresentation` while a query loads
-  (`module-state.md`, "Asynchronous reads") — are Subscriptions returned only while that
-  Model or query state holds.
+  `Subscription.make(name, deps, build)` stream), as well as DOM-less component
+  declarations and holds — such as a `beforeunload` warning while unsaved, `Outputs`
+  (`package-data.md`, "Widget outputs"), or `HoldPresentation` while a query loads
+  (`module-state.md`, "Asynchronous reads").
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
@@ -196,7 +197,7 @@ a shadow root.
   member read then sees the previous root's Model or nothing. Later `changes` run as the
   Mount's node is patched (before the rest of the view commits, and may skip superseded
   draws), so `changes` work that reads outside the Mount's node or notifies another
-  reader waits a microtask first (as `Keys` and `Outputs` do). Work waiting on an
+  reader waits a microtask first (as `Keys` does). Work waiting on an
   attribute a draw sets (like an iframe's `srcdoc` `load`) starts in `changes`; geometry
   measurements wait for the draw to commit. `readings/effect-root.ts` documents update
   Command and Mount ordering.

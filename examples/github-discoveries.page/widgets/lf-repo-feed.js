@@ -510,6 +510,7 @@ export const RepoFeed = Html.component({
         error: `${error} Live exploration needs a host-granted github connection and an active agent session for generation. The captured stories remain available.`,
       }),
   },
+  subscriptions: ({ model }) => [Outputs({ stories: model.live })],
   view: (h, model) => {
     const { distance, topic, limit, live, opened, markdown, reading } = model;
     const { shown, pending } = reading;
@@ -534,7 +535,6 @@ export const RepoFeed = Html.component({
       return root.children(
         h.p
           .class("feed-empty")
-          .onMount(Outputs({ stories: live }))
           .children(
             "The stream is waiting for its first collection of repository changes.",
           ),
@@ -547,7 +547,6 @@ export const RepoFeed = Html.component({
     return root.children(
       h.div
         .class("feed-layout")
-        .onMount(Outputs({ stories: live }))
         .children(
           sidebar(h, distance),
           h.div

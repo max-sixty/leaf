@@ -110,10 +110,6 @@ Give the main result and the material supporting it the most attention and space
 Write headings that tell a scanning reader what each part establishes. Use the
 user's context to leave out explanations and background they already have.
 
-A panel's heading (`section.lf-panel`, as on a dashboard) is set in small capitals,
-which read as a region's name and not as a sentence, so name the region there in a
-few words and state its finding in the panel's first line.
-
 Keep essential content visible. Collapse optional detail when it saves enough reading
 to justify finding and opening it; short qualifications and evidence needed for a
 judgment belong beside that judgment. Keep disclosure controls reachable, and make

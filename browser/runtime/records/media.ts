@@ -127,6 +127,11 @@ const stageSays = (words: string) =>
     Object.assign(document.createElement("p"), { textContent: words }),
   );
 
+function showZoom(enlarged: boolean) {
+  keepsText(viewerZoom, enlarged ? "Fit" : "100%");
+  keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
+}
+
 let inspector: PhotoSwipe | null = null;
 let loading: Promise<typeof PhotoSwipe> | null = null;
 let stopPreview: (() => void) | null = null;
@@ -369,9 +374,7 @@ const preparePreview = Effect.fnUntraced(function* (
   });
   current.on("close", closeViewer);
   current.on("zoomPanUpdate", ({ slide }) => {
-    const enlarged = slide.currZoomLevel > slide.zoomLevels.initial + 0.01;
-    keepsText(viewerZoom, enlarged ? "Fit" : "100%");
-    keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
+    showZoom(slide.currZoomLevel > slide.zoomLevels.initial + 0.01);
     paintKeys();
   });
   current.init();
@@ -397,7 +400,7 @@ const open = (source: string | HTMLCanvasElement, alt: string, from: Element) =>
     cellHeads(from);
   keepsText(caption, description);
   keepsHidden(caption, !description);
-  keepsText(viewerZoom, "100%");
+  showZoom(false);
   if (!mediaViewer.open) showNativeLayer(mediaViewer, { source: from });
   focusDestination(viewerClose, "move");
   if (!mediaViewer.open) return;

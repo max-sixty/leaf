@@ -1106,16 +1106,17 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
 
 # The stale-keys sweep. Every control a pointer presses or typing fills, in the top
 # document and its open shadow roots; live samples run their own runtime in an opaque
-# frame and take no part. A row of Versions other than the one showing opens that
-# version as another document, once the panel is put away, so it would end the
-# document under test partway through a later reading; the sweep leaves it out.
+# frame and take no part. A row of Versions opens its version as another document
+# once the panel is put away, the showing one too where the page stands at a version's
+# own address, so it would end the document under test partway through a later
+# reading; the sweep leaves those rows out.
 _SWEPT = (
     "button, [role=button], [role=tab], [role=radio], "
     "[role=checkbox], input[type=checkbox], input[type=radio], "
     "summary, :is(textarea, input[type=search], input[type=text], "
     "input:not([type])):not(:disabled, [readonly])"
 )
-_LEAVES_DOCUMENT = ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
+_LEAVES_DOCUMENT = ".lf-fp-version > .lf-fp-item"
 _FILLS = ("review", "", "a b c", "zzzz")
 _SWEEP_STEPS = 40
 _DESCRIBE = """element => {

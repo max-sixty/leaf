@@ -187,6 +187,7 @@ test("a draw that takes the user's control away hands them on, though a closing 
   // A dialog closing hands focus back to the box that opened it, which is the dialog's
   // own move and no newer word than the hold's.
   closeLayer(() => box.focus());
+  assert.equal(document.activeElement, box);
   await drawn;
   assert.equal(document.activeElement, after);
 });

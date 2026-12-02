@@ -81,11 +81,6 @@ const cancelled = (error: unknown) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
-function dispose(child: Child) {
-  void child.ready.catch(() => {});
-  void child.destroy().catch(() => {});
-}
-
 const LivePage = Mount.makeStream(
   "MountSamplePage",
   {
@@ -181,8 +176,8 @@ const LivePage = Mount.makeStream(
           void mountSample(frame, {
             template: initial.template,
             window: args.asWindow,
+            signal,
           }).then((mounted) => {
-            if (signal.aborted) return dispose(mounted);
             child = mounted;
             for (const stop of [
               child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
@@ -201,7 +196,6 @@ const LivePage = Mount.makeStream(
             lifetime.abort();
             selection?.abort();
             stopNear?.();
-            if (child) dispose(child);
           }),
         );
         yield* Stream.runForEach(changes, (next) =>

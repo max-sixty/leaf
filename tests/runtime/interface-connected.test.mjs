@@ -1,6 +1,5 @@
 /* A page script's view of a widget: it starts at the page interface, holding
-   presentation until it has connected, declares once per lifetime, and reconnects at
-   once without declaring again. */
+   presentation until it has connected, and reconnects at once with a fresh signal. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -32,40 +31,41 @@ async function pageInterface() {
   return pending.length;
 }
 
-test("a view declares once, connects at the page interface and again on return", async () => {
+test("a view connects at the page interface and reconnects immediately with a fresh signal", async () => {
   const view = document.createElement("section");
   const calls = [];
-  const stop = whileInterfaceConnected(view, {
-    declare: () => calls.push("declare"),
-    connect: (signal) => {
-      calls.push("connect");
-      return () => calls.push(`cleanup ${signal.aborted}`);
-    },
+  const signals = [];
+  const stop = whileInterfaceConnected(view, (signal) => {
+    calls.push("connect");
+    signals.push(signal);
+    return () => calls.push(`cleanup ${signal.aborted}`);
   });
   try {
     await mutate(() => document.body.append(view));
     assert.deepEqual(calls, []);
     assert.equal(await pageInterface(), 1);
-    assert.deepEqual(calls, ["declare", "connect"]);
+    assert.deepEqual(calls, ["connect"]);
     // A revision applied in place finds the view connected.
     await pageInterface();
-    assert.deepEqual(calls, ["declare", "connect"]);
+    assert.deepEqual(calls, ["connect"]);
     await mutate(() => view.remove());
-    assert.deepEqual(calls, ["declare", "connect", "cleanup true"]);
+    assert.deepEqual(calls, ["connect", "cleanup true"]);
     await mutate(() => document.body.append(view));
-    assert.deepEqual(calls, ["declare", "connect", "cleanup true", "connect"]);
+    assert.deepEqual(calls, ["connect", "cleanup true", "connect"]);
+    assert.equal(signals.length, 2);
+    assert.notEqual(signals[0], signals[1]);
+    assert.equal(signals[0].aborted, true);
+    assert.equal(signals[1].aborted, false);
   } finally {
     stop();
     view.remove();
   }
 });
 
-test("a view that leaves before the page interface connects on its return", async () => {
+test("a view that leaves before the page interface waits for it again on return", async () => {
   const view = document.createElement("section");
   const calls = [];
-  const stop = whileInterfaceConnected(view, {
-    connect: () => void calls.push("connect"),
-  });
+  const stop = whileInterfaceConnected(view, () => void calls.push("connect"));
   try {
     await mutate(() => document.body.append(view));
     await mutate(() => view.remove());

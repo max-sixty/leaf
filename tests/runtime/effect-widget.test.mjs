@@ -2626,3 +2626,192 @@ test("Outputs runs safely off defineWidget in Story tests, coalesces rapid updat
     el.remove();
   }
 });
+
+test("RecordAction supports draft delivery, strips draft from lf-action, and rejects draft with attempt", async () => {
+  const { leafServices, RecordAction } = await import("/runtime/host/leaf-services.js");
+  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
+  const previousApp = mounted();
+  const el = document.body.appendChild(document.createElement("div"));
+  /** @type {Array<{ detail: Record<string, unknown>, answer: (ok: boolean) => void }>} */
+  const actions = [];
+  let nextOutcome = true;
+  el.addEventListener("lf-action", (event) => {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    actions.push({ detail, answer: () => {} });
+    /** @type {any} */ (event).delivery = Promise.resolve(
+      nextOutcome ? { id: "e1" } : null,
+    );
+  });
+
+  const runRecord = (args) =>
+    Effect.runPromise(
+      Effect.flatMap(RecordAction, (record) => record(args)).pipe(leafServices(el)),
+    );
+
+  try {
+    // Passing both draft and attempt fails before dispatching lf-action.
+    await assert.rejects(
+      runRecord({
+        verb: "edit",
+        detail: { value: "x" },
+        draft: "edit:plan",
+        attempt: "a1",
+      }),
+      /either draft or attempt/,
+    );
+    assert.equal(actions.length, 0);
+
+    // Off Leaf (no mounted app), draft mode returns unrecorded without dispatching.
+    setMounted(null);
+    assert.equal(
+      await runRecord({ verb: "edit", detail: { value: "x" }, draft: "edit:plan" }),
+      "unrecorded",
+    );
+    assert.equal(actions.length, 0);
+
+    // Admitted draft delivery strips `draft` and supplies the draft's own `attempt`.
+    let retained = { text: "New words" };
+    setMounted({
+      ...(previousApp ?? {}),
+      draft: () => ({
+        read: () => retained,
+        send: async (_ready, dispatch) => {
+          if (!retained) return false;
+          const delivered = await dispatch("draft-attempt-1");
+          return Boolean(delivered);
+        },
+      }),
+    });
+    nextOutcome = true;
+    assert.equal(
+      await runRecord({
+        verb: "edit",
+        detail: { value: "New words" },
+        says: "Edited plan",
+        draft: "edit:plan",
+      }),
+      "admitted",
+    );
+    assert.equal(actions.length, 1);
+    assert.deepEqual(actions[0].detail, {
+      verb: "edit",
+      detail: { value: "New words" },
+      says: "Edited plan",
+      attempt: "draft-attempt-1",
+    });
+    assert.equal("draft" in actions[0].detail, false);
+
+    // Refused delivery while draft still holds words returns "refused".
+    nextOutcome = false;
+    assert.equal(
+      await runRecord({
+        verb: "edit",
+        detail: { value: "New words" },
+        draft: "edit:plan",
+      }),
+      "refused",
+    );
+    assert.equal(actions.length, 2);
+
+    // Another tab already cleared the draft before claim -> "unrecorded" with no dispatch.
+    retained = null;
+    assert.equal(
+      await runRecord({
+        verb: "edit",
+        detail: { value: "New words" },
+        draft: "edit:plan",
+      }),
+      "unrecorded",
+    );
+    assert.equal(actions.length, 2);
+  } finally {
+    el.remove();
+    setMounted(previousApp);
+  }
+});
+
+test("HoldPresentation supports until: 'arrived' alongside 'presented' under the same key", async () => {
+  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
+  const { arrivalsOutstanding, deferredArrival } =
+    await import("/runtime/readings/presentation.js");
+  const previousApp = mounted();
+
+  const DualHoldWidget = Html.component({
+    name: "DualHoldWidget",
+    props: Schema.Struct({
+      ...widgetProps,
+      holdPresented: Schema.Boolean,
+      holdArrived: Schema.Boolean,
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) => [
+      props.holdPresented && HoldPresentation(),
+      props.holdArrived && HoldPresentation(undefined, { until: "arrived" }),
+    ],
+    view: (h) => h.span.children("ok"),
+  });
+
+  // In a Story, both subscriptions coexist with distinct identities and need no service.
+  Effect.gen(function* () {
+    const story = yield* Story.make(DualHoldWidget, {
+      holdPresented: true,
+      holdArrived: true,
+    });
+    assert.deepEqual(story.subscriptions, ["HoldPresentation", "HoldArrival"]);
+  }).pipe(Effect.scoped, Effect.runSync);
+
+  setMounted({ ...(previousApp ?? {}), deferredArrival });
+  const holdPresented = signal(true);
+  const holdArrived = signal(true);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, DualHoldWidget, {
+    inputs: () => ({
+      holdPresented: holdPresented.value,
+      holdArrived: holdArrived.value,
+    }),
+  });
+  const el = document.createElement(tag);
+  /** @type {Array<{ settled: boolean }>} */
+  const presentedHolds = [];
+  el.addEventListener("pending-task", (event) => {
+    const entry = { settled: false };
+    Promise.resolve(/** @type {any} */ (event).complete).then(() => {
+      entry.settled = true;
+    });
+    presentedHolds.push(entry);
+  });
+
+  const before = arrivalsOutstanding();
+  document.body.append(el);
+  try {
+    // `presented` dispatches one pending-task; `arrived` registers with deferredArrival only.
+    assert.equal(presentedHolds.length, 1);
+    assert.equal(arrivalsOutstanding(), before + 1);
+
+    // Releasing `presented` leaves `arrived` outstanding.
+    holdPresented.value = false;
+    await settled();
+    assert.equal(presentedHolds[0].settled, true);
+    assert.equal(arrivalsOutstanding(), before + 1);
+
+    // Releasing `arrived` settles the deferred arrival.
+    holdArrived.value = false;
+    await settled();
+    assert.equal(arrivalsOutstanding(), before);
+
+    // Re-enabling `arrived` and removing the element settles on root close.
+    holdArrived.value = true;
+    await settled();
+    assert.equal(arrivalsOutstanding(), before + 1);
+    el.remove();
+    await settled();
+    assert.equal(arrivalsOutstanding(), before);
+  } finally {
+    el.remove();
+    setMounted(previousApp);
+  }
+});

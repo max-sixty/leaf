@@ -1979,7 +1979,7 @@
     text-wrap: pretty;
   }
   /* While the menu stands, each part keeps the lines its first status took
-     (panel/floating-panel.js, `holdMenu`). */
+     (panel/menu-view.ts, `HoldMenuLines`). */
   .lf-fp-state[data-lf-held-lines] > span {
     display: -webkit-box;
     -webkit-box-orient: vertical;

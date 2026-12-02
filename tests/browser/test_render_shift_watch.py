@@ -4145,6 +4145,8 @@ ANCHOR_SCROLL_CASES = [
     ("declared_unused", "inline", "none"),
     ("rule_unused", "scoped_rule", "none"),
     ("important_rule", "inline", "none"),
+    ("important_rule", "logical", "none"),
+    ("important_logical_rule", "inline", "none"),
     ("", "implicit", "none"),
     ("offset_y", "implicit", "none"),
 ]
@@ -4161,9 +4163,9 @@ def test_native_anchor_scroll_retains_local_motion_proof(
     independently still fails.
     A direct anchor inset that a more specific rule overrides credits nothing, even
     where a later rule in sheet order states it, and neither does an inline one an
-    important rule overrides. A popover's implicit anchor, the `source` it was shown
-    with, is credited the same way, and a script changing the offset its insets add
-    still fails."""
+    important rule overrides, though one of the two is physical and the other logical.
+    A popover's implicit anchor, the `source` it was shown with, is credited the same
+    way, and a script changing the offset its insets add still fails."""
     field_style = "position:fixed;position-anchor:--target;left:calc(anchor(left) + 100px);top:calc(anchor(top) + 10px)"
     if fault == "declared_unused":
         field_style = "position:fixed;position-anchor:--target;left:100px;top:50px"
@@ -4192,8 +4194,11 @@ def test_native_anchor_scroll_retains_local_motion_proof(
         )
         field_style = "--x:100px;--y:10px"
     if fault == "important_rule":
-        # The inline inset stays anchored; the important rule holds the field still.
+        # The inline inset stays anchored; the important rule holds the field still,
+        # whether the inline inset names the side it sets or its logical alias.
         sheet = "<style>#field { top:50px !important }</style>"
+    if fault == "important_logical_rule":
+        sheet = "<style>#field { inset-block-start:50px !important }</style>"
     if fault == "rule_unused":
         # The id's static inset wins on specificity; the anchored rule comes last.
         sheet = """<style>#field { position:fixed;position-anchor:--target;left:100px;top:50px }
@@ -4208,6 +4213,7 @@ def test_native_anchor_scroll_retains_local_motion_proof(
         "declared_unused": 'field.style.top="40px"',
         "rule_unused": 'document.body.classList.add("down")',
         "important_rule": 'field.style.marginTop="-20px"',
+        "important_logical_rule": 'field.style.marginTop="-20px"',
         "offset_y": 'field.style.setProperty("--y","20px")',
     }[fault]
     classed = fault == "rule_unused" or declared == "implicit"

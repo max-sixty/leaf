@@ -125,12 +125,7 @@ const assertPieces = (what) => {
         `${what}: a fence where part ${root.id} stands`,
       );
   }
-  for (const element of document.querySelectorAll("[id]"))
-    assert.equal(
-      elementReading(element),
-      says(element),
-      `${what}: #${element.id}'s words`,
-    );
+  assertWords(what);
   // Every element of the page with one of the tags, outside chrome, each once, the
   // parts' among them. By identity: two elements alike are deeply equal.
   const all = elements();
@@ -156,10 +151,20 @@ const TAGS = ["p", "b", "em", "figure", "h1", "h2", "h3", "h4", "div"];
 // those declared inside another included.
 const elements = (root = document.body) =>
   [...root.querySelectorAll("*")].flatMap((element) =>
-    element.localName === "lf-staged"
+    element.shadowRoot && registry[element.localName]?.shadow
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
+// Each element's kept words must be what a fresh walk of it says, wherever its walk
+// goes: through a slot to what the slot shows, and into each widget under it.
+const assertWords = (what) => {
+  for (const element of elements())
+    assert.equal(
+      elementReading(element),
+      says(element),
+      `${what}: the words of ${element.id ? `#${element.id}` : element.localName}`,
+    );
+};
 // What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
   const { outline, at, over, above } = documentOutline(document.body);
@@ -186,7 +191,7 @@ const assertOutline = (what, drawn = false) => {
 // Every piece read and kept, so a change has something to drop.
 const readEverything = () => {
   for (const root of readingParts()) pageText(root);
-  for (const element of document.querySelectorAll("[id]")) elementReading(element);
+  for (const element of elements()) elementReading(element);
   outlineOf();
   readingElements(TAGS);
   pageText();
@@ -435,6 +440,8 @@ const drawnPage = () => {
     datum("fd", "Frame datum") +
     '<div id="fedit"><lf-staged id="fstage"></lf-staged></div><div id="fdest"></div>' +
     "</div><p>Beta</p>" +
+    '<div id="mwrap"><lf-w id="mw"><p id="mwa">Moving words</p></lf-w></div>' +
+    datum("md", "") +
     '<p id="outro">Outro</p></main>';
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
@@ -642,6 +649,16 @@ const drawnChanges = () => [
     () => by("p1").removeAttribute("data-lf-datum"),
   ],
   ["words edited in the widget it held", () => (by("w5a").firstChild.data = "Freed")],
+  [
+    "a widget moved into a datum as its wrapper goes, read there, then edited",
+    () => {
+      const moving = by("mw");
+      by("mwrap").remove();
+      by("md").append(moving);
+      readEverything();
+      by("mwa").firstChild.data = "Moved words";
+    },
+  ],
   ["a fence put around a widget", () => fencePassageParts(by("w1"))],
 ];
 // What every reading of the frame says, from the pieces it keeps: its words and fences,
@@ -671,10 +688,12 @@ const readings = () => {
 };
 
 // What the pieces of a page with stretches say, kept through a change, is what one walk
-// of the frame says: the page read afresh with no module drawing.
+// of the frame says: the page read afresh with no module drawing. And each element's
+// kept words are what a walk of it says.
 test("a page with stretches reads as one walk of it, through each change", () => {
   drawnPage();
   const assertOneWalk = (what) => {
+    assertWords(what);
     const kept = readings();
     freshVocabulary();
     const walked = readings();

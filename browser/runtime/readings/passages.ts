@@ -937,11 +937,17 @@ export function textNodesUnder(
       lineBefore = "";
       if (met && wordAfter(text, end)) cutShort();
     },
-    (child) =>
-      (ended ||= child === only.until) ||
-      ((root === document || root === root.ownerDocument?.body) &&
-        child.matches(LEAF_SURFACE)) ||
-      (boundary?.(child, segments.length) ?? false),
+    (child) => {
+      const skipped =
+        (ended ||= child === only.until) ||
+        ((root === document || root === root.ownerDocument?.body) &&
+          child.matches(LEAF_SURFACE)) ||
+        (boundary?.(child, segments.length) ?? false);
+      // A reading of these words stands while each piece the walk enters stands
+      // (`readsElement`).
+      if (!skipped && (isStretch(child) || isPart(child))) pieceVersion(child).read();
+      return skipped;
+    },
     (ctx, br) => {
       if (!ended && keeps(ctx) && (!draws || draws(br))) {
         breakBefore = true;
@@ -1433,16 +1439,17 @@ const forget = (scope: Element | null) => {
   pieceVersions.get(scope)?.move();
   if (scope === pageDocument()) pageVersion.move();
 };
-// The version of each piece of a reading: a part's, by its root, or a document's, by
-// its scope, moved as the piece is forgotten, and every piece's as the reading is
-// (`resets`), so a reading derived from an element is kept while the piece it stands
-// in stands (`readsElement`).
+// The version of each piece of a reading: a part's or a stretch's, by its root, the
+// frame's own walk's (`frameVersion`), or a document's, by its scope, moved as the piece
+// is forgotten, and every piece's as the reading is (`resets`), so a reading derived
+// from an element is kept while each piece its walk read stands (`readsElement`).
 const pieceVersions = new WeakMap<Element, Version>();
 function pieceVersion(slot: Element) {
   let counted = pieceVersions.get(slot);
   if (!counted) pieceVersions.set(slot, (counted = version(drainReading)));
   return counted;
 }
+const frameVersion = version(drainReading);
 const resets = version(drainReading);
 // Where a part stands in a reading's words.
 export type PartMark = { root: Element; at: number };
@@ -1507,10 +1514,11 @@ type Flat = {
 //
 // The owner of each change drops the pieces it touches, and nothing else does: the
 // watcher for the page's own changes (`touch`), and the doors for the rest
-// (`changedAt`). A piece's version is what a reading of an element inside it is kept
-// by (`readsElement`), so it stands while only other pieces change. The page's own
-// version moves with any piece, since the words an element in the frame holds can be
-// any part's.
+// (`changedAt`). Each piece's version moves as it is dropped, and a reading of an
+// element's words reads the version of each piece its walk reads (`readsElement`,
+// `textNodesUnder`), so it stands while only other pieces change. A piece a change
+// carries in or out is dropped wherever it goes (`carried`), since a reading that read
+// it there may read it nowhere else.
 let frame: Piece | null = null;
 let parts = new Map<Element, Piece>();
 let stretches = new Map<Element, Piece>();
@@ -1562,29 +1570,32 @@ const stretchOver = (node: Node) => readingStretch(readingParent(node));
 // joins `beneath`, which a batch of changes reads once (`forgetPartsBeneath`). The piece
 // whose walk reads `node` goes too where `node` is a part's or a stretch's root, since
 // that walk reads where each stands and whether it is one.
-/** @returns the part */
-function forgetPiece(node: Node, under: boolean, beneath: Set<Node>): Element | null {
+function forgetPiece(node: Node, under: boolean, beneath: Set<Node>) {
   const part = readingPart(node);
   const stretch = part ? null : readingStretch(node);
   if (part) forgetPart(part);
   else forgetStretch(stretch);
   if (under) beneath.add(node);
   if (under && (part ?? stretch) === node) forgetStretch(stretchOver(node));
-  return part;
 }
 function forgetPart(part: Element) {
   parts.delete(part);
   pieceVersions.get(part)?.move();
 }
 // Forgets the stretch rooted at `root`, or the frame's own walk for null, and with
-// either the frame's words.
+// either the frame's words where they hold it: they hold only stretches kept.
 function forgetStretch(root: Element | null) {
-  if (root) stretches.delete(root);
-  else frame = null;
+  if (root) {
+    pieceVersions.get(root)?.move();
+    if (!stretches.delete(root)) return;
+  } else {
+    frame = null;
+    frameVersion.move();
+  }
   flat = null;
   partRoots = null;
 }
-// Forgets each kept part and stretch that stands under any of `nodes` as the walk comes
+// Forgets each part and stretch that stands under any of `nodes` as the walk comes
 // down (`readingChildren`): under one in its own tree or in a declared tree under it. A
 // node that holds a slot of the declared tree it stands in stands over what the slot
 // shows, which is its host's children, so the pieces go from that host down instead, and
@@ -1597,12 +1608,11 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
   const under = (node: Node) => {
     if (isElement(node)) {
       forgetPart(node);
-      if (stretches.has(node)) forgetStretch(node);
+      if (isStretch(node)) forgetStretch(node);
     } else if (!isShadowRoot(node)) return;
     for (const tree of treesUnder(node, declaredRoot)) {
       for (const part of tree.querySelectorAll(DATUM)) forgetPart(part);
-      for (const root of tree.querySelectorAll(drawn))
-        if (stretches.has(root)) forgetStretch(root);
+      for (const root of tree.querySelectorAll(drawn)) forgetStretch(root);
     }
   };
   const tops = new Set<Node>();
@@ -1612,11 +1622,11 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
   }
   tops.forEach(under);
 }
-// The pieces a record of the page's changes touches: the one its target stands in; for
-// nodes put in or taken out, the parts they hold, which may have moved; for a marker on
-// an element, everything under it; and for anything that changes which slot shows which
-// of a host's children, everything under that host: its children, a slot put into or
-// taken out of its tree, a node's `slot` and a slot's `name`.
+// The pieces a record of the page's changes touches where it lands: the one its target
+// stands in; for a marker on an element, everything under it; and for anything that
+// changes which slot shows which of a host's children, everything under that host: its
+// children, a slot put into or taken out of its tree, a node's `slot` and a slot's
+// `name`.
 function touch(record: MutationRecord, beneath: Set<Node>) {
   const { target } = record;
   if (record.type === "characterData") return void forgetPiece(target, false, beneath);
@@ -1631,10 +1641,7 @@ function touch(record: MutationRecord, beneath: Set<Node>) {
     )
       forgetPiece(host, true, beneath);
     const assigns = isElement(target) && declaredRoot(target) !== null;
-    // Only the frame and the stretches hold pieces: what a part gains or loses is its own.
-    if (forgetPiece(target, assigns, beneath)) return;
-    for (const node of nodes) if (isElement(node)) beneath.add(node);
-    return;
+    return void forgetPiece(target, assigns, beneath);
   }
   const assigns =
     record.attributeName === "slot"
@@ -1643,6 +1650,13 @@ function touch(record: MutationRecord, beneath: Set<Node>) {
         ? shadowHost(target.getRootNode())
         : null;
   forgetPiece(assigns ?? target, true, beneath);
+}
+// The pieces the nodes a record puts in or takes out hold, which have moved, wherever
+// the record lands: in the frame, in a part, or in what has since left the page. A
+// reading that read one where it stood (`readsElement`) reads it there no longer.
+function carried(record: MutationRecord, beneath: Set<Node>) {
+  for (const node of [...record.addedNodes, ...record.removedNodes])
+    if (isElement(node)) beneath.add(node);
 }
 const holdsSlot = (node: Node) =>
   isElement(node) && (node.localName === "slot" || node.querySelector("slot") !== null);
@@ -1719,9 +1733,11 @@ function hear(records: readonly MutationRecord[]) {
       moved.add(scope);
       continue;
     }
-    // A record in what has since left the page forgets no piece: the record of its
-    // leaving, in this batch or an earlier one, forgets where it stood. The hearers still
-    // hear the text it took out, which may stand elsewhere in the page now (`written`).
+    // A record in what has since left the page forgets no piece where it lands: the
+    // record of its leaving, in this batch or an earlier one, forgets where it stood. The
+    // hearers still hear the text it took out, which may stand elsewhere in the page now
+    // (`written`).
+    if (record.type === "childList") carried(record, beneath);
     if (target.isConnected) {
       moved.add(page);
       touch(record, beneath);
@@ -2007,9 +2023,10 @@ export function readingParts() {
   return (partRoots ??= Object.freeze(partsIn(frameCollected())));
 }
 // Takes the changes the watcher holds, and forgets the whole reading where the
-// vocabulary moved. A settlement that moved is a change at each holder whose outcome
-// it moved (`changedAt`), so only the pieces those holders stand in are read again; a
-// holder this document doesn't hold forgets the whole reading.
+// vocabulary moved. A settlement that moved is a change at each slot of each holder
+// whose outcome it moved, the children `retiredSlot` asks of (`changedAt`), so only the
+// pieces those holders stand in are read again, not the walk that reads the holder's
+// own place; a holder this document doesn't hold forgets the whole reading.
 function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
@@ -2024,7 +2041,12 @@ function drainReading() {
   if (moved) {
     readingSettled = settledKey;
     readingHolders = holders;
-    changedAt(...moved);
+    changedAt(
+      ...moved.flatMap((holder) => [
+        ...holder.children,
+        ...(holder.shadowRoot?.children ?? []),
+      ]),
+    );
     return;
   }
   readingHolders = holders;
@@ -2049,13 +2071,14 @@ function catchUpReading() {
 }
 /** Says that the reading being made (state/kept.js) is derived from `element`'s own children
  * and words, so it is kept while the piece of its document's reading the element stands
- * in stands (`readingDocument`, `readingPart`), and made afresh each time where no
- * document reads the element: chrome, a node since detached, a node of a parsed
- * revision. An element in the page's frame holds whatever parts stand under it, so a
- * reading of it stands only while no piece of the page changes. A kept reading is
- * answered before asking where the element stands: it was kept only while its document
- * read the element, and anything that moves the element out of that, its removal or
- * chrome arriving over it, is a change that forgets the piece it stood in. */
+ * in stands (`readingDocument`, `readingPart`, `readingStretch`), and made afresh each
+ * time where no document reads the element: chrome, a node since detached, a node of a
+ * parsed revision. A reading of the words under it reads them by walking down from it
+ * (`textNodesUnder`), which reads the version of each piece it enters, so it stands
+ * while those pieces stand too. A kept reading is answered before asking where the
+ * element stands: it was kept only while its document read the element, and anything
+ * that moves the element out of that, its removal or chrome arriving over it, is a
+ * change that forgets a piece it read. */
 export function readsElement(element: Element) {
   drainReading();
   resets.read();
@@ -2064,8 +2087,9 @@ export function readsElement(element: Element) {
       ? readingDocument(element)
       : null;
   if (!scope || !readsIn(scope)(element)) return unkept();
-  const part = scope === pageDocument() ? readingPart(element) : null;
-  pieceVersion(part ?? scope).read();
+  if (scope !== pageDocument()) return void pieceVersion(scope).read();
+  const piece = readingPart(element) ?? readingStretch(element);
+  (piece ? pieceVersion(piece) : frameVersion).read();
 }
 /** Says that the reading being made (state/kept.js) is derived from the reading of the
  * document `scope` (`authoredScope`), so it is kept while that reading stands and an
@@ -2081,8 +2105,8 @@ export function readsDocument(scope: Element) {
   if (!scope.isConnected || scope.ownerDocument !== document) return unkept();
   pieceVersion(scope).read();
 }
-// A reading of one element's words, kept as long as the piece of its document's
-// reading it stands in (`readsElement`): the watcher above is what says it has moved.
+// A reading of one element's words, kept as long as each piece of its document's
+// reading its walk reads (`readsElement`): the watcher above is what says one has moved.
 // Margin rows, the Page Map and every label ask the same elements for their words on
 // every pass, and each walk asks every text node under the element where it stands,
 // which on a long page costs more than the pass it serves.

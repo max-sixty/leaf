@@ -77,9 +77,10 @@ export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
-// `whenNear` for the reader to near a node, then each runs its callback.
-// `afterPresentation`'s callback may return work the widget has already started, which
-// it counts from its call.
+// `whenNear` for the reader to near a node, then each runs its callback (and Effect UI
+// components can hold arrival declaratively via `HoldPresentation(key, { until: "arrived" })`
+// in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
+// already started, which it counts from its call.
 export {
   afterPresentation,
   whenNear,
@@ -120,42 +121,18 @@ export async function mountSample(
   frame                                                              ,
   options                                                              ,
 )                                                                     {
-  const { signal } = options;
-  signal?.throwIfAborted();
+  options.signal?.throwIfAborted();
   const landing                                    =
     !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
   if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-  // Count the cancellable mount through host handoff (not the raw module import), so
-  // aborting during import settles `arrivalsOutstanding()` immediately and removes the
-  // abort listener cleanly on either outcome.
-  const arrival = Promise.withResolvers      ();
-  deferredArrival(arrival.promise);
-  let rejectAbort                                     = null;
-  const onAbort = () => {
-    landing?.resolve();
-    arrival.resolve();
-    rejectAbort?.(signal .reason);
-  };
-  signal?.addEventListener("abort", onAbort, { once: true });
   try {
-    const loading = import("./host/sample.js");
-    if (signal) loading.catch(() => {});
-    const owner = signal
-      ? await Promise.race([
-          loading,
-          new Promise       ((_resolve, reject) => {
-            rejectAbort = reject;
-          }),
-        ])
-      : await loading;
-    signal?.throwIfAborted();
+    // The page counts the sample's arrival from here; the host counts it once it starts.
+    const owner = await deferredArrival(import("./host/sample.js"));
+    options.signal?.throwIfAborted();
     return owner.mountSample(frame, options, landing && landing.resolve);
   } catch (error) {
     landing?.resolve();
     throw error;
-  } finally {
-    signal?.removeEventListener("abort", onAbort);
-    arrival.resolve();
   }
 }
 export { wear } from "./dom/dress.js";

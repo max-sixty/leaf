@@ -282,10 +282,6 @@ export function mountSample(
   },
   landed: (() => void) | null = null,
 ): SampleHost {
-  if (signal?.aborted) {
-    landed?.();
-    throw signal.reason;
-  }
   if ((template == null) === (source == null))
     throw new Error("a sample needs either an authored template id or source document");
   // A template is declared in its revision's document or in a message's
@@ -963,10 +959,6 @@ export function mountSample(
   window.addEventListener("pagehide", departing);
   mounted.set(frame, call);
   begin(host.ready).then(land, land);
-  if (signal?.aborted) {
-    void host.destroy().catch(() => {});
-    throw signal.reason;
-  }
   signal?.addEventListener("abort", onAbort, { once: true });
   return host;
 }

@@ -542,37 +542,10 @@ test("late canceled sample allocation releases once without blanking a replaceme
   assert.deepEqual(released, ["/s/rep-1/api/release", "/s/rep-2/api/release"]);
 });
 
-test("mountSample catches synchronous abort during setup and leaks no listeners across shared-signal cycles", async (t) => {
+test("mountSample leaks no abort listeners across repeated shared-signal mount/destroy cycles", async (t) => {
   const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
   const { frame } = setupFrame(t);
 
-  // 1. Synchronous abort inside fetch during setup rejects and releases the late allocation.
-  const setupAbort = new AbortController();
-  const setupReason = new Error("aborted during setup");
-  const released = [];
-  const gate = Promise.withResolvers();
-  fetchHandler = async (url) => {
-    if (url.includes("api/samples")) {
-      setupAbort.abort(setupReason);
-      await gate.promise;
-      return jsonResponse({ url: "/s/setup-aborted/", page: "p-setup" });
-    }
-    if (url.includes("api/release")) {
-      released.push(new URL(url).pathname);
-      return jsonResponse({});
-    }
-    return new Response(null, { status: 404 });
-  };
-  await assert.rejects(
-    publicMountSample(frame, { template: "demo", signal: setupAbort.signal }),
-    (error) => error === setupReason,
-  );
-  gate.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(released, ["/s/setup-aborted/api/release"]);
-  assert.equal(frame.getAttribute("src"), null);
-
-  // 2. Repeated mount/destroy cycles sharing one AbortSignal leave zero abort listeners.
   const shared = new AbortController();
   let added = 0;
   let removed = 0;

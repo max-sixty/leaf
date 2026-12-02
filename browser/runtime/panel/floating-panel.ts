@@ -195,7 +195,6 @@
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { atomFromSignal } from "../base/signal-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
 import {
   FloatingPanelView,
@@ -257,7 +256,7 @@ import type { createQueueActions } from "../state/queue-api.js";
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
-import { readThreads, threadNamed, threadState } from "../records/thread/state.js";
+import { readThreads, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -393,7 +392,6 @@ export function createFloatingPanel({
   const store = createPanelStore(host.ownerDocument);
   const getTrail = () => store.read().trail;
   const getQueueTab = () => store.read().queueTab;
-  const threadStateAtom = atomFromSignal(threadState);
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
     const key = get(store.trailAtom).at(-1)?.thread;
     if (!key) return null;

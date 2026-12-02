@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Rendered Markdown prose diffs from snapshots and live draft edits, ignoring hard-wrapped line reflows and preserving table columns."
+    />
+    <title>Rendered prose diff</title>
+  </head>
+  <body>
+    <main class="layout-column">
+      <hgroup id="prose-diff-title">
+        <h1>Rendered prose diff</h1>
+        <p class="lf-lede">
+          <code>&lt;lf-prose-diff&gt;</code> compares two Markdown texts in the reading
+          theme: hard-wrapped line reflows vanish, tables keep their columns aligned,
+          formatting and link edits highlight in place, and long unchanged stretches
+          fold into native disclosures.
+        </p>
+      </hgroup>
+
+      <section id="prose-diff-snapshot-section">
+        <h2>Comparing two Markdown snapshots</h2>
+        <p>
+          Bound with <code>before</code> and <code>after</code>. The leading unchanged
+          blocks fold away while the reflow-only paragraph stays clean as context beside
+          the edited prose and table headers.
+        </p>
+        <lf-prose-diff
+          id="prose-diff-readme"
+          before="prose-diff-before"
+          after="prose-diff-after"
+          data-height="444"
+        ></lf-prose-diff>
+      </section>
+
+      <section id="prose-diff-live-section">
+        <h2>Following a live draft</h2>
+        <p>
+          Bound with <code>before</code> and <code>for</code>, tracking edits made
+          inside the draft below.
+        </p>
+        <lf-draft id="prose-diff-draft">
+          <pre>
+The cache layer now reuses pooled connections across workers and cuts tail latency under bursty load.</pre>
+        </lf-draft>
+        <lf-prose-diff
+          id="prose-diff-live"
+          before="prose-diff-draft-before"
+          for="prose-diff-draft"
+          data-height="151"
+        ></lf-prose-diff>
+      </section>
+    </main>
+  </body>
+</html>

@@ -697,6 +697,13 @@ visible change").
 
 ## Renderers
 
+Leaf's own code no longer uses Lit, and the work under way makes its Effect code
+idiomatic: written the way Effect's and Effect UI's own guidance writes it
+(`node_modules/effect/AGENTS.md`), with the runtime's state in Effect Atoms rather than
+Preact signals. Where code a change touches is awkward to work with, move that code
+toward this form rather than working around the awkwardness. Root `AGENTS.md`,
+"Responsiveness", says how the move weighs against speed.
+
 Leaf draws its views with Effect UI, so that every view is written, tested and
 maintained one way. Every content widget, Leaf's bundled widgets and other authors'
 alike, is its declaration, plus an Effect UI component defined with `defineWidget`

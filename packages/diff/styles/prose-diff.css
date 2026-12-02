@@ -1,0 +1,177 @@
+/* Rendered Markdown prose diff (`lf-prose-diff`). Runs in the light DOM so the
+ * page's reading theme styles headings, prose, lists, tables, and code blocks natively
+ * while deletions, insertions, formatting changes, and folded unchanged runs read in
+ * Leaf's semantic status tokens. */
+
+lf-prose-diff {
+  --lf-block-frame: 1;
+  display: block;
+  max-width: 100%;
+  margin: var(--lf-sp-3) 0;
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-card);
+  color: var(--lf-ink);
+}
+
+.lf-prose-diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lf-sp-2);
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+  border-bottom: 1px solid var(--lf-rule);
+  background: var(--lf-field);
+  border-start-start-radius: var(--lf-r-in);
+  border-start-end-radius: var(--lf-r-in);
+  font: var(--lf-font-ui);
+}
+
+.lf-prose-diff-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--lf-sp-2);
+  min-width: 0;
+}
+
+.lf-prose-diff-name {
+  font-weight: 600;
+}
+
+.lf-prose-diff-summary {
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+}
+
+.lf-prose-diff-toggle {
+  flex: none;
+}
+
+.lf-prose-diff-empty {
+  padding: var(--lf-sp-3);
+  color: var(--lf-muted);
+  font: var(--lf-font-ui);
+}
+
+.lf-prose-diff-body {
+  padding: var(--lf-sp-3);
+}
+
+.lf-prose-diff-body:empty {
+  display: none;
+}
+
+.lf-prose-diff-body > :first-child {
+  margin-block-start: 0;
+}
+
+.lf-prose-diff-body > :last-child {
+  margin-block-end: 0;
+}
+
+.lf-prose-diff-body del {
+  background: color-mix(in srgb, var(--lf-danger) 18%, transparent);
+  color: inherit;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--lf-danger) 70%, transparent);
+  border-radius: var(--lf-r-s);
+  padding-inline: 0.1em;
+}
+
+.lf-prose-diff-body ins {
+  background: color-mix(in srgb, var(--lf-ok) 20%, transparent);
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--lf-ok) 60%, transparent);
+  border-radius: var(--lf-r-s);
+  padding-inline: 0.1em;
+}
+
+.lf-prose-diff-attr {
+  background: color-mix(in srgb, var(--lf-warn) 18%, transparent);
+  border-bottom: 1.5px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border-radius: var(--lf-r-s);
+  padding-inline: 0.12em;
+}
+
+.lf-prose-diff-block-del {
+  border-inline-start: 3px solid color-mix(in srgb, var(--lf-danger) 70%, transparent);
+  padding-inline-start: var(--lf-sp-2);
+  background: color-mix(in srgb, var(--lf-danger) 8%, transparent);
+  margin-block: var(--lf-sp-2);
+}
+
+.lf-prose-diff-block-ins {
+  border-inline-start: 3px solid color-mix(in srgb, var(--lf-ok) 70%, transparent);
+  padding-inline-start: var(--lf-sp-2);
+  background: color-mix(in srgb, var(--lf-ok) 8%, transparent);
+  margin-block: var(--lf-sp-2);
+}
+
+.lf-prose-diff-row-del {
+  background: color-mix(in srgb, var(--lf-danger) 10%, transparent);
+}
+
+.lf-prose-diff-row-ins {
+  background: color-mix(in srgb, var(--lf-ok) 10%, transparent);
+}
+
+.lf-prose-diff-cell-del {
+  background: color-mix(in srgb, var(--lf-danger) 14%, transparent);
+}
+
+.lf-prose-diff-cell-ins {
+  background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
+}
+
+.lf-prose-diff-pre del,
+.lf-prose-diff-pre ins {
+  border-radius: 0;
+  padding-inline: 0;
+}
+
+.lf-prose-diff-fold {
+  margin-block: var(--lf-sp-2);
+  padding: 0;
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-field);
+}
+
+.lf-prose-diff-fold-summary {
+  padding: var(--lf-sp-1) var(--lf-sp-2);
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+  cursor: pointer;
+}
+
+.lf-prose-diff-fold-body {
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+  border-top: 1px solid var(--lf-rule);
+  background: var(--lf-card);
+}
+
+.lf-prose-diff-fold-body > :first-child {
+  margin-block-start: 0;
+}
+
+.lf-prose-diff-fold-body > :last-child {
+  margin-block-end: 0;
+}
+
+@media print {
+  .lf-prose-diff-head,
+  .lf-prose-diff-fold,
+  .lf-prose-diff-block-del,
+  .lf-prose-diff-block-ins,
+  .lf-prose-diff-row-del,
+  .lf-prose-diff-row-ins {
+    background: transparent;
+  }
+
+  .lf-prose-diff-fold:not([open]) > .lf-prose-diff-fold-body {
+    display: block;
+  }
+}

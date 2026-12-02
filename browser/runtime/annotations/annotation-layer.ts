@@ -41,6 +41,7 @@ import type { Command } from "../dom/keyboard/bindings.js";
 const hidden = createStateAtom(false);
 const watchers: Set<(hidden: boolean) => void> = new Set();
 
+export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.read;
 
 export function watchAnnotations(watcher: (hidden: boolean) => void) {

@@ -76,6 +76,7 @@ const publish = (next                        ) => {
 };
 
 /** The standing errors, newest first. */
+export const errorsAtom = errors.atom;
 export const errorsReading = errors.read;
 
 const errorOverIn = (

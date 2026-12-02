@@ -170,7 +170,7 @@ const comparisonSelectionAtom = Atom.make((get) => {
 export const selectedBaseAtom                                   = Atom.make(
   (get) => get(comparisonSelectionAtom).base,
 );
-const comparisonBaseAtom                                   = Atom.make((get) => {
+export const comparisonBaseAtom                                   = Atom.make((get) => {
   const state = get(comparisonState.atom);
   return state.on ? state.base : null;
 });

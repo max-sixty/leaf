@@ -9,16 +9,24 @@ import {
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "/runtime/base/page-controls.js";
+import {
+  PAGE_CONTROL_RANK,
+  readPageControls,
+  registerPageControl,
+} from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
+import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EMPTY_PAGE_SEARCH,
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
+import { tickClock } from "/runtime/state/presence.js";
+import { userChoice, userStore } from "/runtime/state/storage.js";
 import {
   applicationPresenter,
+  applicationState,
   documentChanged,
   documentChangesAtom,
   presentDocument,
@@ -384,7 +392,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     key: "test:dynamic-atom-row",
     rank: PAGE_CONTROL_RANK.commands,
     label: "Dynamic atom row",
-    value: () => liveCount.read(),
+    value: (get) => get(liveCount.atom),
     group: "page",
     press: () => {},
   });
@@ -429,4 +437,80 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   liveCount.set("updated-row-value");
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.match(panel.host.textContent ?? "", /updated-row-value/);
+});
+
+test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {
+  applicationState.setReach({ reach: "unreachable" });
+  t.after(() => applicationState.setReach({ reach: "waiting" }));
+  let notifications = 0;
+  const stop = documentRuntime.registry.subscribe(statusEntryAtom, () => {
+    notifications += 1;
+  });
+  t.after(stop);
+
+  const initial = documentRuntime.registry.get(statusEntryAtom);
+  assert.ok(initial !== null);
+  await tickClock(() => {});
+  await tickClock(() => {});
+  assert.equal(notifications, 0);
+});
+
+test("readPageControls gates group evaluation and exitOnly filtering", () => {
+  let groupReads = 0;
+  let valueReads = 0;
+  registerPageControl({
+    key: "test:gated-control",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Gated control",
+    value: () => {
+      valueReads += 1;
+      return "v";
+    },
+    group: () => {
+      groupReads += 1;
+      return "page";
+    },
+    press: () => {},
+  });
+
+  const derivedExit = Atom.make((get) => readPageControls(get, { exitOnly: true }));
+  documentRuntime.registry.get(derivedExit);
+  assert.equal(groupReads, 0);
+  assert.equal(valueReads, 0);
+
+  const derivedNoGroup = Atom.make((get) => readPageControls(get));
+  documentRuntime.registry.get(derivedNoGroup);
+  assert.equal(groupReads, 0);
+  assert.equal(valueReads, 1);
+
+  const derivedWithGroup = Atom.make((get) =>
+    readPageControls(get, { includeGroup: true }),
+  );
+  documentRuntime.registry.get(derivedWithGroup);
+  assert.equal(groupReads, 1);
+  assert.equal(valueReads, 2);
+});
+
+test("userChoice notifies Effect subscribers via readWith on writes and storage events", (t) => {
+  const key = "lf-test-user-choice";
+  t.after(() => userStore.set(key, null));
+  const choice = userChoice(key, ["list", "summary"]);
+  const derived = Atom.make((get) => choice.readWith(get) ?? "list");
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(
+    derived,
+    (value) => seen.push(value),
+    {
+      immediate: true,
+    },
+  );
+  t.after(stop);
+  assert.deepEqual(seen, ["list"]);
+
+  choice.write("summary");
+  assert.deepEqual(seen, ["list", "summary"]);
+
+  userStore.set(key, "list");
+  window.dispatchEvent(new Event("storage"));
+  assert.deepEqual(seen, ["list", "summary", "list"]);
 });

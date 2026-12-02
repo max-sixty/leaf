@@ -412,18 +412,18 @@ registerPageControl({
   key: "versions",
   rank: PAGE_CONTROL_RANK.versions,
   label: "Versions",
-  value: () => versionsReading().picker.token,
+  value: (get) => get(versionsAtom).picker.token,
   command: "version.open",
-  disabled: () => !versionsReading().picker.offered,
+  disabled: (get) => !get(versionsAtom).picker.offered,
   group: "page",
 });
 registerPageControl({
   key: "latest",
   rank: PAGE_CONTROL_RANK.latest,
   // Read only while offered, when the latest reading has words.
-  label: () => versionsReading().latest.label ?? "",
-  offered: () => versionsReading().latest.news,
-  disabled: () => versionsReading().latest.disabled,
+  label: (get) => get(versionsAtom).latest.label ?? "",
+  offered: (get) => get(versionsAtom).latest.news,
+  disabled: (get) => get(versionsAtom).latest.disabled,
   urgent: "new",
   press: () => versionPicker.latest(),
   group: "page",

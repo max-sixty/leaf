@@ -1,20 +1,26 @@
 /* Menu, group, Versions, and Errors view controllers for the floating panel
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
-import { pageControls } from "../base/page-controls.js";
-import { readAtom } from "../base/state-atom.js";
+import { pageControls, readPageControls } from "../base/page-controls.js";
+import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
+import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { commandSteps } from "../dom/keyboard/control-keys.js";
-import { versionPicker, versionsReading } from "../features/version-picker.js";
+import {
+  versionPicker,
+  versionsAtom,
+  type versionsReading,
+} from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
 import type { readPlace } from "../records/history.js";
 import { threadName } from "../records/thread/messages.js";
-import { readThreads } from "../records/thread/state.js";
+import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
 import {
   dismissError,
   dismissErrors,
+  errorsAtom,
   errorsReading,
   seeErrors,
 } from "../transport/errors.js";
@@ -22,7 +28,7 @@ import type { NoticePress } from "../transport/notifications.js";
 import type { ErrorsListEvents, ErrorsListProps } from "./errors-list.js";
 import type { MenuRowItem, MenuViewEvents, MenuViewProps } from "./menu-view.js";
 import { findCommands } from "./page-keys/command-reference.js";
-import { statusReading } from "./page-status.js";
+import { statusEntryAtom } from "./page-status.js";
 import type { ObserveFeedbackFn, StatusWord } from "./panel-helpers.js";
 import {
   FOLD,
@@ -57,9 +63,9 @@ export interface MenuControllerOptions {
   holdMenuLines: (summary: number, explain: number) => void;
   copyRefused: () => boolean;
   refuseCopy: () => void;
-  getStatus: () => MenuStatusModel;
+  getStatus: (get?: AtomRead) => MenuStatusModel;
   observeFeedback: ObserveFeedbackFn;
-  unseenErrors: () => boolean;
+  unseenErrors: (get?: AtomRead) => boolean;
   ownViews: readonly PanelRoute[];
   opensOverMenu: (route: PanelRoute) => boolean;
   open: (route: PanelRoute) => unknown;
@@ -80,7 +86,7 @@ const versionKey = (entry: VersionRowEntry): string =>
 
 // Keyboard conveniences also stand under Navigate where a finger needs them.
 const groupOf = (entry: PageControlEntry): string =>
-  entry.group === "keys" && coarsePointer.matches ? "navigate" : entry.group;
+  entry.group === "keys" && coarsePointer.matches ? "navigate" : (entry.group ?? "");
 
 export function createMenuController({
   getQuery,
@@ -161,19 +167,20 @@ export function createMenuController({
     return row;
   }
 
-  const groupValue = (group: string): string =>
+  const groupValue = (group: string, all: readonly PageControlEntry[]): string =>
     group === "annotate"
-      ? pageControls().find((entry) => entry.key === "command:annotations.toggle")
-          ?.label === "Show annotations"
+      ? all.find((entry) => entry.key === "command:annotations.toggle")?.label ===
+        "Show annotations"
         ? "Hidden"
         : ""
       : "";
 
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
-  function menuProps(): MenuReading {
+  function menuProps(get: AtomRead = readAtom): MenuReading {
+    get(documentHoldsKeysAtom);
     const words = getQuery().trim();
-    const all = pageControls();
+    const all = readPageControls(get, { includeGroup: true });
     if (words) {
       const holds = (text: unknown) =>
         String(text ?? "")
@@ -192,9 +199,11 @@ export function createMenuController({
           holds(group.label) &&
           all.some((entry) => groupOf(entry) === group.name && listed(entry)),
       );
-      const errors = holds("Errors") ? errorsReading() : [];
-      const named = readThreads().threads.filter((thread) => holds(threadName(thread)));
-      const versions = versionsReading().rows.filter((entry) =>
+      const errors = holds("Errors") ? get(errorsAtom) : [];
+      const named = get(threadStateAtom).collection.threads.filter((thread) =>
+        holds(threadName(thread)),
+      );
+      const versions = get(versionsAtom).rows.filter((entry) =>
         holds(`${entry.name} ${entry.note ?? ""}`),
       );
       const found: MenuRowItem[] = [
@@ -204,7 +213,7 @@ export function createMenuController({
                 kind: "errors" as const,
                 key: "errors",
                 count: errors.length,
-                unseen: unseenErrors(),
+                unseen: unseenErrors(get),
                 disabled: false,
               },
             ]
@@ -259,8 +268,8 @@ export function createMenuController({
     const groups = GROUPS.filter((group) =>
       all.some((entry) => groupOf(entry) === group.name && listed(entry)),
     );
-    const { summaryParts, adds, addsParts } = getStatus();
-    const errors = errorsReading();
+    const { summaryParts, adds, addsParts } = getStatus(get);
+    const errors = get(errorsAtom);
     const offered: MenuRowItem[] = [
       ...(errors.length
         ? [
@@ -268,7 +277,7 @@ export function createMenuController({
               kind: "errors" as const,
               key: "errors",
               count: errors.length,
-              unseen: unseenErrors(),
+              unseen: unseenErrors(get),
               disabled: false,
             },
           ]
@@ -279,7 +288,7 @@ export function createMenuController({
         key: `group:${group.name}`,
         name: group.name,
         label: group.label,
-        value: groupValue(group.name),
+        value: groupValue(group.name, all),
         disabled: false,
       })),
       { kind: "rule", key: "rule" },
@@ -295,7 +304,7 @@ export function createMenuController({
           summary: summaryParts,
           explain: adds ? addsParts : [],
           heldLines: getMenuLines(),
-          ready: Boolean(statusReading()),
+          ready: Boolean(get(statusEntryAtom)?.model),
         },
         rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
         searchQuery: null,
@@ -310,10 +319,11 @@ export function createMenuController({
     if (!opening.menuSeats) opening.menuSeats = [...rows];
   }
 
-  function groupProps(group: string): MenuViewProps {
+  function groupProps(group: string, get: AtomRead = readAtom): MenuViewProps {
+    get(documentHoldsKeysAtom);
     return {
       status: null,
-      rows: pageControls()
+      rows: readPageControls(get, { includeGroup: true })
         .filter((entry) => groupOf(entry) === group && listed(entry))
         .map(menuControlRow),
       searchQuery: null,
@@ -389,8 +399,8 @@ export function createMenuController({
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
   // version shown.
-  function versionsProps(): VersionsListProps {
-    const { rows, picker, selection, latest } = versionsReading();
+  function versionsProps(get: AtomRead = readAtom): VersionsListProps {
+    const { rows, picker, selection, latest } = get(versionsAtom);
     return {
       failed: latest.failed
         ? { label: latest.label ?? "", error: latest.error ?? "" }
@@ -422,8 +432,11 @@ export function createMenuController({
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
   // as (page-about.js).
-  function errorsProps({ errors }: RouteFor<"errors">): ErrorsListProps {
-    const live = new Set(errorsReading().map((error) => error.id));
+  function errorsProps(
+    { errors }: RouteFor<"errors">,
+    get: AtomRead = readAtom,
+  ): ErrorsListProps {
+    const live = new Set(get(errorsAtom).map((error) => error.id));
     const rows = errors.map((error) => ({
       id: error.id,
       message: error.message,
@@ -431,11 +444,11 @@ export function createMenuController({
       revision: error.revision,
       stack: error.stack,
       press: error.press ? actionName(error.press.action) : null,
-      stands: Boolean(error.press?.stands(readAtom)),
+      stands: Boolean(error.press?.stands(get)),
       live: live.has(error.id),
     }));
     const details = canCopy()
-      ? pageControls()
+      ? readPageControls(get, { includeGroup: true })
           .filter((entry) => entry.copies && entry.group === "about")
           .map((entry) => entry.copies)
           .join("\n\n")

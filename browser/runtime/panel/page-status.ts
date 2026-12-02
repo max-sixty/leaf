@@ -1,7 +1,7 @@
 /* The page status, presented by the floating panel (floating-panel.js).
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
- * reading it adopted says, in the words state/activity-words.js gives it (`statusReading`). It
+ * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
  * paints the tab's icon in its tone and announces a change after the first status
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
@@ -10,15 +10,16 @@ import { Atom } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
-import { runtime, runtimeAtoms, runtimeResource } from "../state/context.js";
+import { type runtime, runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, untrackedRead } from "../base/state-atom.js";
+import { share } from "../base/snapshot.js";
 import { announce, gesture } from "../transport/notifications.js";
-import { agentAtom, agentName, selectPart } from "../state/semantic-state.js";
+import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { clockPulseAtom } from "../state/presence.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCountAtom, queuesAtom, readQueues } from "../state/queue-api.js";
+import { onUserCountAtom, queuesAtom, type readQueues } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
 import { holdingError } from "../transport/errors.js";
 
@@ -53,25 +54,19 @@ function computeStatus(
   return { status, model: statusModel(status, queues, agent) };
 }
 type StatusEntry = NonNullable<ReturnType<typeof computeStatus>>;
-const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make((get) => {
+let lastStatusEntry: StatusEntry | null = null;
+export const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make((get) => {
   const answer = get(reachPart.atom);
   const isUpgraded = get(upgraded.atom);
   const state = get(runtimeAtoms.state);
   const queues = get(queuesAtom);
-  const agent = get(agentAtom) || "the agent";
+  const agent = get(agentAtom);
   get(clockPulseAtom);
-  return untrackedRead(() => computeStatus(answer, isUpgraded, state, queues, agent));
-});
-function currentStatus() {
-  return computeStatus(
-    reachPart.read(),
-    upgraded.read(),
-    runtime.state,
-    readQueues(),
-    agentName(),
+  const next = untrackedRead(() =>
+    computeStatus(answer, isUpgraded, state, queues, agent),
   );
-}
-export const statusReading = () => currentStatus()?.model ?? null;
+  return (lastStatusEntry = share(lastStatusEntry, next));
+});
 
 // ---------- the tab's icon ----------
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
@@ -149,7 +144,7 @@ let saidTone: string | undefined;
 // reports it in its own face, and a change the user sends meanwhile holds its own error
 // (host/delivery.js). The status announces a change of kind in its own words already.
 const holdBlocked = holdingError({ announce: false });
-function paintStatus(current: ReturnType<typeof currentStatus>) {
+function paintStatus(current: StatusEntry | null) {
   holdBlocked(
     current && ["refused", "broken"].includes(current.status.kind)
       ? current.status.summary

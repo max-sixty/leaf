@@ -266,17 +266,24 @@ function compared<T extends object>(
   const before = prior as Record<string, unknown>;
   const after = next as Record<string, unknown>;
   const keys = Object.keys(after);
-  const children = keys.map((key) =>
-    Object.hasOwn(before, key) ? shared(before[key], after[key], kept) : after[key],
+  const priorValues = keys.map((key) =>
+    Object.hasOwn(before, key) ? before[key] : undefined,
+  );
+  const nextValues = keys.map((key) => after[key]);
+  const children = keys.map((key, index) =>
+    Object.hasOwn(before, key)
+      ? shared(priorValues[index], nextValues[index], kept)
+      : nextValues[index],
   );
   if (
     keys.length === Object.keys(before).length &&
     keys.every(
-      (key, index) => Object.hasOwn(before, key) && children[index] === before[key],
+      (key, index) =>
+        Object.hasOwn(before, key) && children[index] === priorValues[index],
     )
   )
     return prior as T;
-  if (keys.every((key, index) => children[index] === after[key])) return next;
+  if (keys.every((_, index) => children[index] === nextValues[index])) return next;
   const copy: Record<string, unknown> =
     Object.getPrototypeOf(next) === null ? /* @__PURE__ */ Object.create(null) : {};
   keys.forEach((key, index) => defineOwn(copy, key, children[index]));

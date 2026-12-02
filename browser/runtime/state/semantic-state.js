@@ -62,9 +62,9 @@ export const readPart =    (derive                                              
   selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
-const agentPart = selectPart((root) => root.authoritative?.agent ?? null);
+const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
-export const agentName = () => agentPart.read() || "the agent";
+export const agentName = agentPart.read;
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 export const pageClaimed = readPart(

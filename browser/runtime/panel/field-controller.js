@@ -3,17 +3,17 @@
    options cache, empty-field readings (`fieldReading`), field-end press offers
    (`pagePress`, `reopenPress`, `stanceClose`), selection-quote pointer handoff, and
    the `pageComment` comment destination. */
-import { annotationsHidden } from "../annotations/annotation-layer.js";
+import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
   draftOf,
   standsAtItsBox,
   wireInput,
-  writesIn,
+  writesInWith,
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
-import { pageControls } from "../base/page-controls.js";
-import { readAtom } from "../base/state-atom.js";
+import { readPageControls } from "../base/page-controls.js";
+import {                readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -27,8 +27,8 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn } from "../dom/focus.js";
-import { inputCount } from "../dom/focus-targets.js";
+import { currentLocationIn, focusRevisionAtom } from "../dom/focus.js";
+import { documentHoldsKeysAtom, inputCount } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -40,8 +40,8 @@ import {
   innermostStance,
   pressCommand,
 } from "../dom/keyboard/dispatch.js";
-import { versionPicker, versionsReading } from "../features/version-picker.js";
-import { comparisonBase, comparisonChanges } from "../features/version.js";
+import { versionPicker, versionsAtom } from "../features/version-picker.js";
+import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
 
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
@@ -49,22 +49,29 @@ import { keeps } from "../lib/keeps.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 
-import { loadDraft, PAGE_DRAFT, saveDraft, tellDraft } from "../records/drafts.js";
+import {
+  draftsAtom,
+  loadDraft,
+  PAGE_DRAFT,
+  saveDraft,
+  tellDraft,
+} from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
+import { threadStateAtom } from "../records/thread/state.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 
-import { onUserCount } from "../state/queue-api.js";
-import { errorsReading, passErrors } from "../transport/errors.js";
+import { onUserCountAtom } from "../state/queue-api.js";
+import { errorsAtom, passErrors } from "../transport/errors.js";
 import {
-  answeringStep,
+  answeringStepAtom,
 
-  noticeReading,
+  noticeReadingAtom,
 } from "../transport/notifications.js";
 import { passingWords, readField } from "./field-readings.js";
-import { stanceWords, statusContextReading } from "./page-keys/status-context.js";
+import { stanceWords, statusContextAtom } from "./page-keys/status-context.js";
 import {
 
   statusNodes,
@@ -129,15 +136,20 @@ const NO_STANDING                      = new Set();
 // end shows it only with a key that would make it now (control-keys.js,
 // `commandKeysNow`), so never on a touchscreen. A walk over its list says its place
 // alone; the folded leaf's peek and a thread's field say none.
-function passingFacts(says                     ) {
-  const notice = noticeReading();
-  const { goTo, walk } = statusContextReading();
-  const offers = notice.press !== null && pressKeys(notice.press).length > 0;
+function passingFacts(says                     , get          ) {
+  const notice = get(noticeReadingAtom);
+  const { goTo, walk } = get(statusContextAtom);
+  let offers = false;
+  if (notice.press !== null) {
+    get(documentHoldsKeysAtom);
+    if (notice.about !== null && says.has(notice.about)) get(focusRevisionAtom);
+    offers = pressKeys(notice.press).length > 0;
+  }
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
     goTo,
-    step: walk && answeringStep() ? walkWords(walk, says) : null,
+    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
@@ -145,8 +157,8 @@ function passingFacts(says                     ) {
 // hears it (`passingFacts`), on the page, as field-readings.js orders it
 // (`passingWords`), or null. The user asked that whatever is not anchored to the page
 // stand at the panel rather than against the window.
-export function passing() {
-  return passingWords({ thread: false, ...passingFacts(NO_STANDING) });
+export function passing(get           = readAtom) {
+  return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
 }
 
 const ABSENT                               = Object.freeze({
@@ -191,6 +203,7 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
+
 export function createFieldController({
   host,
   field,
@@ -199,6 +212,7 @@ export function createFieldController({
   getStatus,
   getTop,
   getTrailLength,
+  isFolded,
   hasPointer,
   isDrafted,
   hasActiveSearch,
@@ -219,10 +233,12 @@ export function createFieldController({
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
   // that paint, and the leaf's dot would be set and cleared in one task.
-  function sayable() {
-    const input = host.dataset.lfRest === "mark" ? null : fieldInput();
+  function sayable(get           = readAtom) {
+    if (isFolded()) return [];
+    if (getTop()?.thread) get(draftsAtom);
+    const input = fieldInput();
     if (!input || draftOf(input) !== "") return [];
-    return errorsReading().filter((error) => !error.passed && error.subject === null);
+    return get(errorsAtom).filter((error) => !error.passed && error.subject === null);
   }
 
   // The words selected on the page that a press on the page's field comments on, as
@@ -234,7 +250,8 @@ export function createFieldController({
   // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
   // words (field-readings.js, `still`), as the stance's words in the repaint frame say
   // it (status-context.js), so the field and the row's ✕ change in the same paint.
-  const stanceStands = () => statusContextReading().stance !== null;
+  const stanceStands = (get           = readAtom) =>
+    get(statusContextAtom).stance !== null;
   // Whether the field takes no words now (`closed`), read from the dispatcher as the
   // repaint frame reads it, so a command in the task that ends a stance, as a Go-to
   // destination's after `g i`, finds the field open before that frame paints it.
@@ -242,15 +259,18 @@ export function createFieldController({
 
   // The newest error the field can say, which it says where nothing newer claims it
   // (field-readings.js, "error").
-  const fieldError = () => sayable()[0] ?? null;
+  const fieldError = (get           = readAtom) => sayable(get)[0] ?? null;
 
   // Whether an error waits unseen in the menu's Errors list: one the user hasn't opened
   // the list on, which neither the field says now (`reading`) nor stands at its own
   // box. The leaf and the Errors row wear the same dot for it, so the row a press on
   // the dotted leaf opens to is the one dotted there.
-  function errorsWaiting(reading                                        ) {
-    const said = reading?.says === "error" ? fieldError() : null;
-    return errorsReading().some(
+  function errorsWaiting(
+    reading                                        ,
+    get           = readAtom,
+  ) {
+    const said = reading?.says === "error" ? fieldError(get) : null;
+    return get(errorsAtom).some(
       (error) => !error.seen && error !== said && !standsAtItsBox(error),
     );
   }
@@ -268,34 +288,36 @@ export function createFieldController({
   // changing after them leaves them where they stand. Each part carries its separator
   // in its own speaker's face, so words all Leaf's keep the native placeholder
   // (`saying`). A stance is named in the row's mode chip (`stanceName`).
-  const STANDING_PARTS                                                                =
+  const STANDING_PARTS
+
+
+      = [
     [
-      [
-        "version",
-        () => {
-          const { shown } = versionsReading().latest;
-          return shown === null ? null : leafSays(shown);
-        },
-      ],
-      [
-        "comparison",
-        () => {
-          const base = comparisonBase();
-          return base
-            ? leafSays(
-                `${counted(comparisonChanges().length, "change")} since ${base.name}`,
-              )
-            : null;
-        },
-      ],
-      [
-        "annotations",
-        () => (annotationsHidden() ? leafSays("Annotations hidden") : null),
-      ],
-    ];
+      "version",
+      (get) => {
+        const { shown } = get(versionsAtom).latest;
+        return shown === null ? null : leafSays(shown);
+      },
+    ],
+    [
+      "comparison",
+      (get) => {
+        const base = get(comparisonBaseAtom);
+        return base
+          ? leafSays(
+              `${counted(get(comparisonChangesAtom).length, "change")} since ${base.name}`,
+            )
+          : null;
+      },
+    ],
+    [
+      "annotations",
+      (get) => (get(annotationsHiddenAtom) ? leafSays("Annotations hidden") : null),
+    ],
+  ];
   const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
-  function standing() {
-    return STANDING_PARTS.map(([, words]) => words())
+  function standing(get          ) {
+    return STANDING_PARTS.map(([, words]) => words(get))
       .filter((part) => part !== null)
       .map((part) => saidBy(part.voice, `${part.text} · `));
   }
@@ -311,9 +333,12 @@ export function createFieldController({
   // that first, so Close leaves the end. A finger, shown no keys, has the ✕ as its way
   // out, so Close stands only where the page shows keys. It asks the dispatcher whether
   // a stance stands now (`innermostStance`), as `fieldExit` does.
-  function stanceClose()                  {
+  function stanceClose(get          )                  {
     const held = innermostStance();
-    const exit = held ? pageControls().find((entry) => entry.exit) : null;
+    const exit = held
+      ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
+      : null;
+    get(documentHoldsKeysAtom);
     if (!held || !exit || !advertisesKeys()) return null;
     return {
       word: actionName("close"),
@@ -353,14 +378,18 @@ export function createFieldController({
   // about to press another (browser/AGENTS.md, "The page holds still under the user's
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
-  const pageOffer = ()                    =>
-    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+  const pageOffer = (get           = readAtom)                    =>
+    isLatestVersionOffered(get(versionsAtom))
+      ? OPEN_LATEST
+      : get(onUserCountAtom)
+        ? NEXT_ON_ME
+        : null;
   let shownOffer                    = null;
   let offerShownAt = -1;
-  const resolvedOffer = ()                    =>
-    !hasPointer() || inputCount() !== offerShownAt ? pageOffer() : shownOffer;
-  function pagePress()                  {
-    const offer = resolvedOffer();
+  const resolvedOffer = (get           = readAtom)                    =>
+    !hasPointer() || inputCount() !== offerShownAt ? pageOffer(get) : shownOffer;
+  function pagePress(get          )                  {
+    const offer = resolvedOffer(get);
     return offer ? pressReading(offer) : null;
   }
   function notePageOffer() {
@@ -393,21 +422,23 @@ export function createFieldController({
     key               ,
     input                ,
     drawn                     = null,
+    get           = readAtom,
   ) {
-    const thread = key ? threadByKey(key) : null;
+    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
-    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING);
-    const error = fieldError();
+    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
+    const error = fieldError(get);
+    get(documentHoldsKeysAtom);
     return readField({
       thread: !page,
       keys: advertisesKeys(),
-      writing: writesIn(input),
+      writing: writesInWith(get, input),
       error: error && {
         message: error.message,
-        press: error.press?.stands(readAtom) ? pressReading(error.press) : null,
+        press: error.press?.stands(get) ? pressReading(error.press) : null,
       },
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
@@ -417,12 +448,12 @@ export function createFieldController({
       },
       goTo,
       step,
-      still: stanceStands(),
-      standing: () => (page ? standing() : []),
+      still: stanceStands(get),
+      standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => getStatus().summaryParts,
-      close: stanceClose,
-      pagePress,
+      status: () => getStatus(get).summaryParts,
+      close: () => stanceClose(get),
+      pagePress: () => pagePress(get),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }
@@ -447,7 +478,7 @@ export function createFieldController({
   )              {
     if (fieldReading(key, input).says !== "turn") return null;
     const thread = threadByKey(key);
-    const { walk } = statusContextReading();
+    const { walk } = readAtom(statusContextAtom);
     const position = !walk
       ? ""
       : walk.kind === "thread" && walk.target === thread?.id

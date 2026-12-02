@@ -9,7 +9,7 @@ import type {
   NominationParts,
   PrimaryCollection,
 } from "../records/thread/primary-reader.js";
-import { threadNamed } from "../records/thread/state.js";
+import { threadNamed, threadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 import type { MenuRowItem } from "./menu-view.js";
 
@@ -127,15 +127,15 @@ export type ViewLookup = <K extends PanelRoute["view"]>(
   route: RouteFor<K>,
 ) => PanelView<RouteFor<K>>;
 
-export const threadByKey = (key: string | null | undefined) =>
-  key ? threadNamed(key) : null;
+export const threadByKey = (key: string | null | undefined, state = threadState()) =>
+  key ? threadNamed(key, state) : null;
 
 // The thread a route shows, where it shows one the reading holds.
-export const threadOf = (route: PanelRoute | null | undefined) =>
-  route?.thread ? threadByKey(route.thread) : null;
+export const threadOf = (route: PanelRoute | null | undefined, state = threadState()) =>
+  route?.thread ? threadByKey(route.thread, state) : null;
 
-export const threadTitle = (key: string) => {
-  const thread = threadByKey(key);
+export const threadTitle = (key: string, state = threadState()) => {
+  const thread = threadByKey(key, state);
   return thread ? threadName(thread) : "this thread";
 };
 

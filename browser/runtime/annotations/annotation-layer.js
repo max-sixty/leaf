@@ -41,6 +41,7 @@ import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 const hidden = createStateAtom(false);
 const watchers                                 = new Set();
 
+export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.read;
 
 export function watchAnnotations(watcher                           ) {

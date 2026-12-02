@@ -119,7 +119,7 @@ import type {
 } from "./field-frame.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
@@ -127,7 +127,6 @@ import {
   currentLocationIn,
   focusDestination,
   focused,
-  focusRevision,
   focusRevisionAtom,
 } from "../../dom/focus.js";
 import { documentHoldsKeysAtom } from "../../dom/focus-targets.js";
@@ -181,6 +180,13 @@ export const syncInput = (
 export const writesIn = (
   ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
 ) => Boolean(ta?.[INPUT_DRAFT]?.writing());
+export const writesInWith = (
+  get: AtomRead,
+  ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
+) => {
+  const atom = ta?.[INPUT_DRAFT]?.writingAtom;
+  return atom ? get(atom) : false;
+};
 // Whether a wired box takes no words now (`closed`), as the panel's field while a
 // stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
 // also sets on a box that `c` may still move to another passage.
@@ -364,12 +370,13 @@ export function wireInput(
     };
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
-  // `writing` reads `focusRevision` and `dictatingRevision` so external callers follow it.
-  const writing = () => {
-    focusRevision();
-    dictatingRevision.read();
-    return focused() === ta || currentLocationIn(seat) || isDictating;
-  };
+  // `writingAtom` derives from the boolean focus atoms so unrelated focus moves elsewhere
+  // on the page do not invalidate callers reading `writesInWith`.
+  const writingAtom: Atom.Atom<boolean> = Atom.make((get) => {
+    get(dictatingRevision.atom);
+    return get(focusedHereAtom) || get(focusInBoxAtom) || isDictating;
+  });
+  const writing = () => focused() === ta || currentLocationIn(seat) || isDictating;
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -815,6 +822,7 @@ export function wireInput(
   sync.value = draftValue;
   sync.closed = closed;
   sync.writing = writing;
+  sync.writingAtom = writingAtom;
   sync.hasMedia = () => attachedMedia.length > 0;
   // The box takes up the draft it now stands on as it is, with a history of its own:
   // another draft, or this one as another tab left it. The caller's next paint shows

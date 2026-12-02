@@ -334,9 +334,24 @@ export function createSelectionComposer({
     if (!text && !drawing) clearDraft(ctx);
     else saveDraft(ctx, text, { ...payload, drawing });
   }
-  // News of any passage's draft, whose ink the page shows whether or not its box is up.
-  const watchHeldDrawings = (callback: () => void) =>
-    watchDrafts(COMPOSER_KEY, callback);
+  // News of any passage's draft that moves the ink the page shows for it, whether or not
+  // its box is up: its drawing, or where it is. News of its words alone, as each word
+  // another tab types brings, leaves the ink where it was.
+  const inkOf = (ctx: string) => {
+    const record = composerRecord(ctx);
+    return JSON.stringify([record?.anchor ?? null, record?.drawing ?? null]);
+  };
+  const watchHeldDrawings = (callback: () => void) => {
+    const inks = new Map<string, string>();
+    for (const ctx of draftContexts())
+      if (ctx.startsWith(COMPOSER_KEY)) inks.set(ctx, inkOf(ctx));
+    return watchDrafts(COMPOSER_KEY, (ctx) => {
+      const ink = inkOf(ctx);
+      if (inks.get(ctx) === ink) return;
+      inks.set(ctx, ink);
+      callback();
+    });
+  };
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
   function pendingComposer() {

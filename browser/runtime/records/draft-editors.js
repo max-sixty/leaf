@@ -95,24 +95,30 @@ import {
 // it and so may move nothing.
 const draftEditors = new Set             ();
 const editorsByContext = new Map                          ();
+// The editors each field is the box of, the first to name it first, so a keystroke finds
+// its editor by the field it was typed in rather than by asking every editor.
+const editorsByField = new Map                           ();
+
+const addTo =    (index                          , key   , editor             ) => {
+  const editors = index.get(key) ?? new Set();
+  index.set(key, editors.add(editor));
+};
+const takeFrom =    (index                          , key   , editor             ) => {
+  const editors = index.get(key);
+  editors?.delete(editor);
+  if (editors && !editors.size) index.delete(key);
+};
 
 function addEditor(editor             ) {
   draftEditors.add(editor);
-  let byCtx = editorsByContext.get(editor.ctx);
-  if (!byCtx) {
-    byCtx = new Set();
-    editorsByContext.set(editor.ctx, byCtx);
-  }
-  byCtx.add(editor);
+  addTo(editorsByContext, editor.ctx, editor);
+  if (editor.input) addTo(editorsByField, editor.input, editor);
 }
 
 function removeEditor(editor             ) {
   draftEditors.delete(editor);
-  const byCtx = editorsByContext.get(editor.ctx);
-  if (byCtx) {
-    byCtx.delete(editor);
-    if (!byCtx.size) editorsByContext.delete(editor.ctx);
-  }
+  takeFrom(editorsByContext, editor.ctx, editor);
+  if (editor.input) takeFrom(editorsByField, editor.input, editor);
 }
 
 export function firstEditorForContext(ctx        )                     {
@@ -128,22 +134,16 @@ export function hasEditorsForContext(ctx        )          {
 }
 
 function editorForField(node                    )                     {
-  if (!node) return null;
-  for (const view of draftEditors) {
-    if (editorInput(view) === node) return view;
-  }
-  return null;
+  if (!(node instanceof Element)) return null;
+  return editorsByField.get(node)?.values().next().value ?? null;
 }
-
-export const editorInput = (editor             ) =>
-  typeof editor.input === "function" ? editor.input() : editor.input;
 
 // The box on screen that shows `ctx`'s words, or null where none does.
 export function shownIn(ctx        ) {
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {
-    const input = editorInput(view);
+    const input = view.input;
     if (input?.isConnected && input.checkVisibility()) return input;
   }
   return null;
@@ -176,7 +176,7 @@ const keepWritingCaret = () => {
   const editor = writingEditor();
   const place = currentWritingPlace();
   if (editor && editor.ctx === place?.context)
-    keepWritingPlace({ ...place, selection: readCaret(editorInput(editor)) });
+    keepWritingPlace({ ...place, selection: readCaret(editor.input) });
 };
 const recordWriting = (editor             , input                   ) =>
   keepWritingPlace({
@@ -189,11 +189,10 @@ export function rememberWriting(input                   ) {
   if (editor) recordWriting(editor, input);
 }
 document.addEventListener("input", (event) => {
-  const path = event.composedPath();
-  for (const view of draftEditors) {
-    const input = editorInput(view);
-    if (input !== null && path.includes(input)) {
-      recordWriting(view, input);
+  for (const node of event.composedPath()) {
+    const view = editorForField(node);
+    if (view?.input) {
+      recordWriting(view, view.input);
       return;
     }
   }
@@ -236,7 +235,7 @@ export const closeDraft = (ctx        ) =>
 // A revision carries mechanical editing, never another copy of the draft's words.
 export function captureDraftEditing(at                 = focused()) {
   const editor = editorForField(at);
-  const input = editor && editorInput(editor);
+  const input = editor?.input;
   if (!editor || !input || input !== at) return null;
   const scroll                   = [input.scrollLeft, input.scrollTop];
   return {
@@ -294,8 +293,8 @@ export function draftEditingDestination(
   handoff                                  ,
 ) {
   const shown = (view             ) =>
-    Boolean(editorInput(view)?.checkVisibility({ visibilityProperty: true }));
-  const placed = (view             ) => editorInput(view)?.isConnected;
+    Boolean(view.input?.checkVisibility({ visibilityProperty: true }));
+  const placed = (view             ) => view.input?.isConnected;
   const roots = [...(editorsByContext.get(editing.context) ?? [])].filter(
     (view) => !view.mirrored && (placed(view) || view.resume),
   );
@@ -304,13 +303,13 @@ export function draftEditingDestination(
   // A route may have no place to offer now, or no disclosure of its own to open.
   const open = shown(editor) ? null : editor.resume?.()?.open;
   if (open) handoff(open);
-  return shown(editor) ? editorInput(editor) : null;
+  return shown(editor) ? editor.input : null;
 }
 
 export function restoreDraftEditing(editing              , input                ) {
   if (!draftEditingStands(editing)) return false;
   for (const editor of editorsByContext.get(editing.context) ?? []) {
-    const field = editorInput(editor);
+    const field = editor.input;
     if (!field || field !== input) continue;
     if (
       !field.isConnected ||
@@ -344,7 +343,8 @@ export function watchDraft(
 
     = {},
 ) {
-  const editor = input && { ctx, input, mirrored, resume, closed, box };
+  // An editor is a box the draft is written in, or a place Resume writing can open one.
+  const editor = (input || resume) && { ctx, input, mirrored, resume, closed, box };
   if (editor) addEditor(editor);
   const stop = listenToDraft(ctx, callback);
   return () => {

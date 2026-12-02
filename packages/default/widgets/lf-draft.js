@@ -277,6 +277,7 @@ class DraftEditing {
   #returnMotion                                   = null;
   #stopPressAway                      = null;
            #stops                 = [];
+  #stopWatch = () => {};
            #commands                                        ;
   // The toolbar shows again, after typing put it away, while the pointer is on it, and
   // takes presses once the pointer has rested there.
@@ -451,38 +452,8 @@ class DraftEditing {
     // the box opens on them again before the refusal's notice looks for them. A press
     // away may have taken the user on to another place, such as the next draft's
     // editor, which keeps the focus.
-    this.#stops.push(
-      this.#edit.watch(
-        (text) => {
-          if (text === null) this.#close(false);
-          else if (this.#editor) {
-            if (this.#editor.value === text) return;
-            this.#editor.value = text;
-            this.#restText();
-          } else if (this.#args.submitted !== null) {
-            const here = document.activeElement;
-            this.#open(
-              text,
-              undefined,
-              !here || here === document.body || this.#host.contains(here),
-            );
-          }
-        },
-        {
-          input: () => this.#editor,
-          resume: () =>
-            this.#args.available
-              ? {
-                  where: host,
-                  input: () => this.#editor,
-                  open: () => {
-                    if (!this.#waitsForSave()) this.#open(undefined, undefined, false);
-                  },
-                }
-              : null,
-        },
-      ),
-    );
+    this.#watch();
+    this.#stops.push(() => this.#stopWatch());
     // Typing lasts while the caret does: a box the user has left shows Save and
     // Discard, so it never reads as saved while it still holds their words.
     this.#stops.push(
@@ -569,6 +540,7 @@ class DraftEditing {
     // being the innermost scope's is what keeps the runtime's own rung from running
     // behind it and closing a panel too.
     this.#editor = editor;
+    this.#watch();
     editor.lfCommands = this.#commands;
     this.#room.append(editor);
     this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
@@ -587,6 +559,42 @@ class DraftEditing {
       focusDestination(editor, "move");
       if (at === undefined) scrollIntoView(editor, { block: "nearest" });
     }
+  }
+
+  // The edit's watch, with the box it is written in while one stands, which a keystroke
+  // in it is found by: it is made again as the box opens and closes.
+  #watch() {
+    this.#stopWatch();
+    this.#stopWatch = this.#edit.watch(
+      (text) => {
+        if (text === null) this.#close(false);
+        else if (this.#editor) {
+          if (this.#editor.value === text) return;
+          this.#editor.value = text;
+          this.#restText();
+        } else if (this.#args.submitted !== null) {
+          const here = document.activeElement;
+          this.#open(
+            text,
+            undefined,
+            !here || here === document.body || this.#host.contains(here),
+          );
+        }
+      },
+      {
+        ...(this.#editor && { input: this.#editor }),
+        resume: () =>
+          this.#args.available
+            ? {
+                where: this.#host,
+                input: () => this.#editor,
+                open: () => {
+                  if (!this.#waitsForSave()) this.#open(undefined, undefined, false);
+                },
+              }
+            : null,
+      },
+    );
   }
 
   // Close the editor, throwing its words away where `discard` says so.
@@ -614,6 +622,7 @@ class DraftEditing {
     const focused = this.#host.contains(document.activeElement);
     editor.remove();
     this.#editor = null;
+    this.#watch();
     clearTimeout(this.#rests);
     this.#rests = 0;
     this.#arming.reset();

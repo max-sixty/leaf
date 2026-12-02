@@ -66,8 +66,15 @@ window.lfStorage.tabStore = {
 import { servedState } from "../served.mjs";
 
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft, tellDraft, watchDrafts } =
-  await import("/runtime/records/drafts.js");
+const {
+  PAGE_DRAFT,
+  currentWritingPlace,
+  draftsWaiting,
+  loadDraft,
+  saveDraft,
+  tellDraft,
+  watchDrafts,
+} = await import("/runtime/records/drafts.js");
 const {
   captureDraftEditing,
   closeDraft,
@@ -299,7 +306,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     resume: () => ({ where: staticField, input: () => staticField }),
   });
   const offDynamic = watchDraft("host:dynamic", () => {}, {
-    input: () => dynamicField,
+    input: dynamicField,
   });
   const offPrefixOld = registerDraftHost("prefix:", {
     reveal: async () => null,
@@ -327,7 +334,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     // Stale unregister from a replaced prefix host must not drop the newer host.
     offPrefixOld();
 
-    // Editor lookup handles both static elements and dynamic getter inputs.
+    // Each editor is found by its own box.
     assert.equal(captureDraftEditing(staticField)?.context, "host:static");
     assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
 
@@ -474,4 +481,21 @@ test("an edit to one draft wakes its own view and its kind's reader, however man
       woken: 2,
       heard: ["view 0: Fit the bracket.", `reader: reply:wakes-${drafts}-0`],
     });
+});
+
+test("typing in a draft's box records its place by the box, however many boxes the page holds", () => {
+  for (const boxes of [8, 64]) {
+    const fields = Array.from({ length: boxes }, () =>
+      document.body.appendChild(document.createElement("textarea")),
+    );
+    const offs = fields.map((input, index) =>
+      watchDraft(`reply:typed-${boxes}-${index}`, () => {}, { input }),
+    );
+    // A word typed in a part of the box, as a rich box's editor holds one.
+    const part = fields.at(-1).appendChild(document.createElement("span"));
+    part.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    assert.equal(currentWritingPlace()?.context, `reply:typed-${boxes}-${boxes - 1}`);
+    for (const off of offs) off();
+    for (const field of fields) field.remove();
+  }
 });

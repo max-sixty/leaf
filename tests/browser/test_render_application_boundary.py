@@ -1970,12 +1970,18 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     expect(edit_button).to_be_focused()
     expect(root_turn.get_by_role("alert")).to_have_count(0)
 
-    # Now make a real edit (admitted), then verify stale-base conflict refusal.
+    # Now make a real edit (admitted), verifying pending words draw before the server answers.
     edit_button.click()
     edit_input = root_turn.get_by_role("textbox", name="Edit message")
     edit_input.fill("Ship the cache change today?")
-    with sending(page, "an admitted headless edit"):
-        root_turn.get_by_role("button", name="Save").click()
+    held_edit = []
+    page.route("**/api/event", lambda route: held_edit.append(route))
+    root_turn.get_by_role("button", name="Save").click()
+    holding(page, held_edit, 1, "the headless edit")
+    expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
+    held_edit[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
     expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
 
     # Open edit capturing current base, let an intervening edit land, then attempt stale save.
@@ -2045,10 +2051,16 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     show_updates.click()
     expect(root_turn.locator(".turn-body")).to_contain_text("Line 4")
 
-    # 3. Reply (admitted), then react on agent turn, then resolve and reopen.
+    # 3. Reply draws immediately while in flight, then react, resolve, and reopen.
     inbox.get_by_role("textbox", name="Reply to thread").fill("Sounds good, shipping.")
-    with sending(page, "a headless reply"):
-        inbox.get_by_role("button", name="Reply").click()
+    held_reply = []
+    page.route("**/api/event", lambda route: held_reply.append(route))
+    inbox.get_by_role("button", name="Reply").click()
+    holding(page, held_reply, 1, "the headless reply")
+    expect(inbox.locator(".turn")).to_have_count(3)
+    held_reply[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
     expect(inbox.locator(".turn")).to_have_count(3)
 
     react_btn = agent_turn.get_by_role("button", name="React 👍")

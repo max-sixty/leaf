@@ -9,8 +9,9 @@
  * to the thread it was sent from. Inline edit opens a multiline textarea seeded
  * from raw Markdown (`turn.text`), skips unchanged saves, moves focus via
  * `HtmlCommand.focus`, and distinguishes stale-base conflicts from other refusals.
- * `HeldReading` holds incoming updates while the user hovers or focuses inside the
- * thread list or messages so passive edits never shift controls under the pointer. */
+ * `HeldReading` holds a changed reading of the thread list and messages while their
+ * growth would move what the reader sees; each of the user's own gestures and
+ * "Show updates" release it. */
 import { Command, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
@@ -106,6 +107,7 @@ export const StartComposer = Html.component({
             StartComposerMessage.Settled({ outcome, text, edit }),
           ),
         ),
+        ShowHeld.make(),
       );
     },
     Settled: ($, { outcome, text, edit }) => {
@@ -177,6 +179,7 @@ export const ReplyComposer = Html.component({
             ReplyComposerMessage.Settled({ outcome, thread, text, edit }),
           ),
         ),
+        ShowHeld.make(),
       );
     },
     Settled: ($, { outcome, thread, text, edit }) => {
@@ -301,6 +304,7 @@ export const TurnRow = Html.component({
             }),
           ),
         ),
+        ShowHeld.make(),
       );
     },
     EditSettled: ($, { outcome, base, draft }) =>
@@ -588,7 +592,10 @@ export const ThreadInbox = Html.component({
 
 /** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
 const projectThread = (thread) => {
-  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.key;
+  const rootText = thread.root.edited?.pending
+    ? thread.root.text.trim()
+    : thread.root.body.text.trim() || thread.root.text.trim();
+  const title = rootText || thread.key;
   return {
     key: thread.key,
     title,
@@ -597,7 +604,9 @@ const projectThread = (thread) => {
       key: turn.key,
       author: turn.author,
       label: turn.author === "user" ? "You" : (turn.agent ?? "Agent"),
-      text: turn.body.text.trim() || turn.text,
+      text: turn.edited?.pending
+        ? turn.text.trim()
+        : turn.body.text.trim() || turn.text,
       rawText: turn.text ?? turn.body.text,
       edited: Boolean(turn.edited),
       contentVersion: turn.content_version ?? null,

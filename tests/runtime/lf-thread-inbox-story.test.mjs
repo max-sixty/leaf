@@ -52,7 +52,11 @@ test("StartComposer restores draft on refusal unless the user typed since", () =
   runStory(StartComposer, { commentable: true }, (s) => {
     s.send({ _tag: "Typed", text: "First idea" }).expectNone();
     s.send({ _tag: "Submitted" })
-      .expectExact(ThreadAction.make({ action: { kind: "start", text: "First idea" } }))
+      .expectExact(
+        ThreadAction.make({ action: { kind: "start", text: "First idea" } }),
+        ShowHeld.make(),
+      )
+      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "refused")
       .expectExact(ShowHeld.make())
       .resolve(ShowHeld, undefined)
@@ -60,7 +64,11 @@ test("StartComposer restores draft on refusal unless the user typed since", () =
     assert.equal(s.model.draft, "First idea");
 
     s.send({ _tag: "Submitted" })
-      .expectExact(ThreadAction.make({ action: { kind: "start", text: "First idea" } }))
+      .expectExact(
+        ThreadAction.make({ action: { kind: "start", text: "First idea" } }),
+        ShowHeld.make(),
+      )
+      .resolve(ShowHeld, undefined)
       .keepPending(ThreadAction);
     s.send({ _tag: "Typed", text: "Newer idea" })
       .resolve(ThreadAction, "refused")
@@ -78,7 +86,9 @@ test("ReplyComposer keys drafts by thread so a refused reply in A never leaks in
         ThreadAction.make({
           action: { kind: "reply", thread: "t1", text: "Reply for A" },
         }),
+        ShowHeld.make(),
       )
+      .resolve(ShowHeld, undefined)
       .keepPending(ThreadAction);
 
     // Switch to B and type there while A's send is in flight, then refuse A.
@@ -97,7 +107,9 @@ test("ReplyComposer keys drafts by thread so a refused reply in A never leaks in
         ThreadAction.make({
           action: { kind: "reply", thread: "t2", text: "Reply for B" },
         }),
+        ShowHeld.make(),
       )
+      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "admitted")
       .expectExact(ShowHeld.make())
       .resolve(ShowHeld, undefined)
@@ -141,7 +153,9 @@ test("TurnRow seeds raw Markdown, skips unchanged saves, moves focus, and retain
           base: "v1",
         },
       }),
+      ShowHeld.make(),
     )
+      .resolve(ShowHeld, undefined)
       .resolve(ThreadAction, "refused")
       .expectExact(ShowHeld.make())
       .resolve(ShowHeld, undefined)

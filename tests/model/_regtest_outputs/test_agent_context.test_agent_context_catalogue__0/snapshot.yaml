@@ -1,0 +1,524 @@
+# Catalogue of agent-facing context Leaf generates or indexes, with budgets.
+
+budget_summary:
+  typical_delivery_envelope_bytes:
+    comment_single:
+      total_bytes: 3783
+      handling_bytes: 2484
+      threads_bytes: 263
+      events_bytes: 529
+    reply_with_dead_progress_and_summary:
+      total_bytes: 4531
+      handling_bytes: 2603
+      threads_bytes: 842
+      events_bytes: 498
+    action_page_obligation:
+      total_bytes: 2081
+      handling_bytes: 351
+      threads_bytes: 2
+      events_bytes: 1157
+  delivery_clauses_distinct_count: 33
+  delivery_clauses_distinct_total_chars: 11502
+  typical_event_clause_chars:
+    comment_untitled: 2426
+    reply_titled: 2443
+    reaction_on_reply: 3046
+    action_page_obligation: 801
+    action_in_thread: 2494
+    resolve: 476
+    edit_rewrite: 2740
+  delivery_framing_chars:
+    inline_opening: 79
+    pointer_opening_one: 121
+    pointer_opening_many: 122
+    pointer_xml: 76
+    pointer_acknowledgement: 204
+    wait_ack_claude: 377
+    wait_ack_codex: 394
+    wait_ack_bare: 384
+  lifecycle_notices_chars:
+    session_start_compact: 189
+    clerk_found_fixed: 239
+    clerk_found_unfixed_current: 356
+    clerk_found_unfixed_earlier: 381
+    clerk_told_new_thread: 402
+    clerk_told_again_widget: 432
+    clerk_unasked: 279
+    clerk_owed: 273
+    summary_fork_told: 300
+    summary_fork_handed: 170
+    status_reminder_with_line: 194
+    status_reminder_without_line: 183
+    restart_lapsed: 294
+    unloaded_module: 309
+  remedies_chars:
+    attention_opening: 21
+    answer_instruction: 109
+    owed_update: 88
+    stalled_todo: 286
+    unpicked_claude: 96
+    unpicked_codex_listening: 148
+    unpicked_codex_unwatched: 117
+    nothing_listening_codex_listening: 172
+    nothing_listening_codex_unwatched: 171
+    unpicked_antigravity: 108
+    unpicked_embedded: 104
+  wakes_and_nudges_chars:
+    wake_input_with_quote: 127
+    wake_input_bare: 87
+    wake_owed: 109
+    wake_stalled_todo: 94
+    wake_told: 100
+    nudge_claude_input: 99
+    nudge_antigravity_input: 117
+    nudge_antigravity_owed: 74
+    nudge_antigravity_stalled: 92
+  fork_prompts_static_chars:
+    line_fork_idle: 985
+    line_fork_running: 1046
+    summary_fork: 2765
+    clerk_static_without_page_text: 13088
+
+delivery_clauses_index:
+  c01:
+    chars: 603
+    applies_to: [handling.comment, handling.reply]
+    when:
+      - {"required": ["emoji"]}
+    opening: The user's message is an emoji, a reaction to what it is
+  c02:
+    chars: 372
+    applies_to: [handling.comment]
+    when:
+      - {"required": ["viewing"]}
+    opening: The user wrote this with no passage selected, so it has
+  c03:
+    chars: 721
+    applies_to: [handling.comment]
+    when:
+      - {"required": ["drawing"]}
+    opening: The user drew on the page. `drawing.says`, when present,
+  c04:
+    chars: 171
+    applies_to: [handling.comment, handling.reply]
+    when:
+      - {"required": ["text"], "properties": {"text": {"pattern": "\\]\\(/media/"}}}
+    opening: The message links an image in Markdown, as
+  c05:
+    chars: 105
+    applies_to: [handling.comment]
+    when:
+      - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}}}
+    opening: A suggestion proposes exact replacement text. Apply it
+  c06:
+    chars: 678
+    applies_to: [handling.comment]
+    when:
+      - {"required": ["about"], "properties": {"about": {"const": "design"}}}
+    opening: A design comment is about how the page looks or behaves.
+  c07:
+    chars: 91
+    applies_to: [handling.comment, handling.reply]
+    when:
+      - {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
+    opening: The thread has no title yet. Name its subject with
+  c08:
+    chars: 108
+    applies_to: [handling.reply]
+    when: [always]
+    opening: The batch's `threads` holds the thread's context; `leaf
+  c09:
+    chars: 244
+    applies_to: [handling.reply]
+    when:
+      - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
+    opening: This thread's entry in the batch's `threads` has a
+  c10:
+    chars: 730
+    applies_to: [handling.reply]
+    when:
+      - {"required": ["settled"]}
+    opening: The user's message answered your questions in `settled`,
+  c11:
+    chars: 373
+    applies_to: [handling.reply]
+    when:
+      - {"required": ["waiting"]}
+    opening: Your questions in `waiting`, asked with a widget in this
+  c12:
+    chars: 405
+    applies_to: [handling.edit]
+    when:
+      - {"properties": {"text": {"minLength": 1}}}
+    opening: 'The user rewrote their message `message`: `text` is the'
+  c13:
+    chars: 285
+    applies_to: [handling.edit]
+    when:
+      - {"properties": {"text": {"maxLength": 0}}}
+    opening: 'The user deleted their message `message`: `was` is what'
+  c14:
+    chars: 366
+    applies_to: [handling.edit]
+    when:
+      - {"required": ["thread"], "properties": {"thread": {"required": ["summaries"], "properties": {"summaries": {"minItems": 1}}}}}
+    opening: Where a summary in this thread's `summaries` lists
+  c15:
+    chars: 133
+    applies_to: [handling.edit]
+    when:
+      - {"required": ["suggestion"], "properties": {"suggestion": {"const": true}, "text": {"minLength": 1}}}
+    opening: The message is a suggestion, so `text` is now its exact
+  c16:
+    chars: 476
+    applies_to: [handling.resolve]
+    when: [always]
+    opening: The user resolved the thread, which takes it off their
+  c17:
+    chars: 192
+    applies_to: [handling.unresolve]
+    when: [always]
+    opening: The user reopened a closed thread. Reopening needs no
+  c18:
+    chars: 41
+    applies_to: [handling.action]
+    when: [always]
+    opening: The user already sees the action applied.
+  c19:
+    chars: 53
+    applies_to: [handling.action]
+    when:
+      - {"allOf": [{"not": {"required": ["answer"]}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: Every later version keeps the action without an edit.
+  c20:
+    chars: 96
+    applies_to: [handling.action]
+    when:
+      - {"allOf": [{"required": ["action"], "properties": {"action": {"const": "add"}}}, {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}]}
+    opening: Every later version keeps the added option where the
+  c21:
+    chars: 226
+    applies_to: [handling.action]
+    when:
+      - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
+    opening: The user decided a suggestion; `detail.outcome` says
+  c22:
+    chars: 173
+    applies_to: [handling.action]
+    when:
+      - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
+    opening: If you need clarification, ask in a thread on the picked
+  c23:
+    chars: 38
+    applies_to: [handling.action]
+    when:
+      - {"not": {"required": ["answer"]}}
+    opening: This action owes no answer of its own.
+  c24:
+    chars: 366
+    applies_to: [handling.action]
+    when:
+      - {"required": ["waiting"]}
+    opening: Your questions in `waiting`, asked in a thread about
+  c25:
+    chars: 301
+    applies_to: [handling.undo]
+    when: [always]
+    opening: The user took back the gesture `undoes` names. Treat it
+  c26:
+    chars: 272
+    applies_to: [handling.report]
+    when: [always]
+    opening: A worker reported provisional state for a page widget,
+  c27:
+    chars: 131
+    applies_to: [handling.error]
+    when: [always]
+    opening: The page's runtime reported a failure the user saw. Fix
+  c28:
+    chars: 265
+    applies_to: [handling.render]
+    when: [always]
+    opening: Leaf's render check read the version you handed over, as
+  c29:
+    chars: 1744
+    applies_to: [answering.reply]
+    when: [always]
+    opening: If the event asks for work, first post one line in its
+  c30:
+    chars: 591
+    applies_to: [answering.reply]
+    when: [always]
+    opening: Your reply renders as Markdown in a narrow card or
+  c31:
+    chars: 118
+    applies_to: [answering.reply]
+    when:
+      - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
+    opening: 'The widget is in a thread message: continue the work the'
+  c32:
+    chars: 447
+    applies_to: [answering.reply, answering.markup]
+    when:
+      - {"required": ["held"]}
+    opening: Your to-dos in the batch's `held` wait on what each
+  c33:
+    chars: 587
+    applies_to: [answering.markup]
+    when: [always]
+    opening: It answers the page's obligation, which waits on you
+
+delivery_framing:
+  inline_opening: >-
+    Leaf has new input for your turn. Read this complete delivery before answering.
+  pointer_opening_one: >-
+    Leaf has 1 update from the user on <page> for your turn. Read them with `leaf
+    delivery read <delivery>` before answering.
+  pointer_opening_many: >-
+    Leaf has 2 updates from the user on <page> for your turn. Read them with `leaf
+    delivery read <delivery>` before answering.
+  pointer_xml: |-
+    ```xml
+    <leaf-delivery id="1111111122222222" operation="delivery read" />
+    ```
+  pointer_acknowledgement: >-
+    After every part of this delivery is in context, confirm complete receipt with
+    `leaf delivery ack 1111111122222222` before handling its input. If any output
+    is missing, reread that part before confirming.
+  wait_ack_claude: >-
+    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
+    and follow any `next` commands. Then, before any other work, start `leaf delivery
+    ack 1111111122222222 && leaf wait` as the next background task, which confirms
+    this delivery and waits for the next. If you forward the delivery instead of
+    handling it, acknowledge once it arrives where you sent it.
+  wait_ack_codex: >-
+    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
+    and follow any `next` commands. Then, before any other work, run `leaf delivery
+    ack 1111111122222222 && leaf wait` in unified exec and poll it with `write_stdin`,
+    which confirms this delivery and waits for the next. If you forward the delivery
+    instead of handling it, acknowledge once it arrives where you sent it.
+  wait_ack_bare: >-
+    If the output was cut off, reread it with `leaf delivery read 1111111122222222`
+    and follow any `next` commands. Then, before any other work, start `leaf delivery
+    ack 1111111122222222 && leaf wait <page>` as the next background task, which
+    confirms this delivery and waits for the next. If you forward the delivery instead
+    of handling it, acknowledge once it arrives where you sent it.
+
+lifecycle_notices:
+  session_start_compact: >-
+    This session holds the Leaf page <page>. Before your next `leaf` command, reread
+    <skill> and any references or `leaf page instructions` your work needs (compaction
+    dropped their full text).
+  clerk_found_fixed: >-
+    Leaf changed "dark." to "behind a flag." in <page>/index.html and published
+    it (The page says the rollout ships dark, but your turn shipped it behind a
+    flag). Revert or edit it if wrong, and carry it into any file you build this
+    page from.
+  clerk_found_unfixed_current: |-
+    Leaf's turn-end check read your last turn and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
+    It rests on these words in this session's transcript (session s1):
+    > Shipped the rollout behind the new flag.
+    Leaf changed nothing for this; act on it if it still holds.
+  clerk_found_unfixed_earlier: |-
+    Leaf's turn-end check read a turn before the user's latest message and found the page holding what no longer fits the work on <page>: The page says the rollout ships dark, but your turn shipped it behind a flag.
+    It rests on these words in this session's transcript (session s1):
+    > Shipped the rollout behind the new flag.
+    Leaf changed nothing for this; act on it if it still holds.
+  clerk_told_new_thread: |-
+    From your last reply, Leaf asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    > Should we roll out Tuesday or Wednesday?
+    It is yours like any message you write: the user's reply reaches you as any reply does, and if it isn't theirs to decide, resolve its thread with `leaf thread resolve <page> m1`, and ask it another way if you'd rather.
+  clerk_told_again_widget: |-
+    From your last reply, Leaf asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    > Pick a window below.
+    It is yours like any message you write: the user's answer in its widget reaches you as any answer does, and if it isn't theirs to decide, resolve its thread with `leaf thread resolve <page> m2`, and ask it another way if you'd rather.
+  clerk_unasked: |-
+    From your last reply, Leaf would have asked the user "Rollout window" On Me in <page> with this message:
+    > <script>bad()</script>
+    It refused the message, so nothing was asked: script tags are not allowed
+    If it is still theirs to decide, ask it yourself (`references/threads.md`).
+  clerk_owed: >-
+    From your last reply, Leaf would have asked the user "Rollout window" On Me
+    again, in the thread of message:m1 on <page>, but that thread waits on your
+    reply: thread t1 has an unanswered user message. The question is On Me again
+    once you reply there, so Leaf asked nothing.
+  summary_fork_told: |-
+    Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
+    > Agreed to ship behind a flag and defer the schema cleanup.
+    It is yours like any summary you write: to change it, summarize that range again with `leaf thread summarize`, which replaces it.
+  summary_fork_handed: >-
+    Leaf's fork couldn't summarize the earlier discussion in thread t1 on <page>
+    (fork timed out). Summarize it as you would for a delivery's `summary_hint`
+    of m1 through m4.
+  status_reminder_with_line: >-
+    Leaf: your status on <page> has read "Running integration tests" for 4 min.
+    Restate it with `leaf task start <page> u1 --text "<what you are doing now>"`,
+    in new words if your work has moved on.
+  status_reminder_without_line: >-
+    Leaf: <page> has shown no status line from you for 4 min while you work on its
+    updates. Say what you are doing with `leaf task start <page> <update id> --text
+    "<what you are doing>"`.
+  restart_lapsed: >-
+    ; your start on u1, u2 lapsed: no agent of yours carried it into this turn from
+    the one that wrote it, or it predates the pickup of a newer update in its thread.
+    Answer once that work is done, or, while it runs, start it again with `leaf
+    task start <page> <id> --text "<what is still running>"`
+  unloaded_module: >-
+    Leaf: Claude Code didn't load Leaf's hooks module in this session, so Leaf's
+    line above the prompt is gone, and so is the work Leaf does from this conversation,
+    such as the working line on thread messages. `claude plugin validate <plugin-root>`
+    says why; once a Leaf update fixes it, /reload-plugins loads it.
+
+remedies:
+  attention_opening: >-
+    Leaf needs attention:
+  answer_instruction: >-
+    `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>`
+    reads a thread's history.
+  owed_update: >-
+    <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:c1`).
+  stalled_todo: >-
+    <page>: 1 stalled to-do (t1 (Rebuild the banner)) whose work stopped without
+    finishing. Resume with `leaf task start <page> <id> --text "<what you are doing>"`,
+    park with `leaf task wait <page> <id> --on "<what>"`, or end with `leaf task
+    end <page> <id> done|dropped --text "<detail>"`.
+  unpicked_claude: >-
+    <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
+    at your next turn.
+  unpicked_codex_listening: >-
+    <page>: 1 update you haven't picked up. Poll the existing shell session running
+    `leaf wait`, alone or after `leaf delivery ack`, with `write_stdin`.
+  unpicked_codex_unwatched: >-
+    <page>: 1 update you haven't picked up. Start `leaf page claim <page>` so later
+    updates reach this task in new turns.
+  nothing_listening_codex_listening: >-
+    <page>: the Codex page is still live. Keep this turn active and poll the existing
+    shell session running `leaf wait`, alone or after `leaf delivery ack`, with
+    `write_stdin`.
+  nothing_listening_codex_unwatched: >-
+    <page>: no delivery adapter. Start `leaf page claim <page>` so this turn can
+    finish and later updates start new turns; or run `leaf page close <page>` if
+    the page is done.
+  unpicked_antigravity: >-
+    <page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in
+    your context at your next turn.
+  unpicked_embedded: >-
+    <page>: 1 update you haven't picked up. The harness holding this page starts
+    its own turn for new input.
+
+wakes_and_nudges:
+  wake_input_with_quote: >-
+    <page> has new input; Leaf's prompt hook puts it in your context with this notification.
+    The user wrote “Add the camera first.”
+  wake_input_bare: >-
+    <page> has new input; Leaf's prompt hook puts it in your context with this notification
+  wake_owed: >-
+    <page> has an update still owed an answer; Leaf's prompt hook names it in your
+    context with this notification
+  wake_stalled_todo: >-
+    <page> has a stalled to-do; Leaf's prompt hook names it in your context with
+    this notification
+  wake_told: >-
+    Leaf has word of work you now owe; Leaf's prompt hook puts it in your context
+    with this notification
+  nudge_claude_input: >-
+    leaf: <page> has new input, which arrives with this message. The user wrote
+    “Add the camera first.”
+  nudge_antigravity_input: >-
+    [Leaf: new input] leaf: <page> has new input, which arrives with this message.
+    The user wrote “Add the camera first.”
+  nudge_antigravity_owed: >-
+    [Leaf: unanswered update] leaf: <page> has an update still owed an answer.
+  nudge_antigravity_stalled: >-
+    [Leaf: stalled to-do] leaf: <page> has a stalled to-do whose work stopped without
+    finishing.
+
+fork_prompts:
+  line_fork_idle: |-
+    <leaf-line-fork>
+    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the working line it posts in the thread at once, saying what the agent will do about the message.
+
+    Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+
+    The conversation above ends where the session last sent it to the model. The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+
+    <thread-json>
+
+    The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+
+    Reply with this JSON alone: {"line": "<the line>"}
+    </leaf-line-fork>
+  line_fork_running: |-
+    <leaf-line-fork>
+    This message comes from Leaf, not the user. The user just wrote in a thread on a Leaf page this session holds. You are a fork of the session, and Leaf asks you for the working line it posts in the thread at once, saying what the agent will do about the message.
+
+    Every tool call is denied here, so don't call tools, and reply straight away without thinking it over.
+
+    The session is running a tool now, which the conversation above doesn't show, and whose result you can't see: Bash command: "pytest". The whole thread, as Leaf delivers it; "events" are the user's messages, oldest first:
+
+    <thread-json>
+
+    The line stands in the thread as the agent's until the agent's answer replaces it. Write what the agent will do about the message, in a few of the user's words, as the agent would before starting ("reading the reconnect traces"; "recording your choice and making that change"). Leave the answer out of the line, even where the conversation above holds it.
+
+    Reply with this JSON alone: {"line": "<the line>"}
+    </leaf-line-fork>
+  summary_fork: |-
+    <leaf-summary-fork>
+    This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to fold the thread's earlier discussion into one summary, as the session would, so the user reads one account of it above the current exchange. Every tool call is denied here, so don't call tools.
+
+    The whole thread, as Leaf delivers it but with every message; "events" are the user's newest messages, which the main session answers:
+
+    <thread-json>
+
+    Leaf suggests folding the messages from m1 through m4, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
+    > Fold what compresses most: settled detail and finished exchanges, whose outcome a
+    > few sentences carry. Keep in full the messages whose wording still matters
+    > to the current exchange, such as the question a kept answer replies to, or an opening
+    > message whose words still frame the thread. A folded message that still asks
+    > something of the user stays on their On Me list, and going to it there opens the
+    > fold; where they need its words or its widget to answer, keep it in full or say in
+    > the summary what it asks. A range may take in summaries already in the thread, and
+    > the new summary replaces every one it overlaps, whole. Take them in, as the hint does, so the user reads one
+    > account of the earlier discussion rather than a row of summaries.
+
+    The range runs forward from one spoken message of the thread through another and ends before the user's newest messages in "events"; Leaf takes no other. Leaf posts your summary as the session's own: the thread shows it in place of the range, and the originals stay available to unfold. It answers nothing; the main session answers the newest messages. Write it as the session's guidance has it:
+    > A summary is what the user reads in place of the messages it folds, and they open
+    > those only for detail, so a summary helps only when it is much shorter than they are:
+    > a few sentences, usually under sixty words, saying where the range landed. Give each
+    > decision with its reason in a clause, the answer that now stands where a later
+    > message corrected an earlier one, and what is still open. Write it from the original
+    > messages rather than only from the summaries it replaces, and leave the steps that led
+    > there, and the detail, to the originals.
+
+    Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
+    </leaf-summary-fork>
+  clerk_static_overhead_chars:
+    turn_end_check_md: 5609
+    guidance_paragraphs:
+      'conversation-loop.md: The user''s **On Me** list holds': 628
+      'conversation-loop.md: For an action you take once the user agrees': 857
+      'authoring-on-me.md: Make each question self-contained': 639
+      'threads.md: A message is Markdown, and HTML in it draws': 1384
+      'threads.md: When a message asks the user to choose among answers': 1630
+      'threads.md: A thread shows in a narrow card': 1283
+      'page-authoring.md: Link each pull request': 480
+    answer_form: 578
+    total_static_chars: 13088
+  clerk_found_kinds:
+    stale: the page holding what no longer fits the work
+    settled: an On Me item already settled
+    unshown: work no page shows
+    overtaken: a thread of yours the user would misread (threads.md, "Keeping a
+      thread current")
+  clerk_answer_form: |-
+    Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
+    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<message>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
+  clerk_page_block_sample: |-
+    Page "Rollout plan" (<page>)
+    On Me, what the page lists as waiting on the user:
+    - decision: Ship Tuesday or Wednesday?
+    Started items, which the page shows as under way, each with its line:
+    - u1, the user's message in thread "Rollout": "checking the tests"
+    What the page says now, as the user reads it, one block per line:
+    Rollout plan
+    The backfill moves to Tuesdays.

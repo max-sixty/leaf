@@ -255,6 +255,11 @@ export function tellDraft(
       }
 }
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
+/** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
+ *  as the store would hold them: another tab's write arrives as new objects alike in
+ *  content, their members in the order the same code gave them, which JSON keeps. */
+export const alike = (a: unknown, b: unknown) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
   left === right ||
   (left !== null &&
@@ -263,7 +268,7 @@ const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
     left.settled === right.settled &&
     left.text === right.text &&
     left.held === right.held &&
-    JSON.stringify(left.payload) === JSON.stringify(right.payload));
+    alike(left.payload, right.payload));
 // Tell a draft's views the draft as its boxes read it (`loadDraft`). Hearing the
 // server tells the views of each draft it changes once it has written them all, so a
 // view that reads another draft as it hears its own finds the change whole, and a
@@ -853,7 +858,7 @@ const listing = new Map<string, ListedDraft>();
 const listed = signal(Object.freeze([]) as readonly ListedDraft[]);
 export const draftsReading = () => listed.value;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
-// is about and its drawing. Another tab's write arrives as new objects alike in content.
+// is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload: DraftPayload | undefined, key: string) =>
   (payload as Record<string, unknown> | undefined)?.[key];
@@ -863,10 +868,7 @@ export const field = (payload: DraftPayload | undefined, key: string) =>
 const holdsWork = (record: ActiveDraft | null) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
 const listsAlike = (was: DraftPayload | undefined, now: DraftPayload | undefined) =>
-  LISTED.every((key) => {
-    const [a, b] = [field(was, key), field(now, key)];
-    return a === b || JSON.stringify(a) === JSON.stringify(b);
-  });
+  LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx: string) {
   const subject = draftSubject(ctx);
   if (!subject || subject.part === "page") return;

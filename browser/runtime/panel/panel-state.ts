@@ -11,11 +11,12 @@
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
      seating), preserving the empty `trail` reference on no-op closes, allocating a new
      `unfolded` Set on change, and advancing `openingId` iff the top route key changes.
-   - `createPanelStore(doc)` stores `PanelUiState` in one `Atom.keepAlive` Atom inside
-     `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it cleanly),
-     exposing `atom`, `trailAtom`, `read()`, and `dispatch()`. */
+   - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
+     inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
+     cleanly), exposing `atom`, `trailAtom`, `read()`, `follow()` and `dispatch()`. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -231,32 +232,31 @@ export interface PanelDispatchResult {
 export interface PanelStore {
   readonly atom: Atom.Atom<PanelUiState>;
   readonly trailAtom: Atom.Atom<readonly PanelRoute[]>;
+  /** The state, which no reader that follows what it reads follows. */
   read(): PanelUiState;
+  /** The state, followed by the reader that reads it, the panel's paint alone, so a
+   *  change such as a keystroke in a search repaints the panel and nothing else that
+   *  reads the panel's route, such as the threads. */
+  follow(): PanelUiState;
   dispatch(action: PanelAction): PanelDispatchResult;
 }
 
 /** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
  *  `AtomRegistry`. */
 export function createPanelStore(doc: Document): PanelStore {
-  const { registry } = documentRuntimeFor(doc);
-  const stateAtom = Atom.make<PanelUiState>(INITIAL_PANEL_STATE).pipe(Atom.keepAlive);
-  const trailAtom = Atom.make((get) => get(stateAtom).trail);
-
-  const read = () => registry.get(stateAtom);
+  const state = createStateAtom(INITIAL_PANEL_STATE, {
+    registry: documentRuntimeFor(doc).registry,
+  });
   const dispatch = (action: PanelAction): PanelDispatchResult => {
-    const prev = read();
+    const prev = state.peek();
     const next = reducePanel(prev, action);
-    if (next === prev) {
-      return { prev, next, changed: false };
-    }
-    registry.set(stateAtom, next);
-    return { prev, next, changed: true };
+    return { prev, next, changed: state.set(next) };
   };
-
   return {
-    atom: stateAtom,
-    trailAtom,
-    read,
+    atom: state.atom,
+    trailAtom: Atom.make((get) => get(state.atom).trail),
+    read: state.peek,
+    follow: state.read,
     dispatch,
   };
 }

@@ -674,7 +674,7 @@ export function createReactionController({
       // complete. Capture it now so the command cannot advertise reaction digits while
       // opening no corresponding choices.
       if (pageSelection() && !fabAnchorAt()) updateFab();
-      if (composerOpen && fabAnchorAt()) showFabOptions({ reaction: true });
+      if (composerOpen() && fabAnchorAt()) showFabOptions({ reaction: true });
       else setReact(true);
     },
   });

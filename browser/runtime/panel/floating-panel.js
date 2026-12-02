@@ -275,7 +275,6 @@ import { onUserCount, readQueues } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
-import { UPGRADE } from "../readings/presentation.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
@@ -450,7 +449,6 @@ export function createFloatingPanel({
       case "ToggledExpand": {
         store.dispatch({ _tag: "ToggleExpand" });
         opening.room = null;
-        paint();
         return;
       }
       case "UpdatedQuery":
@@ -460,7 +458,6 @@ export function createFloatingPanel({
         }
         store.dispatch({ _tag: "SetQuery", query: event.value });
         refit({ instant: true });
-        paint();
         return;
       case "PressedExit":
         fieldExit(activeSearch(), getTrail().at(-1) ?? null)?.press();
@@ -1514,14 +1511,13 @@ export function createFloatingPanel({
     getTop: () => getTrail().at(-1),
     paint,
     replaceErrorsRoute: (id) => {
-      if (store.dispatch({ _tag: "ReplaceErrors", id }).changed) schedulePaint();
+      store.dispatch({ _tag: "ReplaceErrors", id });
     },
   });
 
   function toggleFoldGroup(key        ) {
     store.dispatch({ _tag: "ToggleFoldGroup", key });
     refit();
-    paint();
   }
   const {
     clearDrawn,
@@ -1652,10 +1648,7 @@ export function createFloatingPanel({
   // Threads' own search, which its search button and `/` in Threads open: a fresh
   // search the first time, and the one standing, words kept, after that.
   function findThreads() {
-    if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) {
-      refit();
-      paint();
-    }
+    if (store.dispatch({ _tag: "OpenThreadsSearch" }).changed) refit();
     focusSearch();
   }
   // The view's head line, in two parts. First its name: the way back to the list it
@@ -1727,10 +1720,9 @@ export function createFloatingPanel({
       open({ view: tab }, { replace: true, focus: false });
       return;
     }
-    const turned = chooseQueueTab(tab);
+    chooseQueueTab(tab);
     if (!showing({ view: "queue" }))
       open({ view: "queue" }, { replace: true, focus: false });
-    else if (turned) paint();
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside ON_VIEW has no foot.
@@ -1768,9 +1760,9 @@ export function createFloatingPanel({
 
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
   // once this has finished rather than inside it. Every live paint runs synchronously
-  // inside one Preact signal effect so the legacy signal readings it draws repaint on
-  // the next microtask when any signal moves, while `committed` chains post-commit
-  // sequencing onto `panelView.committed()`.
+  // inside one Preact signal effect, so a change to what it read, the panel's state
+  // (`store`) or another state atom or signal, repaints on the next microtask, while
+  // `committed` chains post-commit sequencing onto `panelView.committed()`.
   let mounted = false;
   let scheduled                       = null;
   let committed                = Promise.resolve();
@@ -1837,6 +1829,7 @@ export function createFloatingPanel({
           return;
         }
         first = false;
+        store.follow();
         paintPanel();
       });
     } catch (error) {
@@ -2121,7 +2114,6 @@ export function createFloatingPanel({
     leafOpensNow: () =>
       leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())),
     refit,
-    paint,
   });
 
   function mount(parent         ) {
@@ -2131,8 +2123,6 @@ export function createFloatingPanel({
     });
     mountBoxMotion(parent);
     mountThreadPresentation();
-    // Upgrade turns the status to its loading words without a publication.
-    document.addEventListener(UPGRADE, () => paint(), { once: true });
     registry.subscribe(gestureAtom, (next) => {
       if (next.beat !== answered) schedulePaint();
     });
@@ -2195,13 +2185,12 @@ export function createFloatingPanel({
     ) => {
       const top = getTrail().at(-1);
       const route = list && ({ view: list.view }              );
-      const turned = list?.tab ? chooseQueueTab(list.tab) : false;
+      if (list?.tab) chooseQueueTab(list.tab);
       if (threadOf(top) && route && getTrail().at(-2)?.view === route.view)
         return backTo(list, intent);
       if (threadOf(top)) close();
       if (route && !showing(route)) open(route, { focus: false });
       if (!list) return whenCommitted();
-      if (turned) paint();
       const drawn = present().then(
         () => new Promise((settled) => afterSettling(() => settled(undefined))),
       );

@@ -15,7 +15,6 @@
    that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted, type MountedApplication } from "./mounted.js";
-import { tabStore, widgetKey } from "../state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -40,16 +39,7 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
     detail: Schema.Record(Schema.String, Schema.Unknown),
     says: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
-  },
-  success: Delivery,
-}) {}
-
-export class SendDraft extends Command.Service<SendDraft>()("leaf/SendDraft", {
-  args: {
-    draft: Schema.String,
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
+    draft: Schema.optional(Schema.String),
   },
   success: Delivery,
 }) {}
@@ -78,10 +68,6 @@ export class Navigate extends Command.Service<Navigate>()("leaf/Navigate", {
 
 export class Announce extends Command.Service<Announce>()("leaf/Announce", {
   args: { words: Schema.String },
-}) {}
-
-export class KeepInTab extends Command.Service<KeepInTab>()("leaf/KeepInTab", {
-  args: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 }) {}
 
 export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread", {
@@ -188,11 +174,9 @@ export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
 /** Every service a widget may ask of Leaf. */
 export type LeafServices =
   | RecordAction
-  | SendDraft
   | TakeBack
   | Navigate
   | Announce
-  | KeepInTab
   | OpenThread
   | ComposeThread
   | ThreadAction
@@ -331,11 +315,16 @@ export const leafServices =
           }
         }),
       ),
-      Effect.provideService(RecordAction, (args) =>
-        delivered(() => sendGesture(element, "lf-action", stripUndefined(args))),
-      ),
-      Effect.provideService(SendDraft, ({ draft, ...action }) =>
-        Effect.promise(async () => {
+      Effect.provideService(RecordAction, ({ draft, ...action }) => {
+        if (draft !== undefined && action.attempt !== undefined)
+          return Effect.die(
+            new TypeError("RecordAction: pass either draft or attempt, not both"),
+          );
+        if (draft === undefined)
+          return delivered(() =>
+            sendGesture(element, "lf-action", stripUndefined(action)),
+          );
+        return Effect.promise(async () => {
           const words = mounted()?.draft(draft);
           if (!words) return "unrecorded" as const;
           const sent = await words.send(
@@ -345,8 +334,8 @@ export const leafServices =
           );
           if (sent) return "admitted" as const;
           return words.read() ? ("refused" as const) : ("unrecorded" as const);
-        }),
-      ),
+        });
+      }),
       Effect.provideService(TakeBack, (args) =>
         delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
       ),
@@ -363,12 +352,6 @@ export const leafServices =
               success: to.success,
               missing: to.missing,
             });
-        }),
-      ),
-      Effect.provideService(KeepInTab, ({ name, value }) =>
-        Effect.sync(() => {
-          const key = widgetKey(element, name);
-          if (key !== null) tabStore.set(key, value);
         }),
       ),
       Effect.provideService(ShowHeld, () =>

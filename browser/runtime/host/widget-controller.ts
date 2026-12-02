@@ -20,7 +20,7 @@
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
-import { untracked } from "/vendor/signals-core.js";
+import { untrackedRead, type AtomRead } from "../base/state-atom.js";
 import {
   applicationState,
   attachApplicationPresentation,
@@ -84,10 +84,12 @@ function createWidgetController(owner: Element) {
     completion?: Promise<unknown[]>;
   } | null = null;
 
-  const read = () =>
-    descriptorStillMatches(owner, descriptor)
-      ? selected.read()
-      : unavailable(selected.read());
+  // The check reads the DOM, which no atom follows, so a reading read through `get`
+  // learns of an id change only when it is read again.
+  const standing = (reading: WidgetReading) =>
+    descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
+  const readWith = (get: AtomRead) => standing(get(selected.atom));
+  const read = () => standing(selected.read());
 
   const prepared = () =>
     (preparationHandle ??= attachWidgetPresentation(descriptor.id, "preparation"));
@@ -117,7 +119,7 @@ function createWidgetController(owner: Element) {
   // The controller is an owner of its own: a paint that mounts its widget connects it,
   // and what it reads to connect is its own, never that paint's.
   const connect = () =>
-    untracked(() => {
+    untrackedRead(() => {
       if (!owner.isConnected) return;
       for (const promise of pendingPreparations.keys()) holdPreparation(promise);
       if (preparation && !preparationHandle)
@@ -137,6 +139,7 @@ function createWidgetController(owner: Element) {
 
   return Object.freeze({
     read,
+    readWith,
     dispatch(command: WidgetCommand) {
       if (!descriptorStillMatches(owner, descriptor)) return null;
       const delivery = requireMounted().dispatchWidget(descriptor, command);

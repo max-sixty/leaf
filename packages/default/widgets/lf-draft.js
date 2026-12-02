@@ -74,8 +74,9 @@
  * contract), named as the Markdown file it reads as, `<id>.md`, so a reading bound to
  * it, such as a diff against an earlier text, shows it as it would a file's: the saved
  * text, the words a save sends while it travels, or the open editor's unsent words once
- * typing in them rests. The component states it with `Outputs`, from the Model and Leaf's
- * reading, so the Model holds the editor's words as of its opening and of each rest.
+ * typing in them rests. It is a member of the draft's element (`members`), read from the
+ * Model and Leaf's reading, so the Model holds the editor's words as of its opening and of
+ * each rest.
  *
  * The shared draft store holds an open editor's words, so they survive a reload, a live
  * revision that replaces this element, the element leaving the page and coming back,
@@ -102,8 +103,8 @@
  * - The Model is what the toolbar and the `text` output draw: whether the editor
  *   stands, its words as of their last rest, the words of a save in flight, whether
  *   one was refused, and the typing rest above.
- * - A save is `StartedSave`, whose update records the edit with `SendDraft`
- *   (effect-widget.js) under the draft's attempt. A refusal gives the words back to
+ * - A save is `StartedSave`, whose update records the edit with `RecordAction`
+ *   (effect-widget.js) under the draft's attempt (`draft`). A refusal gives the words back to
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
  *   the update shows Retry.
  *
@@ -139,12 +140,11 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import {
-  Outputs,
+  RecordAction,
   declare,
   defineWidget,
   widgetProps,
 
-  SendDraft,
 } from "/runtime/effect-widget.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { isHTML } from "/runtime/lib/shadow-tree.js";
@@ -739,7 +739,7 @@ export const Draft = Html.component({
     // has nothing to retry.
     StartedSave: ($, { text }) =>
       $.evolve({ submitted: text, failed: false }).run(
-        SendDraft.make({
+        RecordAction.make({
           draft: $.props.draft,
           verb: "edit",
           detail: { value: text },
@@ -755,15 +755,6 @@ export const Draft = Html.component({
     CompletedSave: ($) => $.evolve({ submitted: null }),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
-  subscriptions: ({ props, model }) => [
-    !props.exhibit &&
-      Outputs({
-        text: {
-          name: `${props.host.id}.md`,
-          text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-        },
-      }),
-  ],
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
     const face = h.div.class("lf-draft-face").onMount(PaintBody({ text: saved }));
@@ -834,6 +825,18 @@ export const Draft = Html.component({
 });
 
 defineWidget("lf-draft", Draft, {
+  members: {
+    // The draft's source as a Markdown file, which a quoted draft doesn't give.
+    text: {
+      get: (model, props) =>
+        props.exhibit
+          ? undefined
+          : {
+              name: `${props.host.id}.md`,
+              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+            },
+    },
+  },
   // The draft as the rest of the chrome names it, never by its id.
   inputs: (element) => {
     const label = nameOf(element);

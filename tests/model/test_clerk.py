@@ -952,6 +952,21 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     )
 
 
+def test_the_fork_reads_a_long_page_up_to_the_cap(claimed, capsys, monkeypatch):
+    """A page's text past `PAGE_TEXT_CHARS` is cut at a line, and the fork is told how
+    much it doesn't see, so it reports no work as unshown that the rest could show."""
+    monkeypatch.setattr(clerk_model, "PAGE_TEXT_CHARS", 10)
+    activate_source(claimed)
+    hook(capsys, "UserPromptSubmit")
+    prompt = asked()["prompt"]
+    rest = len(_reads(claimed)) - len("Plan\n")
+    assert (
+        "one block per line:\nPlan\n[Leaf cut the page's text here, leaving out its "
+        f"last {rest} characters. Report no work as unshown that they could show.]\n"
+    ) in prompt
+    assert "The cutoff lives" not in prompt
+
+
 @pytest.mark.parametrize(
     ("head", "body", "words", "replacement", "after"),
     [

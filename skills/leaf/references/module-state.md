@@ -11,7 +11,7 @@ Leaf manages every kind of persistent or shared widget state—never build custo
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- |
 | User choices, moves, edits, pre-submit playground settings    | `verbs` ([package-data.md, "User state"](package-data.md#user-state)), recorded via `RecordAction` | All tabs/devices and agent (`attention`/`unsent` controls notification) | Leaf updates `state` (local, remote, Undo, or revision) |
 | Unsent composed text                                          | Draft ([module-input.md, "Text entry and drafts"](module-input.md#text-entry-and-drafts))          | All tabs/devices until sent                                             | Draft `watch`                                           |
-| Tab-local UI state (open panel, active step, collapsed group) | `KeepInTab` ("State only this tab keeps")                                                          | This tab only                                                           | Model (or native `<details>` `toggle`)                  |
+| Tab-local UI state (open panel, active step, collapsed group) | A `kept` member ("State only this tab keeps")                                                      | This tab only                                                           | Model (or native `<details>` `toggle`)                  |
 | External or derived data from agent/source                    | Bound property ("Bound data and projections")                                                      | Everyone                                                                | Leaf sets the property                                  |
 | Derived state for sibling widgets (selection, active step)    | Output ([package-data.md, "Widget outputs"](package-data.md#widget-outputs))                       | Bound widgets on this page in this tab                                  | Producer emits `change`; Leaf sets consumer property    |
 | Bound file on disk                                            | `SaveFile` ("Editing a bound file")                                                                | Readers of the file                                                     | `boundFile(binding).watch(callback)`                    |
@@ -42,10 +42,17 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
 
 ### State only this tab keeps
 
-- **Keyed strings (`KeepInTab` / `keptInTab`)**: issue `KeepInTab` with `{name, value}`
-  (`null` deletes) to persist a string per widget `id` in this tab, and read it once in
-  `options.inputs` via `keptInTab(element, name)` to seed `init` (`module-authoring.md`,
-  "First paint"). Keep live updates in Model; id-less elements store nothing.
+- **Kept members (`kept: true`)**: mark a member in `options.members` `kept`
+  (`module-widgets.md`, "Members") and Leaf keeps the JSON value its `get` gives, per
+  widget `id` in this tab, whenever it gives another value. A `get` that gives
+  `undefined` keeps what the tab holds, for a value saved only in some states, such as a
+  clock kept as it comes to rest. A record is kept an entry to a key, so a change to
+  one entry, such as one file's draft, writes that entry alone. The next root reads what
+  the tab held as its `kept` prop, by member name, to seed `init` (`module-authoring.md`,
+  "First paint"); each value arrives as `unknown`, so check it before use. What a root
+  starts with is never written, and id-less elements store nothing. A kept value that
+  reads a prop is kept when the prop moves it, so for a choice only the user makes,
+  read the Model alone and give `undefined` until they choose.
 - **Native disclosures (`data-lf-open-key`)**: put a stable non-empty `data-lf-open-key` on
   a widget-drawn `<details>` (refused in page markup; unnamed only—not in a `name` group)
   so Leaf persists its fold per widget `id` in light or shadow DOM (for disclosures drawn
@@ -214,7 +221,9 @@ stale success data would mislead. Use a Command instead for user-initiated opera
 `ReadFile`).
 
 Hold page presentation while a query loads by returning `HoldPresentation()` (pass a key
-for multiple concurrent holds) in `subscriptions`:
+for multiple concurrent holds, or `HoldPresentation(undefined, {until: "arrived"})` — or
+`HoldPresentation(key, {until: "arrived"})` — to hold deferred page arrival without
+blocking presentation) in `subscriptions`:
 
 ```js
 import {

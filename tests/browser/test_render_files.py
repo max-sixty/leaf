@@ -834,15 +834,10 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     page.keyboard.press("ControlOrMeta+End")
     page.keyboard.insert_text("Draft.")
     expect(retry).to_be_visible()
-    # What the editor keeps of the file's unsettled work in this tab.
-    page.evaluate(
-        """async () => {
-          const { keptInTab } = await window.__lfWidgetApi();
-          const editor = document.querySelector('lf-file-editor');
-          window.__keptDraft = () => keptInTab(editor, 'notes');
-        }"""
-    )
-    assert page.evaluate("window.__keptDraft()") is not None
+    # What the editor keeps of the file's unsettled work in this tab: its `drafts`
+    # member, which Leaf keeps as it changes.
+    kept = "document.querySelector('lf-file-editor').drafts.notes ?? null"
+    assert page.evaluate(kept) is not None
     for _ in "Draft.":
         page.keyboard.press("Backspace")
     last = "Notes.\n\nEnd.\n"
@@ -876,7 +871,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     # The answer reaches the driver before the editor takes it, and until then the
     # save is still in flight, which leaving rightly asks about. The editor clears its
     # record of the file's unsettled work in this tab once it has taken the answer.
-    page.wait_for_function("() => window.__keptDraft() === null")
+    page.wait_for_function(f"() => ({kept}) === null")
     left = []
     page.on("dialog", lambda dialog: (left.append(dialog.type), dialog.accept()))
     page.reload()

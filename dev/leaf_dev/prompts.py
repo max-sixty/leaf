@@ -205,6 +205,36 @@ def turn_end() -> str:
     )
 
 
+# An ask the turn-end fork gives on the same page, from which the writer writes its
+# thread: the agent proposed a sentence for the page in chat and left the choice to
+# the user there.
+ASK = {
+    "title": "Say what happens to a late renewal",
+    "passage": "The importer polls every 2 s, matching the lease's renewal.",
+    "text": "Question: should the page say what happens to a worker that renews its "
+    "lease late?\nAnswers: add the agent's sentence after the poll line, which tells "
+    "readers why a 5 s poll is safe; or leave the page as it is.\nAdvice: the agent "
+    "said \"I'd add it, since it's the reason a 5 s poll is safe.\"\nMaterial: the "
+    "page's line \"The importer polls every 2 s, matching the lease's renewal.\" The "
+    'sentence the agent proposed, drafted: "A worker that renews late loses its '
+    "lease: another worker takes its batch, and the late worker's writes are "
+    'refused."',
+}
+
+
+def turn_end_writer() -> dict:
+    """The completion that writes `ASK`'s thread (`clerk.writer`)."""
+    return clerk.writer({"asks": [ASK], "findings": []}, None, {})["request"]
+
+
+def turn_end_writer_system() -> str:
+    return turn_end_writer()["system"]
+
+
+def turn_end_writer_request() -> str:
+    return turn_end_writer()["prompt"]
+
+
 def title_system() -> str:
     return answering(thread_titles.INSTRUCTIONS, thread_titles.OUTPUT_SCHEMA)
 
@@ -217,7 +247,12 @@ def title_request() -> str:
 
 def references() -> list[Path]:
     """The shipped references the prompts quote, which a preview follows."""
-    quoted = (*clerk.GUIDANCE, summary_fork.RANGE, summary_fork.GUIDANCE)
+    quoted = (
+        *clerk.GUIDANCE,
+        *clerk.WRITING,
+        summary_fork.RANGE,
+        summary_fork.GUIDANCE,
+    )
     names = sorted({name for name, _ in quoted})
     return [clerk.REFERENCE, *(clerk.REFERENCES / name for name in names)]
 
@@ -228,6 +263,8 @@ PROMPTS = {
     "delivery": delivery_context,
     "summary": summary,
     "turn-end": turn_end,
+    "turn-end-writer-system": turn_end_writer_system,
+    "turn-end-writer-request": turn_end_writer_request,
     "title-system": title_system,
     "title-request": title_request,
 }

@@ -81,11 +81,6 @@ const cancelled = (error         ) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
-function dispose(child       ) {
-  void child.ready.catch(() => {});
-  void child.destroy().catch(() => {});
-}
-
 const LivePage = Mount.makeStream(
   "MountSamplePage",
   {
@@ -181,8 +176,8 @@ const LivePage = Mount.makeStream(
           void mountSample(frame, {
             template: initial.template,
             window: args.asWindow,
+            signal,
           }).then((mounted) => {
-            if (signal.aborted) return dispose(mounted);
             child = mounted;
             for (const stop of [
               child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
@@ -201,7 +196,6 @@ const LivePage = Mount.makeStream(
             lifetime.abort();
             selection?.abort();
             stopNear?.();
-            if (child) dispose(child);
           }),
         );
         yield* Stream.runForEach(changes, (next) =>
@@ -391,9 +385,6 @@ export const SampleComponent = Html.component({
   },
 });
 
-const readOnly = () => {
-  throw new TypeError("Sample readings are read-only");
-};
 defineWidget("lf-sample", SampleComponent, {
   properties: ["threadTarget", "restoreLocation"],
   inputs: (host) => ({
@@ -405,7 +396,7 @@ defineWidget("lf-sample", SampleComponent, {
     restoreLocation: null,
   }),
   members: {
-    loadState: { get: ({ loadState }) => loadState, set: readOnly },
-    focusedContent: { get: ({ focusedContent }) => focusedContent, set: readOnly },
+    loadState: { get: ({ loadState }) => loadState },
+    focusedContent: { get: ({ focusedContent }) => focusedContent },
   },
 });

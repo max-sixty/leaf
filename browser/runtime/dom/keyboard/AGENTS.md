@@ -52,9 +52,9 @@ takes it.
 
 A press goes to scopes from the focused element outward, ending at the page and then the
 browser. A scope owns every binding it declares while the user is in it, so when its
-command is unavailable the press reaches no other Leaf command. A focused text field,
-select or option (`takesLetters`) keeps characters, composition, Enter, caret movement
-and deletion, and a native control keeps its activation press, ahead of the widget
+command is unavailable the press reaches no other Leaf command. A focused text field or
+select (`takesLetters`) keeps characters, composition, Enter, caret movement and
+deletion, and a native control keeps its activation press, ahead of the widget
 scopes around it and the page scopes `STACK` places after `ELEMENTS` (`dispatch.js`).
 So a binding that gives one of the control's editing keys an action of its own, such as
 Enter submitting a search, stands in a scope on the control itself, and a surface that
@@ -78,10 +78,12 @@ document and the window, which hear only a key Leaf leaves. A key aimed inside a
 authored document, the page's `body` or a message's body, whose default is already
 prevented there is its author's, and Leaf takes no step for it; the rest of Leaf's
 chrome keeps its keys whatever a page listener prevents. A widget whose ARIA pattern
-types ahead, such as a menu, a tree or a select-only combobox, keeps the letters and
-digits typed while focus is in it, whether or not it prevents them, as a text field and
-a select keep theirs (`text-entry.js`). A row that `waits`, as Escape letting go of a control in the
-page, is read last, on the window, after every listener the page has, and only if none
+types ahead, such as a menu, a tree, a list of options or a select-only combobox, keeps
+the letters and digits typed while focus is in it, whether or not it prevents them, as a
+text field and a select keep theirs (`text-entry.js`). Its items claim nothing more, so
+the arrows pressed on one reach the scope the widget declares, and so does Enter on one
+that is no link or button, whose activation press stays its own. A row that `waits`, as
+Escape letting go of a control in the page, is read last, on the window, after every listener the page has, and only if none
 prevented the key (`panel/page-keys/controller.js`).
 
 ## Escape

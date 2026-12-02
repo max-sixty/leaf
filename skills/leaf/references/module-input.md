@@ -138,15 +138,15 @@ annotation presentation"), keys go to scopes inside and on the outlet, then dire
 page, skipping enclosing widgets. A scope only claims keys whose rows act (`run`, `runKey`,
 `message`, or clickable `control`). Unavailable rows still claim their keys so keys don't
 fall through to outer meanings, except an unavailable Escape, which falls through. A
-focused text field, select or option (`role="option"`) keeps its characters and
-editing keys (Enter, deletion, arrows, Home/End, Page Up/Down) ahead of the scopes of
-widgets around it. So a row that must answer one of those keys there goes in a scope
-on the focused control itself; with `Contribute`, the control is an inner node of the
-view ("Commands and keyboard routes").
+focused text field or select keeps its characters and editing keys (Enter, deletion,
+arrows, Home/End, Page Up/Down) ahead of the scopes of widgets around it. So a row that
+must answer one of those keys there goes in a scope on the focused control itself; with
+`Contribute`, the control is an inner node of the view ("Commands and keyboard routes").
 
 Built-in layer rules need no declaration: type-ahead ARIA widgets (`page-behavior.md`) hold
-letters and digits; open popovers stop Escape; modal dialogs block page keys except the
-command reference.
+letters and digits, and leave an item's arrows, and Enter on an item that is no link or
+button, to the widget's own scope, so a list of options declares its keys on the list;
+open popovers stop Escape; modal dialogs block page keys except the command reference.
 
 Disclosures (`details > summary` and `aria-expanded` buttons) need no row: Leaf handles
 Enter, Space, and open/close arrows (Enter and Space only in thread messages) and lists

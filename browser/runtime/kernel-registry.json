@@ -463,10 +463,10 @@
           "when": {
             "allOf": [
               {
-                "required": ["action"],
+                "required": ["meaning"],
                 "properties": {
-                  "action": {
-                    "const": "add"
+                  "meaning": {
+                    "required": ["creates"]
                   }
                 }
               },
@@ -487,7 +487,7 @@
               }
             ]
           },
-          "text": "Every later version keeps the added option where the user put it, so leave it out of the markup."
+          "text": "Every later version keeps the item the user added where they put it, so leave it out of the markup."
         },
         {
           "when": {
@@ -516,7 +516,7 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note."
+          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and say why in the version note."
         },
         {
           "when": {

@@ -23,8 +23,6 @@ const props = (saved = null, opening = "slider", attributes = attrs()) => ({
   opening,
   saved,
   optionsId: "shot-options",
-  reservedWidth: 600,
-  reservedHeight: 300,
 });
 const captureOf = ({ sources, metadata }) => ({
   sources,

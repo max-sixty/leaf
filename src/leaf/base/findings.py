@@ -1418,13 +1418,6 @@ _TEXT = {
         f" {_blocks(v)}; write each as <code>, <strong> or <a href>, or, where the"
         " syntax is itself the text, put it in <code>, <samp> or <pre>"
     ),
-    "markdown-in-pre": lambda at, v: (
-        f"Markdown in {_blocks(v)} shows as raw source; put quoted Markdown in"
-        " a text document that previews it (run `leaf page vocabulary` for the"
-        " page's widget) so the reader gets rendered prose with source a tab"
-        " away, or keep <pre> when Markdown syntax or literal tags are the"
-        " subject"
-    ),
     "measurement-lag": lambda at, v: (
         f"measurement behind its source: {_line(at, v)} pins source {v['source']!r}"
         f" run {v['run']}, but that source now holds run {v['current_run']}"

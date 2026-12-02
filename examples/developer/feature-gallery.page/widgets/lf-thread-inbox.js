@@ -39,7 +39,7 @@ const styles = `@layer lf-base {
   .detail-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;
     padding-bottom:8px; border-bottom:1px solid var(--lf-rule); }
   .detail-actions { display:flex; flex-wrap:wrap; gap:6px; }
-  .turns { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; overflow:auto; min-height:0; }
+  .turns { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; overflow:auto; min-height:0; --lf-holds-height:1; }
   .turn { padding:8px 10px; border:1px solid var(--lf-rule); border-radius:6px; display:flex; flex-direction:column; gap:6px; }
   .turn-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; font-size:12px; color:var(--lf-muted); }
   .turn-author { color:var(--lf-ink); font-weight:600; }

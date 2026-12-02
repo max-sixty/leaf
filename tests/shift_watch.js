@@ -2628,12 +2628,24 @@
       },
       true,
     );
-  for (let view = window; ; view = view.parent) {
+  // An ancestor's listeners belong to this document's life: a frame the page removes
+  // stops hearing it, so its renderings, which no frame of its own retires any more,
+  // don't keep each later gesture's Event and the nodes it reached. A back-forward
+  // cache return hears the ancestors again.
+  let ancestors = null;
+  const hearAncestors = () => {
+    ancestors = new AbortController();
+    for (let view = window.parent; ; view = view.parent) {
+      if (!hear(view, { capture: true, signal: ancestors.signal })) break;
+      if (view === view.parent) break;
+    }
+  };
+  const hear = (view, options) => {
     let held;
     try {
       held = view.document;
     } catch {
-      break;
+      return false;
     }
     // A gesture has press, active movement and activation/release phases. Hover
     // supplies no geometry ownership; native click also covers keyboard activation.
@@ -2645,9 +2657,17 @@
       "click",
       "wheel",
     ])
-      listen(held, type, heard, true);
-    listen(held, "pointercancel", (event) => presses.delete(event.pointerId), true);
-    if (view === view.parent) break;
+      listen(held, type, heard, options);
+    listen(held, "pointercancel", (event) => presses.delete(event.pointerId), options);
+    return true;
+  };
+  hear(window, true);
+  if (window.parent !== window) {
+    hearAncestors();
+    listen(window, "pagehide", () => ancestors.abort());
+    listen(window, "pageshow", (event) => {
+      if (event.persisted) hearAncestors();
+    });
   }
   // An embedding page this document cannot read, as an opaque sample's host is, sends
   // its input here only as work its port carries under that input's source, which

@@ -455,9 +455,20 @@
   // their identity and creation order at the sending realm. A round trip recovers
   // the original node and Event. A source that arrives from another realm is
   // `carried`: this document never heard its input.
+  // The table holds each source only as long as its Event lives, so a page that posts
+  // on every gesture doesn't keep every gesture's Event and the nodes it reached. A
+  // source of this realm whose Event is gone comes back as this document's own, since
+  // nothing left can tell it from the original.
   const realm = crypto.getRandomValues(new Uint32Array(4)).join(":");
   const sourceIds = new WeakMap();
   const messageSources = new Map();
+  const released = new FinalizationRegistry((id) => {
+    if (!messageSources.get(id)?.deref()) messageSources.delete(id);
+  });
+  const keep = (id, source) => {
+    messageSources.set(id, new WeakRef(source));
+    released.register(source, id);
+  };
   let nextSource = 0;
   const packSource = (source) => {
     if (!source) return null;
@@ -465,17 +476,18 @@
     if (!id) {
       id = `${realm}:${++nextSource}`;
       sourceIds.set(source.event, id);
-      messageSources.set(id, source);
+      keep(id, source);
     }
     const { type, key, code, defaultPrevented } = source.event;
     return { id, order: source.order, event: { type, key, code, defaultPrevented } };
   };
   const unpackSource = (packed) => {
     if (!packed) return null;
-    let source = messageSources.get(packed.id);
+    let source = messageSources.get(packed.id)?.deref();
     if (!source) {
-      source = { event: packed.event, node: null, order: packed.order, carried: true };
-      messageSources.set(packed.id, source);
+      const carried = !packed.id.startsWith(`${realm}:`);
+      source = { event: packed.event, node: null, order: packed.order, carried };
+      keep(packed.id, source);
       sourceIds.set(source.event, packed.id);
     }
     return source;

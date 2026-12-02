@@ -1308,7 +1308,8 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
 // page's words change though the text itself is chrome no reading reads.
 test("unread text assigned over a slot's fallback moves the page's reading", () => {
   freshVocabulary();
-  document.body.innerHTML = '<main><lf-staged id="host" class="lf-ui"></lf-staged></main>';
+  document.body.innerHTML =
+    '<main><lf-staged id="host" class="lf-ui"></lf-staged></main>';
   const staged = document.createElement("template");
   staged.innerHTML = "<p><slot>Fallback words</slot></p>";
   shadowStage(by("host"), [...staged.content.childNodes]);

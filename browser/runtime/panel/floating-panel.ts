@@ -187,20 +187,11 @@
  * thread at the first one's height, cut off or with room under it, until their next
  * turn, and a key's Resolve, which aims at nothing, holds it too.
  *
- * Every change of the box's layout takes effect in one step, and what the user sees
- * then travels from where it was drawn to where it stands, by one model
- * (dom/box-motion.js): the surface behind the box, a separate layer, follows by a clip, the
- * way the Codex app's floating panel moves, and so does the field's ring; a part that
- * kept its size is carried by a transform; one that changed size grows from where it
- * stood, carrying its words by their start corner; one that is new is revealed by the
- * edges of what holds it. News is carried as the user's own change is, so an answer
- * growing a thread's view slides the turns above it up rather than jumping them, as the
- * user chose (dom/box-motion.js). Nothing's layout tweens, so the box's room on the page is
- * its new room at once. The user asked for this, so a line the field gains doesn't
- * leave its attachment vanishing and its ring outrunning the box, nor does more room
- * leave the field behind the box widening around it. Rejected: revealing everything a
- * change moves by the surface's clip, which hides each part that moved until the clip
- * reaches it. */
+ * Container transitions (dom/motion.js, `createHeightTransition`, and CSS `width`/`left`
+ * transitions in floating-panel.css) animate panel fold/unfold, More room, view switches,
+ * list refits, and sends smoothly on `--lf-motion-ease`, while leaving `height: auto` at
+ * rest so typing grows and shrinks the field in one frame. Sent messages enter via
+ * `@starting-style` on the same clock. */
 import type { Html } from "/vendor/effect-ui.js";
 import { effect, signal } from "/vendor/signals-core.js";
 import { mountChrome } from "../readings/effect-root.js";
@@ -448,7 +439,7 @@ export function createFloatingPanel({
       }
       case "UpdatedQuery":
         query = event.value;
-        refit();
+        refit({ instant: true });
         paint();
         return;
       case "PressedExit":
@@ -862,7 +853,11 @@ export function createFloatingPanel({
       opening.room = null;
       opening.rewriting = false;
       setReplyLanding(key);
-      queueMicrotask(paint);
+      queueMicrotask(() => {
+        void Promise.all([paint(), present()]).then(() => {
+          playPendingHeight({ includeSend: true });
+        });
+      });
     },
   });
   // The way out between the field and the leaf: a search's, or a stance's while one
@@ -1265,12 +1260,15 @@ export function createFloatingPanel({
     }
   }
 
-  // ---------- motion: everything follows the box ----------
+  // ---------- motion: CSS container transitions and leaf gestures ----------
+  let deferHeightCount = 0;
   const {
     fadeMs,
     gestureLeaf,
     streamSend,
     isSending,
+    captureHeight,
+    playPendingHeight,
     extendViewMotion,
     holdThread,
     holdRoom,
@@ -1316,32 +1314,60 @@ export function createFloatingPanel({
     if (changed && before?.thread && !handedOn)
       dismissReply(threadByKey(before.thread)?.key ?? before.thread);
     // The view going away goes in the paint that draws the one arriving, whose words
-    // fade in as the box takes its new size (`followBox`). Rejected: fading the view
-    // going away out first. Redrawn during its fade, it moved under news, as when a
-    // reply reorders Threads; kept as it last drew, it showed over the page past the
-    // edge of the shrinking box; and a thread or On faded out empty, since the reader
-    // takes back what it drew in them as the next view comes (`present`).
+    // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
     const targetOpening = opening;
     const byPress = pressLed();
     const intent = retainUserIntent();
-    const painted = paint();
+    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
+    let deferred = changed && needsPresent;
+    const releaseDeferred = (play: boolean) => {
+      if (!deferred) return;
+      deferred = false;
+      deferHeightCount = Math.max(0, deferHeightCount - 1);
+      if (play && deferHeightCount === 0 && opening === targetOpening)
+        playPendingHeight({ includeSend: true });
+    };
+    if (deferred) deferHeightCount += 1;
+    let painted: Promise<void>;
+    try {
+      painted = paint();
+    } catch (error) {
+      releaseDeferred(false);
+      throw error;
+    }
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
-    const needsPresent = Boolean(reading || (before && viewOf(before).nominate));
-    const drawn = painted.then(() => {
-      if (opening !== targetOpening) return;
-      // A view a send opens rises with the box as the stream does (`streamSend`).
-      const arriving = changed ? shownView() : null;
-      if (arriving && !isSending())
-        playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
-          duration: fadeMs(),
-          easing: "linear",
-        });
-      const presented = needsPresent ? present({ release: reading }) : null;
-      if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
-      return presented;
-    });
+    const drawn = painted.then(
+      () => {
+        if (opening !== targetOpening) {
+          releaseDeferred(false);
+          return;
+        }
+        const arriving = changed ? shownView() : null;
+        if (arriving && !isSending())
+          playMotion(arriving, [{ opacity: 0 }, { opacity: 1 }], {
+            duration: fadeMs(),
+            easing: "linear",
+          });
+        let presented: Promise<void> | null;
+        try {
+          presented = needsPresent ? present({ release: reading }) : null;
+        } catch (error) {
+          releaseDeferred(false);
+          throw error;
+        }
+        if (focus && intent()) focusView(after, presented, stoodIn, part, byPress);
+        if (deferred) {
+          void Promise.resolve(presented).finally(() => releaseDeferred(true));
+        }
+        return presented;
+      },
+      (error) => {
+        releaseDeferred(false);
+        throw error;
+      },
+    );
     return drawn;
   }
   function focusView(
@@ -1866,6 +1892,9 @@ export function createFloatingPanel({
     const top = trail.value.at(-1) ?? null;
     const search = activeSearch();
     const folded = prefs().rest === "mark" && !top && !search;
+    const wasFolded = host.dataset.lfRest === "mark";
+    if (host.dataset.lfRest !== undefined && folded !== wasFolded)
+      captureHeight(folded ? "fold" : "resize");
     keeps(host, "data-lf-search", searchModeOf(search) || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
@@ -1896,6 +1925,7 @@ export function createFloatingPanel({
     if (fieldExpanded && !hasPageDraft()) fieldExpanded = false;
     const wide = expandedNow(top, words);
     markRoom(top, words);
+    if (wide !== host.hasAttribute("data-lf-expanded")) captureHeight("resize");
     keeps(host, "data-lf-expanded", wide ? "" : null);
     const reading = fieldReading(top?.thread ?? null, input);
     // Only the page field competes with the seated annotation composer. An open
@@ -1954,6 +1984,7 @@ export function createFloatingPanel({
       paint();
       return;
     }
+    if (deferHeightCount === 0) playPendingHeight();
     afterQueueCommit();
   }
 

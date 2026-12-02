@@ -127,7 +127,6 @@ import { renderedParent } from "../../lib/shadow-tree.js";
 
 
 
-
 let floatingUiModule                                                              =
   null;
 export const floatingUi = () =>
@@ -319,17 +318,8 @@ export function floatingPlacement({
     };
   let stand = placedAt;
   let placementProof                        = null;
-  // What holds the box where its last placement stood it (`held`), and the size it
-  // stood at, in positioning pixels. We could consider, in future, keeping `stood` for a
-  // placement with no proof too, so `held` reads its edges rather than this copy, and
-  // having box-motion hand the placement the size it last read, so one place holds the
-  // box's old size: the two differ where a reading takes a resize no placement answers,
-  // as while the grip carries a card.
-  let holding              = null;
+  // The size the box stood at in positioning pixels, read by `resized()`.
   let stoodSize                                           = null;
-  // Each answer's placement of the box at the size it last stood at, where the answer
-  // stands it at another (`position`).
-  const atStoodSize = new WeakMap                    ();
   // The scrollers around the element the box is watched against, or around the words
   // the last answer stood it beside, each of whose scrolls solves it again.
   let scrolls                                                    = null;
@@ -488,68 +478,17 @@ export function floatingPlacement({
       placementProof = at
         ? { subject: watched, anchor, frame: frameAnchor, plane, at }
         : null;
-      // The box changed size since it last stood: the same placement is solved for it
-      // at that size too, which its motion takes as where the box would have stood had
-      // it kept its size (dom/box-motion.js, `placed`). It is solved after the surface has
-      // read its answer (`planeOf`), from the room its middleware keeps from the last
-      // solve, and without sizing, which writes the box's size. It names itself to that
-      // middleware (`stood`), which then answers for the box as it stood.
-      const { width, height }           = answer.middlewareData.held;
-      if (
-        stoodSize &&
-        (Math.abs(width - stoodSize.width) >= 0.5 ||
-          Math.abs(height - stoodSize.height) >= 0.5)
-      ) {
-        const size = stoodSize;
-        const before = await computePosition(measured, floating, {
-          ...options,
-          strategy: "fixed",
-          // Floating UI lays this over its own platform, which measures the box by it.
-          platform: { getDimensions: () => size }                       ,
-          middleware: [
-            { name: "stood", fn: () => ({}) },
-            ...options.middleware.filter(
-              (middleware) => middleware && middleware.name !== "size",
-            ),
-            held,
-            anchorAt(measured),
-          ],
-        });
-        if (placement !== epoch) return null;
-        atStoodSize.set(answer, before);
-      }
       return answer;
     },
-    // Writes the answer's spot in its plane, and returns how far that moved the box, by
-    // the answer's own measure (`clientBox`), and, where the box changed size since it
-    // last stood, how far the edges that would have held it at that size move to where
-    // they would have stood it (`position`), measured from the same box.
-    stand(answer          )        {
-      const from = floating.getBoundingClientRect();
+    // Writes the answer's spot in its plane.
+    stand(answer          ) {
       stand(answer);
-      const to = clientBox(answer);
-      const before = atStoodSize.get(answer);
-      const kept = before?.middlewareData.anchorAt.offset && clientBox(before);
-      const keptEdges                   = before?.middlewareData.held.edges;
-      const moved = {
-        x: to.left - from.left,
-        y: to.top - from.top,
-        kept:
-          kept && keptEdges
-            ? {
-                edges: keptEdges,
-                x: kept[keptEdges.x] - from[keptEdges.x],
-                y: kept[keptEdges.y] - from[keptEdges.y],
-              }
-            : null,
-      };
       const { edges, width, height }           = answer.middlewareData.held;
-      holding = { ...edges };
       stoodSize = { width, height };
       if (!placementProof) {
         stood.delete(floating);
         tenure = Object.freeze({});
-        return moved;
+        return;
       }
       const { offset, scale }                                  =
         answer.middlewareData.anchorAt;
@@ -586,7 +525,6 @@ export function floatingPlacement({
           size: Object.freeze({ width: width * scale.x, height: height * scale.y }),
         }),
       );
-      return moved;
     },
     clientBox,
     // How far the box's client rectangle stands from where its last placement stands it
@@ -606,9 +544,6 @@ export function floatingPlacement({
         y: box[edges.top] - (frame.top + point.top),
       };
     },
-    // What holds the box where its last placement stood it, as dom/box-motion.js reads it:
-    // the edges its spot is written from; null while no placement stands it.
-    held: () => holding,
     // Whether the box has changed size since its last placement stood it, read in its
     // own layout pixels, which round to whole ones. Until the placement that follows
     // the change lands, its rectangle is where the layout that resized it left it,
@@ -634,7 +569,6 @@ export function floatingPlacement({
       observer = null;
       tenure = Object.freeze({});
       placementProof = null;
-      holding = null;
       stoodSize = null;
       stood.delete(floating);
       delete floating.dataset.lfPlane;

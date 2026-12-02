@@ -560,10 +560,8 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
   // What the last fit offered the card, and the height it caps no lower than.
   let room = null;
   let stood = null;
-  // A tall element 400px down, `scrolled` further by a scroll of the page. With
-  // `stoodAt`, the solve is floating.js's for the card at that height, the one it last
-  // stood at, which names itself ahead of the card's middleware (`position`).
-  const place = async (keeps, scrolled = 0, stoodAt = null) => {
+  // A tall element 400px down, `scrolled` further by a scroll of the page.
+  const place = async (keeps, scrolled = 0) => {
     const clear = block(300, 300, 400 - scrolled, 2000 - scrolled);
     const seat = card.choose({
       clear,
@@ -590,18 +588,12 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
       document.body,
       {
         placement,
-        middleware: [
-          ...(stoodAt ? [{ name: "stood", fn: () => ({}) }] : []),
-          ...middleware,
-          held,
-        ],
-        platform: stoodAt
-          ? windowPlatform(() => ({ width: 320, height: stoodAt }))
-          : platform,
+        middleware: [...middleware, held],
+        platform,
         strategy: "fixed",
       },
     );
-    if (!stoodAt) card.landed(answer);
+    card.landed(answer);
     return answer.y;
   };
   // Read, it keeps its top, level with its row.
@@ -617,11 +609,6 @@ test("a card keeping a line of its own grows up over it and down under it", asyn
   // A line taken from the draft lifts the foot again.
   under = 40;
   assert.equal(await place("line"), 292 - CARD_LINE);
-  // Solved for the size it stood at, it stands where it landed, whatever is under its
-  // line now (floating.js, `position`).
-  under = 82;
-  assert.equal(await place("line", 0, 300 + 40), 292 - CARD_LINE);
-  under = 40;
   // A scroll carries its rule's top past the window's head, which holds it in. A line
   // the draft gains there may still grow it, by as much as stands under its line.
   assert.equal(await place("line", 500), boundary.top);

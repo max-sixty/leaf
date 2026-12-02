@@ -765,6 +765,21 @@ leaf-composition-field,
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-working {
   --lf-msg-text-end: var(--lf-comment-text-end);
 }
+/* Messages this tab just sent (`data-lf-attempt`) enter with a brief fade and rise on
+   the same clock as their container's resize transition. Existing turns stay opaque on
+   first paint so opening a thread reads visible unread replies immediately without
+   flashing Next unread. Reduced motion and pre-presentation disable transitions in
+   `state.css` and `base.css`. */
+.lf-msg[data-lf-attempt] {
+  overflow-anchor: none;
+  transition:
+    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
+    translate var(--lf-motion-box-resize, var(--lf-motion-fold)) var(--lf-motion-ease);
+  @starting-style {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
 /* A rewrite in the card is the comment box the card grew from, its frame and padding in
    the room each line of the message already keeps (`.lf-msg-editor`). Rejected: the
    reply box's taller field, with the message keeping its height from first paint,
@@ -1044,12 +1059,6 @@ leaf-text.lf-fab-input {
   max-width: none;
   max-height: 50vh;
   margin: 0;
-}
-/* The floating box's surface (dom/box-motion.js) stays in the bar when it seats, and the
-   rule hiding it (annotation-chrome.css) doesn't reach a widget's tree. In flow, it
-   would take a gap before the field and stand the words off the card's. */
-.lf-fab-bar[data-lf-presentation="inline"] > .lf-fab-ground {
-  display: none;
 }
 /* Only a floating box is carried (surface-grip.js), so a seated one shows no grip. */
 .lf-fab-bar[data-lf-presentation="inline"] > .lf-surface-grip {

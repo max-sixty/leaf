@@ -44,7 +44,7 @@ def settled(page):
     """Wait until layout has started the panel's motion and that motion has finished,
     so a box read is where it rests."""
     rendered(page)
-    wait_for_probe(page, "restingIn", PANEL, ".lf-fp-ground")
+    wait_for_probe(page, "restingIn", PANEL)
 
 
 def ink_box(image, window):

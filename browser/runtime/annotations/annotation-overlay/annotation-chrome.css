@@ -99,7 +99,7 @@
   }
   /* Placement fits the finished thread before typing: the frame reserves the card's
      header and reply rows around the editor, and starts where the card will, so the
-     card Send opens grows out of the field from that start (dom/box-motion.js, `drawnAt`).
+     card Send opens grows out of the field from that start.
      The frame is as wide as its words' longest line, from the card's least width
      (`--lf-thread-card-min`) to the measure (`--lf-thread-card`) or its room where that
      is narrower, and wraps them there, so a first line widens it away from the edge its
@@ -175,11 +175,9 @@
   :is(.lf-fab-bar, .lf-margin-preview)[data-lf-plane="window"] {
     will-change: opacity;
   }
-  /* Floating, the box moves as the card it grows into does (floating-response.js,
-     dom/box-motion.js): the composer is a box of its own in the frame's field row, holding
-     what moves, and the field's frame is the box its surface draws, its border the
-     surface's ring showing through the pixel its own face leaves round it. The editor
-     paints nothing of its own, so its words travel inside the frame while it moves. */
+  /* Floating, the comment box draws its own frame, border, and shadow directly on
+     `.lf-compose-field`, so typing resizes it in one frame and its focus ring moves with
+     it without clipping. */
   .lf-fab-bar:not([data-lf-presentation="inline"]) > .lf-composer[data-lf-open] {
     display: grid;
     grid-column: 1;
@@ -195,9 +193,10 @@
     grid-row: 1;
     align-self: stretch;
     grid-template-rows: minmax(0, 1fr);
-    padding: 1px;
+    border: 1px solid var(--lf-border);
     border-radius: var(--lf-r-l);
-    background: var(--lf-card) content-box;
+    background: var(--lf-card);
+    box-shadow: var(--lf-raise-1);
   }
   .lf-fab-bar:not([data-lf-presentation="inline"]) leaf-text.lf-fab-input {
     min-height: 0;
@@ -207,16 +206,16 @@
     outline: none;
     --lf-wears-ring: 0;
   }
-  /* The box shows its field's focus on the field, and on its ground and edge below. */
+  /* The box shows its field's focus on the field. */
   .lf-fab-bar leaf-text.lf-fab-input {
     --lf-focus-box: .lf-fab-bar;
   }
-  /* Its ring stands one band inside its edge, as a card's reply box's does, drawn on a
-     box laid over what the field holds (surfaces.css, "A focused box whose band
-     something would cover"), since an error about the box covers its words to its edge.
-     The error stands inside the box's pixel edge, so the edge shows around it. */
+  /* Its ring stands one band inside its edge, in place of its border, drawn on a box
+     laid over what the field holds (surfaces.css, "A focused box whose band something
+     would cover"), since an error about the box covers its words to its edge. */
   .lf-fab-bar:not([data-lf-presentation="inline"])[data-lf-control-focus-visible]
     .lf-compose-field {
+    border-color: var(--lf-card);
     --lf-ring-at: var(--lf-focus-ring-inset);
     --lf-wears-ring: 1;
   }
@@ -224,7 +223,7 @@
     .lf-compose-field::after {
     content: "";
     position: absolute;
-    inset: 0;
+    inset: -1px;
     z-index: 1;
     border-radius: inherit;
     pointer-events: none;
@@ -232,7 +231,7 @@
     outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-fab-bar:not([data-lf-presentation="inline"]) .lf-compose-error {
-    inset: 1px;
+    inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
   /* The box at rest beside a target (annotations/composing/surface.js, `restFab`) wears the field's
@@ -263,24 +262,6 @@
   }
   .lf-fab-bar[data-lf-rest] > .lf-surface-grip {
     display: none;
-  }
-  .lf-fab-ground {
-    display: none;
-    position: absolute;
-    inset: -100vmax;
-    z-index: -1;
-    --lf-box-ring: var(--lf-border);
-    --lf-box-fill: var(--lf-card);
-  }
-  .lf-fab-bar:not([data-lf-presentation="inline"]):has(> .lf-composer[data-lf-open])
-    > .lf-fab-ground {
-    display: block;
-    pointer-events: none;
-  }
-  /* The focus ring stands inside the box's edge, in place of its border, as it stands
-     inside a card's reply box and the panel's field (response.css). */
-  .lf-fab-bar[data-lf-control-focus-visible] > .lf-fab-ground {
-    --lf-box-ring: var(--lf-card);
   }
   /* Attached images hang off the box on the side away from its passage, outside its
      frame, so attaching neither grows the box nor moves a word and the passage stays in
@@ -337,8 +318,8 @@
      panel the way they do. Its insets are its placement's alone:
      floating.js writes the edges that hold it and clears the others, so an edge the
      stylesheet set would stretch a card held by its foot. The card paints nothing
-     itself: its face (`.lf-margin-preview-card`) holds the thread, and its surface
-     (`.lf-margin-preview-ground`) draws its ring, fill and shadow. */
+     itself: its face (`.lf-margin-preview-card`) holds the thread and draws its
+     border, fill, and shadow. */
   .lf-margin-preview {
     position: fixed;
     pointer-events: auto;
@@ -356,32 +337,20 @@
     display: flex;
     flex-direction: column;
   }
-  /* The face fills the card. Its border is the surface's ring, which shows through it,
-     and its own paper, the fill's colour at rest, makes the card read as painted to a
-     contrast checker, which reads no clipped layer; while the card moves its motion
-     lets the surface's fill show instead (dom/box-motion.js). */
+  /* The face fills the card and draws its own border, paper ground, and lift directly,
+     transitioning height smoothly on sends and thread switches while keeping `height: auto`
+     at rest for instant typing. */
   .lf-margin-preview-card {
     box-sizing: border-box;
     min-height: 0;
-    /* It only clips, so nothing scrolls it, and its motion letting what it carries
-       stand past its edge changes no scroll container (dom/box-motion.js). */
     overflow: clip;
     padding: var(--lf-thread-pad);
-    border: 1px solid transparent;
+    border: 1px solid var(--lf-border);
     border-radius: var(--lf-r-l);
     background: var(--lf-paper) padding-box;
+    box-shadow: var(--lf-raise-3);
     display: flex;
     flex-direction: column;
-  }
-  /* The surface (runtime/dom/box-motion.js, chrome.css): a layer behind the face reaching
-     far past the card on every side, so the outline it is cut to can travel anywhere
-     the card can go, its ring the card's border, in the card's own paper. */
-  .lf-margin-preview-ground {
-    position: absolute;
-    inset: -100vmax;
-    z-index: -1;
-    --lf-box-ring: var(--lf-border);
-    --lf-box-fill: var(--lf-paper);
   }
   /* Open before its first placement lands (thread-preview.js, `placeThreadPreview`),
      the card has no spot yet, so it is not seen or pressed where it happens to lie. */
@@ -480,23 +449,23 @@
   .lf-margin-preview > .lf-surface-grip {
     z-index: 1;
   }
-  .lf-fab-bar[data-lf-carried]:not([data-lf-control-focus])
-    > .lf-fab-ground
-    > .lf-box-ring,
-  .lf-margin-preview[data-lf-carried] .lf-margin-preview-ground > .lf-box-ring {
-    background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-    transition: background-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
+  .lf-fab-bar[data-lf-carried]:not([data-lf-control-focus]) .lf-compose-field {
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
+  }
+  .lf-margin-preview[data-lf-carried] > .lf-margin-preview-card {
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
     .lf-fab-bar:has(> .lf-surface-grip:hover):not([data-lf-control-focus])
-      > .lf-fab-ground
-      > .lf-box-ring,
-    .lf-margin-preview:has(> .lf-surface-grip:hover)
-      .lf-margin-preview-ground
-      > .lf-box-ring {
-      background: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
-      transition: background-color var(--lf-motion-disclosure)
-        var(--lf-motion-grip-delay);
+      .lf-compose-field {
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
+    }
+    .lf-margin-preview:has(> .lf-surface-grip:hover) > .lf-margin-preview-card {
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
   }
   [data-lf-carried],
@@ -650,10 +619,8 @@
     margin-block-end: calc(-1 * var(--lf-transcript-room));
   }
   /* The bar shows only where the turns overflow as layout stands them
-     (`data-lf-overflows`, thread-preview.js). A motion draws the turns away from where
-     they stand (dom/box-motion.js), and the browser counts that drawing as overflow: a
-     bar it showed then would rewrap the turns a line taller for the motion's length,
-     lifting the card and dropping it back. The transcript still scrolls. */
+     (`data-lf-overflows`, thread-preview.js), so transient motion never flashes a
+     scrollbar that rewraps the turns. The transcript still scrolls. */
   .lf-margin-thread .lf-thread-transcript:not([data-lf-overflows]) {
     scrollbar-width: none;
   }

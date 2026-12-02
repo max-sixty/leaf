@@ -1060,16 +1060,19 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     shutil.rmtree(cleanup_work)
 
 
-def test_a_finished_page_reads_its_data_under_the_runs_state_home(tmp_path):
-    """A case's fixture package is installed only under the run's state home, so a
-    page that selects it composes its layer there and on no other state home."""
-    from leaf_dev import ROOT
+def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):
+    """The authored layer uses its runtime's protocol and its installed packages."""
     from leaf_dev.authoring_eval import bound_sources
 
-    state, page = tmp_path / "state", tmp_path / "page"
+    state, page, arm = tmp_path / "state", tmp_path / "page", tmp_path / "arm"
+    arms.build_arm(None, arm)
+    kernel = arm / "browser/runtime/kernel-registry.json"
+    registry = json.loads(kernel.read_text())
+    registry["$events"]["protocol"] += 1
+    kernel.write_text(json.dumps(registry))
 
     def leaf(*args, said=None):
-        return arms.run_leaf(ROOT, state, *args, input_text=said, check=True).stdout
+        return arms.run_leaf(arm, state, *args, input_text=said, check=True).stdout
 
     leaf("package", "install", "evals/numeric-grid-shows-shape/fixtures/team-charts")
     leaf("page", "init", "--package", "team-charts", "--package", "diff", str(page))
@@ -1085,6 +1088,6 @@ def test_a_finished_page_reads_its_data_under_the_runs_state_home(tmp_path):
     manifest = leaf("package", "run", "diff", "patch_manifest.py", said=patch)
     leaf("data", "set", str(page), "patch", said=manifest)
 
-    assert "+new" in json.dumps(bound_sources(page, state)["patch"]["value"])
+    assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])
     with pytest.raises(RuntimeError, match="unknown package 'team-charts'"):
-        bound_sources(page, tmp_path / "another-state")
+        bound_sources(arm, page, tmp_path / "another-state")

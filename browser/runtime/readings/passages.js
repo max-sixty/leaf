@@ -342,9 +342,12 @@ export function renderRetired(el         , outcome               ) {
 // still open, where the same suggestion on the page keeps both.
 export function settledAway(el         ) {
   // A reader outside the walk follows the settlements it answers from.
-  settlements();
+  const holders = settlements();
   let at                 = el;
   for (; at; at = upFrom(at)) if (retiredSlot(at)) return true;
+  // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
+  // any other, as of a page's column, no child is read.
+  if (holders.get(el.id)?.tag !== el.localName) return false;
   const nodes = [...el.childNodes];
   return (
     nodes.some((n) => isElement(n) && retiredSlot(n)) &&

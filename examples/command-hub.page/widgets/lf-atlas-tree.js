@@ -14,9 +14,9 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, ShowHeld, widgetProps } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { readHistory } from "/runtime/widget-api.js";
 
-const Host = Schema.instanceOf(HTMLElement);
 const Worktree = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
@@ -48,7 +48,7 @@ const ReadSnapshot = Mount.makeStream(
   "ReadAtlasWorktree",
   {
     args: {
-      host: Host,
+      host: SameNode,
       id: Schema.String,
       value: SnapshotIdentity,
       ready: Schema.Boolean,
@@ -77,7 +77,7 @@ const ReportDrawn = Mount.make(
   "ReportAtlasWorktree",
   {
     args: {
-      host: Host,
+      host: SameNode,
       id: Schema.String,
       value: SnapshotIdentity,
       pending: Schema.Boolean,
@@ -96,7 +96,7 @@ export const AtlasTree = Html.component({
   name: "AtlasTree",
   props: Schema.Struct({
     ...widgetProps,
-    host: Host,
+    host: SameNode,
     id: Schema.String,
     ready: Schema.Boolean,
     value: Schema.optional(Snapshot),

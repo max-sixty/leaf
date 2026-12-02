@@ -333,7 +333,7 @@ const shelf = (h: H, { drawing, media, sentMedia }: FrameProps) => {
     .attr("hidden", drawing || media.length ? undefined : "")
     .children(
       drawing ? drawingItem(h, drawing) : null,
-      ...media.map((url, index) => mediaItem(h, url, index, sentMedia, keyOf(url))),
+      media.map((url, index) => mediaItem(h, url, index, sentMedia, keyOf(url))),
     );
 };
 
@@ -506,7 +506,7 @@ export const BoxHint = Html.component({
       .class("lf-compose-placeholder")
       .attr("slot", rich ? "placeholder" : undefined)
       .children(
-        ...(rich
+        rich
           ? [
               h.span.class("lf-compose-placeholder-lead").children(drawHint(h, lead)),
               h.span.class("lf-compose-placeholder-words").children(drawHint(h, words)),
@@ -521,7 +521,7 @@ export const BoxHint = Html.component({
                     )
                 : null,
             ]
-          : []),
+          : [],
       );
   },
 });

@@ -520,7 +520,7 @@ const saidTime = (h: H, said: ReturnType<typeof saidWhen>) =>
         .attr("datetime", said.datetime)
         .prop("lfPreview", agePreview)
         .children(
-          ...(said.day ? [h.span.children(said.day), " "] : []),
+          said.day ? [h.span.children(said.day), " "] : [],
           h.span.children(said.time),
         )
     : null;
@@ -544,10 +544,7 @@ function leavesView(h: H, { leaves, opens }: MessageRow) {
   if (!leaves) return null;
   const { word, todo } = leaves;
   if (!todo)
-    return h.span
-      .key("leaves")
-      .class("lf-msg-leaves")
-      .children(...voicedNodes(h, word));
+    return h.span.key("leaves").class("lf-msg-leaves").children(voicedNodes(h, word));
   return h.button
     .key("leaves")
     .attrs(pressAttributes("inline", "lf-msg-leaves"))
@@ -556,7 +553,7 @@ function leavesView(h: H, { leaves, opens }: MessageRow) {
     .attr("aria-label", `${word.text}, ${opens}`)
     .prop("lfPreview", () => ({ name: opens }))
     .on("click", ThreadMessagesMessage.ClickedTodo({ todo }))
-    .children(...voicedNodes(h, word));
+    .children(voicedNodes(h, word));
 }
 
 // The message's own controls, one group at its head's end (controls.css): the user's
@@ -637,7 +634,7 @@ function wordsView(h: H, row: MessageRow) {
         .key("deleted")
         .class("lf-msg-text lf-msg-deleted")
         .prop("lfPreview", () => (edited ? { name: edited } : null))
-        .children(...voicedNodes(h, DELETED)),
+        .children(voicedNodes(h, DELETED)),
     ];
   if (body.kind === "reaction")
     return [
@@ -677,7 +674,7 @@ function messageView(
           .attr("data-lf-turn", row.userTurn ? "user" : undefined)
           .children(h.span.class("lf-quiet").children("New"))
       : null,
-    ...spaced([
+    spaced([
       row.workflowWord
         ? h.span
             .key("receipt")
@@ -685,14 +682,14 @@ function messageView(
             .prop("lfPreview", () =>
               row.workflowTitle ? { name: row.workflowTitle } : null,
             )
-            .children(...voicedNodes(h, row.workflowWord))
+            .children(voicedNodes(h, row.workflowWord))
         : null,
       leavesView(h, row),
       row.failure
         ? h.span
             .key("failure")
             .class("lf-msg-failure")
-            .children(...voicedNodes(h, NOT_ANSWERED))
+            .children(voicedNodes(h, NOT_ANSWERED))
         : null,
       row.body.kind === "suggestion"
         ? h.span.key("suggestion").class("lf-suggest-label").children("Suggestion")
@@ -745,7 +742,7 @@ function messageView(
       }),
     )
     .children(
-      ...(row.editor
+      row.editor
         ? []
         : [
             ...wordsView(h, row),
@@ -755,7 +752,7 @@ function messageView(
                   .class("lf-drawing-reference")
                   .children("Drawing comment")
               : null,
-          ]),
+          ],
     );
   const named = !place.leaving;
   return h.div
@@ -847,9 +844,7 @@ function faceView(h: H, face: FaceRow, commands: ViewCommands, surface: string) 
                 .children(
                   saidTime(h, face.said),
                   face.condition
-                    ? h.span
-                        .key("condition")
-                        .children(...voicedNodes(h, face.condition))
+                    ? h.span.key("condition").children(voicedNodes(h, face.condition))
                     : null,
                 )
             : null,
@@ -932,7 +927,7 @@ function transcriptView(
   commands: ViewCommands,
 ) {
   return h.div.class("lf-thread-transcript").children(
-    ...drawing.rows.map((row) => {
+    drawing.rows.map((row) => {
       if (row.kind === "face") return faceView(h, row, commands, drawing.surface);
       if (row.kind === "summary") return summaryView(h, row, commands);
       return messageView(h, row.row, row.place, commands).attr(

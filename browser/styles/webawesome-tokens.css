@@ -1,8 +1,8 @@
 /* Leaf's values for Web Awesome's tokens. Upstream's document-root theme
    (vendor/webawesome-theme.css, its custom properties only) supplies defaults through
    inheritance, including declared shadow stages. Map Leaf tokens at that same root so
-   upstream's derived tokens resolve against them, and on controls so local Leaf
-   palettes still apply. A page without Leaf takes both at its root
+   upstream's derived tokens resolve against them, and on each of the chrome's parts and
+   on controls so local Leaf palettes still apply (tokens.css, at --lf-r-s). A page without Leaf takes both at its root
    (`leaf.source.layer.portable_sheet`), as it takes tokens.css, so the faces Leaf takes from
    the library (controls.css) look the same in its widgets. Public parts carry Leaf's
    logical focus, rather than a second native focus ring (components/webawesome.css). */
@@ -15,7 +15,8 @@ wa-slider,
 wa-tooltip,
 wa-select,
 wa-option,
-wa-input {
+wa-input,
+.lf-chrome [part] {
   --wa-font-family-body: var(--lf-sans);
   --wa-color-surface-raised: var(--lf-card);
   --wa-color-surface-default: var(--lf-field);
@@ -51,10 +52,12 @@ wa-input {
   --wa-color-brand-fill-loud: var(--lf-accent);
   --wa-color-brand-on-loud: light-dark(var(--lf-card), var(--lf-paper));
   --wa-color-focus: var(--lf-ok);
-  /* Upstream's corner scale is Leaf's (tokens.css, `--lf-r`); one home for both. */
+  /* Upstream's corner scale is Leaf's (tokens.css, `--lf-r`); one home for both. A
+     control's corner is upstream's middle step, which its theme resolves at the root. */
   --wa-border-radius-s: var(--lf-r-s);
   --wa-border-radius-m: var(--lf-r);
   --wa-border-radius-l: var(--lf-r-l);
+  --wa-form-control-border-radius: var(--lf-r);
   /* Leaf's logical focus owner paints the band. The vendor's native focus and open
      states must not paint another, including during a held label press. */
   --wa-focus-ring-style: none;

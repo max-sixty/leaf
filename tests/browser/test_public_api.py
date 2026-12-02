@@ -418,14 +418,14 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     # (module-scroll-and-motion.md, "Sticky headers").
     with (package / "defaults.css").open("a") as theme:
         theme.write(
-            f"\n{tag} {{ --lf-top-outer: var(--lf-top); }}\n"
+            f"\n{tag} {{ --top-outer: var(--lf-top); }}\n"
             f"{tag} > nav {{\n"
             "  position: sticky;\n"
             "  top: var(--lf-top);\n"
             "  block-size: 2.5rem;\n"
             "  background: var(--lf-paper);\n"
             "}\n"
-            f"{tag} > section {{ --lf-top: calc(var(--lf-top-outer) + 2.5rem); }}\n"
+            f"{tag} > section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
         'import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";\n'

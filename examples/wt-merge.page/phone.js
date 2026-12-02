@@ -177,9 +177,9 @@ export function phoneFilm(h, film, frame, inspected, width, actions) {
         viewBox: `0 0 ${width} ${height}`,
       })
       .children(
-        h.g.attrs({ fill: "none", "stroke-width": "2" }).children(...edges),
-        h.g.children(...commits),
-        h.g.children(...refs),
+        h.g.attrs({ fill: "none", "stroke-width": "2" }).children(edges),
+        h.g.children(commits),
+        h.g.children(refs),
         h.svgText
           .attrs({ x: "20", y: "24", fill: color("main"), "font-size": "16" })
           .children(film.scenario.target),
@@ -201,7 +201,7 @@ export function phoneFilm(h, film, frame, inspected, width, actions) {
           })
           .children(fork ? "fork" : ""),
       ),
-    h.div.class("film-phone-context").children(...chips, ...trees),
+    h.div.class("film-phone-context").children(chips, trees),
     h.p.class("film-phone-latest").children(last ? lineWords(last) : ""),
     h.details
       .class("film-phone-terminal")
@@ -211,7 +211,7 @@ export function phoneFilm(h, film, frame, inspected, width, actions) {
         h.div
           .attr("data-lf-scroll", "terminal")
           .children(
-            ...terminalLines(frame, "phone").map((line) =>
+            terminalLines(frame, "phone").map((line) =>
               terminalButton(h, line, "film-phone-line", "phone", actions).children(
                 lineWords(line),
               ),

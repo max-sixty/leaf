@@ -10,8 +10,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 
-const Host = Schema.instanceOf(HTMLElement);
 const Candidate = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
@@ -24,7 +24,7 @@ const ShortlistIdentity = Shortlist.pipe(
 
 const ReportDrawn = Mount.make(
   "ReportFinalistsDrawn",
-  { args: { host: Host, value: ShortlistIdentity } },
+  { args: { host: SameNode, value: ShortlistIdentity } },
   (_node, _args, changes) =>
     Stream.runForEach(changes, ({ host, value }) =>
       Effect.sync(() => {
@@ -39,7 +39,7 @@ const Finalists = Html.component({
   name: "Finalists",
   props: Schema.Struct({
     ...widgetProps,
-    host: Host,
+    host: SameNode,
     target: Schema.NullOr(Schema.String),
     value: Schema.optional(Shortlist),
   }),

@@ -31,6 +31,7 @@ import {
 import { clockValue, HeldReading, keptInTab, pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
@@ -58,7 +59,6 @@ const date = new Intl.DateTimeFormat("en-US", {
 
 const byIdentity = () => (/** @type {unknown} */ left, /** @type {unknown} */ right) =>
   left === right;
-const Host = Schema.instanceOf(HTMLElement);
 // The registry owns the story fields and the metadata it delivers with the collection.
 const Feed = Schema.StructWithRest(
   Schema.Struct({ items: Schema.Array(Schema.Unknown) }),
@@ -92,7 +92,7 @@ const RepoFeedMessage = UiSchema.TaggedEnum({
 const M = RepoFeedMessage;
 const RepoFeedProps = Schema.Struct({
   ...widgetProps,
-  host: Host,
+  host: SameNode,
   id: Schema.String,
   value: Schema.optional(Reading),
   initialDistance: Schema.String,
@@ -130,7 +130,7 @@ const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
     args: {
-      host: Host,
+      host: SameNode,
       value: Reading,
       live: Reading,
       shown: Reading,
@@ -268,7 +268,7 @@ const ObserveMore = Mount.makeStream(
 
 const LoadFeedMarkdown = Command.make(
   "LoadFeedMarkdown",
-  { args: { host: Host }, mode: "switch" },
+  { args: { host: SameNode }, mode: "switch" },
   ({ host }) =>
     Effect.promise(async () => {
       const loading = loadMarkdown();

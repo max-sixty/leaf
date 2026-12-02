@@ -1858,7 +1858,7 @@ export const TextDocument = Html.component({
       )
       .children(
         h.figcaption.children(shownValue === null ? `${named} · no data` : named),
-        ...readings,
+        readings,
         more,
       );
   },

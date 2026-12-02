@@ -122,7 +122,7 @@ leaf-composition-field,
   display: none;
 }
 /* A box's own press at rest, such as a passing notice's Undo
-   (annotations/composing/field-frame.js, `RestPress`), in the field's `end` slot
+   (annotations/composing/input.js, `paintRestPress`), in the field's `end` slot
    (text-field.js): its word and key stand
    whole at the box's far end, as the entering word and its key do, after the box's
    words, which shorten first. */

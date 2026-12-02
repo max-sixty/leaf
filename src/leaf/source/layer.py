@@ -1115,7 +1115,7 @@ def compose_layer(roots: list[Path]) -> LayerComposition:
 def _composition(
     roots: list[Path], vocabulary_of: Callable[[], LayerVocabulary]
 ) -> LayerComposition:
-    """The layer `roots` produce: its registry validated as `page init` vendors it,
+    """The layer `roots` produce: its registry validated as every reader composes it,
     then the vocabulary `vocabulary_of` composes, whose stamping reads the registry
     as valid, its modules checked for private kernel imports, and its sheets and
     browser files read."""

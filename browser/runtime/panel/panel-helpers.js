@@ -173,7 +173,7 @@ export const PanelAge =      (
 export const BandedGroups =         (
   h             ,
   groups                           ,
-  renderRow                                                     ,
+  renderRow                                                       ,
   onToggle                       ,
 ) =>
   groups.map((group) => {
@@ -206,6 +206,6 @@ export const BandedGroups =         (
                   h.span.class("lf-row-end").children(String(count)),
                 ],
           ),
-        ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+        folded ? [] : group.items.map((item) => renderRow(item, group)),
       );
   });

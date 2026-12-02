@@ -39,7 +39,7 @@ const pageFace =      (h             , row         ) => [
   h.span.class("lf-fp-label").children(row.title),
   h.span
     .class("lf-fp-value")
-    .children(...(row.self ? ["This page"] : voicedNodes(h, row.parts))),
+    .children(row.self ? ["This page"] : voicedNodes(h, row.parts)),
   row.rest ? h.span.class("lf-fp-page-rest").children(row.rest) : null,
 ];
 
@@ -57,7 +57,7 @@ export const pagesListView =      (h             , { rows }                ) => 
             .key(row.key)
             .class("lf-fp-page")
             .prop("lfPreview", row.account ? () => ({ name: row.account }) : null)
-            .children(...pageFace(h, row))
+            .children(pageFace(h, row))
         : (() => {
             const link = h.a
               .key(row.key)
@@ -67,7 +67,7 @@ export const pagesListView =      (h             , { rows }                ) => 
               .attr("target", "_blank")
               .attr("rel", "noopener")
               .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
-              .children(...pageFace(h, row));
+              .children(pageFace(h, row));
             return isPageWalkRow(row)
               ? link.ref(PanelRowLinkRef.at(row.key)).attr("data-lf-walk-key", row.key)
               : link;

@@ -35,6 +35,7 @@ import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
 import {
@@ -101,9 +102,7 @@ const ThreadCardProps = Schema.Struct({
   ...headControls,
   newsHeader: Schema.NullOr(NewsHeader),
   // The composer's reply row, where it stands in the thread.
-  reply: Schema.NullOr(
-    Schema.declare((value): value is HTMLElement => isObject(value)),
-  ),
+  reply: Schema.NullOr(strictRef(isHTML)),
   // Who keeps the room the reply holds (reply-continuity.js).
   gap: Schema.declare((value): value is (node: HTMLElement) => void =>
     isFunction(value),
@@ -225,7 +224,7 @@ function quoteView(
             ? h.span
                 .key("status")
                 .class("lf-anchor-status")
-                .children(...voicedNodes(h, quote.status))
+                .children(voicedNodes(h, quote.status))
             : null,
           where && quote.status ? " · " : null,
           where || null,
@@ -247,7 +246,7 @@ function quoteView(
             .attr("aria-controls", quoteId)
             .prop("lfPreview", () => ({ name: act }))
             .on("click", ThreadCardMessage.ClickedQuoteLabel())
-            .children(...(said ?? ["Full quote"])),
+            .children(said ?? ["Full quote"]),
         ]
       : said;
   return head.children(
@@ -256,7 +255,7 @@ function quoteView(
           .key("label")
           .class("lf-quote-label")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
-          .children(...line)
+          .children(line)
       : null,
     quote.words
       ? h.blockquote
@@ -337,14 +336,14 @@ export const ThreadCardView = Html.component({
     // a box laid out as what it holds; the notice, Next unread and the settlement stand
     // among them, first the notice, held news taking its room from the title.
     return h.div.class("lf-thread-view").children(
-      ...(line
+      line
         ? [
             h.div
               .key("line")
               .class("lf-thread-line")
               .children(
                 h.div.class(line.head).children(
-                  h.h2.class(line.heading).children(...viewHeadingNodes(h, line.title)),
+                  h.h2.class(line.heading).children(viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news ? headNewsView(h, news) : null,
                     nextUnreadView(
@@ -366,12 +365,7 @@ export const ThreadCardView = Html.component({
               ),
             ...body,
           ]
-        : [
-            h.div
-              .key("content")
-              .class("lf-thread-content")
-              .children(...body),
-          ]),
+        : [h.div.key("content").class("lf-thread-content").children(body)],
       h.div
         .key("gap")
         .class("lf-reply-space")

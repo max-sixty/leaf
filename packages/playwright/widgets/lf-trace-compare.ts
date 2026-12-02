@@ -20,14 +20,15 @@ import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
 import { radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import type { TraceElement } from "./lf-trace.js";
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
 
-const Host = Schema.instanceOf(HTMLElement);
-const View = Schema.instanceOf(Element);
+const Host = strictRef(isHTML);
+const View = strictRef(isElement);
 const isRecording = (node: unknown): node is TraceElement =>
   node instanceof HTMLElement && node.localName === "lf-trace";
 const Recording = strictRef(isRecording);

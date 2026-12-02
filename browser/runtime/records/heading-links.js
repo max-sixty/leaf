@@ -43,6 +43,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import {
   pressedElsewhere,
   readInsets,
+  readStand,
   releaseControl,
   revealControl,
   standInChrome,
@@ -51,7 +52,7 @@ import {
   writeInsets,
 } from "./block-controls.js";
 import { copyControl } from "../transport/copy-control.js";
-import { anchorReading, headerLevels, nameAnchor } from "../dom/css-anchors.js";
+import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { pageScope } from "../dom/keyboard/register.js";
@@ -149,12 +150,12 @@ function makeLink(heading         )              {
   link.stop = watchOwner(heading, { disconnect: () => retire(link) });
   // Read everything before the anchor is named or the control connects.
   const near = watchNear(control, heading);
-  const levels = headerLevels(heading);
+  const stand = readStand(heading);
   const insets = readInsets(heading);
   const line = firstLine(heading);
   keepsHidden(control, !near);
   writeInsets(control, insets);
-  standInChrome(control, heading, levels, false);
+  standInChrome(control, heading, stand, false);
   writeLine(control, line);
   return link;
 }

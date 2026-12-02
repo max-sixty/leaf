@@ -1,7 +1,9 @@
 /* Thread readers select the application root, independent of panel rendering. */
-import { readPart } from "../../state/semantic-state.js";
+import { readPart, selectPart } from "../../state/semantic-state.js";
 
-export const threadState = readPart((root) => root.effective.thread);
+const threadPart = selectPart((root) => root.effective.thread);
+export const threadStateAtom = threadPart.atom;
+export const threadState = threadPart.read;
 export const readThreads = readPart((root) => root.effective.thread.collection);
 export const threadList = () => readThreads().threads;
 // Whether any thread stands open, which the `t` walk's readiness and a Resolve's next

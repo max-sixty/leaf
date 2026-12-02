@@ -393,7 +393,7 @@ const Gallery = Html.component({
         }),
       )
       .children(
-        ...GROUPS.map((group, g) =>
+        GROUPS.map((group, g) =>
           h.div
             .class("margin-entry-gallery-group")
             .children(
@@ -412,7 +412,7 @@ const Gallery = Html.component({
               h.div
                 .class("margin-entry-gallery-items")
                 .children(
-                  ...SAMPLES.filter(({ at }) => at.startsWith(`${g}-`)).map((sample) =>
+                  SAMPLES.filter(({ at }) => at.startsWith(`${g}-`)).map((sample) =>
                     sampleView(h, id, model.open, sample),
                   ),
                 ),

@@ -141,7 +141,7 @@ type FieldReading = {
 
 /** The readings in the order they claim the field; each names how long it stands. */
 export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
-  // An error about no particular box, until the user's first edit (transport/errors.js,
+  // An error about no particular box, until the user's first edit (field-controller.js,
   // `sayable`), in its status's place and the danger's ink: it says why something the
   // user did, or the page, went wrong. One about the field's editor covers the words, as
   // at any box (annotations/composing/input.js). The user chose this over errors riding the
@@ -234,8 +234,8 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
 ]);
 
 /** What passes in the panel's one seat for words that pass, which the field says
- * (`notice`) and the folded leaf's peek, where no field shows (field-controller.ts,
- * `peekPresentation`): a notice for its moment, and past it until the user's next input
+ * (`notice`) and the folded leaf's peek, where no field shows (field-controller.js,
+ * `passing`): a notice for its moment, and past it until the user's next input
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each
  * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply

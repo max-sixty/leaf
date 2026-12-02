@@ -28,7 +28,7 @@
  * `capturePlace`); the reply or summary at the top of the open thread's view and how far
  * into it (thread/reply-landing.js, `readingIn`), since the view a return opens is a
  * new drawing of the thread; focus, where it is in a draft's own box, as a new
- * comment's or a message's being rewritten, by that draft (drafts.js, `draftFocus`),
+ * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
  * carries it by, with the caret (carry.js, `focusKey`); the selection

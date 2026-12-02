@@ -89,13 +89,13 @@ type H = Html.H<never>;
 
 const isRun = (words: Line): words is readonly Words[] => Array.isArray(words);
 const isSaid = (words: object): words is Said => "voice" in words && "text" in words;
-function drawn(h: H, words: Line): View.Input<never>[] {
+function drawn(h: H, words: Line): View.Children<never, never> {
   if (!words) return [];
   if (isRun(words)) return words.flatMap((word) => drawn(h, word));
   if (typeof words === "string") return [words];
   if (isNode(words)) return [h.span.onMount(Adopt({ nodes: [words] }))];
   try {
-    if (typeof words === "function") return [words(h)];
+    if (typeof words === "function") return [words(h)].flat();
     if (isSaid(words)) return voicedNodes(h, words);
     throw new TypeError(`leaf: a preview's word is of no kind: ${String(words)}`);
   } catch (error) {
@@ -129,7 +129,7 @@ export const PreviewFace = Html.component({
         .class(item ? "lf-preview-detail lf-preview-item" : "lf-preview-detail")
         .attrs(marks(at))
         .style({ visibility: shown(at), "--lf-preview-lines": clamped(at) })
-        .children(...drawn(h, words));
+        .children(drawn(h, words));
     const lead = named ? 1 : 0;
     const detail = reading?.detail ?? [];
     return h.div.class("lf-preview-face").children(
@@ -142,16 +142,16 @@ export const PreviewFace = Html.component({
                 .class("lf-preview-word")
                 .attrs(marks(0))
                 .style({ "--lf-preview-lines": clamped(0) })
-                .children(...drawn(h, reading.name)),
-              ...reading.keys.map((steps) =>
+                .children(drawn(h, reading.name)),
+              reading.keys.map((steps) =>
                 KeySequence(h, keySequenceModel(neutralSteps(steps))).class(
                   "lf-preview-keys",
                 ),
               ),
             )
         : null,
-      ...detail.map((words, at) => line(lead + at, words, false)),
-      ...(reading?.list
+      detail.map((words, at) => line(lead + at, words, false)),
+      reading?.list
         ? [
             ...reading.list.items.map((words, at) =>
               line(lead + detail.length + at, words, true),
@@ -159,9 +159,9 @@ export const PreviewFace = Html.component({
             h.span
               .class("lf-preview-more")
               .style({ visibility: fit.counts ? undefined : "hidden" })
-              .children(...drawn(h, fit.more)),
+              .children(drawn(h, fit.more)),
           ]
-        : []),
+        : [],
     );
   },
 });

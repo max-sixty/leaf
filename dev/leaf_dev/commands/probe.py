@@ -4,11 +4,12 @@
         --js "document.activeElement.getBoundingClientRect().toJSON()" --base
 
 SOURCE is a page name (`leaf_dev.example_data.named_source`) or an authored `.html`
-path, built fresh with the checkout's own launcher, so the working tree runs,
-uncommitted edits included. `--state NAME` opens a state of `leaf_dev.states` instead:
-its page, in its window, brought there by its input before any `--do` step. `--base`
-adds the same page on an arm at the merge base with `main`, or at the ref it names
-(`leaf_dev.arms.choose_arms`).
+path, built fresh and served by a copy of this working tree taken as the probe
+starts, uncommitted edits included, so an edit made after it doesn't reach the Leaf
+the probe reads. A URL is opened as it is, with no copy. `--state NAME` opens a state
+of `leaf_dev.states` instead: its page, in its window, brought there by its input
+before any `--do` step. `--base` adds the same page on an arm at the merge base with
+`main`, or at the ref it names (`leaf_dev.arms.choose_arms`).
 
 Each arm runs through `leaf_dev.visits`, the loop `leaf-dev stills` runs too. An arm
 that fails prints the stage and error, with its traceback under `.tmp/probe/`, and
@@ -35,7 +36,14 @@ from playwright.sync_api import Page
 
 from leaf_dev import ROOT
 from leaf_dev.animations import SCRIPT as ANIMATIONS_SCRIPT
-from leaf_dev.arms import authored_option, base_option, choose_arms, run_directory
+from leaf_dev.arms import (
+    Arm,
+    arm_commit,
+    authored_option,
+    base_option,
+    choose_arms,
+    run_directory,
+)
 from leaf_dev.browser import (
     chosen_window,
     engine_option,
@@ -234,8 +242,9 @@ def probe(
     imports /page/theme.css needs its STEM.page/ copied too. Its /media/ files come from
     a media/ beside it, so a page directory's index.html builds as it stands, a fresh
     copy without the page's log. --base builds the base's
-    page from this working tree's source too, so only Leaf differs between the arms;
-    --authored builds it from the base's own copy, to show an edit to the page.
+    page from this working tree's source too, as it reads when that arm's page is
+    built, so only Leaf differs between the arms unless the source changes between
+    them; --authored builds it from the base's own copy, to show an edit to the page.
 
     --state NAME opens one of the states `leaf-dev stills` compares
     (dev/leaf_dev/states.py): its page, in its window unless --viewport or --touch
@@ -266,8 +275,8 @@ def probe(
     history: --state plan-card-held-news or hub-seat-held-news, or a --journey
     that writes as states.py's held_news does.
 
-    Prints one JSON line per arm, `base` before `head` (this working tree), each with
-    its commit: startup phases and resources; native layout shifts
+    Prints one JSON line per arm, `base` before `head` (this working tree's copy),
+    each with its commit: startup phases and resources; native layout shifts
     through the journey, including recent input and affected node rectangles;
     long animation frames during startup and input steps, with script
     entry points and forced layout; `result`, what --js or --journey returned when
@@ -423,7 +432,10 @@ def probe(
         launch(engine, scheme) as browser,
         visits(
             browser,
-            choose_arms(base, Path(built)),
+            # A URL is served by no arm, so its reading names this tree's commit.
+            {"head": Arm(ROOT, arm_commit(None))}
+            if isinstance(source, str)
+            else choose_arms(base, Path(built)),
             state,
             source,
             Path(built),

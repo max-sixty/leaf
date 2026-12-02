@@ -2817,7 +2817,7 @@ def test_a_codex_stop_without_turn_id_closes_the_turn_even_with_pending_input(
 
 
 @pytest.mark.parametrize(
-    "new_text", ["New comment B", "x" * 6050], ids=["inline", "pointer"]
+    "new_text", ["New comment B", "x" * 6000], ids=["inline", "pointer"]
 )
 def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
     page_dir, codex_loop, capsys, new_text
@@ -2893,7 +2893,7 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         },
     )
     append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "x" * 6050}
+        page_dir, {"kind": "comment", "author": "user", "text": "x" * 6000}
     )
     hooks_model.cmd_hook(
         "codex",

@@ -23,11 +23,11 @@ from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import turn_closed
 from leaf.log.interaction_log import note as record_observation
 from leaf.records.activity import (
-    left_owed as owed_updates,
+    due_todos,
+    nudge_due,
 )
 from leaf.records.activity import (
-    nudge_due,
-    stalled_todos,
+    left_owed as owed_updates,
 )
 from leaf.records.transaction import PageTransaction, owned_pages
 
@@ -118,9 +118,9 @@ def wake_retry_at(claim: dict | None) -> float | None:
 
 
 def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[dict]]:
-    """The updates and stalled to-dos the claimant's closed turn left owed and no
+    """The updates and active to-dos the claimant's closed turn left owed and no
     prompt has named since their newest progress (`activity.left_owed`,
-    `activity.stalled_todos`, `delivery.reminded`).
+    `activity.due_todos`, `delivery.reminded`).
 
     Returned as `(update_events, todo_events)` in log order. Both between-turn
     watches (`session.watch_between_turns`) and unwatched turn-close wakes
@@ -141,7 +141,7 @@ def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[d
     ]
     todos = [
         by_id[todo["id"]]
-        for todo in stalled_todos(state, is_reminded)
+        for todo in due_todos(state, is_reminded)
         if todo["id"] in by_id
     ]
     return updates, todos
@@ -266,7 +266,7 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
         if updates:
             return wake_page(page, kind="owed")
         if todos:
-            return wake_page(page, kind="stalled")
+            return wake_page(page, kind="due")
         return settle_backoff()
 
 

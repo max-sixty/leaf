@@ -32,8 +32,6 @@ defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
       attributes: readAttributes(host),
       opening: isView(opening) ? opening : "slider",
       saved: savedInspection(keptInTab(host, "inspection")),
-      reservedWidth: Number(host.dataset.lfMediaWidth ?? 0),
-      reservedHeight: Number(host.dataset.lfMediaHeight ?? 0),
     };
   },
 });

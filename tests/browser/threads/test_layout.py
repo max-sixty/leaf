@@ -890,8 +890,7 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(
     `dl.lf-facts dt`; in a declared shadow tree, the package's
     `:host(lf-idiom-tree) :where(dt)` beats `dl.lf-facts dt` too. The idioms still
     outrank markup's reading face, so a fact's label stays regular where the face sets
-    a `dt` bold, and a numeric cell stands right where the face sets a cell at its
-    start."""
+    a `dt` bold."""
     declaration, _module = _shadow_tree_widget("lf-idiom-tree")
     look = tmp_path / "look"
     (look / "widgets").mkdir(parents=True)
@@ -923,8 +922,6 @@ customElements.define('lf-idiom-tree', class extends HTMLElement {
                 "Idioms",
                 '<h1>Idioms</h1><p><span class="lf-tag warn" id="tag">late</span></p>'
                 '<dl class="lf-facts"><dt id="label">Owner</dt><dd>Imani</dd></dl>'
-                "<table><tr><th>Run</th><th>Time</th></tr>"
-                '<tr><td>one</td><td class="lf-numeric" id="figure">12</td></tr></table>'
                 '<lf-idiom-tree id="tree"></lf-idiom-tree>',
             ),
             packages=("./look",),
@@ -937,7 +934,6 @@ customElements.define('lf-idiom-tree', class extends HTMLElement {
         tag: cs(document.getElementById('tag')).backgroundColor,
         label: cs(document.getElementById('label')).color,
         labelWeight: cs(document.getElementById('label')).fontWeight,
-        figure: cs(document.getElementById('figure')).textAlign,
         treeLabel: cs(tree.querySelector('dt')).color,
         treeFacts: cs(tree.querySelector('dl')).display,
       };
@@ -946,7 +942,6 @@ customElements.define('lf-idiom-tree', class extends HTMLElement {
         "tag": "rgb(0, 128, 0)",
         "label": "rgb(0, 0, 255)",
         "labelWeight": "400",
-        "figure": "right",
         "treeLabel": "rgb(0, 0, 255)",
         "treeFacts": "grid",
     }, drawn

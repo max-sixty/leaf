@@ -11,24 +11,20 @@
  * its name, a group named by its leading `<strong>`.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
- * outlet, which stands as long as the row takes comments. Its Mount hands Leaf that
- * outlet for every target (effect-widget.js, "Thread outlets"), and the second send of
- * the box standing there, Send & pause, holds the task while its thread is open
- * (`lfHold`). The Comment control gives way to the box while the placement Leaf last
- * committed offered the box this outlet, which the Mount hears as it commits. */
+ * declarative `ThreadSeat` mount (`runtime/threads.js`), whose second send, Send & pause,
+ * holds the task while its thread is open. The Comment control gives way to the box while
+ * Leaf seats the comment box in this row (`readThreads(host).composing?.seated`). */
 import {
-  Command,
   Component,
   Effect,
   Html,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { threadSurface } from "/runtime/widget-api.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
@@ -50,21 +46,10 @@ const styles = `@layer lf-base {
     overflow-wrap: anywhere;
   }
 }`;
+
 const Message = UiSchema.TaggedEnum({
-  Placed: { writing: Schema.Boolean },
   PressedComment: {},
 });
-
-// The comment box on the row, which Leaf opens in the row's outlet.
-const OpenComment = Command.make(
-  "OpenAtlasComment",
-  { args: { host: ElementNode } },
-  ({ host }) =>
-    Effect.sync(() => {
-      threadSurface(host).open?.(host);
-      return Component.noop;
-    }),
-);
 
 // The host's record of its status, and its name as a group.
 const Record = Mount.make(
@@ -87,25 +72,6 @@ const Record = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-// The outlet answers every target with itself, and says as each placement commits
-// whether it offered the comment box this outlet.
-const Seat = Mount.makeStream(
-  "SeatAtlasThreads",
-  {},
-  (/** @type {HTMLElement} */ outlet) =>
-    Stream.callback((queue) =>
-      Effect.sync(() =>
-        declare(outlet, {
-          threadOutlets: (targets, { onCommit }) => {
-            const writing = targets.some(({ thread }) => !thread);
-            onCommit(() => Queue.offerUnsafe(queue, Message.Placed({ writing })));
-            return targets.map(() => outlet);
-          },
-        }),
-      ),
-    ),
-);
-
 export const AtlasTask = Html.component({
   name: "AtlasTask",
   props: Schema.Struct({
@@ -114,18 +80,17 @@ export const AtlasTask = Html.component({
     title: Schema.NullOr(ElementNode),
     talk: Schema.Boolean,
     commentable: Schema.Boolean,
+    writing: Schema.Boolean,
   }),
-  model: Schema.Struct({ writing: Schema.Boolean }),
+  model: Schema.Struct({}),
   message: Message,
 }).make({
-  init: () => ({ writing: false }),
+  init: () => ({}),
   update: {
-    Placed: ($, { writing }) =>
-      writing === $.model.writing ? $.model : $.set({ writing }),
-    PressedComment: ($) => $.run(OpenComment.make({ host: $.props.host })),
+    PressedComment: ($) => $.run(ComposeThread.make({})),
   },
-  view: (h, model) => {
-    const { host, title, talk, commentable } = h.props;
+  view: (h) => {
+    const { host, title, talk, commentable, writing } = h.props;
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : null;
     return h.div.style({ display: "contents" }).children(
@@ -140,15 +105,14 @@ export const AtlasTask = Html.component({
         ? h.div
             .key("threads")
             .attrs(offerAttributes("div", "atlas-task-threads"))
-            .prop("lfHold", "Send & pause")
-            .onMount(Seat())
+            .onMount(ThreadSeat({ hold: "Send & pause" }))
         : null,
       talk
         ? actionPress(h, "symbol", "atlas-task-comment", undefined, {
             action: "comment",
           })
             .key("comment")
-            .attr("hidden", model.writing || !commentable ? "" : undefined)
+            .attr("hidden", writing || !commentable ? "" : undefined)
             .on("click", Message.PressedComment())
         : null,
     );
@@ -160,12 +124,13 @@ defineWidget("lf-atlas-task", AtlasTask, {
   styles,
   inputs: (host) => {
     const talk = host.hasAttribute("talk");
+    const threads = talk ? readThreads(host) : null;
     return {
       host,
       title: host.querySelector(":scope > strong"),
       talk,
-      // Leaf offers the box only while it has registered the row's outlet.
-      commentable: talk && Boolean(threadSurface(host).open),
+      commentable: Boolean(threads?.commentable),
+      writing: Boolean(threads?.composing?.seated),
     };
   },
 });

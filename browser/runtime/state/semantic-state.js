@@ -3,6 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
@@ -41,14 +42,22 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
-export const applicationState = createSemanticApplication({ presentation });
+export const applicationState = createSemanticApplication({
+  presentation,
+  registry: documentRuntime.registry,
+});
 export const readApplication = applicationState.read;
+// A selection of one part of the root, exposing both its Effect `atom` (in
+// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`.
+export const selectPart =    (
+  derive                                                 ,
+) => applicationState.select(derive);
 // A reader of one part of the root, through its own selection. A key or button
 // reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
 // follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
 export const readPart =    (derive                                                 ) =>
-  applicationState.select(derive).read;
+  selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agent = readPart((root) => root.authoritative?.agent ?? null);
@@ -95,12 +104,11 @@ const documentPresenters                             = [];
 //
 // Recording sees only synchronous code. A paint that suspends wraps each synchronous
 // stretch in `resume`, as a `.then` callback or a stretch inside an Effect; reads in a
-// continuation it does not wrap are not followed. A paint's reads of values outside the
-// state, such as the time it shows (`clockValue`), are followed too,
-// and a change to one repaints the region. Anything else the paint takes from outside
-// the state, such as a draft or the page's own nodes, is not followed: whoever changes
-// it calls the returned `present()`, which paints what `reading` returns even if that
-// has not changed.
+// continuation it does not wrap are not followed. A paint's reads of signals outside the
+// state, such as the time it shows (`clockValue`), are followed too, and a change to one
+// repaints the region; nothing else the paint reads is followed. The returned
+// `present()` runs `reading` again and asks for a paint of what it returns, unless that
+// is null, even where it has not changed.
 //
 // The returned `committed()` is the region's own DOM commit. It settles at once when the
 // region owes no paint, and settles after its synchronous paint stretch when claimed.

@@ -1023,7 +1023,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "parent": root})
-    notice = page.locator(".lf-fp-news-outlet .lf-thread-news")
+    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")
@@ -2707,7 +2707,7 @@ def test_an_arrival_the_opening_view_will_cover_puts_it_away(browser, serve):
 
 def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, serve):
     """A package that draws the page's conversations itself keeps that place under the
-    panel (host/application.js, `registerThreadPresentation`, `yields`): the page starts
+    panel (records/thread/presentation.js, `registerThreadPresentation`, `yielded`): the page starts
     without a fault, and a thread opened from the panel's Threads opens in the
     package's reader rather than above the row."""
     from render_cases_interaction import package_workspace
@@ -2724,7 +2724,7 @@ def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, ser
 
 def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, serve):
     """A page's own reader registered while the panel shows a thread takes that thread
-    (host/application.js, `yielded`): the panel's view goes and the reader is asked to show
+    (records/thread/presentation.js, `yielded`): the panel's view goes and the reader is asked to show
     it, at the message the user was located on, rather than the panel standing open on a
     conversation it no longer draws."""
     url = serve(LONG_PAGE)
@@ -2800,9 +2800,8 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
     assert page.evaluate("() => window.reader.primary")
 
 
-# A package's reader that stands a thread's head controls and reply box apart, in its
-# own shadow tree, beside the outlet that holds the thread, and asks for its quote
-# (`parts.thread`'s `head`, `reply` and `quote`).
+# A package reader places the reply box beside the whole thread in its shadow tree
+# and asks the thread to show its quote.
 APART_READER = """async (outside) => {
   const api = await window.__lfWidgetApi();
   const host = document.createElement('div');
@@ -2815,14 +2814,11 @@ APART_READER = """async (outside) => {
   window.reader = api.registerThreadPresentation(host, {
     render: (collection, parts) => {
       for (const thread of collection.threads) {
-        const news = document.createElement('span');
-        const controls = document.createElement('span');
         const outlet = document.createElement('div');
         const reply = document.createElement('div');
-        root.replaceChildren(news, controls, outlet, reply);
+        root.replaceChildren(outlet, reply);
         parts.thread(thread.key, outlet, {
-          head: { news: outside ? stray : news, controls },
-          reply: { outlet: reply },
+          reply: { outlet: outside ? stray : reply },
           quote: true,
         });
       }
@@ -2843,8 +2839,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
 ):
     """Every place a package names for a thread's parts is held to what its outlet is:
     one outside the widget refuses the update, and one in the widget's shadow tree takes
-    the part through a slot, so the document's styles reach Resolve, the notice and the
-    reply box as they reach the messages. The quote the package asks for reads as the
+    the part through a slot, so the document's styles reach the reply box and the messages. The quote the package asks for reads as the
     panel's does, in three lines under the label that opens them whole. Reopen there
     lands in the reply box, wherever the package stands it, as a card's does."""
     url = serve(LONG_PAGE)

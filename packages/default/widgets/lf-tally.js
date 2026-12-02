@@ -27,10 +27,12 @@ import { agentName, elementById, readObligations } from "/runtime/widget-api.js"
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isElement } from "/runtime/lib/shadow-tree.js";
 
 const TallyProps = Schema.Struct({
   ...widgetProps,
-  region: Schema.optional(Schema.instanceOf(Element)),
+  region: Schema.optional(strictRef(isElement)),
   next: Schema.Boolean,
   ready: Schema.Boolean,
   done: Schema.Boolean,

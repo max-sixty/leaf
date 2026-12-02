@@ -195,7 +195,6 @@
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { atomFromSignal } from "../base/signal-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
 import {
   FloatingPanelView,
@@ -257,7 +256,7 @@ import type { createQueueActions } from "../state/queue-api.js";
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
-import { readThreads, threadNamed, threadState } from "../records/thread/state.js";
+import { readThreads, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -277,7 +276,7 @@ import { placedThread } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { gestureReading, noticeWords } from "../transport/notifications.js";
+import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -360,7 +359,7 @@ export type FloatingPanelOptions = {
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   queueActions: ReturnType<typeof createQueueActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  observeFeedback: ReturnType<typeof createReadTracking>["observeFeedback"];
+  read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
   obligations: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
   arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
@@ -374,7 +373,7 @@ export function createFloatingPanel({
   searchPageText,
   threadActions,
   registerChromeThreadPresentation,
-  observeFeedback,
+  read: { firstUnread, observeFeedback },
   obligations: obligationView,
   queueActions,
   arrivesAt,
@@ -393,7 +392,6 @@ export function createFloatingPanel({
   const store = createPanelStore(host.ownerDocument);
   const getTrail = () => store.read().trail;
   const getQueueTab = () => store.read().queueTab;
-  const threadStateAtom = atomFromSignal(threadState);
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
     const key = get(store.trailAtom).at(-1)?.thread;
     if (!key) return null;
@@ -436,6 +434,9 @@ export function createFloatingPanel({
         return;
       case "PressedClose":
         close();
+        return;
+      case "PressedNextUnread":
+        void firstUnread(event.thread);
         return;
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
@@ -582,7 +583,9 @@ export function createFloatingPanel({
     return {
       resolved:
         !initial &&
-        Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)),
+        Boolean(
+          top?.thread && (opening.threadHead?.resolved ?? threadOf(top)?.resolved),
+        ),
       head: top ? headProps(top, closeAtFoot, search) : null,
       joinedNotice: initial ? null : joinedNoticeProps(),
       stage: initial || !top ? null : stageProps(top),
@@ -837,7 +840,8 @@ export function createFloatingPanel({
   let drafted = false;
   let drawnWriting = false;
   // The beat of the moment the leaf last answered (`gestureLeaf`).
-  let answered = gestureReading().beat;
+  const { registry } = documentRuntimeFor(host.ownerDocument);
+  let answered = registry.get(gestureAtom).beat;
 
   // ---------- one native editor per destination ----------
   const {
@@ -1260,6 +1264,7 @@ export function createFloatingPanel({
     observeThreadView,
     mount: mountBoxMotion,
   } = createBoxMotionController({
+    restBox: shell("rest-box"),
     host,
     card,
     head,
@@ -1467,7 +1472,7 @@ export function createFloatingPanel({
   // Synchronously reflect panel route/tab transitions into keyboard scopes (`scopes.ts`)
   // and supersede any in-flight thread presentation pass when leaving a nominating route.
   let observedState = store.read();
-  documentRuntimeFor(host.ownerDocument).registry.subscribe(store.atom, (next) => {
+  registry.subscribe(store.atom, (next) => {
     const prev = observedState;
     observedState = next;
     if (next.trail !== prev.trail || next.queueTab !== prev.queueTab) {
@@ -1676,6 +1681,7 @@ export function createFloatingPanel({
     }
     return {
       threadId: thread?.id ?? null,
+      threadHead: opening.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent)}` : null,
       title: titleOf(top),
       threadHeading: thread ? threadHeadingWords(thread) : null,
@@ -1919,7 +1925,7 @@ export function createFloatingPanel({
     // Each moment the leaf answers has a beat of its own (transport/notifications.js), so it plays
     // once per moment, a press repeating the words standing included, however often the
     // field leaves those words and returns; of several in one task, the latest.
-    const { moment, beat } = gestureReading();
+    const { moment, beat } = registry.get(gestureAtom);
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
@@ -2127,6 +2133,9 @@ export function createFloatingPanel({
     mountThreadPresentation();
     // Upgrade turns the status to its loading words without a publication.
     document.addEventListener(UPGRADE, () => paint(), { once: true });
+    registry.subscribe(gestureAtom, (next) => {
+      if (next.beat !== answered) schedulePaint();
+    });
     void paint();
   }
 

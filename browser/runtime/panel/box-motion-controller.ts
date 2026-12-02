@@ -148,6 +148,7 @@ const inRewrite = (node: Node | null): boolean =>
   Boolean(node && closestAcross(node, ".lf-msg:has(> .lf-msg-body > .lf-msg-editor)"));
 
 export interface BoxMotionControllerOptions {
+  restBox: HTMLElement;
   host: HTMLElement;
   card: HTMLElement;
   head: HTMLElement;
@@ -163,6 +164,7 @@ export interface BoxMotionControllerOptions {
 }
 
 export function createBoxMotionController({
+  restBox,
   host,
   card,
   head,
@@ -212,16 +214,17 @@ export function createBoxMotionController({
     },
   });
 
-  // Where the panel card rests once any height transition completes, so `declareCover`
-  // and `announceReach` know its final cover immediately without firing every frame.
+  // The fixed rest box follows the destination of the CSS width and left transitions.
+  // The height transition supplies its destination in the card's own layout pixels.
   const restRect = (): DOMRect => {
+    const { left, width } = restBox.getBoundingClientRect();
     const rect = card.getBoundingClientRect();
     const target = heightMotion.targetHeight();
-    if (target === null) return rect;
+    if (target === null) return new DOMRect(left, rect.top, width, rect.height);
     const { height } = elementBorderFrame(card);
     const scaleY = height > 0 ? rect.height / height : 1;
     const h = target * scaleY;
-    return new DOMRect(rect.left, rect.bottom - h, rect.width, h);
+    return new DOMRect(left, rect.bottom - h, width, h);
   };
 
   function playHeight(kind: "fold" | "expand" | "resize" | "send") {
@@ -407,7 +410,7 @@ export function createBoxMotionController({
       // the hold never writes a height the view going away would lose in the same
       // script.
       if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
-      if (press.closest(".lf-fp-news-outlet") && view) onNewsPress(route, view);
+      if (press.matches(".lf-thread-news") && view) onNewsPress(route, view);
     },
     { capture: true },
   );

@@ -30,7 +30,7 @@ const Verdict = Html.component({
   view: (h) => {
     const decide = h.props.state?.decide;
     return h.div.class("choices").children(
-      ...CHOICES.map(([value, label]) =>
+      CHOICES.map(([value, label]) =>
         h.button
           .attrs(pressAttributes("answer"))
           .attr("data-lf-part", `choice:${value}`)

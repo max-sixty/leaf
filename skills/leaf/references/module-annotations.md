@@ -280,15 +280,9 @@ draft; the package keeps layout, order, selection, scroll and disclosure. The us
 with its frame extending slightly beyond the message's edges, so a scroller holding message
 parts keeps about 12px of padding beside them (the worked example's `.reader`).
 
-A widget that draws the conversation's head itself, as Leaf's floating panel does,
-passes `parts.thread` a third argument, `{head, reply, quote, scroller, landing,
-drawn}`, each part optional:
+The optional third argument to `parts.thread` controls how the conversation is
+placed and drawn.
 
-- `head: {news, controls, unread}` names places on the widget's head line. The notice
-  of news the thread holds back stands in `news`, and Resolve, or Reopen, in `controls`;
-  without them, both stand beside the first message's head. Next unread, offered where
-  the thread's opening leaves a reply unread, stands in `unread`, and without that place
-  nowhere.
 - `reply: {outlet, options}` names where the reply box stands, at the thread's end
   without `outlet`, with the options `parts.reply` takes, except that `hint` is called
   with `{resolved, attention}`: the thread as it is drawn, held news included, so the
@@ -318,9 +312,9 @@ other view holds, so the user goes on writing there.
 `parts.reply` takes `{hint, accessibleName, sent}`. A send leaves the user on the
 thread, and `sent()` then runs in place of Leaf's landing of the new turn. The reply box
 stands in a resolved thread too, and a reply there reopens it. The collection
-holds back changes that would move what the user sees behind a notice, which a whole
-conversation stands as a card does, or where its `head` names, and message parts at
-the end of the first part's head, while `readThreads()` stays current for counts. A
+holds back changes that would move what the user sees. A whole conversation shows
+its notice beside the first message's head. Among individual message parts, the notice
+stands at the end of the first part's head. `readThreads()` stays current for counts. A
 feed of single turns supplies Resolve and Reopen through `ResolveThread`.
 
 Call the handle's `update()` after a local layout change, or `update({release: true})`

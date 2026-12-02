@@ -231,6 +231,7 @@
         defineWidget,
         Outlet,
       } from "/runtime/effect-widget.js";
+      import { SameNode } from "/runtime/lib/effect-helpers.js";
       import { keeps } from "/runtime/lib/keeps.js";
 
       const EVENTS = [
@@ -268,8 +269,6 @@
         },
       ];
 
-      const Host = Schema.instanceOf(HTMLElement);
-      const SameNode = Schema.instanceOf(Node);
       const Values = Schema.Struct({
         events: Schema.Number,
         radius: Schema.Number,
@@ -284,7 +283,7 @@
         "SyncNotificationSimulator",
         {
           args: {
-            host: Host,
+            host: SameNode,
             values: Schema.NullOr(Values),
           },
         },
@@ -358,7 +357,7 @@
       const NotificationCandidate = Html.component({
         name: "NotificationCandidate",
         props: Schema.Struct({
-          host: Host,
+          host: SameNode,
           format: Schema.String,
           label: Schema.Array(SameNode),
           values: Schema.NullOr(Values),
@@ -390,7 +389,7 @@
               .class(`notification-demo-feed notification-demo-${formatClass}`)
               .attr("data-lf-said", "")
               .children(
-                ...(values
+                values
                   ? EVENTS.slice(0, values.events).map((event, index) =>
                       notification(
                         h,
@@ -401,7 +400,7 @@
                         values.showOwner,
                       ),
                     )
-                  : []),
+                  : [],
               ),
           );
         },

@@ -216,3 +216,24 @@ def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
     expect(page.locator("#q")).to_be_focused()
     page.keyboard.press("Enter")
     until_copied(page, page.url.split("#")[0] + "#q")
+
+
+def test_a_headings_link_takes_its_headings_scheme_from_its_first_showing(
+    browser, serve
+):
+    """A heading's link stands in Leaf's chrome, so it takes its heading's colour scheme
+    wherever it stands (records/block-controls.js, `standInChrome`), and every colour it
+    draws with takes that scheme's branch: over a region the page draws dark, the first
+    hover shows a dark-scheme link. Taken only when a shown link was revealed again, the
+    first showing drew the chrome's light-scheme ink, grey on the dark ground."""
+    source = leaf_page(
+        "Dark heading",
+        '<div style="color-scheme: dark; background: #1b1b1a">'
+        '<section id="panelled"><h2>Panelled</h2><p>Words.</p></section></div>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.locator("#panelled > h2").hover()
+    expect(page.locator(LINK)).to_have_count(1)
+    assert shown(page) == 1
+    scheme = page.locator(LINK).evaluate("node => getComputedStyle(node).colorScheme")
+    assert scheme == "dark", f"the first link drew in the {scheme!r} scheme"

@@ -10,7 +10,7 @@ from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 
-from leaf_dev.arms import Arm, own_source
+from leaf_dev.arms import Arm, arm_source
 from leaf_dev.browser import load, tab
 from leaf_dev.commands._bench.clock import ContentClock, main_thread_clock
 from leaf_dev.commands._bench.inputs import (
@@ -258,16 +258,23 @@ def measure(
 
 
 @contextmanager
-def serving(name: str, n: int | None, arm: Arm, scratch: Path, *, authored: bool):
-    """Serve page `name` from `arm`, built under `scratch`, and yield it. A
-    generated page of size `n` is written as an authored source with its earlier
-    versions where its collection keeps them, and its log admitted after its own
-    history (`serving_source`)."""
+def serving(
+    name: str,
+    n: int | None,
+    arms: dict[str, Arm],
+    arm: str,
+    scratch: Path,
+    *,
+    authored: bool,
+):
+    """Serve page `name` from arm `arm`, built under `scratch`, and yield it. An
+    authored page is this checkout's, or with `authored` the base's own copy
+    (`arm_source`). A generated page of size `n` is written as an authored source
+    with its earlier versions where its collection keeps them, and its log admitted
+    after its own history (`serving_source`)."""
     seed = None
     if n is None:
-        source = named_source(name)
-        if authored:
-            source = own_source(arm, source)
+        source = arm_source(arms, arm, named_source(name), authored=authored)
     else:
         collection = COLLECTIONS[name]
         *earlier, source_markup = collection.sources(n)
@@ -277,14 +284,14 @@ def serving(name: str, n: int | None, arm: Arm, scratch: Path, *, authored: bool
         for version, markup in enumerate(earlier, 1):
             (source.parent / "versions" / f"page.v{version}.html").write_text(markup)
         if collection.files:
-            collection.files(source, n, arm.directory)
+            collection.files(source, n, arms[arm].directory)
         if values := collection.data(n):
             data_file(source).write_text(json.dumps(values))
         if events := collection.log(n):
             # Not the source's stem, which would make it the page's own history.
             seed = scratch / "seed.jsonl"
             seed.write_text("".join(json.dumps(event) + "\n" for event in events))
-    with serving_source(arm.directory, source, scratch / "page", seed):
+    with serving_source(arms[arm].directory, source, scratch / "page", seed):
         yield BenchPage(served_page.get())
 
 
@@ -317,7 +324,7 @@ def measure_page(
         record = Record(name, n, arm, number, browser.browser_type.name)
         page_dir = run / f"{name}-{arm}-{n}"
         profiles = page_dir if profile and number == 0 else None
-        build = partial(serving, name, n, arms[arm], authored=authored)
+        build = partial(serving, name, n, arms, arm, authored=authored)
         if "cpu" in reads:
             ends = n in (sized[0], sized[-1])
             with build(page_dir / f"cpu-{number}") as bench:

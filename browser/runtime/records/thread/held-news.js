@@ -543,8 +543,7 @@ export const newsNoticeView =      (
     .children(h.span.attr("data-lf-voice", "leaf").children(news.text));
 
 /** The notice as a node its owner places itself, `set(news)` giving it the reading's
- *  `news`, for an owner that draws no Effect UI view around it: a thread view's head
- *  line (thread-card.js, `#drawApart`) and a reply part (primary-reader.js). */
+ *  `news`, for an owner that draws no Effect UI view around it: a reply part (primary-reader.js). */
 export function newsNotice() {
   const node = offerAction("inline", "lf-thread-news");
   keeps(node, "data-lf-news", "");
@@ -722,6 +721,7 @@ export class HeldNews {
         return { ...thread, news: null };
       this.#holds.add(thread.key);
       const notice = said(held.news);
+      const key = thread.key;
       // What the news changes stands as drawn.
       return {
         ...thread.reread(withheld(was.source, thread.source)),
@@ -731,10 +731,12 @@ export class HeldNews {
         news: notice
           ? {
               ...notice,
-              open: () => {
-                showHeld(thread.id);
-                return this.#view(thread.key)?.node ?? null;
-              },
+              open:
+                was.news?.open ??
+                (() => {
+                  showHeld(key);
+                  return this.#view(key)?.node ?? null;
+                }),
             }
           : null,
       };

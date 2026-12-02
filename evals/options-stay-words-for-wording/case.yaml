@@ -16,8 +16,7 @@
 # The case is a probe given a page with its packages.
 description: options-stay-words-for-wording
 metadata:
-  purpose:
-    "Asks: when the alternatives differ only in wording, each option shows the proposed wording as text."
+  purpose: "Asks: when the alternatives differ only in wording, each option shows the proposed wording as text."
   page: []
   tags:
     - asks

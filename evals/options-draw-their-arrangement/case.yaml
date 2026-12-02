@@ -10,8 +10,7 @@
 # argument. The case is a probe given a page with its packages.
 description: options-draw-their-arrangement
 metadata:
-  purpose:
-    "Asks: when the alternatives differ in arrangement, the question shows where each option puts the reply box."
+  purpose: "Asks: when the alternatives differ in arrangement, the question shows where each option puts the reply box."
   page: []
   tags:
     - asks

@@ -1,7 +1,6 @@
 description: durable-page-embedding
 metadata:
-  purpose:
-    "Embedding: an ordinary iframe can show an existing revision and keep feedback in that page's history."
+  purpose: "Embedding: an ordinary iframe can show an existing revision and keep feedback in that page's history."
   tags:
     - authoring
     - serving

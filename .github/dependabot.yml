@@ -12,8 +12,6 @@ version: 2
 # every release. Dependabot can't move pnpm itself; Tend's weekly run does, in a PR of
 # its own.
 #
-# Every ecosystem proposes only releases at least three days old (`cooldown`).
-#
 # Grouped so each ecosystem opens one PR a week rather than one per dependency;
 # on a repo this size the review cost of a group is the same as a single bump.
 updates:
@@ -49,6 +47,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
+      exclude: [effect]
     ignore:
       - dependency-name: esbuild
       - dependency-name: rolldown

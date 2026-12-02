@@ -9,10 +9,13 @@ notices, Stop/prompt remedies, between-turn wake and nudge lines, and
 background fork prompts.
 """
 
+import importlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import click
 from interact_support import (
     Json,
     Prose,
@@ -30,11 +33,12 @@ from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
 from leaf.base import schema as schema_model
 from leaf.base import state as state_model
-from leaf.base.harness import hook_harness
+from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.sessions import STATUS_RENEWAL, mark_module
+from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
@@ -350,6 +354,202 @@ def _typical_envelope_budgets(page: Path) -> dict[str, dict[str, int]]:
     }
 
 
+_CATALOGUE_SECTIONS = (
+    "budget_summary",
+    "delivery_clauses_index",
+    "delivery_framing",
+    "lifecycle_notices",
+    "remedies",
+    "wakes_and_nudges",
+    "fork_prompts",
+)
+# Hook events registered in harness configs / Pi extension that manage turn or
+# session lifetime without injecting agent-facing context.
+_NON_CONTEXT_HOOK_EVENTS = frozenset({"PreToolUse", "SessionEnd", "Interrupt"})
+_NON_CONTEXT_PI_EVENTS = frozenset(
+    {"session_start", "session_shutdown", "tool_result", "agent_start", "agent_settled"}
+)
+# `_hook_bounds_take_the_suites_deadline` (interact_support.py) raises
+# `CONFIRM_WITHIN` to `STATED_TIMEOUT` during each test; capture its shipped
+# value at import time so the map check reads what production runs.
+_SHIPPED_CONFIRM_WITHIN = hook_transport.CONFIRM_WITHIN
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_AGENT_CONTEXT_MAP = _REPO_ROOT / "src" / "leaf" / "agent-context.md"
+
+
+def _section_text(markdown: str, heading: str) -> str:
+    """Return the body of `## <heading>` up to the next `## ` heading."""
+    match = re.search(
+        rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)",
+        markdown,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    assert match is not None, f"missing section ## {heading} in {_AGENT_CONTEXT_MAP}"
+    return match.group(1)
+
+
+def _markdown_table_rows(section: str) -> list[list[str]]:
+    """Parse data rows (excluding header and divider) from the first Markdown
+    table in `section`."""
+    lines = [
+        line.strip() for line in section.splitlines() if line.strip().startswith("|")
+    ]
+    assert len(lines) >= 3, f"expected Markdown table in section:\n{section}"
+    rows: list[list[str]] = []
+    for line in lines[2:]:
+        cells = [cell.strip().strip("`") for cell in line.strip("|").split("|")]
+        rows.append(cells)
+    return rows
+
+
+def _format_bound(value: object) -> str:
+    if isinstance(value, timedelta):
+        total = value.total_seconds()
+        if total >= 60 and total % 60 == 0:
+            return f"{int(total // 60)}m"
+        assert total == int(total), f"expected whole-second timedelta, got {value!r}"
+        return f"{int(total)}s"
+    if isinstance(value, float):
+        assert value == int(value), f"expected whole-second float, got {value!r}"
+        return f"{int(value)}s"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    raise AssertionError(f"unsupported bound constant type: {value!r}")
+
+
+def _resolve_cli_command(invocation: str) -> None:
+    """Verify that a backticked `leaf <group> <subcommand> ...` string names an
+    actual Click command path under `cli_model.cli`."""
+    tokens = [
+        token
+        for token in invocation.split()[1:]
+        if not token.startswith("<") and not token.startswith("-")
+    ]
+    assert tokens, f"empty leaf CLI invocation: {invocation!r}"
+    ctx = click.Context(cli_model.cli)
+    cmd: click.Command | None = cli_model.cli
+    for token in tokens:
+        assert isinstance(cmd, click.Group), (
+            f"{invocation!r}: {token!r} follows non-group command"
+        )
+        cmd = cmd.get_command(ctx, token)
+        assert cmd is not None, f"{invocation!r}: unknown subcommand {token!r}"
+
+
+def test_agent_context_map_matches_code():
+    """`src/leaf/agent-context.md` stays in step with harness hook limits,
+    named bound constants, registered context-carrying hooks (including Pi),
+    catalogue sections, CLI pull commands, and referenced repository paths."""
+    text = _AGENT_CONTEXT_MAP.read_text(encoding="utf-8")
+
+    # 1. Harness hook limits table matches HOOK_HARNESSES live attributes,
+    #    each registration file registers that harness, and non-hook HARNESSES
+    #    (`EmbeddedHarness`) are accounted for.
+    harness_section = _section_text(text, "Harness hook limits")
+    harness_rows = _markdown_table_rows(harness_section)
+    documented_harnesses: dict[str, tuple[str, str, str]] = {}
+    for name, limit, receipt, reg_path in harness_rows:
+        assert name not in documented_harnesses, f"duplicate harness row {name!r}"
+        documented_harnesses[name] = (limit, receipt, reg_path)
+    assert set(documented_harnesses) == set(HOOK_HARNESSES)
+    for name, cls in HOOK_HARNESSES.items():
+        limit, receipt, reg_path = documented_harnesses[name]
+        expected_limit = (
+            "none" if cls.hook_context_bytes is None else str(cls.hook_context_bytes)
+        )
+        assert limit == expected_limit, (
+            f"{name}: hook_context_bytes is {expected_limit}, map says {limit}"
+        )
+        assert receipt == cls.delivery_receipt, (
+            f"{name}: delivery_receipt is {cls.delivery_receipt}, map says {receipt}"
+        )
+        reg_file = _REPO_ROOT / reg_path
+        assert reg_file.exists(), f"missing hook file {reg_path}"
+        reg_text = reg_file.read_text(encoding="utf-8")
+        assert (
+            f"--harness {name}" in reg_text or f'"--harness", "{name}"' in reg_text
+        ), f"{reg_path} does not register harness {name!r}"
+    extra_harnesses = set(HARNESSES) - set(HOOK_HARNESSES)
+    assert extra_harnesses == {"embedded"}
+    assert "`EmbeddedHarness`" in harness_section
+
+    # 2. Every constant listed in Bounds resolves to its live value.
+    bound_rows = _markdown_table_rows(_section_text(text, "Bounds"))
+    documented_bounds: dict[str, str] = {}
+    for symbol, documented_value, _desc in bound_rows:
+        assert symbol not in documented_bounds, f"duplicate bound row {symbol!r}"
+        documented_bounds[symbol] = documented_value
+    assert documented_bounds, "Bounds table must list named constants"
+    for symbol, documented_value in documented_bounds.items():
+        module_name, attr_name = symbol.rsplit(".", 1)
+        module = importlib.import_module(module_name)
+        live_value = (
+            _SHIPPED_CONFIRM_WITHIN
+            if symbol == "leaf.commands.hook_transport.CONFIRM_WITHIN"
+            else getattr(module, attr_name)
+        )
+        assert documented_value == _format_bound(live_value), (
+            f"{symbol}: live value is {_format_bound(live_value)}, map says {documented_value}"
+        )
+
+    # 3. `Hook events` lines in Delivery paths match every context-carrying hook
+    #    event registered across JSON hook configs and `hooks/pi.ts` (two-way).
+    delivery_paths = _section_text(text, "Delivery paths")
+    registered_events: set[str] = set()
+    for rel_path, key in (
+        ("hooks/hooks.json", "hooks"),
+        ("hooks/codex.json", "hooks"),
+        ("hooks.json", "leaf"),
+    ):
+        payload = json.loads((_REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+        registered_events.update(payload[key].keys())
+    pi_text = (_REPO_ROOT / "hooks" / "pi.ts").read_text(encoding="utf-8")
+    pi_events = set(re.findall(r'pi\.on\("([^"]+)"', pi_text))
+    assert pi_events, "expected pi.on(...) registrations in hooks/pi.ts"
+    expected_hook_events = (registered_events - _NON_CONTEXT_HOOK_EVENTS) | (
+        pi_events - _NON_CONTEXT_PI_EVENTS
+    )
+    hook_event_blocks = re.findall(
+        r"^- \*\*Hook events\*\*:\s*(.*?)(?=^- \*\*|\Z)",
+        delivery_paths,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    documented_hook_events = {
+        token
+        for block in hook_event_blocks
+        for token in re.findall(r"`([^`]+)`", block)
+    }
+    assert documented_hook_events == expected_hook_events, (
+        f"documented hook events {sorted(documented_hook_events)} != "
+        f"registered context hooks {sorted(expected_hook_events)}"
+    )
+
+    # 4. Budget and wording review bullets match `_CATALOGUE_SECTIONS` (two-way).
+    review_section = _section_text(text, "Budget and wording review")
+    documented_sections = re.findall(
+        r"^- `([^`]+)`:", review_section, flags=re.MULTILINE
+    )
+    assert documented_sections == list(_CATALOGUE_SECTIONS)
+
+    # 5. Every backticked repository path exists and every `leaf <cmd>` resolves.
+    path_prefixes = ("src/", "browser/", "hooks/", "skills/", "tests/", "worker/")
+    cited_code = re.findall(r"`([^`]+)`", text)
+    repo_paths = {
+        item
+        for item in cited_code
+        if " " not in item and (item == "hooks.json" or item.startswith(path_prefixes))
+    }
+    assert repo_paths, "expected cited repo paths in agent-context.md"
+    for rel_path in sorted(repo_paths):
+        assert (_REPO_ROOT / rel_path).exists(), (
+            f"cited path {rel_path!r} in {_AGENT_CONTEXT_MAP} does not exist"
+        )
+    cli_invocations = {item for item in cited_code if item.startswith("leaf ")}
+    assert cli_invocations, "expected cited `leaf ...` CLI commands in agent-context.md"
+    for invocation in sorted(cli_invocations):
+        _resolve_cli_command(invocation)
+
+
 def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     """Unified catalogue of code-injected agent context, registry clause sizes,
     and real delivery envelope budgets in one reviewable diff."""
@@ -631,6 +831,11 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
                 )
             },
             "answer_form": len(clerk_model.answer_form()),
+            "writer_system": len(
+                clerk_model.writer({"asks": [], "findings": []}, None, {})["request"][
+                    "system"
+                ]
+            ),
             "total_static_chars": (
                 len(clerk_model.REFERENCE.read_text().strip())
                 + sum(len(b) for b in guidance_blocks)
@@ -673,26 +878,27 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         },
     }
 
+    catalogue = {
+        "budget_summary": budget_summary,
+        "delivery_clauses_index": clauses,
+        "delivery_framing": norm_framing,
+        "lifecycle_notices": norm_notices,
+        "remedies": norm_remedies,
+        "wakes_and_nudges": norm_wakes,
+        "fork_prompts": {
+            **fork_prompts,
+            "line_fork_idle": Prose(fork_prompts["line_fork_idle"]),
+            "line_fork_running": Prose(fork_prompts["line_fork_running"]),
+            "summary_fork": Prose(fork_prompts["summary_fork"]),
+            "clerk_answer_form": Prose(fork_prompts["clerk_answer_form"]),
+            "clerk_page_block_sample": Prose(fork_prompts["clerk_page_block_sample"]),
+        },
+    }
+    assert tuple(catalogue) == _CATALOGUE_SECTIONS
+
     snapshot.check(
         yaml_document(
             "Catalogue of agent-facing context Leaf generates or indexes, with budgets.",
-            {
-                "budget_summary": budget_summary,
-                "delivery_clauses_index": clauses,
-                "delivery_framing": norm_framing,
-                "lifecycle_notices": norm_notices,
-                "remedies": norm_remedies,
-                "wakes_and_nudges": norm_wakes,
-                "fork_prompts": {
-                    **fork_prompts,
-                    "line_fork_idle": Prose(fork_prompts["line_fork_idle"]),
-                    "line_fork_running": Prose(fork_prompts["line_fork_running"]),
-                    "summary_fork": Prose(fork_prompts["summary_fork"]),
-                    "clerk_answer_form": Prose(fork_prompts["clerk_answer_form"]),
-                    "clerk_page_block_sample": Prose(
-                        fork_prompts["clerk_page_block_sample"]
-                    ),
-                },
-            },
+            catalogue,
         )
     )

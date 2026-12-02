@@ -9,14 +9,20 @@
  * to the thread it was sent from. Inline edit opens a multiline textarea seeded
  * from raw Markdown (`turn.text`), skips unchanged saves, moves focus via
  * `HtmlCommand.focus`, and distinguishes stale-base conflicts from other refusals.
- * `HeldReading` holds a changed reading of the thread list and messages while their
+ * `HoldReading` holds a changed reading of the thread list and messages while their
  * growth would move what the reader sees; each of the user's own gestures and
  * "Show updates" release it. */
-import { Command, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
+import {
+  Command,
+  Html,
+  HtmlCommand,
+  Mount,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { HeldReading } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
 const styles = `@layer lf-base {
@@ -323,6 +329,7 @@ export const TurnRow = Html.component({
             on,
           },
         }).pipe(Command.map(() => TurnRowMessage.ActionSettled())),
+        ShowHeld.make(),
       ),
     ActionSettled: ($) => $.run(ShowHeld.make()),
     Jumped: ($) =>
@@ -417,20 +424,34 @@ export const TurnRow = Html.component({
   },
 });
 
+const InboxThreads = Schema.Array(InboxThread);
+const sameThreads = Schema.toEquivalence(InboxThreads);
+
 const InboxProps = Schema.Struct({
-  threads: Schema.Array(InboxThread),
+  threads: InboxThreads,
   commentable: Schema.Boolean,
-  holding: Schema.Boolean,
 });
 const InboxModel = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
+  shown: InboxThreads,
+  holding: Schema.Boolean,
 });
 const InboxMessage = UiSchema.TaggedEnum({
   SelectedThread: { key: Schema.String },
   ToggledResolve: { thread: Schema.String, resolved: Schema.Boolean },
   OpenedThread: { thread: Schema.String },
   ClickedUpdates: {},
+  HeldThreads: { threads: InboxThreads, pending: Schema.Boolean },
 });
+
+const HoldInbox = HoldReading(
+  { threads: InboxThreads },
+  {
+    current: ({ threads }) => threads,
+    regions: (mount) => [...mount.querySelectorAll(".list, .turns")],
+    moves: (shown, current) => !sameThreads(shown, current),
+  },
+);
 
 const selectedOf = (threads, selected) =>
   threads.find((thread) => thread.key === selected) ?? threads[0] ?? null;
@@ -441,10 +462,10 @@ export const ThreadInbox = Html.component({
   model: InboxModel,
   message: InboxMessage,
 }).make({
-  init: () => ({ selected: null }),
+  init: ({ props }) => ({ selected: null, shown: props.threads, holding: false }),
   update: {
     SelectedThread: ($, { key }) =>
-      selectedOf($.props.threads, $.model.selected)?.key === key
+      selectedOf($.model.shown, $.model.selected)?.key === key
         ? $
         : $.evolve({ selected: key }),
     ToggledResolve: ($, { thread, resolved }) =>
@@ -452,13 +473,19 @@ export const ThreadInbox = Html.component({
         ThreadAction.make({
           action: { kind: "resolve", thread, resolved },
         }).pipe(Command.map(() => InboxMessage.ClickedUpdates())),
+        ShowHeld.make(),
       ),
     OpenedThread: ($, { thread }) =>
       $.run(OpenThread.make({ thread, part: "thread" }).pipe(Command.asNoop)),
     ClickedUpdates: ($) => $.run(ShowHeld.make()),
+    HeldThreads: ($, { threads, pending }) =>
+      $.model.holding === pending && sameThreads($.model.shown, threads)
+        ? $
+        : $.evolve({ shown: threads, holding: pending }),
   },
   view: (h, model) => {
-    const { threads, commentable, holding } = h.props;
+    const { commentable } = h.props;
+    const { shown: threads, holding } = model;
     const selected = selectedOf(threads, model.selected);
     const openCount = threads.filter((thread) => !thread.resolved).length;
     const resolvedCount = threads.length - openCount;
@@ -466,6 +493,13 @@ export const ThreadInbox = Html.component({
       .key("inbox")
       .attrs(offerAttributes("section", "inbox"))
       .attr("aria-label", "Headless thread inbox")
+      .onMount(
+        HoldInbox({ threads: h.props.threads }).pipe(
+          Mount.map(({ shown, pending }) =>
+            InboxMessage.HeldThreads({ threads: shown, pending }),
+          ),
+        ),
+      )
       .children(
         h.div.attrs(offerAttributes("div", "head")).children(
           h.div.attrs(offerAttributes("div", "head-meta")).children(
@@ -613,33 +647,14 @@ const projectThread = (thread) => {
   };
 };
 
-/** @type {WeakMap<HTMLElement, HeldReading<string>>} */
-const heldReadings = new WeakMap();
-
-/** @param {HTMLElement} host @param {() => void} reread */
-function readInbox(host, reread) {
-  const reading = readThreads();
-  const projected = reading.threads.map(projectThread);
-  let held = heldReadings.get(host);
-  if (!held) {
-    held = new HeldReading(
-      host,
-      () => [...(host.shadowRoot?.querySelectorAll(".list, .turns") ?? [])],
-      reread,
-    );
-    heldReadings.set(host, held);
-  }
-  const current = JSON.stringify(projected);
-  const shown = held.hold(current);
-  return {
-    threads: JSON.parse(shown),
-    commentable: reading.commentable,
-    holding: shown !== current,
-  };
-}
-
 defineWidget("lf-thread-inbox", ThreadInbox, {
   shadow: true,
   styles,
-  inputs: (host, reread) => readInbox(host, reread),
+  inputs: () => {
+    const reading = readThreads();
+    return {
+      threads: reading.threads.map(projectThread),
+      commentable: reading.commentable,
+    };
+  },
 });

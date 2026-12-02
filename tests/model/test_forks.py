@@ -368,7 +368,7 @@ def test_a_failed_line_fork_posts_nothing(claimed):
         basis(claimed, blank["id"], blank["id"]),
         answer=line_answer(" "),
         failed=None,
-    )["why"].startswith("the fork failed: the fork's answer doesn't fit its schema")
+    )["why"].startswith("the fork failed: the answer doesn't fit its schema")
     assert agents_words(claimed) == []
     assert deliverable(claimed) == [failed["id"], blank["id"]]
     assert on_it(claimed) == []

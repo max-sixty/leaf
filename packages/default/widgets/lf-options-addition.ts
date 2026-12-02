@@ -74,7 +74,7 @@ class OptionAddition {
     input.value = this.draft.read()?.text ?? "";
     // Wire `input` while detached so `wireInput` places its seat in `box` and leaves
     // `input` out of the tree until `CompositionFrame` adopts it into `.lf-compose-field`,
-    // avoiding a connected move (and Chromium's `getSelection()` layout) per group on load.
+    // avoiding a connected move per group on load.
     const box = document.createDocumentFragment();
     box.append(bindingBadge, input);
     const sync = (this.sync = wireInput(input, {

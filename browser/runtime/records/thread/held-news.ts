@@ -801,7 +801,7 @@ const watchGrowth = (nodes: readonly Element[], show: () => void) =>
   whenNone(nodes, growthIsSeen, show);
 
 // Each owner's held readings, for `showHeldReadings`.
-const heldBy = new WeakMap<Element, Set<HeldReading<unknown>>>();
+const heldBy = new WeakMap<Element, Set<{ readonly show: () => void }>>();
 
 /** Show what every reading `owner` holds: the reader asked to see the change, as
  *  `show` does for one reading. */
@@ -809,25 +809,56 @@ export function showHeldReadings(owner: Element) {
   for (const reading of heldBy.get(owner) ?? []) reading.show();
 }
 
+export type HoldWake = "ready" | "show";
+
+export type HoldOptions<T> = {
+  readonly shown?: T | null;
+  readonly hasShown?: boolean;
+  readonly moves?: (shown: T, current: T) => boolean;
+  readonly released?: boolean;
+};
+
+export type HoldDecision<T> = {
+  readonly shown: T;
+  readonly pending: boolean;
+};
+
+export type HeldBaseline<T> =
+  | { readonly set: true; readonly value: T }
+  | { readonly set: false };
+
+export type HeldReadingHandle<T> = {
+  readonly hold: (reading: T, options?: HoldOptions<T>) => HoldDecision<T>;
+  readonly baseline: () => HeldBaseline<T>;
+  readonly dispose: () => void;
+};
+
+const defaultMoves = <T>(shown: T, current: T) => shown !== current;
+// Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
+// remain valid accepted baselines (e.g. an empty worktree placeholder).
+const UNSET = Symbol("unset");
+
 /** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
- *  the returned reading as the next baseline. `hold(current, shown)` uses the caller's
- *  drawn value for this decision and leaves the remembered baseline alone.
+ *  `region()` gives the nodes the reading draws. Once ready, `decide(current)` remembers
+ *  the returned reading as the next baseline; `{ hasShown: true, shown }` uses the
+ *  caller's drawn value for this decision and leaves the remembered baseline alone.
  *
- *  During preparation, `hold` returns `current`, and the one-argument form clears
- *  the remembered baseline. For the one-argument form preparation lasts until the
- *  page has applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `markStateApplied`); for the two-argument form, whose
+ *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
+ *  the remembered baseline. For the implicit form preparation lasts until the page has
+ *  applied its first answer, that answer's data delivered to every widget
+ *  (readings/presentation.js, `markStateApplied`); for the explicit-baseline form, whose
  *  caller already draws its baseline, until the page's state is ready, since a caller
  *  holding the log against what its tab kept, as the activity feed does, has its log
  *  with that state and would otherwise show its first reading whole. As the first
- *  answer applies the reading calls `changed()` once, so its owner reads again and
+ *  answer applies the reading calls `changed("ready")` once, so its owner reads again and
  *  its first reading of that data becomes the baseline even where the source held
- *  still. Once ready, `hold` returns `current` after release, if the baseline is null
- *  or strictly equals `current`, if reading is interrupted, or if growth would leave
- *  the reader's place alone. Otherwise it returns the baseline and watches the
- *  region. When growth would no longer move what the reader sees, the watch calls
- *  `show()` to release and request a redraw through `changed()`.
+ *  still. Once ready, `decide` returns `current` when `released` is true, if there is no
+ *  baseline yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
+ *  leave the reader's place alone. Otherwise it returns the baseline and watches the
+ *  region. When growth would no longer move what the reader sees, or when `ShowHeld`
+ *  (`showHeldReadings`) fires for `owner`, the reading calls `changed("show")` so the
+ *  owner (`HoldReading`) admits the committed reading with `released: true`.
  *
  *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
  *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
@@ -837,13 +868,18 @@ export class HeldReading<T> {
   #region;
   #changed;
   readonly dispose;
-  #shown: T | null = null;
-  #released = false;
+  #shown: T | typeof UNSET = UNSET;
   #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null = null;
 
-  constructor(owner: Element, region: () => readonly Element[], changed: () => void) {
+  constructor(
+    owner: Element,
+    region: () => readonly Element[],
+    changed: (reason: HoldWake) => void,
+    initial?: { readonly value: T },
+  ) {
     this.#region = region;
     this.#changed = changed;
+    if (initial) this.#shown = initial.value;
     let held = heldBy.get(owner);
     if (!held) heldBy.set(owner, (held = new Set()));
     held.add(this);
@@ -861,7 +897,7 @@ export class HeldReading<T> {
     // A listener of its own, which another reading's `changed` can't stand for.
     const woken = new AbortController();
     if (!stateApplied())
-      firstAnswer.addEventListener("applied", () => changed(), {
+      firstAnswer.addEventListener("applied", () => changed("ready"), {
         once: true,
         signal: woken.signal,
       });
@@ -873,31 +909,51 @@ export class HeldReading<T> {
     };
   }
 
-  hold(reading: T, ...baseline: [] | [shown: T | null]): T {
+  baseline(): HeldBaseline<T> {
+    return this.#shown === UNSET ? { set: false } : { set: true, value: this.#shown };
+  }
+
+  decide(reading: T, options: HoldOptions<T> = {}): HoldDecision<T> {
+    const hasShown = options.hasShown === true;
+    const moves = options.moves ?? defaultMoves;
+    const released = options.released === true;
     // Preparation draws no baseline. The first reading of the first answer's data
     // stands whole, unless the caller already owns a drawn reading, for instance in a
     // Model, which it compares from the moment the state is ready.
-    if (baseline.length ? runtime.statePhase !== "ready" : !stateApplied()) {
-      if (!baseline.length) this.#shown = null;
+    if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
+      if (!hasShown) this.#shown = UNSET;
       this.#stop();
-      return reading;
+      return { shown: reading, pending: false };
     }
-    if (baseline.length) return this.#read(reading, baseline[0]);
-    this.#shown = this.#read(reading, this.#shown);
-    return this.#shown;
+    if (hasShown) {
+      const shown = options.shown === null ? UNSET : (options.shown as T);
+      return this.#read(reading, shown, moves, released);
+    }
+    const result = this.#read(reading, this.#shown, moves, released);
+    this.#shown = result.shown;
+    return result;
   }
 
-  #read(reading: T, shown: T | null): T {
-    const nodes = this.#region();
-    if (
-      this.#released ||
-      shown === null ||
-      shown === reading ||
-      !growthMovesReading(nodes)
-    ) {
-      this.#released = false;
+  hold(reading: T, ...baseline: [] | [shown: T | null]): T {
+    return baseline.length
+      ? this.decide(reading, { hasShown: true, shown: baseline[0] }).shown
+      : this.decide(reading).shown;
+  }
+
+  #read(
+    reading: T,
+    shown: T | typeof UNSET,
+    moves: (shown: T, current: T) => boolean,
+    released: boolean,
+  ): HoldDecision<T> {
+    if (shown === UNSET || !moves(shown, reading)) {
       this.#stop();
-      return reading;
+      return { shown: reading, pending: false };
+    }
+    const nodes = this.#region();
+    if (released || !growthMovesReading(nodes)) {
+      this.#stop();
+      return { shown: reading, pending: false };
     }
     if (
       !this.#watch ||
@@ -907,25 +963,31 @@ export class HeldReading<T> {
       this.#stop();
       this.#watch = { nodes, stop: watchGrowth(nodes, this.show) };
     }
-    return shown;
-  }
-
-  // The next reading draws whatever it moves: the user asked, or nobody can see.
-  // `release` leaves the drawing to the caller, which may release several readings
-  // for one paint; `show` draws now.
-  release() {
-    this.#released = true;
+    return { shown, pending: true };
   }
 
   show = () => {
-    this.release();
-    this.#changed();
+    this.#changed("show");
   };
 
   #stop() {
     this.#watch?.stop?.();
     this.#watch = null;
   }
+}
+
+export function createHeldReading<T>(
+  owner: Element,
+  region: () => readonly Element[],
+  changed: (reason: HoldWake) => void,
+  initial?: { readonly value: T },
+): HeldReadingHandle<T> {
+  const reading = new HeldReading<T>(owner, region, changed, initial);
+  return {
+    hold: (value, options) => reading.decide(value, options),
+    baseline: () => reading.baseline(),
+    dispose: reading.dispose,
+  };
 }
 
 /** The same rule for one box whose size no gesture of the reader's changes, such as a

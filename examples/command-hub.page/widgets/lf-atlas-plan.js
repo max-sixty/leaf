@@ -12,8 +12,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
-import { withHeldReading } from "./held-reading.js";
+import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
 import { elementById, readWork } from "/runtime/widget-api.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -26,21 +25,26 @@ const Counts = Schema.Struct({
   stopped: Schema.Number,
 });
 const Stopped = Schema.Array(Schema.Tuple([Schema.String, Schema.String]));
+const sameStopped = Schema.toEquivalence(Stopped);
+const Overview = Schema.NullOr(
+  Schema.Struct({
+    region: SameNode,
+    list: SameNode,
+    button: SameNode,
+    counts: Counts,
+    stopped: Stopped,
+  }),
+);
 const Props = Schema.Struct({
   host: SameNode,
   label: Schema.String,
-  overview: Schema.NullOr(
-    Schema.Struct({
-      region: SameNode,
-      list: SameNode,
-      button: SameNode,
-      counts: Counts,
-      stopped: Stopped,
-    }),
-  ),
+  overview: Overview,
 });
 
-const Message = UiSchema.TaggedEnum({ PressedLatest: {} });
+const Message = UiSchema.TaggedEnum({
+  PressedLatest: {},
+  HeldStopped: { stopped: Stopped, pending: Schema.Boolean },
+});
 
 export const ShowAtlasChildren = Command.make(
   "ShowAtlasChildren",
@@ -55,12 +59,12 @@ export const ShowAtlasChildren = Command.make(
 
 // The list sits inside the authored disclosure, which needs a portal from this
 // component's view. Retain links by destination so they keep focus on reorder.
-/** @param {typeof Props.Type} reading @param {import("/runtime/widget-api.js").HeldReading<string>} held */
-function writeOverview({ host, label, overview }, held) {
+/** @param {typeof Props.Type} reading @param {typeof Stopped.Type} rows */
+function writeOverview({ host, label, overview }, rows) {
   keeps(host, "role", "group");
   keeps(host, "aria-label", label);
-  if (!overview) return false;
-  const { region, list, counts, stopped } = overview;
+  if (!overview) return;
+  const { region, list, counts } = overview;
   for (const [name, value] of Object.entries(counts)) {
     const count = region.querySelector(`[data-atlas-count="${name}"]`);
     keeps(count, "data-lf-gen", "1");
@@ -76,10 +80,6 @@ function writeOverview({ host, label, overview }, held) {
     const href = link?.getAttribute("href");
     if (link && href) existing.set(href, { row, link });
   }
-  const latest = JSON.stringify(stopped);
-  const shown = held.hold(latest);
-  /** @type {typeof Stopped.Type} */
-  const rows = JSON.parse(shown);
   const nextRows = rows.map(([id, title]) => {
     const href = `#${id}`;
     const row = existing.get(href);
@@ -102,30 +102,37 @@ function writeOverview({ host, label, overview }, held) {
     if (row === cursor) cursor = cursor.nextSibling;
     else list.insertBefore(row, cursor);
   }
-  return shown !== latest;
 }
+
+const HoldOverview = HoldReading(
+  { overview: Overview },
+  {
+    current: ({ overview }) => overview?.stopped ?? [],
+    regions: (_mount, { overview }) => {
+      const disclosure = overview?.list.parentElement;
+      return disclosure ? [disclosure] : [];
+    },
+    moves: (shown, current) => !sameStopped(shown, current),
+  },
+);
 
 const WatchOverview = Mount.makeStream(
   "WatchAtlasOverview",
-  { args: Props },
+  {
+    args: {
+      ...Props.fields,
+      shown: Stopped,
+      pending: Schema.Boolean,
+    },
+  },
   (_marker, { host }, changes) => {
-    const overview = withHeldReading(
-      host,
-      changes,
-      ({ overview }) => {
-        const disclosure = overview?.list.parentElement;
-        return disclosure ? [disclosure] : [];
-      },
-      (next, held) => ({
-        button: next.overview?.button,
-        pending: writeOverview(next, held),
-      }),
-    );
     const writes = Stream.zipLatestWith(
-      overview,
+      changes.pipe(
+        Stream.tap((next) => Effect.sync(() => writeOverview(next, next.shown))),
+      ),
       Stream.fromEventListener(host, "atlas-reading").pipe(Stream.prepend([undefined])),
-      ({ button, pending }) =>
-        button?.toggleAttribute(
+      ({ overview, pending }) =>
+        overview?.button.toggleAttribute(
           "disabled",
           !pending && !host.querySelector("[data-atlas-pending]"),
         ),
@@ -148,15 +155,38 @@ const WatchOverview = Mount.makeStream(
 export const AtlasPlan = Html.component({
   name: "AtlasPlan",
   props: Props,
-  model: Schema.Struct({}),
+  model: Schema.Struct({ shown: Stopped, pending: Schema.Boolean }),
   message: Message,
 }).make({
-  init: () => ({}),
+  init: ({ props }) => ({
+    shown: props.overview?.stopped ?? [],
+    pending: false,
+  }),
   update: {
     PressedLatest: ($) =>
       $.run(ShowHeld.make()).run(ShowAtlasChildren.make({ host: $.props.host })),
+    HeldStopped: ($, { stopped, pending }) =>
+      $.model.pending === pending && sameStopped($.model.shown, stopped)
+        ? $
+        : $.evolve({ shown: stopped, pending }),
   },
-  view: (h) => h.span.attr("hidden", "").onMount(WatchOverview(h.props)),
+  view: (h, { shown, pending }) =>
+    h.div
+      .style({ display: "contents" })
+      .children(
+        h.span
+          .attr("hidden", "")
+          .onMount(
+            HoldOverview({ overview: h.props.overview }).pipe(
+              Mount.map(({ shown: stopped, pending: nextPending }) =>
+                Message.HeldStopped({ stopped, pending: nextPending }),
+              ),
+            ),
+          ),
+        h.span
+          .attr("hidden", "")
+          .onMount(WatchOverview({ ...h.props, shown, pending })),
+      ),
 });
 
 defineWidget("lf-atlas-plan", AtlasPlan, {

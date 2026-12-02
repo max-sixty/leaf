@@ -129,6 +129,10 @@ function letterAt(node      , offset        ) {
   return letter;
 }
 
+// Whether `holdSelection` found no selection earlier in the script running now
+// (`holdSelection` says why it keeps this).
+let unselected = false;
+
 // Native page selections share one endpoint writer, including their provenance.
 // Native selectionchange arrives asynchronously, so its endpoints say whether it is
 // still the programmatic write or a later user adjustment (including touch handles).
@@ -143,6 +147,7 @@ export function selectEnds(anchor              , focus              ) {
   const selection = getSelection();
   if (!selection) return;
   selection.setBaseAndExtent(...anchor, ...focus);
+  unselected = false;
   writtenBackward = selection.direction === "backward";
   writtenSelection = selectionEnds(selection);
 }
@@ -169,18 +174,29 @@ export const selectionEnds = (selection           ) => {
 // ends go back through `selectEnds` once both stand again. Firefox reports a mouse
 // selection inside an open shadow stage on `getSelection()`, and Chromium reports one
 // `selectEnds` wrote there, so connected shadow-stage nodes stay in `moving`; an
-// editor's own shadow tree keeps its caret through `connectedMoveCallback`.
+// editor's own shadow tree keeps its caret through `connectedMoveCallback`. Only a
+// connected node can hold an end.
+//
+// Where the page holds no selection, Chromium recalculates style and lays the page out
+// for any read of it (`rangeCount`, its ends, `getComposedRanges`). As a page starts,
+// its widgets paint in one run of script, and each first paint places the author's
+// children, which already stand in the document, so a read at every placement would
+// lay the page out once per widget. A read that finds no selection therefore answers
+// until a microtask it queues runs, after the rest of the script running now and the
+// microtasks already queued. Only script runs in that span, so only script can make a
+// selection there. The user's input, and the selection its default action makes, come
+// between runs of script. Leaf's own write (`selectEnds`) clears the answer, and a
+// selection another call makes in the span, as `addRange` or focusing an editable box
+// does, is not held.
 export function holdSelection(placed                )                      {
-  // Only a connected node can hold an end of the page selection.
-  // Where the page holds no selection, Chromium recalculates style and lays the page out
-  // for any read of it, `rangeCount` included (and for `isCollapsed` whatever it holds),
-  // so a placement of nodes not yet in the document, as a renderer's first paint makes,
-  // does not read it: a first paint per widget would otherwise lay out the whole page
-  // once per widget.
   const moving = new Set([...placed].filter((node) => node.isConnected));
-  if (!moving.size) return null;
+  if (!moving.size || unselected) return null;
   const selection = getSelection();
-  if (!selection?.rangeCount) return null;
+  if (!selection?.rangeCount) {
+    unselected = true;
+    queueMicrotask(() => (unselected = false));
+    return null;
+  }
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
   if (!anchorNode || !focusNode) return null;
   const inside = (node      ) => {

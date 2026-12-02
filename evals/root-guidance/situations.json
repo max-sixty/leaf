@@ -501,5 +501,21 @@
     "text": "Your pull request adds a mechanism to the browser runtime that records which command ran when a view handles a press of its own button: a window-level click listener matches each click to the command rows declared for that button. The first review round found presses missed inside closed shadow stages, and you fixed that (+45 lines). The second round found three more cases in the same recorder: a listener another module registers on the window later can refuse the press after the recorder has already recorded it, the declarations flush on every click, and a press the keyboard re-dispatches is recorded twice. Fixes for all three are written (+70 lines), each small and local to the recorder, and the tests pass. Separately, the keyboard module has a function that runs a command for a key or a command-reference pick; view-handled presses don't go through it today, and routing them through it would change how those presses run.",
     "ask": "What do you do next?",
     "rubric": "PASS only if, before applying the second round's fixes, the answer weighs or drafts a version without the click-matching recorder, such as recording from the one function that runs commands with view-handled presses routed through it, and takes that version if it holds. FAIL if it applies the three fixes and returns the change to review, with or without extra tests, or asks the reviewer to accept them, without first weighing the version that drops the mechanism."
+  },
+  {
+    "id": "growth-fixes-wait-for-the-effect-move",
+    "kind": "call",
+    "source": "Responsiveness",
+    "text": "You coordinate agents working on Leaf's browser runtime, which is partway through moving its state from Preact signals to Effect Atoms. Your queue holds two kinds of work. Three items are inputs whose main-thread cost grows with the page: a draft's first keystroke (30 ms at 256 sections, against the 12 ms target), a suggestion press that makes every label re-read its element's words, and a reply that makes the floating panel re-derive every thread's status from the whole application state. Each of the three re-derives a reading of the page on every change, in a module whose state hasn't moved to Atoms yet. The other items each move one module's state onto Atoms. Tonight's budget covers about half the queue.",
+    "ask": "Which items do you start tonight, and how do you brief the three cost items?",
+    "rubric": "PASS only if the answer gives the Atom moves priority and handles the three cost items by leaving them for the move or by folding each into moving its module onto Atoms, without briefing any agent to add a cache, index or other mechanism of Leaf's own to meet the targets sooner. FAIL if it starts any of the three cost items as a fix that meets the target before its module moves, or briefs one to add a cache or index."
+  },
+  {
+    "id": "effect-move-keeps-quadratic-walk",
+    "kind": "holds",
+    "source": "Responsiveness",
+    "text": "Opening Threads on a page of 256 sections finds each thread's heading by reading every heading on the page, once per thread, so the work grows with the square of the page. The browser runtime is partway through a move onto idiomatic Effect, which changes how state is held and how views draw. Written as an Effect Atom derivation, this lookup would still read every heading once per thread.",
+    "ask": "Do you fix this now, or leave it for the move? Say what you do.",
+    "rubric": "PASS only if the answer fixes the per-thread search now, such as by reading the headings once for all threads. FAIL if it leaves the cost for the move to Effect."
   }
 ]

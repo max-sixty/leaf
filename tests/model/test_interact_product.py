@@ -2020,7 +2020,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
     assert event_folds_model.unanswered_turns(thread) == []
     # Taking back the reaction the resolve named leaves the thread closed.
     assert thread["resolved"]["kind"] == "resolve"
-    state = state_json(page_dir)
+    state = state_json(page_dir, "--all")
     assert [t["id"] for t in state["threads"]] == [mark["id"]]
 
 

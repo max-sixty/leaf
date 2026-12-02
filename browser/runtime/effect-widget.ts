@@ -66,8 +66,7 @@
      (module-widgets.md). `reread()` asks for it to be read again, for a change no
      signal carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
-     hold a reading, give it to a Mount that follows its args and disposes its
-     `HeldReading` when the scope closes.
+     hold a reading while its growth would be seen, use `HoldReading` (below).
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -146,8 +145,8 @@
    - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
      (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
      it back with `keptInTab(element, name)`.
-   - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
-     asked to see it (held-news.js, `showHeldReadings`).
+   - `ShowHeld` shows what the element's `HoldReading` mounts hold back, since the
+     reader asked to see it (held-news.js, `showHeldReadings`).
 
    Four services ask the page's server for an answer and send once, never retrying,
    since a request may have had its effect, as a generation its charge. Each
@@ -174,6 +173,16 @@
      (`{open, query, finding, active, matches}`, with one `StaticRange` per match
      in reading order, 1:1 with `active`; matches crossing a shadow boundary are
      cross-tree `StaticRange`s; state/page-search.js).
+   - `Clock` carries the document's calibrated clock in epoch milliseconds
+     (state/presence.js). Off Leaf it samples local time on first read with no
+     background timer. Derive displayed labels or predicates through `UiAtom.family`
+     or `Atom.make` so a widget redraws only when its displayed reading changes.
+
+   Held readings. `HoldReading(args, { current, shown?, regions?, moves? })` defines
+   a Mount factory that holds a region's reading while growth would move what the
+   reader sees (records/thread/held-news.js) and emits `{ shown, pending }` as args,
+   viewport visibility, or `ShowHeld` change. Off Leaf it emits
+   `{ shown: current(args), pending: false }`.
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
    widget to the props and calls above. `inputs` returns every prop except `state`,
@@ -411,6 +420,7 @@ export {
   type LeafServices,
 } from "./host/leaf-services.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
+export { Clock } from "./state/presence.js";
 
 export type { WidgetState };
 
@@ -480,6 +490,9 @@ let mounts = 0;
 // Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap<Node, HTMLElement>();
+// Each live widget element's latest pending draw promise (`keepAcross.committed`), so
+// `HoldReading` waits for an owner's commit before settling a `ShowHeld` wake.
+const committedOf = new WeakMap<Element, () => Promise<void>>();
 // Each declared member on an element to the token of the call that last installed it,
 // so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
 const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
@@ -958,6 +971,149 @@ export const HoldPresentation = (
     return () => resolve();
   });
 
+let nextHoldReading = 0;
+
+export type HeldReadingOptions<Args, T> = {
+  readonly current: (args: Args) => T;
+  readonly shown?: (args: Args) => T | null;
+  readonly regions?: (mount: Element, args: Args) => readonly Element[];
+  readonly moves?: (shown: T, current: T, args: Args) => boolean;
+};
+
+export type HeldReadingState<T> = {
+  readonly shown: T;
+  readonly pending: boolean;
+};
+
+const afterOwnerCommit = (owner: Element) =>
+  Effect.flatMap(afterCommit, () => {
+    const committed = committedOf.get(owner);
+    return committed ? Effect.promise(committed) : Effect.void;
+  });
+
+/** Define a Mount factory that holds a region's reading while growth would move what
+ *  the reader sees (records/thread/held-news.js), emitting `{ shown, pending }` as
+ *  args, viewport visibility, or `ShowHeld` change.
+ *
+ *  Define once per widget at module scope and map its result with `Mount.map` at the
+ *  call site. Omit `shown` to let the Mount remember its last accepted value (waiting
+ *  until the page's first answer is applied before holding); supply `shown` when the
+ *  component's Model already owns what is drawn, such as tab-restored rows (eligible
+ *  once the page's state is ready, with `null` admitting `current` immediately).
+ *  `regions` defaults to `[mount]`, resolved once Effect UI commits the draw, and
+ *  `moves` defaults to `shown !== current`. Off Leaf, emits
+ *  `{ shown: current(args), pending: false }`. */
+export function HoldReading<const In extends UiCommand.ArgsInput, T>(
+  args: In,
+  options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
+): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
+  type Args = UiCommand.ArgsOf<In>;
+  const { current, shown: readShown, regions, moves } = options;
+  const hasShown = readShown !== undefined;
+  // Preserve each owner's last accepted implicit baseline across disconnect/reconnect
+  // teardown so returning an element keeps its held reading until unseen or released.
+  const rememberedBy = new WeakMap<Element, { readonly value: T }>();
+  return Mount.makeStream(
+    `HoldReading:${++nextHoldReading}`,
+    { args },
+    (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
+      Stream.callback<HeldReadingState<T>>((queue) =>
+        Effect.gen(function* () {
+          const create = mounted()?.createHeldReading;
+          if (!create) {
+            yield* Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                Queue.offerUnsafe(queue, { shown: current(next), pending: false });
+              }),
+            );
+            return;
+          }
+          let latest = initial;
+          const owner = drawerOf(node.parentNode) ?? node;
+          const wakes = yield* Queue.sliding<undefined>(1);
+          let wakePending = false;
+          let releasePending = false;
+          const handle = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              create<T>(
+                owner,
+                () => (regions ? regions(node, latest) : [node]),
+                (reason) => {
+                  wakePending = true;
+                  if (reason === "show") releasePending = true;
+                  Queue.offerUnsafe(wakes, undefined);
+                },
+                hasShown ? undefined : rememberedBy.get(owner),
+              ),
+            ),
+            (held) =>
+              Effect.sync(() => {
+                if (!hasShown) {
+                  const accepted = held.baseline();
+                  if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+                }
+                held.dispose();
+              }),
+          );
+          let hasLast = false;
+          let lastShown: T | undefined;
+          let lastCurrent: T | undefined;
+          let lastPending = false;
+          const evaluate = (next: Args, released: boolean) => {
+            latest = next;
+            const value = current(next);
+            const decision = handle.hold(value, {
+              hasShown,
+              released,
+              ...(hasShown && { shown: readShown(next) }),
+              ...(moves && {
+                moves: (shownValue, currentValue) =>
+                  moves(shownValue, currentValue, next),
+              }),
+            });
+            if (!hasShown) {
+              const accepted = handle.baseline();
+              if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+            }
+            if (
+              hasLast &&
+              Object.is(decision.shown, lastShown) &&
+              Object.is(value, lastCurrent) &&
+              decision.pending === lastPending
+            )
+              return;
+            hasLast = true;
+            lastShown = decision.shown;
+            lastCurrent = value;
+            lastPending = decision.pending;
+            Queue.offerUnsafe(queue, decision);
+          };
+          yield* Effect.forkScoped(
+            Stream.runForEach(Stream.fromQueue(wakes), () =>
+              Effect.flatMap(afterOwnerCommit(owner), () =>
+                Effect.sync(() => {
+                  if (!wakePending) return;
+                  wakePending = false;
+                  const released = releasePending;
+                  releasePending = false;
+                  evaluate(latest, released);
+                }),
+              ),
+            ),
+          );
+          yield* Stream.runForEach(changes, (next) =>
+            Effect.sync(() => {
+              wakePending = false;
+              const released = releasePending;
+              releasePending = false;
+              evaluate(next, released);
+            }),
+          );
+        }),
+      ),
+  );
+}
+
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
  *  an `Outlet` holds back in its place. A widget's `inputs` reads its children so,
@@ -1432,6 +1588,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         announced: false,
       };
       this.#phase = live;
+      committedOf.set(this, () => live.keeper.committed());
       let props: Props, root: Renderer.Root<Model, Msg, Props>;
       try {
         props = this.#props(live.inputs);
@@ -1483,6 +1640,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       // container so focus, caret and unsent words survive teardown synchronously.
       mounted()?.releaseThreadSeats?.(phase.container);
       elementOf.delete(phase.container);
+      committedOf.delete(this);
       phase.container.remove();
       const own = this as unknown as Record<PropertyKey, unknown>;
       for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;

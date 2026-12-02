@@ -469,7 +469,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     events = events_model.read_events(page_dir)
     assert events[-1]["responds"] == root["id"]
     assert owed_answers(page_dir) == []
-    [thread] = state_json(page_dir)["threads"]
+    [thread] = state_json(page_dir, "--all")["threads"]
     assert thread["resolved"] == "user"
 
     def says(*flags):
@@ -478,7 +478,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
             ["thread", "reply", str(page_dir), root["id"], "--text", "More.", *flags],
         )
         assert said.exit_code == 0, said.output
-        [thread] = state_json(page_dir)["threads"]
+        [thread] = state_json(page_dir, "--all")["threads"]
         return thread["resolved"], events_model.read_events(page_dir)[-1].get(
             "unannounced"
         )
@@ -542,7 +542,7 @@ def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_di
             ],
         )
         assert said.exit_code == 0, said.output
-        [thread] = state_json(page_dir)["threads"]
+        [thread] = state_json(page_dir, "--all")["threads"]
         assert thread["resolved"] == "user"
     assert "responds" not in events_model.read_events(page_dir)[-1]
 
@@ -2121,7 +2121,7 @@ def test_resolve_closes_a_thread_the_way_the_panel_does(page_dir, monkeypatch):
     assert event["parent"] == answer["id"]
     assert event["agent"] == "Indexer" and event["session"] == "s-7"
 
-    threads = state_json(page_dir)["threads"]
+    threads = state_json(page_dir, "--all")["threads"]
     assert [t["resolved"] for t in threads] == ["agent"]
 
 

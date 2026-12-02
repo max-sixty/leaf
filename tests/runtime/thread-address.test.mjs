@@ -1,14 +1,10 @@
-/* Effect-native thread address (`records/thread/address.ts`) and scoped Preact-signal
-   adapter (`base/signal-atom.ts`): synchronous history rename on panel/card/index
-   transitions, reader-handoff preservation, immediate post-close naming, cross-graph
-   tracking isolation, and independent subscription cleanup on stop or runtime close. */
+/* Effect-native thread address (`records/thread/address.ts`): synchronous history rename
+   on panel/card/index transitions, reader-handoff preservation, immediate post-close
+   naming, and cleanup on stop. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
 import { Atom } from "/vendor/effect-ui.js";
-import { computed, effect, signal } from "/vendor/signals-core.js";
 import { createDocumentRuntime } from "/runtime/base/effect-runtime.js";
-import { atomFromSignal } from "/runtime/base/signal-atom.js";
 import { mountHistory } from "/runtime/records/history.js";
 import { createThreadAddress } from "/runtime/records/thread/address.js";
 
@@ -49,98 +45,16 @@ function installHistoryHarness(t) {
   return { renames, baseUrl };
 }
 
-test("atomFromSignal propagates Preact updates synchronously, isolates both graphs, and cleans up", async (t) => {
-  const runtime = createDocumentRuntime();
-  t.after(() => runtime.close());
-  const source = signal("initial");
-  const unrelated = signal("u0");
-  let reads = 0;
-  const adapted = atomFromSignal(() => {
-    reads += 1;
-    return source.value;
-  });
-
-  // Reading a cold adapted Atom inside a Preact computed must not subscribe that computed
-  // to the underlying Preact signal.
-  let outerRuns = 0;
-  const outer = computed(() => {
-    outerRuns += 1;
-    return runtime.registry.get(adapted);
-  });
-  const stopOuter = effect(() => {
-    void outer.value;
-  });
-  t.after(stopOuter);
-  assert.equal(outerRuns, 1);
-
-  // Reading an unrelated Preact signal inside a synchronous Atom subscriber must not
-  // subscribe `atomFromSignal`'s internal Preact effect to that unrelated signal.
-  const seen = [];
-  const stop = runtime.registry.subscribe(
-    adapted,
-    (value) => {
-      void unrelated.value;
-      seen.push(value);
-    },
-    { immediate: true },
-  );
-  assert.deepEqual(seen, ["initial"]);
-
-  source.value = "next";
-  assert.deepEqual(seen, ["initial", "next"]);
-  assert.equal(outerRuns, 1);
-
-  const readsBeforeUnrelated = reads;
-  unrelated.value = "u1";
-  assert.equal(reads, readsBeforeUnrelated);
-
-  // Unsubscribing alone disposes the Preact effect after AtomRegistry's idle sweep.
-  stop();
-  await setImmediate();
-  const readsAfterUnsubscribe = reads;
-  source.value = "while-unsubscribed";
-  assert.equal(reads, readsAfterUnsubscribe);
-  assert.deepEqual(seen, ["initial", "next"]);
-
-  // `runtime.close()` disposes an actively subscribed adapted Atom synchronously.
-  const activeSeen = [];
-  runtime.registry.subscribe(adapted, (value) => activeSeen.push(value), {
-    immediate: true,
-  });
-  assert.deepEqual(activeSeen, ["while-unsubscribed"]);
-  runtime.close();
-  const readsAfterClose = reads;
-  source.value = "after-close";
-  assert.equal(reads, readsAfterClose);
-  assert.deepEqual(activeSeen, ["while-unsubscribed"]);
-
-  // An initial throw during `read()` must not leak a live Preact subscription.
-  const runtime2 = createDocumentRuntime();
-  t.after(() => runtime2.close());
-  const failing = signal(true);
-  let failingReads = 0;
-  const failingAtom = atomFromSignal(() => {
-    failingReads += 1;
-    if (failing.value) throw new Error("boom");
-    return "ok";
-  });
-  assert.throws(() => runtime2.registry.get(failingAtom), /boom/);
-  assert.equal(failingReads, 1);
-  failing.value = false;
-  assert.equal(failingReads, 1);
-});
-
 test("createThreadAddress follows panel, card, and canonical-ID changes synchronously without spurious renames", async (t) => {
   const { renames, baseUrl } = installHistoryHarness(t);
   const runtime = createDocumentRuntime();
   t.after(() => runtime.close());
 
   const panelTrailAtom = Atom.make([]).pipe(Atom.keepAlive);
-  const threadIndexSignal = signal(new Map([["k1", "m-local-1"]]));
-  const cardSignal = signal(null);
-
-  const threadIndexAtom = atomFromSignal(() => threadIndexSignal.value);
-  const cardAtom = atomFromSignal(() => cardSignal.value);
+  const threadIndexAtom = Atom.make(new Map([["k1", "m-local-1"]])).pipe(
+    Atom.keepAlive,
+  );
+  const cardAtom = Atom.make(null).pipe(Atom.keepAlive);
   const panelShownAtom = Atom.make((get) => {
     const key = get(panelTrailAtom).at(-1)?.thread;
     if (!key) return null;
@@ -183,7 +97,7 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   assert.deepEqual(renames, []);
 
   // Card-only open, switch, and close rename synchronously.
-  cardSignal.value = "m-card-1";
+  runtime.registry.set(cardAtom, "m-card-1");
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-card-1");
   assert.equal(address.name(baseUrl).href, "https://leaf.test/page?thread=m-card-1");
 
@@ -192,13 +106,13 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-local-1");
 
   // Canonical server ID replacing the pending local ID renames synchronously.
-  threadIndexSignal.value = new Map([["k1", "m-server-1"]]);
+  runtime.registry.set(threadIndexAtom, new Map([["k1", "m-server-1"]]));
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-server-1");
 
   // Same-ID reader handoff (`primary` -> `card`) keeps the entry's URL unchanged
   // (no spurious rename), while `claim` still distinguishes `record.thread.reader`.
   const renamesBeforeHandoff = renames.length;
-  cardSignal.value = "m-server-1";
+  runtime.registry.set(cardAtom, "m-server-1");
   runtime.registry.set(panelTrailAtom, []);
   assert.equal(renames.length, renamesBeforeHandoff);
   assert.deepEqual(runtime.registry.get(openThreadAtom), {
@@ -231,18 +145,18 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   assert.equal(putAwayCalls[0].list.view, "threads");
 
   // Removing a panel-held thread from the index strips `?thread=` when no card is open.
-  cardSignal.value = null;
+  runtime.registry.set(cardAtom, null);
   assert.equal(renames.at(-1), "https://leaf.test/page");
   runtime.registry.set(panelTrailAtom, [{ view: "thread", thread: "k1" }]);
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-server-1");
-  threadIndexSignal.value = new Map();
+  runtime.registry.set(threadIndexAtom, new Map());
   assert.equal(renames.at(-1), "https://leaf.test/page");
 
   // Closing immediately before naming a pushed destination URL leaves the destination clean
   // in the same synchronous task.
-  cardSignal.value = "m-card-2";
+  runtime.registry.set(cardAtom, "m-card-2");
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-card-2");
-  cardSignal.value = null;
+  runtime.registry.set(cardAtom, null);
   assert.equal(renames.at(-1), "https://leaf.test/page");
   assert.equal(
     address.name(new URL("https://leaf.test/page#section-2")).href,
@@ -252,6 +166,6 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   // Stopping `followOpenThread` stops further renames.
   stop();
   const renamesAfterStop = renames.length;
-  cardSignal.value = "m-card-3";
+  runtime.registry.set(cardAtom, "m-card-3");
   assert.equal(renames.length, renamesAfterStop);
 });

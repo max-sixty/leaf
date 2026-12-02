@@ -97,10 +97,7 @@ In [module-scroll-and-motion.md](module-scroll-and-motion.md):
 In [module-annotations.md](module-annotations.md):
 
 - "Margin contributions": `presentContributionEntry`.
-- "Reading and acting on Threads from a widget": `readThreads`, `agentName`.
-- "Owning the primary conversation presentation": `registerThreadPresentation`.
-- "Widget-local Thread placement": `threadSurface`.
-- "Page annotation presentation": `placePageThreads`.
+- "Reading and acting on Threads from a widget": `agentName`.
 
 In [module-previews.md](module-previews.md):
 
@@ -184,10 +181,9 @@ Outside a Mount, use `whileConnected(element, start)`: Leaf runs `start(signal)`
 connect and reconnect, aborts `signal` and runs the returned cleanup on disconnect
 (never retrying if `start` throws), and returns a disposer. DOM moves within the page do
 not disconnect. During a revision replacement, the old element's `whileConnected`
-cleanup runs synchronously before the new element's `start`, so singleton registrations
-(such as `registerThreadPresentation`) must use `whileConnected` even from a Mount
-(ending it on release), because a Mount's root closes a microtask after disconnect. Have
-`start` restore what cleanup removed, dropping unfinished work while keeping finished
+cleanup runs synchronously before the new element's `start`, so singleton host
+registrations must use `whileConnected` even from a Mount (ending it on release),
+because a Mount's root closes a microtask after disconnect. Have `start` restore what cleanup removed, dropping unfinished work while keeping finished
 nodes.
 
 ## Revisions

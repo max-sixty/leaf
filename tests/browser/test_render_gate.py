@@ -422,14 +422,17 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
 def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, serve):
     """The reading of the user's view walks what the browser draws: of a folded panel,
     a closed disclosure and a box out of view under `content-visibility: auto`, it asks
-    no more than each child whether it is drawn. Asking about what they hold would make
-    the browser style it first, and a page of long documents in tabs is almost all such
-    content (`drawnElements` in runtime/lib/shadow-tree.js)."""
+    no more than each child whether it is drawn, and its walk of what is drawn asks only
+    a folded panel's first child. Asking about what they hold would make the browser
+    style it first, and a page of long documents in tabs is almost all such content
+    (`drawnElements` in runtime/lib/shadow-tree.js)."""
     held = "".join(f"<div><p>Row {n}</p><p>More {n}</p></div>" for n in range(20))
+    lines = "".join(f"<p>Line {n}</p>" for n in range(20))
     source = leaf_page(
         "Skipped content",
         '<h1 id="t">Skipped content</h1>'
         f'<div id="folded" hidden="until-found">{held}</div>'
+        f'<div id="flat" hidden="until-found">{lines}</div>'
         f'<details id="shut"><summary>More</summary>{held}</details>'
         f'<div id="away" style="content-visibility: auto; margin-top: 4000px">{held}</div>',
     )
@@ -437,6 +440,7 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
     reading = page.evaluate(
         """async () => {
           const {readViewChecks} = await import('/checks/view.js');
+          const {drawnElements} = await import('/runtime/lib/shadow-tree.js');
           const boxes = ['folded', 'shut', 'away'].map(id => document.getElementById(id));
           const skipped = boxes.every(box =>
             !box.querySelector('p').checkVisibility({contentVisibilityAuto: true}));
@@ -454,13 +458,21 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
               watch(Element.prototype, name, (self) => self)),
             watch(window, 'getComputedStyle', (_, [element]) => element),
           ];
-          try { readViewChecks([]); } finally { restores.forEach(restore => restore()); }
-          return {skipped, inside: boxes.flatMap(box =>
-            [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : [])};
+          let inside, flat;
+          try {
+            readViewChecks([]);
+            inside = boxes.flatMap(box =>
+              [...box.querySelectorAll(':scope > * *')].some(el => asked.has(el)) ? [box.id] : []);
+            asked.clear();
+            drawnElements(document.body);
+            flat = [...document.getElementById('flat').children].filter(el => asked.has(el)).length;
+          } finally { restores.forEach(restore => restore()); }
+          return {skipped, inside, flat};
         }"""
     )
     assert reading["skipped"], "a box drew what it holds, so the reading proves nothing"
     assert reading["inside"] == [], reading
+    assert reading["flat"] == 1, reading
 
 
 def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
@@ -468,7 +480,8 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
 ):
     """A box on screen under `content-visibility: auto` draws the children beside one
     that draws no box, and a closed disclosure draws its summary wherever the summary
-    stands, so the reading of the user's view reads the drawings both show."""
+    stands, even one that draws no box of its own, so the reading of the user's view
+    reads the drawings each shows."""
 
     def drawing(words):
         return (
@@ -482,18 +495,23 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
         '<section id="auto" style="content-visibility: auto"><span hidden>Note</span>'
         f'<figure id="in-auto">{drawing("Auto label")}</figure></section>'
         f'<details id="late"><p>Folded</p><summary>{drawing("Summary label")}</summary>'
-        "</details>",
+        "</details>"
+        '<details id="boxless"><p><i>Folded</i></p><summary style="display: contents">'
+        f"{drawing('Contents label')}</summary></details>",
     )
     page = open_page(browser, serve(source))
     assert page.evaluate(
         "() => document.querySelector('#in-auto svg').checkVisibility("
         "{contentVisibilityAuto: true}) && document.querySelector('#late summary svg')"
-        ".checkVisibility({contentVisibilityAuto: true})"
+        ".checkVisibility({contentVisibilityAuto: true}) && document.querySelector("
+        "'#boxless svg').checkVisibility({contentVisibilityAuto: true})"
     ), "a drawing is not drawn, so the reading proves nothing"
     reading = render_checks_model.evaluate_probe(page, "readViewChecks", [])
     assert {
         drawing["words"] for drawing in reading["checks"]["shrunk_labels"]["drawings"]
-    } == {"Auto label", "Summary label"}, reading["checks"]["shrunk_labels"]
+    } == {"Auto label", "Summary label", "Contents label"}, reading["checks"][
+        "shrunk_labels"
+    ]
 
 
 @pytest.fixture

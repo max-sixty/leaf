@@ -933,13 +933,13 @@ const EntryView = (
           return detail.length ? { detail } : null;
         })
         .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-        .children(...cells)
+        .children(cells)
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")
-        .children(...cells);
+        .children(cells);
   return h.div
     .key(`entry:${entry.id}`)
     .attr("role", "group")
@@ -1318,10 +1318,10 @@ const step = (by: -1 | 1) =>
 // through to another layer is the universal reference binding itself. ↑, ↓ and Enter
 // answer in the search and on a command, where each tells the view which command the
 // user stands on, if any, and the view decides from the commands it shows. They stand
-// at their place in the page's keyboard rather than on a node the view draws, since a
-// command is an option, whose keys are typing (`takesLetters`), and a scope around it
-// would stand behind that typing. None of these runs from the reference, which is this
-// dialog.
+// at their place in the page's keyboard rather than on a node the view draws, since
+// they answer in the search too, whose keys are typing (`takesLetters`), and a scope
+// around it would stand behind that typing. None of these runs from the reference,
+// which is this dialog.
 pageScope("command reference", {
   title: "In the command reference",
   escape: "inner",

@@ -6,6 +6,7 @@ const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { CONNECT } = await import("/runtime/lib/widget-events.js");
+const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
 await import("/runtime/host/element-integration.js");
 createDataProjection({ invalidateDom() {} });
 
@@ -244,5 +245,72 @@ test("a value the widget holds keeps its revision however many newer ones arrive
     widget.redraw();
     assert.match(widget.querySelector(".lf-error").textContent, /<lf-held/);
   }
+  document.body.replaceChildren();
+});
+
+// Readers of a widget's data keep one search of it until something announces a change
+// (readings/anchor-resolution.js, `drawnData`). A stamp is such an announcement, so a
+// reader in the task that drew the data, as travel to a datum just drawn is, finds the
+// widget's data as it now stands.
+test("a datum a widget's draw stamps is found in the task that drew it", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  const { projectMarked } = createDataProjection({ invalidateDom() {} });
+  document.body.innerHTML = `<main><lf-marked id="drawn" source="rows">
+      <p data-lf-datum="a">Row a</p><p data-lf-datum="b">Row b</p>
+    </lf-marked></main>`;
+  const widget = document.querySelector("#drawn");
+  const [first, second] = widget.querySelectorAll("p");
+  projectMarked(widget, null);
+  assert.equal(projectedDatum(widget, "a"), first);
+  assert.equal(projectedDatum(widget, "c"), null);
+
+  // The widget swaps two rows' keys and draws a third, and reports the draw.
+  first.dataset.lfDatum = "b";
+  second.dataset.lfDatum = "a";
+  const third = document.createElement("p");
+  third.dataset.lfDatum = "c";
+  widget.append(third);
+  projectMarked(widget, null);
+  assert.deepEqual(
+    ["a", "b", "c"].map((key) => projectedDatum(widget, key)),
+    [second, first, third],
+  );
+
+  // A draw with a duplicate key is refused partway through its stamp, after the rows
+  // before the duplicate were stamped; a reader finds what the page now holds.
+  first.dataset.lfDatum = "d";
+  third.dataset.lfDatum = "a";
+  assert.throws(() => projectMarked(widget, null), /duplicate key a/);
+  assert.deepEqual(
+    ["b", "d"].map((key) => projectedDatum(widget, key)),
+    [null, first],
+  );
+
+  // A datum's own callback for an attribute the stamp writes reads the widget's data
+  // with the stamp half made; a reader after the stamp finds every row.
+  customElements.define(
+    "lf-reads-itself",
+    class extends HTMLElement {
+      static observedAttributes = ["aria-description"];
+      attributeChangedCallback() {
+        projectedDatum(widget, this.dataset.lfDatum);
+      }
+    },
+  );
+  third.dataset.lfDatum = "c";
+  const reader = document.createElement("lf-reads-itself");
+  reader.dataset.lfDatum = "e";
+  reader.dataset.lfDatumLabel = "Row e";
+  const last = document.createElement("p");
+  last.dataset.lfDatum = "f";
+  widget.prepend(reader);
+  widget.append(last);
+  projectMarked(widget, null);
+  assert.deepEqual(
+    ["e", "f"].map((key) => projectedDatum(widget, key)),
+    [reader, last],
+  );
   document.body.replaceChildren();
 });

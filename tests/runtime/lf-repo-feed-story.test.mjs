@@ -2,12 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import {
-  KeepInTab,
-  OpenThread,
-  ShowHeld,
-  StartThread,
-} from "/runtime/effect-widget.js";
+import { KeepInTab, ShowHeld } from "/runtime/effect-widget.js";
+import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,
   RepoFeed,
@@ -50,7 +46,6 @@ const story = (run) =>
       initialDistance: "all",
       initialTopic: "all",
       ages: {},
-      presented: true,
       exhibit: false,
       threads: { 1: "discussion" },
     });
@@ -106,10 +101,69 @@ test("discussing a story opens its existing discussion or starts a thread on its
       .resolve(OpenThread, undefined);
     s.send({ _tag: "ClickedDiscuss", id: "2" })
       .expectExact(
-        StartThread.make({
-          text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
-          anchor: { section: "repo-feed", datum: "2" },
+        ThreadAction.make({
+          action: {
+            kind: "start",
+            text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
+            datum: "2",
+          },
         }),
       )
-      .resolve(StartThread, "admitted");
+      .resolve(ThreadAction, "admitted");
   }));
+
+// The cards a feed draws are its data on a Leaf page, read as the feed last reported
+// them (`module-state.md`, "Marking drawn data"), so a draw that takes every card away
+// reports too, while a feed that has drawn none reports nothing.
+test("a feed whose source empties reports the empty draw", async () => {
+  const feed = /** @type {HTMLElement & {value: unknown}} */ (
+    document.createElement("lf-repo-feed")
+  );
+  feed.id = "emptied-feed";
+  // Each draw the feed reports, by how many items it drew, or null for none.
+  /** @type {(number | null)[]} */
+  const reported = [];
+  let heard = () => {};
+  feed.addEventListener("drawn", (event) => {
+    reported.push(
+      /** @type {CustomEvent} */ (event).detail.value?.items.length ?? null,
+    );
+    heard();
+  });
+  // Settles once the feed reports a draw of `items`, or fails, naming it, if none has in
+  // ten seconds, hundreds of times what a draw takes.
+  /** @param {number | null} items */
+  const reports = (items) =>
+    new Promise((resolve, reject) => {
+      const deadline = setTimeout(
+        () => reject(new Error(`the feed reported no draw of ${items} items`)),
+        10_000,
+      );
+      heard = () => {
+        if (reported.at(-1) !== items) return;
+        clearTimeout(deadline);
+        resolve(undefined);
+      };
+    });
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  feed.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  document.body.append(feed);
+  try {
+    // The feed's first draw, of no value, is in before a value arrives.
+    assert.ok(pending.length);
+    await Promise.all(pending);
+    const populated = reports(value.items.length);
+    feed.value = value;
+    await populated;
+    assert.deepEqual(reported, [value.items.length]);
+    const emptied = reports(null);
+    feed.value = null;
+    await emptied;
+    assert.equal(feed.querySelector("[data-lf-datum]"), null);
+  } finally {
+    feed.remove();
+  }
+});

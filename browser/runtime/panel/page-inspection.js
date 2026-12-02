@@ -342,14 +342,14 @@ const BrowserReading = (h   , view             , located                        
       ? h.dl.children(
           h.dt.children("Horizontal overflow"),
           h.dd.children(`${number(checks.horizontal_overflow_px)} px`),
-          ...Observations(
+          Observations(
             h,
             located,
             "Overflowing regions",
             checks.overflowing_regions,
             (row) => `${row.over} px beyond its scrollport`,
           ),
-          ...Observations(
+          Observations(
             h,
             located,
             "Scrollbar clearance",
@@ -357,7 +357,7 @@ const BrowserReading = (h   , view             , located                        
             (row) =>
               `${row.clear} px available; ${row.required} px needed for ${row.content}`,
           ),
-          ...Observations(
+          Observations(
             h,
             located,
             `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
@@ -365,7 +365,7 @@ const BrowserReading = (h   , view             , located                        
             (row) =>
               `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
           ),
-          ...Observations(
+          Observations(
             h,
             located,
             "Arrangement",
@@ -405,7 +405,7 @@ const SourceSections = (
       : null,
     // What the counts cover stands over them, and the page's sources under them
     // where it has any; its counts already say where it has none.
-    ...(source
+    source
       ? [
           h.p.children(
             [
@@ -426,7 +426,7 @@ const SourceSections = (
             SourceRows(h, source.css, "layer"),
           ),
         ]
-      : []),
+      : [],
   ),
   source
     ? h.section.attr("aria-label", "Authored JavaScript").children(
@@ -476,7 +476,7 @@ const SourceView = (
   { view, revision, located, moved }                     ,
 ) =>
   h.div.attr("aria-busy", loading ? "true" : "false").children(
-    ...(loading
+    loading
       ? [h.p.attr("role", "status").children("Reading source…")]
       : [
           h.p.children(
@@ -495,7 +495,7 @@ const SourceView = (
             .attr("aria-label", "Browser observation")
             .children(
               h.h2.class("lf-label").children("This tab at opening"),
-              ...BrowserReading(h, view, located),
+              BrowserReading(h, view, located),
               h.p.children(
                 "The captured view stays fixed while this dialog is open. " +
                   "Close and reopen to inspect again.",
@@ -522,7 +522,7 @@ const SourceView = (
               ReportRef,
             ),
           ),
-        ]),
+        ],
   );
 
 export const PageInspectionNoDeps = Html.component({

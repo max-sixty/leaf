@@ -173,7 +173,7 @@ export interface BandedGroup<T> {
 export const BandedGroups = <Msg, T>(
   h: Html.H<Msg>,
   groups: readonly BandedGroup<T>[],
-  renderRow: (item: T, group: BandedGroup<T>) => View.Input<Msg>,
+  renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg>,
   onToggle?: (key: string) => Msg,
 ) =>
   groups.map((group) => {
@@ -206,6 +206,6 @@ export const BandedGroups = <Msg, T>(
                   h.span.class("lf-row-end").children(String(count)),
                 ],
           ),
-        ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+        folded ? [] : group.items.map((item) => renderRow(item, group)),
       );
   });

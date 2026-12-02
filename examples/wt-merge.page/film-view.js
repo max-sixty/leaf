@@ -483,7 +483,7 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
           stroke: T.rule,
         }),
         h.g.children(
-          ...["#ff5f57", "#febc2e", "#28c840"].map((color, i) =>
+          ["#ff5f57", "#febc2e", "#28c840"].map((color, i) =>
             h.circle.attrs({
               cx: String(TERM.x + 18 + i * 16),
               cy: String(TERM.y + 16),
@@ -509,18 +509,18 @@ export function desktopFilm(h, film, frame, inspected, id, actions) {
             "font-size": "14",
             "clip-path": `url(#${clip})`,
           })
-          .children(...terminal),
+          .children(terminal),
       ),
       h.g
         .attrs({ fill: "none", "stroke-width": "3", "stroke-linecap": "round" })
-        .children(...edges),
-      h.g.children(...commits),
-      h.g.attrs({ "font-family": MONO, "font-size": "13" }).children(...refs),
-      h.g.attrs({ "font-family": MONO, "font-size": "14" }).children(...chips),
-      h.g.attrs({ "font-family": MONO, "font-size": "14" }).children(...trees),
+        .children(edges),
+      h.g.children(commits),
+      h.g.attrs({ "font-family": MONO, "font-size": "13" }).children(refs),
+      h.g.attrs({ "font-family": MONO, "font-size": "14" }).children(chips),
+      h.g.attrs({ "font-family": MONO, "font-size": "14" }).children(trees),
       h.g
         .attrs({ "font-family": SANS, "font-size": "14", "pointer-events": "none" })
-        .children(...notes),
+        .children(notes),
       h.rect.attrs({
         width: String(W),
         height: String(H),

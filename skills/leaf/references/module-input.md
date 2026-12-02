@@ -137,12 +137,16 @@ Inside a Thread outlet (`module-annotations.md`, "Widget-local Thread placement"
 annotation presentation"), keys go to scopes inside and on the outlet, then directly to the
 page, skipping enclosing widgets. A scope only claims keys whose rows act (`run`, `runKey`,
 `message`, or clickable `control`). Unavailable rows still claim their keys so keys don't
-fall through to outer meanings, except an unavailable Escape, which falls through. Text
-fields keep editing keys ahead of widget scopes.
+fall through to outer meanings, except an unavailable Escape, which falls through. A
+focused text field or select keeps its characters and editing keys (Enter, deletion,
+arrows, Home/End, Page Up/Down) ahead of the scopes of widgets around it. So a row that
+must answer one of those keys there goes in a scope on the focused control itself; with
+`Contribute`, the control is an inner node of the view ("Commands and keyboard routes").
 
 Built-in layer rules need no declaration: type-ahead ARIA widgets (`page-behavior.md`) hold
-letters and digits; open popovers stop Escape; modal dialogs block page keys except the
-command reference.
+letters and digits, and leave an item's arrows, and Enter on an item that is no link or
+button, to the widget's own scope, so a list of options declares its keys on the list;
+open popovers stop Escape; modal dialogs block page keys except the command reference.
 
 Disclosures (`details > summary` and `aria-expanded` buttons) need no row: Leaf handles
 Enter, Space, and open/close arrows (Enter and Space only in thread messages) and lists
@@ -165,9 +169,9 @@ when available, so register each command once.
 
 Set `bindingBadge` on a row or route to display its shortcut: pass an empty element
 positioned over/beside its control, or `null` for an automatic corner badge (falls back to
-a chip if occupied). Leaf adds `lf-binding-seat` (absolutely positioned,
-`pointer-events: none`) and `lf-key-badge` (`module-controls.md`, "Faces for a widget's
-parts") and fills the key while active. `leaf package check --render` flags `contextKeys`
+a chip if occupied). Leaf positions the element absolutely, lets the pointer through it,
+gives it `lf-key-badge` (`module-controls.md`, "Faces for a widget's parts") and fills
+the key while active. `leaf package check --render` flags `contextKeys`
 with no badge (`shows-context-keys`, [packages.md, "Seeing it"](packages.md#seeing-it)).
 
 ### Walks

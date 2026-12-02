@@ -64,7 +64,12 @@ import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
-import { alreadyShown, landedBox, scrollIntoView } from "../readings/landing-scroll.js";
+import {
+  alreadyShown,
+  landedBox,
+  landTarget,
+  targetShown,
+} from "../readings/landing-scroll.js";
 import { reveal } from "../dom/widget-elements.js";
 import { threadNamed } from "../records/thread/state.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -75,12 +80,13 @@ import {
 } from "../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../readings/passage-geometry.js";
 import { announce, notice } from "../transport/notifications.js";
-import type {
-  Destination,
-  ScrollPlacement,
-  Arrival,
-  NavigationStep,
-  ArrivalOptions,
+import {
+  landingNode,
+  type LandingTarget,
+  type ScrollPlacement,
+  type Arrival,
+  type NavigationStep,
+  type ArrivalOptions,
 } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { Caret } from "../base/held-place.js";
@@ -103,8 +109,8 @@ import type { Segment } from "../readings/passages.js";
 // applies it where the browser's own landing does not reach the element: at an arrival
 // the page reshapes after the browser landed it (version-continuity.js, `installArrival`), and at a
 // traversal, where the browser restores an offset instead (`returnToFragment`).
-export function scrollToFragment(element: Destination) {
-  scrollIntoView(element, { behavior: "auto", block: "start" });
+export function scrollToFragment(element: LandingTarget) {
+  landTarget(element, { behavior: "auto", block: "start" });
 }
 
 // Whether the page shows the place a fragment names (readings/anchor-resolution.js,
@@ -151,22 +157,16 @@ function drawForLanding(box: Element) {
 }
 
 function placeScroll(
-  {
-    at,
-    align = at,
-    block = "center",
-    behavior = scrollBehavior(),
-    when,
-  }: ScrollPlacement,
+  { at, align, block = "center", behavior = scrollBehavior(), when }: ScrollPlacement,
   replacedView: boolean,
 ) {
   if (when && !when()) return;
   if (block === "fragment") scrollToFragment(at);
   else {
-    const skippable = skippableBox(at);
+    const skippable = skippableBox(landingNode(at));
     if (skippable) drawForLanding(skippable);
-    scrollIntoView(at, {
-      alignment: align,
+    landTarget(at, {
+      ...(align && { alignment: align }),
       behavior: replacedView || skippable ? "instant" : behavior,
       block,
     });
@@ -253,7 +253,7 @@ export function createAnchorTravel({
     if (!intent()) return false;
     const first = resolve();
     if (!first || !intent()) return false;
-    const holder = placeHolder(first.where);
+    const holder = placeHolder(landingNode(first.where));
     if (!holder) return false;
     // What takes focus is shown too, as a message a closed fold holds in a thread
     // whose place the arrival lands on.
@@ -470,19 +470,17 @@ export function createAnchorTravel({
       if (!mayArrive()) return false;
       return arrive(
         () => {
-          const where = fragmentTarget(url.hash);
-          const keyed = fragmentAddress(url.hash);
+          const address = fragmentAddress(url.hash);
+          if (!address) return null;
           const focusing =
-            keyed?.key != null && keyed.place
-              ? addressedFocus(keyed.element, keyed.key)
-              : where;
-          return (
-            where && {
-              where,
-              focus: focus ? focusing : null,
-              scroll: [{ at: where, block: "fragment" }],
-            }
-          );
+            address.key != null && address.place
+              ? addressedFocus(address.element, address.key)
+              : (address.place ?? address.element);
+          return {
+            where: address,
+            focus: focus ? focusing : null,
+            scroll: [{ at: address, block: "fragment" }],
+          };
         },
         { intent: mayArrive },
       );
@@ -531,24 +529,20 @@ export function createAnchorTravel({
       if (missing) notice(missing);
       return false;
     }
-    departure.plan(destination);
+    departure.plan({ place: destination, element: source });
     const arrived = await arrive(
       () => {
         const source = referencedProjection(owner, attribute);
         const where = source && addressedElements(source, key)[0];
-        return (
-          where && {
-            where,
-            focus: focus ? addressedFocus(source, key) : null,
-            scroll: [
-              {
-                at: where,
-                block: "start",
-                when: () => !alreadyShown(where, { block: "start" }),
-              },
-            ],
-          }
-        );
+        if (!source || !where) return null;
+        const at = { place: where, element: source };
+        return {
+          where: at,
+          focus: focus ? addressedFocus(source, key) : null,
+          scroll: [
+            { at, block: "start", when: () => !targetShown(at, { block: "start" }) },
+          ],
+        };
       },
       { intent: mayArrive, departure },
     );
@@ -558,14 +552,6 @@ export function createAnchorTravel({
     }
     return arrived;
   }
-
-  // Reading-region membership also covers fixed chrome, but its viewport position does
-  // not move with that region, so a fixed boundary ends the scrollers that move it
-  // (`scrollersOf`); a scroller inside that boundary still owns its ordinary descendants.
-
-  // Hydration may outlive its gesture. After it settles, validate the retained intent
-  // and synchronously repaint before reading placement. The second refresh after reveal
-  // handles outlets or fallback placement whose geometry appears only when opened.
 
   // The threads a travel is taking the user to, each with the intents that may still
   // land it. Drawing a thread's part can take it off the margin entry or card the user

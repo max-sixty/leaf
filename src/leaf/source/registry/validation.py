@@ -65,8 +65,8 @@ def validate_registry(registry: dict, source) -> dict:
 
 
 def incoming_registry(packages: list) -> dict:
-    """The merged registry (`registry.layer.merged_registry`) `page init` will vendor,
-    validated and stamped."""
+    """The merged registry (`registry.layer.merged_registry`) every reader composes
+    from `packages`, validated and stamped."""
     merged, source = merged_registry(packages)
     return stamp_composition(validate_registry(merged, source))
 

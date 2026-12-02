@@ -99,6 +99,7 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   author: "user";
   ts: string;
   pending: true;
+  plainText?: string;
 };
 /** A user's edit as a thread holds it, with the words it replaced. */
 type Revision = (EventMap["edit"] | LocalEdit) & { was: string };
@@ -120,7 +121,10 @@ type ServedMessage = Without<
   "edited" | "withdrawn"
 >;
 type Without<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-export type Message = CompleteUnion<ServedMessage | LocalMessage> & {
+export type Message = Without<
+  CompleteUnion<ServedMessage | LocalMessage>,
+  "plainText"
+> & {
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
@@ -255,7 +259,7 @@ type PositionVerbState = Immutable<
 /** Any verb's reading in `WidgetState`. */
 type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
- * (host/widget-controller.js, `widgetState`): each declared verb's folded state, whether
+ * (state/widget-reading.js, `widgetState`): each declared verb's folded state, whether
  * the user may act on it now and the reason they may not, and whether Undo would take
  * back the action in force, on each unit of a verb that holds a state for each. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;

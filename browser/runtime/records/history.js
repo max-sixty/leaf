@@ -28,7 +28,7 @@
  * `capturePlace`); the reply or summary at the top of the open thread's view and how far
  * into it (thread/reply-landing.js, `readingIn`), since the view a return opens is a
  * new drawing of the thread; focus, where it is in a draft's own box, as a new
- * comment's or a message's being rewritten, by that draft (drafts.js, `draftFocus`),
+ * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
  * carries it by, with the caret (carry.js, `focusKey`); the selection
@@ -155,7 +155,7 @@ import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
-import { alreadyShown } from "../readings/landing-scroll.js";
+import { targetShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import {
   capturePlace,
@@ -689,7 +689,7 @@ function prepareEntry() {
 export function prepareNavigationStep(url      )                 {
   // Travel lands a destination at its start or centre, alike for one taller than its
   // room, so it is already there where that landing would move nothing.
-  const travelShown = (where             ) => alreadyShown(where, { block: "start" });
+  const travelShown = (where               ) => targetShown(where, { block: "start" });
   const write = prepareEntry();
   const left = focused();
   let moving                     ;

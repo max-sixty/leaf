@@ -6,16 +6,19 @@
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
  */
+import { Atom } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
-import { runtime, runtimeResource } from "../state/context.js";
+import { runtime, runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom, untrackedRead } from "../base/state-atom.js";
 import { announce, gesture } from "../transport/notifications.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
-import { agentName, readPart } from "../state/semantic-state.js";
+import { agentAtom, agentName, selectPart } from "../state/semantic-state.js";
+import { clockPulseAtom } from "../state/presence.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCount, readQueues } from "../state/queue-api.js";
+import { onUserCountAtom, queuesAtom, readQueues } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
 import { holdingError } from "../transport/errors.js";
 
@@ -33,17 +36,40 @@ const LOADING = Object.freeze({
 
 // Before any answer the status says nothing until upgrade has opened the page, and then
 // that saved state is loading.
-const reach = readPart((root) => root.reach);
-const upgraded = signal(false);
+const reachPart = selectPart((root) => root.reach);
+const upgraded = createStateAtom(false);
 // The status with its words (`statusModel`), or null before there is one to say. It is
 // derived where it is read, so a presentation of it says the same words in the same tone
-// and follows the same inputs; only upgrade, which is mechanical, asks each to paint.
+// and follows the same inputs, including `upgraded` when the page opens.
+function computeStatus(
+  answer: ReturnType<typeof reachPart.read>,
+  isUpgraded: boolean,
+  state: typeof runtime.state,
+  queues: ReturnType<typeof readQueues>,
+  agent: string,
+) {
+  if (answer.reach === "waiting" && !isUpgraded) return null;
+  const status = answer.reach === "waiting" ? LOADING : pageStatus(state, answer);
+  return { status, model: statusModel(status, queues, agent) };
+}
+type StatusEntry = NonNullable<ReturnType<typeof computeStatus>>;
+const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make((get) => {
+  const answer = get(reachPart.atom);
+  const isUpgraded = get(upgraded.atom);
+  const state = get(runtimeAtoms.state);
+  const queues = get(queuesAtom);
+  const agent = get(agentAtom) || "the agent";
+  get(clockPulseAtom);
+  return untrackedRead(() => computeStatus(answer, isUpgraded, state, queues, agent));
+});
 function currentStatus() {
-  const answer = reach();
-  if (answer.reach === "waiting" && !upgraded.value) return null;
-  const status =
-    answer.reach === "waiting" ? LOADING : pageStatus(runtime.state, answer);
-  return { status, model: statusModel(status, readQueues(), agentName()) };
+  return computeStatus(
+    reachPart.read(),
+    upgraded.read(),
+    runtime.state,
+    readQueues(),
+    agentName(),
+  );
 }
 export const statusReading = () => currentStatus()?.model ?? null;
 
@@ -156,19 +182,21 @@ function paintStatus(current: ReturnType<typeof currentStatus>) {
 /** Start the page status. */
 export function mountPageStatus() {
   chromeRoot.append(toneProbe);
-  effect(() => {
-    const current = currentStatus();
-    untracked(() => paintStatus(current));
-  });
+  documentRuntime.registry.subscribe(
+    statusEntryAtom,
+    (current) => paintStatus(current),
+    {
+      immediate: true,
+    },
+  );
   // The count follows the same reading as the panel's badge (base/tab-title.js).
-  effect(() => {
-    const count = onUserCount();
-    untracked(() => paintTabTitle(count));
+  documentRuntime.registry.subscribe(onUserCountAtom, (count) => paintTabTitle(count), {
+    immediate: true,
   });
   document.addEventListener(
     UPGRADE,
     () => {
-      upgraded.value = true;
+      upgraded.set(true);
     },
     { once: true },
   );

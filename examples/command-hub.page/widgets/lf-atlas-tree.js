@@ -14,9 +14,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, ShowHeld, widgetProps } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
-import { readHistory } from "/runtime/widget-api.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 
-const Host = Schema.instanceOf(HTMLElement);
 const Worktree = Schema.Struct({
   branch: Schema.String,
   base: Schema.String,
@@ -48,10 +47,9 @@ const ReadSnapshot = Mount.makeStream(
   "ReadAtlasWorktree",
   {
     args: {
-      host: Host,
+      host: SameNode,
       id: Schema.String,
       value: SnapshotIdentity,
-      ready: Schema.Boolean,
     },
   },
   (/** @type {HTMLElement} */ details, { host }, changes) => {
@@ -59,10 +57,10 @@ const ReadSnapshot = Mount.makeStream(
       host,
       changes,
       () => [details],
-      ({ id, value, ready }, held) => {
+      ({ id, value }, held) => {
         // A shared source can change other worktrees without moving this one.
         const wanted = JSON.stringify(worktree(value, id));
-        const pending = held.hold(wanted) !== wanted && ready;
+        const pending = held.hold(wanted) !== wanted;
         return Message.SnapshotRead({ value, pending });
       },
     );
@@ -77,7 +75,7 @@ const ReportDrawn = Mount.make(
   "ReportAtlasWorktree",
   {
     args: {
-      host: Host,
+      host: SameNode,
       id: Schema.String,
       value: SnapshotIdentity,
       pending: Schema.Boolean,
@@ -96,9 +94,8 @@ export const AtlasTree = Html.component({
   name: "AtlasTree",
   props: Schema.Struct({
     ...widgetProps,
-    host: Host,
+    host: SameNode,
     id: Schema.String,
-    ready: Schema.Boolean,
     value: Schema.optional(Snapshot),
   }),
   model: Schema.Struct({ value: Snapshot, pending: Schema.Boolean }),
@@ -111,7 +108,7 @@ export const AtlasTree = Html.component({
     ShowLatest: ($) => $.run(ShowHeld.make()),
   },
   view: (h, { value, pending }) => {
-    const { host, id, ready } = h.props;
+    const { host, id } = h.props;
     const record = worktree(value, id);
     return h.details
       .class("atlas-tree")
@@ -119,7 +116,7 @@ export const AtlasTree = Html.component({
       .attr("data-lf-identity", record ? id : undefined)
       .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
       .attr("data-atlas-pending", pending ? "" : undefined)
-      .onMount(ReadSnapshot({ host, id, ready, value: h.props.value ?? null }))
+      .onMount(ReadSnapshot({ host, id, value: h.props.value ?? null }))
       .children(
         h.summary
           .onMount(ReportDrawn({ host, id, value, pending }))
@@ -154,5 +151,5 @@ export const AtlasTree = Html.component({
 
 defineWidget("lf-atlas-tree", AtlasTree, {
   properties: ["value"],
-  inputs: (host) => ({ host, id: host.id, ready: readHistory().phase === "ready" }),
+  inputs: (host) => ({ host, id: host.id }),
 });

@@ -273,7 +273,8 @@ arrives. Each `source.kind` adds its own facts:
   region.
 
 `answerWords(obligation)` words an answer for display, using a widget's `answerWords`
-(`module-state.md`, "Declared widget state").
+(`module-state.md`, "Declared widget state") and the widget's state in the current
+reading, so call it in `inputs` beside the `readObligations` that read the obligation.
 
 A module that counts items per heading as the reader moves through them, as `lf-toc`
 does, gives each heading the stretch of the page from the element it titles

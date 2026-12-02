@@ -135,11 +135,9 @@ stylesheet, under `@media screen`. Only the column and sidebar Layouts apply
 `space`. A workspace states no measure, so there every element fills its region.
 
 A widget that needs a minimum width, such as a board whose columns must stay readable,
-caps it by the space it is in: `min-inline-size: min(<floor>, 100%, 100cqi,
-var(--lf-box-cap, 100vw))`. `100%` is its box, `100cqi` the nearest size container such
-as a pane's body or a card, and `--lf-box-cap` stands in where there is none, as in a
-live sample. In a narrower box the widget then scrolls sideways rather than widening the
-page.
+caps it by the space it is in: `min-inline-size: min(<floor>, 100%, 100cqi)`. `100%` is
+its box and `100cqi` the nearest size container, such as a pane's body or a card. In a
+narrower box the widget then scrolls sideways rather than widening the page.
 
 Choose vertical bounds as `page-layout.md`, "Bounds and widths", describes. Where a
 bounded widget should scroll a box inside it, such as a listing under a caption that
@@ -207,15 +205,15 @@ with the page. To restyle one of them alone, name it by its part:
 | `composer` | the comment box, and the choices a selection offers |
 
 Tokens set on a part change that surface alone, whether a theme's sheet or the page's
-own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; --lf-r-l: 4px; }` gives thread
-cards their own ground and corners. Each part resolves the chrome's fonts again
-(`--lf-font-*`, `styles/tokens.css`), so a face or rung set on it, such as `--lf-sans` or `--lf-t-5`,
-reaches every word the surface shows. Other values Leaf derives on the root keep the
-root's reading on a part: the neutrals stepped from the root's paper and ink, the
-link underline, which follows the root's `--lf-accent`, the focus ring, which follows
-its `--lf-ok`, and the raise shadows, which follow its `--lf-shade`. Set the ones the
-part should change beside the token they follow, such as `--lf-card` beside
-`--lf-paper`, and `--lf-focus-ring` and `--lf-focus-shadow` beside `--lf-ok`. Leaf draws each
+own CSS sets them: `[part~="card"] { --lf-paper: #fffdf5; --lf-r: 2px; }` gives thread
+cards their own ground and corners. Each part resolves again what Leaf derives from a
+face, a rung, `--lf-r` or `--lf-shade` (`styles/tokens.css`), so one set on the part
+reaches every word, corner and lift the surface shows. The values
+a theme may restate keep the root's reading on a part: the neutrals stepped from the
+root's paper and ink, the link underline, which follows the root's `--lf-accent`, and
+`--lf-focus-ring`, which follows its `--lf-ok`. Set the ones the part should change
+beside the token they follow, such as `--lf-card` beside `--lf-paper`, and
+`--lf-focus-ring` beside `--lf-ok`. Leaf draws each
 surface's ground, ring, corners and shadow from these tokens, and places and sizes the
 surface itself, so restyle those through tokens rather than `background`, `border`, a
 position or a transform. The panel's ground is a second box carrying the `panel`
@@ -237,7 +235,7 @@ since Leaf already scopes it.
 [part~="panel"],
 [part~="card"] {
   --lf-sans: var(--lf-mono);
-  --lf-r-l: 0;
+  --lf-r: 0;
 }
 [part~="panel"] {
   letter-spacing: -0.01em;
@@ -245,7 +243,7 @@ since Leaf already scopes it.
 ```
 
 The comment box and threads a widget seats in an outlet of its own
-(`threadOutlets`), as `lf-diff` does, stand outside the chrome
+(`ThreadSeat`), as `lf-diff` does, stand outside the chrome
 and take the widget's look rather than the theme's `chrome.css`. The part names are
 the chrome's public interface. Its classes are private and change between Leaf
 versions, so a rule naming one can stop applying after an update. A page that restyles
@@ -307,15 +305,15 @@ Type, space and shape:
 | Role             | Tokens                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Faces            | `--lf-serif` for prose, `--lf-sans` for labels and controls, `--lf-mono` for code                                                                                                                                                                                                                                                                              |
-| Sizes            | `--lf-t-1`, the title's, down through `--lf-t-2`, `--lf-t-3`, `--lf-t-4`, the body's, `--lf-t-5`, `--lf-t-working-label`, `--lf-t-6` and `--lf-t-7`, in `rem`; `--lf-code-size` and `--lf-code-line` for source; `--lf-code-inline-size`, inline code's size against the words around it                                                                       |
+| Sizes            | `--lf-t-3`, an h3's, down through `--lf-t-4`, the body's, `--lf-t-5`, `--lf-t-working-label` and `--lf-t-6`, in `rem`; `--lf-code-size` and `--lf-code-line` for source; `--lf-code-inline-size`, inline code's size against the words around it                                                                                                               |
 | A widget's words | A whole font for the `font` shorthand, by kind (`packages.md`, "Styles and composition"): `--lf-font-ui`, `--lf-font-widget`, `--lf-font-small`, `--lf-font-title`, `--lf-font-heading`, `--lf-font-status`, `--lf-font-compact`, `--lf-font-choice`, `--lf-font-chip`, `--lf-font-fine`, `--lf-font-code`, `--lf-font-message`                                |
 | Spacing          | `--lf-sp-1` to `--lf-sp-5`: 4, 8, 16, 24 and 32px, through `--lf-sp-2`, `--lf-sp-3` and `--lf-sp-4`; `--lf-clear`, the least room that stands a box clear of its frame's edge; `--lf-list-inset`, how far a list's items stand in; `--lf-chip-pad`, a chip's padding                                                                                           |
-| Corners          | `--lf-r`, a control's or box's; `--lf-r-s`, half of it, for a mark no taller than a line; `--lf-r-l`, twice it, for a surface floating over the page; `--lf-r-in`, for a box that meets a hairline frame's edge from inside it                                                                                                                                 |
-| Lift             | `--lf-raise-1`, `--lf-raise-2`, `--lf-raise-3`, the shadow of a box lying on the page, opening over it, or standing over it for a task, each cast in `--lf-shade`; `--lf-raise-1-drop` and `--lf-raise-1-blur`, how far the first falls and spreads: a theme changes that lift by setting them, and a box reads them to keep room for it                       |
+| Corners          | `--lf-r`, a control's or box's, which a theme sets; Leaf steps the others from it: `--lf-r-s`, half of it, for a mark no taller than a line, and `--lf-r-in`, for a box that meets a hairline frame's edge from inside it                                                                                                                                      |
+| Lift             | `--lf-raise-1` and `--lf-raise-2`, the shadow of a box lying on the page or opening over it, each cast in `--lf-shade`; `--lf-raise-1-drop` and `--lf-raise-1-blur`, how far the first falls and spreads: a theme changes that lift by setting them, and a box reads them to keep room for it                                                                  |
 | Controls         | `--lf-line`, a one-line control's height; `--lf-aim-floor`, the smallest box a user aims at, larger under a finger; `--lf-reach-room`, the room a control's reach takes past its face; `--lf-choice-gap`, the room between a radio's or checkbox's mark and its words; `--lf-chooser`, the height of a radio group drawn as buttons, such as a choice of views |
-| Focus            | `--lf-focus-ring` as an outline and `--lf-focus-shadow` as a shadow, set together; where a ring stands is `--lf-ring-at` ("A theme change")                                                                                                                                                                                                                    |
+| Focus            | `--lf-focus-ring`, the ring as an outline; where a ring stands is `--lf-ring-at` ("A theme change")                                                                                                                                                                                                                                                            |
 | Popovers         | `--lf-anchor-visible`, `position-visibility`'s engine-supported spelling for an anchored popover that hides when its anchor leaves view                                                                                                                                                                                                                        |
-| Page geometry    | `--lf-col`, the reading column; `--lf-wide`, a wide block; `--lf-sidebar` and `--lf-aside`, a sidebar's and a note's track; `--lf-page-pad-start` and `--lf-page-pad-end`, the room above and below the page; `--lf-view-height`, the window's height less `--lf-head-room`                                                                                    |
+| Page geometry    | `--lf-col`, the reading column; `--lf-wide`, a wide block; `--lf-page-pad-start`, the room above the page; `--lf-view-height`, the window's height less the room Leaf keeps at its head for a phone's status bar                                                                                                                                               |
 | Motion           | `--lf-motion-fold`, the time a removed item's room takes to close or a frame takes to return from an editor to its reading; `--lf-motion-disclosure`, a disclosure opening or a control fading in; `--lf-motion-mark`, a mark moving to where it now stands; `--lf-motion-ease`, the curve a box that moves, grows or shrinks travels on                       |
 
 Changing `--lf-accent` does not choose the status palette. Check
@@ -324,6 +322,5 @@ the foreground against each ground where it is used, in both color schemes. `pag
 browser set to dark. A theme may set `light-dark()` values so the browser's scheme
 preference selects the palette. Subtree overrides follow normal CSS inheritance: when
 changing a token locally, redeclare any value stepped from it that is needed there,
-such as `--lf-card` after `--lf-paper`, and `--lf-focus-ring` and `--lf-focus-shadow`
-after `--lf-ok`. Keep the inherited `--lf-ground` surface contract described above
+such as `--lf-card` after `--lf-paper`, and `--lf-focus-ring` after `--lf-ok`. Keep the inherited `--lf-ground` surface contract described above
 so opaque nested controls match their containing surface.

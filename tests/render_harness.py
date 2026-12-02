@@ -2109,7 +2109,7 @@ def panel_field(page):
 
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
-    (annotations/composing/field-frame.js, `RestPress`), the moment's own: a notice's, such as a
+    (annotations/composing/input.js, `paintRestPress`), the moment's own: a notice's, such as a
     Resolve's Next thread, a stance's Close, or the page's own, Open latest or Next On
     Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
@@ -2290,7 +2290,7 @@ def issue(page, service, args=None):
 # inventory has arrived. It leaves the reading as
 # `window.__lfOpenThreads` for a wait to poll.
 OPEN_THREAD_COUNT = """async () => {
-  const { readThreads } = await window.__lfWidgetApi();
+  const { readThreads } = await window.__lfThreadsApi();
   const { threadCounts } = await window.__lfCheckApi();
   window.__lfOpenThreads = () => {
     const reading = readThreads();

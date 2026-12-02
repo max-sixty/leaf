@@ -271,7 +271,7 @@ sheet.replaceSync(`
      stands the placeholder stands over the empty line; the rest of it passes the
      pointer on to the line beneath, as any placeholder does. A box offers one only
      while its field is empty and the caret is elsewhere
-     (annotations/composing/field-frame.js, \`RestPress\`), so it stands over no caret. */
+     (annotations/composing/input.js, \`paintRestPress\`), so it stands over no caret. */
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(end-held)) .lf-field-placeholder { z-index: 1; }
   /* The trailing action's room, on every line. */
@@ -859,8 +859,8 @@ class LeafText extends HTMLElement {
 
   connectedCallback() {
     this.toggleAttribute("data-lf-scroll", true);
-    // A move by `insertBefore` reconnects within the task, keeping the view
-    // (`disconnectedCallback`); the hold that returns the user restores the caret.
+    // A field put back within the task keeps its view (`disconnectedCallback`); the
+    // hold that returns the user restores the caret.
     if (this.#view) return;
     if (!this.hasAttribute("role")) this.setAttribute("role", "group");
     // A tab stop, as a textarea is: delegation already stops Tab in the words, and a
@@ -975,9 +975,10 @@ class LeafText extends HTMLElement {
     this.#emit("lf-before-edit");
   }
 
-  // A move between parents reconnects within the task and keeps its editor.
+  // A field put back anywhere in the task that took it out keeps its editor, as one an
+  // Effect UI draw places in its flush, a microtask after the draw that took it away.
   disconnectedCallback() {
-    queueMicrotask(() => {
+    setTimeout(() => {
       if (this.isConnected) return;
       this.#states.delete("ready");
       this.#states.delete("corner-taken");

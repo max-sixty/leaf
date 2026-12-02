@@ -503,7 +503,7 @@ function conversations(place: Element): Draw | null {
       .class("lf-place-foot")
       .children(
         about.turn
-          ? h.span.class("lf-place-turn").children(...voicedNodes(h, about.turn.word))
+          ? h.span.class("lf-place-turn").children(voicedNodes(h, about.turn.word))
           : null,
         h.span.children(counted(about.threads, "thread")),
       );
@@ -521,7 +521,7 @@ const partView =
       case "text":
         return words(part.kind, part.words);
       case "state":
-        return h.span.class("lf-place-state").children(...voicedNodes(h, part.words));
+        return h.span.class("lf-place-state").children(voicedNodes(h, part.words));
       case "code":
         return words("code", part.lines);
       case "figure":
@@ -533,7 +533,7 @@ const partView =
           );
       case "list":
         return h.span.class("lf-place-list").children(
-          ...part.items.map((item) =>
+          part.items.map((item) =>
             h.span
               .class("lf-place-item")
               .attr("data-lf-chosen", item.chosen ? "" : undefined)
@@ -548,9 +548,9 @@ const partView =
             "--lf-columns": String(Math.max(...part.rows.map((row) => row.length))),
           })
           .children(
-            ...part.rows.map((row) =>
+            part.rows.map((row) =>
               h.span.class("lf-place-row").children(
-                ...row.map((cell) =>
+                row.map((cell) =>
                   h.span
                     .class("lf-place-cell")
                     .attr("data-lf-head", cell.head ? "" : undefined)

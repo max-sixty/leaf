@@ -44,7 +44,7 @@ import {
   widgetProps,
   Navigate,
 } from "/runtime/effect-widget.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
@@ -67,7 +67,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
 import { HOLD, layoutChanged } from "/runtime/lib/widget-events.js";
-import { under } from "/runtime/lib/shadow-tree.js";
+import { isHTML, under } from "/runtime/lib/shadow-tree.js";
 import { atLayoutPrecision, keeps } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
@@ -84,7 +84,7 @@ const FLOOR = "data-lf-deck-floor";
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
-const Card = Schema.instanceOf(HTMLElement);
+const Card = strictRef(isHTML);
 const Cards = Schema.Array(Card);
 
 
@@ -95,6 +95,8 @@ const ObligationsById = Schema.declare                 (
 const RecapEntry = Schema.Struct({
   name: Schema.String,
   href: Schema.NullOr(Schema.String),
+  words: Schema.String,
+  voice: Schema.optional(Schema.Literal("leaf")),
 });
 const CardReading = Schema.Struct({
   held: Held,
@@ -108,13 +110,12 @@ const Reading = Schema.NullOr(
     cards: Schema.Array(CardReading),
     byId: Schema.optional(ObligationsById),
     count: Schema.String,
-    agent: Schema.String,
   }),
 );
 
 
 
-function readCard(card             )              {
+function readCard(card             , agent        )              {
   const { all, user } = readObligations(card);
   const { open, total } = tally(all, user);
   const waitingIds = user.map((item) => item.id);
@@ -135,9 +136,19 @@ function readCard(card             )              {
     held: all,
     waiting,
     waitingIds,
-    recap,
+    recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
     mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
   };
+}
+
+// What the end frame says of a card: what still waits, or the answers given, worded
+// here in `inputs` from the reading that holds them (`answerWords`).
+function recapWords(held      , waiting                    , agent        ) {
+  if (waiting) return { words: "Still waiting", voice: "leaf" }         ;
+  if (held.some((item) => item.state !== "done"))
+    return { words: `Waiting on ${agent}`, voice: "leaf" }         ;
+  const words = held.map(answerWords).filter(Boolean).join("; ");
+  return words ? { words } : ({ words: "Answered", voice: "leaf" }         );
 }
 
 const answersOf = (held      ) =>
@@ -186,14 +197,6 @@ function cardSettled(
   if (!waitedIds.length || card.waiting) return false;
   if (card.held.some((item) => item.state !== "done")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
-}
-
-function recapWords({ held, waiting }             , agent        ) {
-  if (waiting) return { words: "Still waiting", voice: "leaf" };
-  if (held.some((item) => item.state !== "done"))
-    return { words: `Waiting on ${agent}`, voice: "leaf" };
-  const words = held.map(answerWords).filter(Boolean).join("; ");
-  return words ? { words } : { words: "Answered", voice: "leaf" };
 }
 
 function after(open        , length        , reading         , stepping         ) {
@@ -1063,7 +1066,7 @@ export const Deck = Html.component({
                 )
               : pips
             ).children(
-              ...cards.map((_, index) =>
+              cards.map((_, index) =>
                 h.span
                   .class("lf-deck-pip")
                   .attr(
@@ -1086,13 +1089,12 @@ export const Deck = Html.component({
         ? reading.cards.flatMap((card, index) => {
             const entry = card.recap;
             if (!entry) return [];
-            const { words, voice } = recapWords(card, reading.agent);
             return [
               h.li
                 .key(String(index))
                 .children(
                   h.a.attr("href", entry.href ?? undefined).children(entry.name),
-                  h.span.attr("data-lf-voice", voice).children(words),
+                  h.span.attr("data-lf-voice", entry.voice).children(entry.words),
                 ),
             ];
           })
@@ -1124,7 +1126,7 @@ export const Deck = Html.component({
         .ref(Again)
         .on("click", Msg.Forward())
         .children(review),
-      rows.length ? h.ol.class("lf-deck-recap").children(...rows) : null,
+      rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
     return h.div
       .class("lf-deck-drawing")
@@ -1173,9 +1175,8 @@ defineWidget("lf-deck", Deck, {
       opening: opening instanceof HTMLElement ? cards.indexOf(opening) : -1,
       reading: hostObs
         ? {
-            cards: cards.map(readCard),
+            cards: cards.map((card) => readCard(card, agent)),
             byId: obligations.byId,
-            agent,
             count: tallyWords(tally(hostObs.all, hostObs.user), agent),
           }
         : null,

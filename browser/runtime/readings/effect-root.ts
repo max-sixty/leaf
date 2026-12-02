@@ -79,7 +79,8 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { focusDestination } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { SameNode } from "../lib/effect-helpers.js";
@@ -197,10 +198,17 @@ export function keepAcross(
   return {
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
+      // A user on `scope` itself, as on a text field whose placeholder a view draws
+      // inside it, who is still on the node they were on once it has drawn, is where
+      // the hold would leave them, and its restore would lay the page out again to ask
+      // whether `scope` is still drawn. Where the draw hides `scope` through a
+      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
+      // their focus a frame later.
+      const stays = restore && focused() === scope ? deepFocus() : null;
       const drawn: Promise<void> = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        restore?.(...standIns);
+        if (!stays || deepFocus() !== stays) restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();
@@ -234,7 +242,8 @@ export type ChromeView<Props, Msg = never> = {
  *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
  *  promise resolves once that draw has committed and focus has settled. `send` gives the
  *  root a message, its draw kept the same way, and `committed` resolves once the latest
- *  draw has committed.
+ *  draw has committed. `latest` is the owner's work after its draws, which runs once
+ *  the latest of them has committed (`keepAcross`).
  *  `close` frees `container` at once, and the owner calls it before it drops
  *  `container`, since Effect UI keeps every container whose root is open, with all it
  *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
@@ -258,14 +267,16 @@ export function mountChrome<Props, Model, Msg, Events>(
   {
     onFailure,
     keep,
+    latest,
     onEmit,
   }: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> & {
     onFailure?: () => void;
     keep?: Keep;
+    latest?: () => void;
   } = {},
 ): ChromeView<Props, Msg> {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep);
+  const keeper = keepAcross(container, keep, latest);
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
     draw(props: Props): Promise<void> {

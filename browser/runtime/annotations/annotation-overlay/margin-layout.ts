@@ -672,6 +672,7 @@ function takeFaceRecords() {
 // Like a change on Leaf's surfaces, it is Leaf's own: a page's CSS that matches it
 // could move a target unheard.
 function heardPage(records: MutationRecord[]) {
+  if (!records.length) return false;
   const countTitle = ({ type, addedNodes, removedNodes }: MutationRecord) =>
     type === "childList" &&
     [...addedNodes, ...removedNodes].every(
@@ -680,15 +681,12 @@ function heardPage(records: MutationRecord[]) {
   const page = records.filter(
     (record) => !onSurface(record.target) && !countTitle(record),
   );
-  if (
-    page.some(
-      (record) =>
-        record.type === "attributes" ||
-        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-        covered.has(record.target.getRootNode()),
-    )
-  )
-    afterScript(layoutMovedPage);
+  const movedPage = page.some(
+    (record) =>
+      record.type === "attributes" ||
+      (record.target instanceof Element && wantedGeometry.has(record.target)) ||
+      covered.has(record.target.getRootNode()),
+  );
   // Each row climbs once from its target and its anchor, rather than asking of every
   // moved node whether it holds them: a first paint moves a node per widget.
   const moved = new Set<Node>(
@@ -696,7 +694,7 @@ function heardPage(records: MutationRecord[]) {
       .flatMap((record) => [...record.removedNodes, ...record.addedNodes])
       .filter((node) => node instanceof Element),
   );
-  if (!moved.size) return;
+  if (!moved.size) return movedPage;
   const movedWith = (node: Node | null | undefined) => {
     for (let at = node; at; at = composedParentNode(at)) if (moved.has(at)) return true;
     return false;
@@ -708,8 +706,13 @@ function heardPage(records: MutationRecord[]) {
     if (!target?.isConnected || (anchor && !anchor.isConnected)) withhold(row, true);
     scheduleMarginLayout();
   }
+  return movedPage;
 }
-const pageChanges = new MutationObserver(heardPage);
+const pageChanges = new MutationObserver((records) => {
+  if (!heardPage(records)) return;
+  pageMoved = pass;
+  afterScript(flushMarginLayout);
+});
 // The shadow trees of the standing rows' own targets, which `coverIn` reads within,
 // stated by each pass as it states the boxes it watches.
 let covered = new Set<Node>();
@@ -818,8 +821,9 @@ function scheduleMarginLayout() {
   pageMoved = pass;
   scheduleRowLayout();
 }
-// A pass for a change to the rows alone, which reads again only the rows whose records
-// that change dropped (`seatings`).
+// A pass for a change to the rows alone, which leaves `pageMoved` where it stood. The
+// pass still reads the page's geometry (`createPassContext`) and seats every row, each
+// from what `keptSeating` keeps of it.
 function scheduleRowLayout() {
   if (pending) return;
   pending = nextRender(layoutMarginRows);
@@ -1106,6 +1110,14 @@ export function layoutMarginRows() {
   layoutMountedRows(mounted);
   // The pass's own writes to its rows, which need no pass of their own.
   faces.takeRecords();
+}
+
+// A reading hold needs the folded page's scroll range in the fold's own task.
+// Read any changes the observer has yet to deliver and replace the old row seats
+// before they can extend the range the hold scrolls in.
+export function flushMarginLayout() {
+  if (heardPage(pageChanges.takeRecords())) pageMoved = pass;
+  if (pending || (rows.size && pageMoved === pass)) layoutMarginRows();
 }
 // The pass for a change the page's observers heard, which may have moved the page.
 function layoutMovedPage() {

@@ -45,18 +45,19 @@
 
    The moments the panel's leaf answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the leaf plays once for each, a repeat
-   included (panel/floating-panel.js, `GESTURES`). A notice of the user's own command is
+   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
+import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import type { Words } from "../base/voice.js";
 import type { SemanticNews } from "../../types/domain.js";
-import type { Signal } from "@preact/signals-core";
 
 export type Moment =
   | "notice"
@@ -76,19 +77,20 @@ type SemanticBackground = {
   ) => readonly SemanticNews[];
   format: (value: readonly SemanticNews[]) => Words;
 };
+export type NoticePremise = (get: AtomRead) => boolean;
 type Background =
   | SemanticBackground
   | {
       key: "text";
       value: Words;
-      stands: (() => boolean) | null;
+      stands: NoticePremise | null;
       press: NoticePress | null;
     };
 export type NoticePress = {
   action: string;
   command: string | null;
   run?: () => unknown;
-  stands: () => boolean;
+  stands: NoticePremise;
 };
 
 export const liveEl = el("div", "lf-ui lf-live");
@@ -118,13 +120,13 @@ type Seat = IdleSeat | NoticeSeat | StepSeat;
 let seat: Seat = { kind: "idle" };
 const waitingBackground: Background[] = [];
 let userContext = false;
-const stepping = signal(false);
+const stepping = createStateAtom(false);
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation: Signal<
+const noticePresentation = createStateAtom<
   Readonly<{
     message: Words;
     visible: boolean;
@@ -132,7 +134,7 @@ const noticePresentation: Signal<
     about: string | null;
     news: boolean;
   }>
-> = signal(
+>(
   Object.freeze({
     message: "",
     visible: false,
@@ -142,15 +144,26 @@ const noticePresentation: Signal<
   }),
 );
 
-export const noticeReading = () => noticePresentation.value;
+export const noticeReading = noticePresentation.read;
 
-// The latest moment the leaf answers, with its ordinal among them (`beat`).
-const gestures: Signal<Readonly<{ moment: Moment | null; beat: number }>> = signal(
-  Object.freeze({ moment: null, beat: 0 }),
+type GestureBeat = Readonly<{ moment: Moment | null; beat: number }>;
+const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
+const writableGestureAtom = Atom.make<GestureBeat>(INITIAL_GESTURE).pipe(
+  Atom.keepAlive,
 );
-export const gestureReading = () => gestures.value;
-export function gesture(moment: Moment) {
-  gestures.value = Object.freeze({ moment, beat: gestures.peek().beat + 1 });
+const readonlyGestureAtom: Atom.Atom<GestureBeat> = Atom.make((get) =>
+  get(writableGestureAtom),
+);
+
+// The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
+// document's shared `AtomRegistry` (`base/effect-runtime.ts`).
+export const gestureAtom: Atom.Atom<GestureBeat> = readonlyGestureAtom;
+export const gestureReading = (doc: Document = document): GestureBeat =>
+  documentRuntimeFor(doc).registry.get(writableGestureAtom);
+export function gesture(moment: Moment, doc: Document = document) {
+  const { registry } = documentRuntimeFor(doc);
+  const current = registry.get(writableGestureAtom);
+  registry.set(writableGestureAtom, Object.freeze({ moment, beat: current.beat + 1 }));
 }
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
@@ -169,14 +182,14 @@ const presentNotice = (
   about: string | null = null,
   news: boolean = false,
 ) => {
-  noticePresentation.value = Object.freeze({ message, visible, press, about, news });
+  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
 };
 
 function premisesHold(
-  stands: (() => boolean) | null,
+  stands: NoticePremise | null,
   press: NoticePress | null,
 ): boolean {
-  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+  return (stands?.(readAtom) ?? true) && (press?.stands(readAtom) ?? true);
 }
 
 function leaveSeat(requeueBackground: boolean) {
@@ -189,7 +202,7 @@ function leaveSeat(requeueBackground: boolean) {
       queueBackground(previous.background, true);
   } else if (previous.kind === "step") {
     clearTimeout(previous.timer);
-    stepping.value = false;
+    stepping.set(false);
   }
 }
 
@@ -227,7 +240,7 @@ function showNotice(
   msg: Words,
   background: Background | null = null,
   press: NoticePress | null = null,
-  stands: (() => boolean) | null = null,
+  stands: NoticePremise | null = null,
   about: string | null = null,
   holds: boolean = false,
 ) {
@@ -252,13 +265,17 @@ function showNotice(
   if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
   if (seat === current && premises.length) {
-    // A notice another has replaced is no longer this watch's to retire, and an
-    // effect that retires synchronously inside `effect(...)` disposes itself
-    // without overwriting a replacement seat's watch.
-    const dispose = effect(() => {
-      if (!premises.every((premise) => premise()) && seat === current)
-        untracked(retireNotice);
-    });
+    // A notice another has replaced is no longer this watch's to retire, and a
+    // subscription that retires synchronously on subscribe disposes itself without
+    // overwriting a replacement seat's watch.
+    const standingAtom = Atom.make((get) => premises.every((premise) => premise(get)));
+    const dispose = documentRuntime.registry.subscribe(
+      standingAtom,
+      (stillStands) => {
+        if (!stillStands && seat === current) retireNotice();
+      },
+      { immediate: true },
+    );
     if (seat === current) current.stopWatching = dispose;
     else dispose();
   }
@@ -310,7 +327,7 @@ function showBackground(entry: Background | undefined) {
 
 const textBackground = (
   message: Words,
-  stands: (() => boolean) | null,
+  stands: NoticePremise | null,
   press: NoticePress | null,
 ): Background => ({
   key: "text",
@@ -342,7 +359,7 @@ function queueBackground(entry: Background, front = false) {
 // User commands own the next brief interval. Background arrivals wait behind one,
 // while a command can interrupt an arrival and let it return after the acknowledgement.
 // A held status line coalesces each producer's news; the live region announces it now.
-// `stands` says whether what the words say still holds, by signals it reads; a notice
+// `stands` says whether what the words say still holds, by atoms it reads; a notice
 // offering a press stands while its press does too. `about` names the fact where the
 // user stands that the notice reports a change to (the header). `holds` keeps a notice
 // past its time until the user's next input, as one with a press stays (above).
@@ -361,7 +378,7 @@ export function notice(
     announce?: boolean;
     group?: SemanticBackground | null;
     press?: NoticePress | null;
-    stands?: (() => boolean) | null;
+    stands?: NoticePremise | null;
     about?: string | null;
     holds?: boolean;
   } = {},
@@ -396,7 +413,8 @@ function yieldNotice() {
 // where it landed after the moment; only the seat goes back to its own words, and a
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.
-export const answeringStep = () => stepping.value;
+export const answeringStepAtom: Atom.Atom<boolean> = stepping.atom;
+export const answeringStep = stepping.read;
 export function answerStep() {
   if (seat.kind === "notice") yieldNotice();
   else if (seat.kind === "step") clearTimeout(seat.timer);
@@ -409,7 +427,7 @@ export function answerStep() {
     }, NOTICE_MS),
   };
   seat = current;
-  stepping.value = true;
+  stepping.set(true);
 }
 
 // Persistent command context outranks background news and pauses its visible interval.

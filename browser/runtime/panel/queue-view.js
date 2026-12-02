@@ -267,7 +267,7 @@ export const QueueViewEvents = UiSchema.TaggedEnum({
 const headingNodes =      (
   h             ,
   heading                  ,
-)                    =>
+)                            =>
   heading.kind === "text"
     ? [heading.text]
     : threadHeadingNodes(h, {
@@ -280,7 +280,7 @@ const planStepView =      (
   h             ,
   step               ,
   onEvent           ,
-)                  =>
+)                    =>
   h.li
     .key(step.key)
     .class("lf-fp-plan-step")
@@ -303,14 +303,14 @@ const planStepView =      (
       step.runningText !== null
         ? h.span
             .class("lf-fp-running")
-            .children(...voicedNodes(h, agentSays(step.runningText)))
+            .children(voicedNodes(h, agentSays(step.runningText)))
         : step.detail !== null
-          ? h.span.class("lf-fp-plan-detail").children(...voicedNodes(h, step.detail))
+          ? h.span.class("lf-fp-plan-detail").children(voicedNodes(h, step.detail))
           : null,
       step.steps.length
         ? h.ol
             .class("lf-fp-plan-steps")
-            .children(...step.steps.map((child) => planStepView(h, child, onEvent)))
+            .children(step.steps.map((child) => planStepView(h, child, onEvent)))
         : null,
     );
 
@@ -322,7 +322,7 @@ const planCardView =      (h             , goal               , onEvent         
         .children(
           h.ol
             .class("lf-fp-plan-steps")
-            .children(...goal.steps.map((step) => planStepView(h, step, onEvent))),
+            .children(goal.steps.map((step) => planStepView(h, step, onEvent))),
         )
     : h.section
         .key(goal.key)
@@ -338,11 +338,11 @@ const planCardView =      (h             , goal               , onEvent         
             ),
           h.ol
             .class("lf-fp-plan-steps")
-            .children(...goal.steps.map((step) => planStepView(h, step, onEvent))),
+            .children(goal.steps.map((step) => planStepView(h, step, onEvent))),
         );
 
 const workSummaryView =      (h             , summary                  ) => {
-  const first                    = summary.inHandCount
+  const first                            = summary.inHandCount
     ? [
         ...voicedNodes(
           h,
@@ -363,14 +363,14 @@ const workSummaryView =      (h             , summary                  ) => {
     .class("lf-fp-work-summary")
     .children(
       h.p.children(
-        ...first,
-        ...(summary.now
+        first,
+        summary.now
           ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
-          : []),
+          : [],
       ),
       summary.progress
         ? h.p.children(
-            ...voicedNodes(
+            voicedNodes(
               h,
               leafSays(
                 `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
@@ -380,17 +380,17 @@ const workSummaryView =      (h             , summary                  ) => {
         : null,
       summary.lastDone
         ? h.p.children(
-            ...voicedNodes(h, [
+            voicedNodes(h, [
               leafSays("Last done: "),
               agentSays(summary.lastDone.title),
             ]),
-            ...(summary.lastDone.ended
+            summary.lastDone.ended
               ? [
                   ...voicedNodes(h, leafSays(", ")),
                   PanelAge(h, summary.lastDone.ended, { spoken: true }),
                 ]
-              : []),
-            ...voicedNodes(h, leafSays(".")),
+              : [],
+            voicedNodes(h, leafSays(".")),
           )
         : null,
     );
@@ -412,7 +412,7 @@ const answersNodes =      (
   h             ,
   item                ,
   onEvent           ,
-)                    => {
+)                            => {
   const { answers } = item;
   if (answers.kind === "none") return [];
   if (answers.kind === "ending")
@@ -421,16 +421,13 @@ const answersNodes =      (
         .key("said")
         .class("lf-fp-said")
         .children(
-          ...voicedNodes(h, answers.outcome),
-          ...(answers.ended ? [" ", PanelAge(h, answers.ended, { face: null })] : []),
+          voicedNodes(h, answers.outcome),
+          answers.ended ? [" ", PanelAge(h, answers.ended, { face: null })] : [],
         ),
     ];
   if (answers.kind === "answered")
     return [
-      h.span
-        .key("said")
-        .class("lf-fp-said")
-        .children(...voicedNodes(h, answers.ending)),
+      h.span.key("said").class("lf-fp-said").children(voicedNodes(h, answers.ending)),
       ...(answers.canUndo
         ? [
             actionPress(h, "symbol", "", undefined, { action: "undo" })
@@ -493,7 +490,7 @@ const answersNodes =      (
           ),
         )
         .children(
-          ...(told
+          told
             ? [
                 h.span.class("lf-fp-choice-name").children(capitalized(choice.label)),
                 ...(choice.recommended
@@ -508,7 +505,7 @@ const answersNodes =      (
                     ]
                   : []),
               ]
-            : [capitalized(choice.label)]),
+            : [capitalized(choice.label)],
         );
     });
   }
@@ -535,7 +532,7 @@ const queueItemView =      (
     : null;
   const show = item.canShow ? showButton(h, item.key, onEvent) : null;
   if (item.card) {
-    const parts                    = [];
+    const parts                      = [];
     if (item.where)
       parts.push(
         h.p.key("place").class("lf-fp-on-place lf-rows-head").children(item.where),
@@ -546,7 +543,7 @@ const queueItemView =      (
           h.h3
             .key("title")
             .class("lf-fp-on-title")
-            .children(...headingNodes(h, item.heading)),
+            .children(headingNodes(h, item.heading)),
         );
       parts.push(
         h.div
@@ -560,15 +557,12 @@ const queueItemView =      (
         h.h3
           .key("title")
           .class("lf-fp-on-title")
-          .children(...headingNodes(h, item.heading)),
+          .children(headingNodes(h, item.heading)),
         h.p.key("prompt").class("lf-fp-prompt").children(item.prompt),
       );
     } else {
       parts.push(
-        h.p
-          .key("prompt")
-          .class("lf-fp-prompt")
-          .children(...headingNodes(h, item.heading)),
+        h.p.key("prompt").class("lf-fp-prompt").children(headingNodes(h, item.heading)),
       );
     }
     const [first = null, ...rest] = parts;
@@ -588,8 +582,8 @@ const queueItemView =      (
       )
       .children(
         h.div.key("head").class("lf-fp-on-head").children(first, show),
-        ...rest,
-        ...item.carried.map((carried, index) =>
+        rest,
+        item.carried.map((carried, index) =>
           carried.kind === "outlet"
             ? h.div
                 .key(`carried:${carried.threadKey}:${carried.messageKey}`)
@@ -602,10 +596,7 @@ const queueItemView =      (
                 .class("lf-fp-prompt")
                 .children(carried.text),
         ),
-        h.div
-          .key("answers")
-          .class("lf-fp-answers")
-          .children(...answers, discuss),
+        h.div.key("answers").class("lf-fp-answers").children(answers, discuss),
       );
   }
   const end =
@@ -613,8 +604,8 @@ const queueItemView =      (
       ? h.span
           .class("lf-fp-value")
           .children(
-            ...voicedNodes(h, item.end.words),
-            ...(item.end.age ? [" ", PanelAge(h, item.end.age)] : []),
+            voicedNodes(h, item.end.words),
+            item.end.age ? [" ", PanelAge(h, item.end.age)] : [],
           )
       : item.end.kind === "where"
         ? h.span.class("lf-fp-value").children(item.end.text)
@@ -671,13 +662,11 @@ const queueItemView =      (
           h.span
             .class("lf-fp-on-says lf-row-main")
             .children(
-              h.span.class("lf-fp-label").children(...headingNodes(h, item.name)),
+              h.span.class("lf-fp-label").children(headingNodes(h, item.name)),
               end,
             ),
           item.runningLine
-            ? h.span
-                .class("lf-fp-running")
-                .children(...voicedNodes(h, item.runningLine))
+            ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
             : null,
         ),
       carded
@@ -697,7 +686,7 @@ const queueItemView =      (
               h.div
                 .key("answers")
                 .class("lf-fp-answers")
-                .children(...answers, discuss, show),
+                .children(answers, discuss, show),
             )
         : null,
     );
@@ -728,13 +717,13 @@ export const queueView =      (
     .key("queue")
     .class("lf-fp-queue")
     .children(
-      ...plans.map((goal) => planCardView(h, goal, onEvent)),
-      ...(empty ? [h.p.key("empty").class("lf-rows-empty").children(empty)] : []),
+      plans.map((goal) => planCardView(h, goal, onEvent)),
+      empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       h.div
         .key("list")
         .class("lf-fp-on-list lf-rows")
         .children(
-          ...BandedGroups(
+          BandedGroups(
             h,
             groups,
             (item) => queueItemView(h, item, onEvent),

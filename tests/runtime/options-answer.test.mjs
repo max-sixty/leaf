@@ -1,11 +1,12 @@
 /* What a choice's answer reads as in On Me (`lf-options.answerWords`), from the group's
-   authored markup alone, as a thread message keeps it while no drawing shows it. */
+   authored markup, as a thread message keeps it while no drawing shows it, and the state
+   Leaf hands the formatter, which names the options the user added. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
 await import("../../packages/default/widgets/lf-options.js");
 
-test("a choice names the picks its markup holds, and none it can't find", () => {
+test("a choice names the picks its markup and its state hold, and none it can't find", () => {
   const template = document.createElement("template");
   template.innerHTML =
     '<lf-options id="ship">' +
@@ -16,12 +17,26 @@ test("a choice names the picks its markup holds, and none it can't find", () => 
   assert.ok(group);
   const { answerWords } = customElements.get("lf-options");
   assert.equal(
-    answerWords(["ship-wait", "ship-friday"], group),
+    answerWords(["ship-wait", "ship-friday"], group, {}),
     "Ship Friday, Wait a week",
   );
-  assert.equal(answerWords([], group), "No options selected");
-  // An option the user added, which only a drawing of the group knows: no name rather
-  // than "No options selected".
-  assert.equal(answerWords(["ship-monday"], group), "");
-  assert.equal(answerWords(["ship-friday", "ship-monday"], group), "");
+  assert.equal(answerWords([], group, {}), "No options selected");
+  const added = {
+    add: {
+      units: {
+        "ship-monday": {
+          action: "add",
+          value: "add",
+          detail: { option: "ship-monday", text: "Ship Monday" },
+        },
+      },
+    },
+  };
+  assert.equal(
+    answerWords(["ship-monday", "ship-friday"], group, added),
+    "Ship Friday, Ship Monday",
+  );
+  // A pick neither names: no name rather than "No options selected" or a wrong one.
+  assert.equal(answerWords(["ship-monday"], group, {}), "");
+  assert.equal(answerWords(["ship-friday", "ship-tuesday"], group, added), "");
 });

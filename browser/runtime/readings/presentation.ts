@@ -174,17 +174,26 @@ export function onAllNear(hear: () => void) {
 // moving (`activityTransitionAt`), all on the server's clock. The `state` stage below
 // compares these with the answer a reader holds.
 let appliedState: { reading: string; taken: number; lapses: number } | null = null;
+// Dispatches `applied` as the page applies its first answer. A listener that throws is
+// reported through the window's `error` event, like any other, and the rest still hear.
+export const firstAnswer = new window.EventTarget();
 
 /** Record `state` as applied. Called once per answer, after its document's presentation
  *     pass and every data subscriber it told have finished. */
 export function markStateApplied(state: ServedState) {
+  const first = appliedState === null;
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.reading, state.reading);
   appliedState = {
     reading: state.reading,
     taken: state.taken,
     lapses: activityTransitionAt(state),
   };
+  if (first) firstAnswer.dispatchEvent(new Event("applied"));
 }
+
+/** Whether the page has applied an answer, so its widgets hold the server's reading and
+ *  data rather than their authored ones. */
+export const stateApplied = () => appliedState !== null;
 
 const stamp = (name: keyof typeof PAGE_PAINT_ATTRIBUTE) =>
   document.body.getAttribute(PAGE_PAINT_ATTRIBUTE[name]);

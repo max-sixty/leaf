@@ -68,6 +68,7 @@ from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
+from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -162,6 +163,26 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             {"hook_event_name": "UserPromptSubmit", "session_id": "codex-thread"},
         )
         assert capsys.readouterr().out == ""
+        # The queue's turn opens on the pointer, which the prompt hook leaves
+        # unnamed: until the turn acknowledges it, the update reads as queued,
+        # not seen, and holds no turn.
+        assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
+            ("waiting", False)
+        ]
+        queued_pointer = next(
+            json.loads(line)
+            for line in log.read_text().splitlines()
+            if "--thread" in line
+        )
+        pointer = ElementTree.fromstring(
+            queued_pointer[queued_pointer.index("--message") + 1].splitlines()[1]
+        )
+        with pytest.MonkeyPatch.context() as within_task:
+            for name in CLAUDE_IDENTITY:
+                within_task.delenv(name, raising=False)
+            within_task.setenv("CODEX_THREAD_ID", "codex-thread")
+            delivery_ack_model.cmd_delivery_ack(pointer.attrib["id"])
+        capsys.readouterr()
         assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
             ("waiting", True)
         ]

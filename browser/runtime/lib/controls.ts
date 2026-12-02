@@ -193,21 +193,20 @@ export const searchFieldMarks = (
 });
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
-// `<input type="search">` pre-marked from `marks`, a Clear mark hidden while empty (that
-// keeps focus in the field on mousedown), and any trailing readings or controls.
-export function searchFieldView<Msg, R = never, RT = never>(
+// `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
+// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
+// caller appends any trailing readings or controls with its own `.children` call.
+export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,
   {
     value,
     input,
     onClear,
-    trailing = [],
   }: {
     value: string;
     input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>;
     onClear: Msg;
-    trailing?: readonly View.Input<Msg, RT>[] | undefined;
   },
 ) {
   return h.div.attrs(marks.wrapper).children(
@@ -217,7 +216,6 @@ export function searchFieldView<Msg, R = never, RT = never>(
       .attr("hidden", value ? undefined : "")
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", onClear),
-    ...trailing,
   );
 }
 // Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with
@@ -244,7 +242,7 @@ export function radioGroup<Msg, T, R = never>(
       button: ReturnType<Html.H<Msg>["button"]["attrs"]>,
       item: T,
       state: { index: number; checked: boolean },
-    ) => View.Input<Msg, R>;
+    ) => View.Content<Msg, R>;
   },
 ) {
   const anyChecked = items.some((item, index) => checked(item, index));
@@ -258,7 +256,7 @@ export function radioGroup<Msg, T, R = never>(
     .attrs({ role: "radiogroup", "aria-label": label })
     .onMount(RoveRadioGroup({}))
     .children(
-      ...items.map((item, index) => {
+      items.map((item, index) => {
         const selected = checked(item, index);
         const tabStop = selected || (!anyChecked && index === 0);
         const button = h.button.attrs(pressAttributes("word", optionClass)).attrs({

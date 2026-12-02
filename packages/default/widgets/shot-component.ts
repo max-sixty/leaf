@@ -71,7 +71,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   Layer,
@@ -102,7 +101,13 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { afterCommit, listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import {
+  afterCommit,
+  listenEvents,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
@@ -118,9 +123,7 @@ import {
 import { fitShotGeometry } from "./shot-geometry.js";
 import type { ShotGeometry } from "./shot-geometry.js";
 
-const NodeRef = Schema.instanceOf(HTMLElement).pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
+const NodeRef = strictRef(isHTML);
 const View = Schema.Literals(["slider", "pair", "pixels"]);
 const Side = Schema.Literals(["before", "after"]);
 const Scale = Schema.Literals(["fit", "actual"]);
@@ -856,22 +859,25 @@ export const Shot = Html.component({
         slots: { frame: shotFrame(h, side, model, shown, alt, stacked) },
       }),
     );
+    // A refused pair draws no frames beside its refusal, nor a divider over none.
     const captures =
-      model.view === "slider"
-        ? Comparison(h)
-            .class("lf-shotcomparison lf-media-frame")
-            .attrs(generated)
-            .ref(Divider)
-            .position(model.position)
-            .onMount(ListenDivider({ alt, position: model.position }))
-            .children(
-              h.span
-                .attrs(offerAttributes("span", "lf-shot-handle"))
-                .attr("slot", "handle")
-                .attr("aria-hidden", "true"),
-              frames,
-            )
-        : frames;
+      error && !shown.capture
+        ? undefined
+        : model.view === "slider"
+          ? Comparison(h)
+              .class("lf-shotcomparison lf-media-frame")
+              .attrs(generated)
+              .ref(Divider)
+              .position(model.position)
+              .onMount(ListenDivider({ alt, position: model.position }))
+              .children(
+                h.span
+                  .attrs(offerAttributes("span", "lf-shot-handle"))
+                  .attr("slot", "handle")
+                  .attr("aria-hidden", "true"),
+                frames,
+              )
+          : frames;
     const lengths = Object.entries(geometry?.vars ?? {}).map(([name, value]) => [
       `--lf-shot-${name}`,
       layoutPx(value),

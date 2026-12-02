@@ -136,7 +136,7 @@ import {
   readApplication,
   whenDocumentPresented,
 } from "../state/semantic-state.js";
-import { runtime } from "../state/context.js";
+import { runtime, runtimeAtoms } from "../state/context.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -175,7 +175,7 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { signal } from "/vendor/signals-core.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import type { CompleteUnion, EventMap, ServedGesture } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
@@ -408,25 +408,27 @@ export function createUndo({
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;
 }) {
   // The edit this page last discarded, while it can be taken back (`keepDiscard`).
-  const discard = signal<Discard | null>(null);
+  const discard = createStateAtom<Discard | null>(null);
   // The attempts of the gestures on their way to the log, less those it refused.
-  const sending = () =>
-    readApplication().unresolved.flatMap((entry) =>
+  const sendingFrom = (unresolved: ReturnType<typeof readApplication>["unresolved"]) =>
+    unresolved.flatMap((entry) =>
       entry.state === "refused" ? [] : [entry.event.attempt],
     );
+  const sending = () => sendingFrom(readAtom(runtimeAtoms.unresolved));
   // The attempts of the gestures the page can still take back: on their way to the
   // log, on the undo list, or the edit last discarded. One taken back is in none. Null
   // between versions, when the page holds no undo list.
-  function takeable() {
-    const { view } = readApplication().effective;
+  function takeableWith(get: AtomRead) {
+    const view = get(runtimeAtoms.view);
     if (!view) return null;
-    const discarded = discard.value;
+    const discarded = get(discard.atom);
     return new Set([
       ...view.undo.map(({ event }) => event.attempt),
-      ...sending(),
+      ...sendingFrom(get(runtimeAtoms.unresolved)),
       ...(discarded ? [discarded.attempt] : []),
     ]);
   }
+  const takeable = () => takeableWith(readAtom);
   // Kept while its gesture can still be taken back.
   type GestureFacts = { says?: string; settled?: boolean };
   const gestures = new Map<string, GestureFacts>();
@@ -490,7 +492,7 @@ export function createUndo({
   // was logged by the reading the page held when it was made, or was on its way from
   // this page then (`keepDiscard`).
   const newestDiscard = () => {
-    const held = discard.value;
+    const held = discard.read();
     const { view } = readApplication().effective;
     if (!held || !view) return null;
     const { seq, attempts } = held.before;
@@ -682,7 +684,7 @@ export function createUndo({
   async function takeDiscard(held: Discard) {
     const intent = retainUserIntent();
     const taken = takes(held);
-    discard.value = null;
+    discard.set(null);
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
@@ -711,7 +713,7 @@ export function createUndo({
     get command() {
       return next()?.attempt === attempt ? "history.undo" : null;
     },
-    stands: () => takeable()?.has(attempt) ?? true,
+    stands: (get) => takeableWith(get)?.has(attempt) ?? true,
   });
 
   // A box's Discard or Escape is a gesture of the user's (the header), kept until
@@ -731,7 +733,7 @@ export function createUndo({
       seq: runtime.lastEventSeq ?? 0,
       attempts: new Set(sending()),
     };
-    discard.value = {
+    discard.set({
       ...discarded,
       kind: "discard",
       attempt,
@@ -739,7 +741,7 @@ export function createUndo({
       before,
       message,
       widget,
-    };
+    });
     notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);

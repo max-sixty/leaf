@@ -18,6 +18,8 @@ import { mounted,                         } from "./mounted.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
+import { strictRef } from "../lib/effect-helpers.js";
+import { isElement } from "../lib/shadow-tree.js";
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -60,7 +62,7 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ obligation: Schema.String }),
-  Schema.Struct({ nextOnMeIn: Schema.instanceOf(Element) }),
+  Schema.Struct({ nextOnMeIn: strictRef(isElement) }),
   Schema.Struct({
     datum: Schema.String,
     reference: Schema.String,
@@ -135,44 +137,6 @@ export class ThreadAction extends Command.Service              ()("leaf/ThreadAc
   success: Delivery,
 }) {}
 
-export class StartThread extends Command.Service             ()("leaf/StartThread", {
-  args: {
-    text: Schema.String,
-    anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  },
-  success: Delivery,
-}) {}
-
-export class ReplyInThread extends Command.Service               ()(
-  "leaf/ReplyInThread",
-  {
-    args: {
-      thread: Schema.String,
-      text: Schema.String,
-      attempt: Schema.optional(Schema.String),
-    },
-    success: Delivery,
-  },
-) {}
-
-export class ResolveThread extends Command.Service               ()(
-  "leaf/ResolveThread",
-  { args: { thread: Schema.String, resolved: Schema.Boolean }, success: Delivery },
-) {}
-
-export class ReactToMessage extends Command.Service                ()(
-  "leaf/ReactToMessage",
-  {
-    args: {
-      thread: Schema.String,
-      message: Schema.String,
-      emoji: Schema.String,
-      on: Schema.Boolean,
-    },
-    success: Delivery,
-  },
-) {}
-
 export class ShowHeld extends Command.Service          ()("leaf/ShowHeld", {}) {}
 
 export class Generate extends Command.Service          ()("leaf/Generate", {
@@ -238,10 +202,6 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 
 
 
-
-
-
-
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 
 /** The JSON Schema a generation's response matches. */
@@ -286,28 +246,6 @@ const staticServices = Effect.runSync(
             message !== undefined ? { message } : { part: part ?? "thread" },
           );
         }),
-      ),
-      StartThread.toLayer(({ text, anchor }) =>
-        delivered(
-          () =>
-            mounted()?.startThread({
-              text,
-              ...(anchor && { anchor: anchor           }),
-            })?.delivery,
-        ),
-      ),
-      ReplyInThread.toLayer(({ thread, text, attempt }) =>
-        delivered(() =>
-          mounted()?.threadActions.reply(thread, text, attempt ? { attempt } : {}),
-        ),
-      ),
-      ResolveThread.toLayer(({ thread, resolved }) =>
-        delivered(() => mounted()?.threadActions.setResolved(thread, resolved)),
-      ),
-      ReactToMessage.toLayer(({ thread, message, emoji, on }) =>
-        delivered(() =>
-          mounted()?.threadActions.setReaction(thread, message, emoji, on),
-        ),
       ),
       Generate.toLayer(({ input, instructions, schema }) =>
         requested((application) =>

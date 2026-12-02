@@ -82,9 +82,8 @@ import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
 import { threadList } from "../records/thread/state.js";
-import { effect, untracked } from "/vendor/signals-core.js";
 import { annotationSelection } from "../features/annotation-inventory.js";
-import { readPart } from "../state/semantic-state.js";
+import { selectPart } from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 
@@ -632,22 +631,19 @@ export function createReactionController({
     // taken back, in this tab or another, changes which of the bar's chips stand pressed.
     // This reads the margin's nodes, which the watcher cannot track, so it reads those
     // parts itself.
-    const margin = readPart((root) => ({
+    const margin = selectPart((root) => ({
       threads: root.effective.thread.collection.threads,
       annotations: annotationSelection(root),
     }));
-    effect(() => {
-      margin();
-      untracked(() => {
-        if (
-          reactArmed &&
-          reactSurface === marginSurface &&
-          (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
-        )
-          setReact(false);
-        else if (reactArmed && reactSurface === marginSurface) marginOffer?.update();
-        if (fabAnchorAt()) paintBarReactions(fabAnchorAt());
-      });
+    margin.subscribe(() => {
+      if (
+        reactArmed &&
+        reactSurface === marginSurface &&
+        (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
+      )
+        setReact(false);
+      else if (reactArmed && reactSurface === marginSurface) marginOffer?.update();
+      if (fabAnchorAt()) paintBarReactions(fabAnchorAt());
     });
   }
   pageScope("reactions", REACT);
@@ -674,7 +670,7 @@ export function createReactionController({
       // complete. Capture it now so the command cannot advertise reaction digits while
       // opening no corresponding choices.
       if (pageSelection() && !fabAnchorAt()) updateFab();
-      if (composerOpen && fabAnchorAt()) showFabOptions({ reaction: true });
+      if (composerOpen() && fabAnchorAt()) showFabOptions({ reaction: true });
       else setReact(true);
     },
   });

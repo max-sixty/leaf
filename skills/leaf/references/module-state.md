@@ -93,10 +93,13 @@ For recorded verbs, `detail` matches the record kind payload
 ([package-data.md, "User state"](package-data.md#user-state)); recordless verbs carry their
 declared `detail` schema.
 
-Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`:
+Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`. Leaf
+calls each with the widget's authored markup and its `state` in the page's reading at
+the time of the call. A static reads only these, never drawn DOM or the element's
+`state` property, which can trail that reading.
 
-- `static answerWords(value, element)`: returns short text for the On lists from
-  `answer.value` and authored markup only (never drawn DOM).
+- `static answerWords(value, element, state)`: returns short text for the On lists from
+  `answer.value`, such as the names of the options it picks.
 - `static answered(state, element)`: returns boolean completion, called by Leaf after each
   action or undo and logged with the gesture so On Me updates immediately:
 
@@ -177,7 +180,7 @@ const shown = rows.map((row) => row.key);
 h.ul
   .onMount(ReportDrawn({ value: h.props.value, shown }))
   .children(
-    ...rows.map((row) =>
+    rows.map((row) =>
       h.li
         .key(row.key)
         .attr("data-lf-datum", row.key)
@@ -249,7 +252,7 @@ const Snippet = Html.component({
     const lines = h.queries.lines;
     const shown =
       AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
-    return h.pre.children(...shown.map((line) => h.span.children(line)));
+    return h.pre.children(shown.map((line) => h.span.children(line)));
   },
 });
 
@@ -342,8 +345,9 @@ samples. Fetching mutates no page state; publish derivations via outputs or `lea
 ### LLM generation
 
 `Generate` (`{input, schema, instructions?}`) requests structured JSON matching `schema`
-from the host's active harness claim (Codex: Luna; Claude Code: Haiku, requiring a running
-claimant session; Antigravity: Hydrogen; Pi: user-configured model). For portable schemas,
+from the host's active harness claim (Codex: Luna; Claude Code: Haiku; Antigravity:
+Hydrogen; Pi: the session's active model). Claude Code and Pi require a running claimant
+session. For portable schemas,
 use an object root, mark all properties `required`, set `additionalProperties: false`, and
 use nullable types for optional fields (Leaf checks schema validity locally; the harness
 reports unsupported features, and Claude Code/Pi validate output against the schema and

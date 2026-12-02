@@ -1,5 +1,6 @@
-/* A link, a button, or a span offered as one, keeps its own Enter and Space from a
-   container scope around it. */
+/* What a focused control keeps from a container scope around it: a link, a button, or
+   a span offered as one, its own Enter and Space; an option, only the letters its list
+   types ahead with. */
 import assert from "node:assert/strict";
 import test from "node:test";
 // Importing the page's own parts declares "On a link".
@@ -107,5 +108,37 @@ test("a context alias on a button yields its Enter and Space, as dispatch and ar
     assert.equal(button.getAttribute("aria-keyshortcuts"), "y");
   } finally {
     button.remove();
+  }
+});
+
+test("an option keeps only its list's typeahead letters, so its list hears the rest", () => {
+  const list = document.createElement("div");
+  list.setAttribute("role", "listbox");
+  const option = document.createElement("div");
+  option.setAttribute("role", "option");
+  option.tabIndex = -1;
+  option.textContent = "Apple";
+  list.append(option);
+  document.body.append(list);
+  const heard = [];
+  keys(list, "In a list", [
+    {
+      id: "list.act",
+      keys: ["ArrowDown", "End", "Enter", "a"],
+      title: "act",
+      runKey: (binding) => heard.push(binding),
+    },
+  ]);
+  try {
+    option.focus();
+    const own = { handled: true, prevented: true };
+    assert.deepEqual(press("ArrowDown"), own);
+    assert.deepEqual(press("End"), own);
+    assert.deepEqual(press("Enter"), own);
+    // A name's first letter moves the list's typeahead, whatever the list declares.
+    assert.deepEqual(press("a"), { handled: false, prevented: false });
+    assert.deepEqual(heard, ["ArrowDown", "End", "Enter"]);
+  } finally {
+    list.remove();
   }
 });

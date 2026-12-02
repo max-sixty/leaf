@@ -149,6 +149,8 @@ import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 
@@ -296,8 +298,8 @@ const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
 
 
 
-const ElementNode = Schema.instanceOf(Element);
-const Host = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isElement);
+const Host = strictRef(isHTML);
 const Bars = Schema.Array(Bar);
 const SizesRead = Schema.Struct({
   skim: Schema.Number,

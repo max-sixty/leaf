@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effect, signal } from "/vendor/signals-core.js";
+import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
+import { computed, effect, signal } from "/vendor/signals-core.js";
 import {
   createApplicationPublisher,
   share,
@@ -285,4 +286,182 @@ test("publisher secures collection keys, members and selected descendants", () =
   assert.throws(() => {
     reading.document.collection.set("extra", {});
   }, TypeError);
+});
+
+test("publisher selections back Effect Atoms in the supplied registry, stay selective, and propagate nested publishes synchronously", () => {
+  const registry = AtomRegistry.make();
+  const initial = {
+    document: { revision: 1 },
+    authoritative: { agent: "Claude" },
+    unresolved: [],
+    effective: { count: 1, unrelated: 0 },
+    semanticEpoch: 0,
+  };
+  const publisher = createApplicationPublisher(initial, { registry });
+  const countPart = publisher.select((root) => root.effective.count);
+  let childRuns = 0;
+  const doubledPart = publisher.select((count) => {
+    childRuns += 1;
+    return count * 2;
+  }, countPart);
+
+  // Effect Atoms derive directly from `selection.atom` inside the shared registry.
+  const labelAtom = Atom.make((get) => `n=${get(doubledPart.atom)}`);
+  const atomSeen = [];
+  const stopAtom = registry.subscribe(
+    labelAtom,
+    (value) => {
+      atomSeen.push(value);
+      // Nested publish inside an Effect subscriber updates synchronously before
+      // the outer publish returns.
+      if (value === "n=4") {
+        publisher.publish({
+          ...publisher.peek(),
+          effective: { count: 3, unrelated: 1 },
+          semanticEpoch: 2,
+        });
+      }
+    },
+    { immediate: true },
+  );
+
+  // Unrelated publications keep `countPart` identical and skip re-running `doubledPart`.
+  assert.equal(childRuns, 1);
+  publisher.publish({
+    ...initial,
+    effective: { count: 1, unrelated: 1 },
+    semanticEpoch: 1,
+  });
+  assert.equal(childRuns, 1);
+  assert.deepEqual(atomSeen, ["n=2"]);
+
+  // Changing `count` to 2 triggers the Effect subscriber, which synchronously publishes
+  // `count: 3` before the outer `publish()` returns the final settled snapshot.
+  const settled = publisher.publish({
+    ...publisher.peek(),
+    effective: { count: 2, unrelated: 1 },
+    semanticEpoch: 1,
+  });
+  assert.deepEqual(atomSeen, ["n=2", "n=4", "n=6"]);
+  assert.equal(settled.effective.count, 3);
+  assert.equal(publisher.peek().effective.count, 3);
+  assert.equal(doubledPart.read(), 6);
+  stopAtom();
+});
+
+test("Effect subscribers see fresh Preact computeds, tolerate nested read(), and do not strand Preact effects on throw", () => {
+  const registry = AtomRegistry.make();
+  const initial = {
+    document: {},
+    authoritative: null,
+    unresolved: [],
+    effective: { count: 1, label: "one" },
+    semanticEpoch: 0,
+  };
+  const publisher = createApplicationPublisher(initial, { registry });
+  const count = publisher.select((root) => root.effective.count);
+  const label = publisher.select((root) => root.effective.label);
+  const computedCount = computed(() => count.read());
+  const computedEpoch = computed(() => publisher.read().semanticEpoch);
+
+  // 1. Preact computeds read inside an Effect subscriber reflect the new publication,
+  // and calling `.read()` after a nested `publish()` does not throw `Cycle detected`.
+  const observed = [];
+  const stopSub = count.subscribe((value) => {
+    observed.push([value, computedCount.value, computedEpoch.value]);
+    if (value === 2) {
+      publisher.publish({
+        ...publisher.peek(),
+        effective: { count: 3, label: "three" },
+        semanticEpoch: 2,
+      });
+      // Re-reading after a nested publish inside an Effect commit must stay consistent
+      // and never trigger a Preact cycle error.
+      assert.equal(count.read(), 3);
+      assert.equal(label.read(), "three");
+    }
+  });
+  const settled = publisher.publish({
+    ...initial,
+    effective: { count: 2, label: "two" },
+    semanticEpoch: 1,
+  });
+  assert.equal(settled.effective.count, 3);
+  assert.deepEqual(observed, [
+    [1, 1, 0],
+    [2, 2, 1],
+    [3, 3, 2],
+  ]);
+  stopSub();
+
+  // 2. A Preact effect reading two selections coalesces in one batch and can trigger a
+  // nested publish seen synchronously by both graphs.
+  const preactSeen = [];
+  const stopEffect = effect(() => {
+    const c = count.read();
+    const l = label.read();
+    preactSeen.push(`${c}:${l}`);
+    if (c === 4) {
+      publisher.publish({
+        ...publisher.peek(),
+        effective: { count: 5, label: "five" },
+        semanticEpoch: 4,
+      });
+    }
+  });
+  publisher.publish({
+    ...publisher.peek(),
+    effective: { count: 4, label: "four" },
+    semanticEpoch: 3,
+  });
+  assert.deepEqual(preactSeen, ["3:three", "4:four", "5:five"]);
+  assert.equal(registry.get(count.atom), 5);
+  stopEffect();
+
+  // 3. A throwing Effect subscriber still flushes Preact effects and computeds.
+  const flushed = [];
+  const stopAfterThrow = effect(() => {
+    flushed.push(computedCount.value);
+  });
+  const stopThrower = registry.subscribe(count.atom, (value) => {
+    if (value === 6) throw new Error("subscriber failed");
+  });
+  assert.throws(
+    () =>
+      publisher.publish({
+        ...publisher.peek(),
+        effective: { count: 6, label: "six" },
+        semanticEpoch: 5,
+      }),
+    /subscriber failed/,
+  );
+  assert.deepEqual(flushed, [5, 6]);
+  assert.equal(computedCount.value, 6);
+  stopThrower();
+  stopAfterThrow();
+});
+
+test("publisher selection does not cache a throwing derivation", () => {
+  const registry = AtomRegistry.make();
+  const initial = {
+    document: {},
+    authoritative: null,
+    unresolved: [],
+    effective: { bad: true },
+    semanticEpoch: 0,
+  };
+  const publisher = createApplicationPublisher(initial, { registry });
+  let runs = 0;
+  const risky = publisher.select((root) => {
+    runs += 1;
+    if (root.effective.bad) throw new Error("boom");
+    return "ok";
+  });
+  assert.throws(() => registry.get(risky.atom), /boom/);
+  assert.throws(() => registry.get(risky.atom), /boom/);
+  assert.equal(runs, 2);
+  publisher.publish({ ...initial, effective: { bad: false }, semanticEpoch: 1 });
+  assert.equal(registry.get(risky.atom), "ok");
+  assert.equal(risky.read(), "ok");
+  assert.equal(runs, 3);
 });

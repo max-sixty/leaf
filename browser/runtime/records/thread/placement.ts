@@ -96,6 +96,7 @@ export const threadPlace = (
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
 export const placedThread = anchorPlacement.placedAt;
+export const placedVersionAtom = anchorPlacement.versionAtom;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const pendingPlacement = anchorPlacement.pendingAt;
 
@@ -179,7 +180,6 @@ type RegionThreads = ReturnType<typeof readPageThreads> & {
   readonly places: ReadonlyMap<string, Element>;
 };
 const NO_THREADS: readonly Thread[] = Object.freeze([]);
-const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
 // Every placed thread filed once under each ancestor of its resolved element with a
 // single page-wide `places` map (O(items) map entries), plus a `bySection` index by
@@ -230,7 +230,7 @@ export function readThreads(
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = NO_PLACES);
+      if (!threads.length) return (places = new Map<string, Element>());
       const scoped = new Map<string, Element>();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

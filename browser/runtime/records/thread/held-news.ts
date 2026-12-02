@@ -147,6 +147,7 @@ import {
   readingIsContinuous,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
+import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -814,16 +815,24 @@ export function showHeldReadings(owner: Element) {
  *  drawn value for this decision and leaves the remembered baseline alone.
  *
  *  During preparation, `hold` returns `current`, and the one-argument form clears
- *  the remembered baseline. Once ready, `hold` returns `current` after release, if
- *  the baseline is null or strictly equals `current`, if reading is interrupted,
- *  or if growth would leave the reader's place alone. Otherwise it returns the
- *  baseline and watches the region. When growth would no longer move what the
- *  reader sees, the watch calls `show()` to release and request a redraw through
- *  `changed()`.
+ *  the remembered baseline. For the one-argument form preparation lasts until the
+ *  page has applied its first answer, that answer's data delivered to every widget
+ *  (readings/presentation.js, `markStateApplied`); for the two-argument form, whose
+ *  caller already draws its baseline, until the page's state is ready, since a caller
+ *  holding the log against what its tab kept, as the activity feed does, has its log
+ *  with that state and would otherwise show its first reading whole. As the first
+ *  answer applies the reading calls `changed()` once, so its owner reads again and
+ *  its first reading of that data becomes the baseline even where the source held
+ *  still. Once ready, `hold` returns `current` after release, if the baseline is null
+ *  or strictly equals `current`, if reading is interrupted, or if growth would leave
+ *  the reader's place alone. Otherwise it returns the baseline and watches the
+ *  region. When growth would no longer move what the reader sees, the watch calls
+ *  `show()` to release and request a redraw through `changed()`.
  *
  *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
- *  viewport watch and reconnecting resumes it. `dispose()` stops the watch and
- *  removes the connection subscription and `ShowHeld` registration. */
+ *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
+ *  at the first answer and the connection subscription, and removes the `ShowHeld`
+ *  registration. */
 export class HeldReading<T> {
   #region;
   #changed;
@@ -849,7 +858,15 @@ export class HeldReading<T> {
         if (this.#watch) this.#watch.stop = null;
       },
     });
+    // A listener of its own, which another reading's `changed` can't stand for.
+    const woken = new AbortController();
+    if (!stateApplied())
+      firstAnswer.addEventListener("applied", () => changed(), {
+        once: true,
+        signal: woken.signal,
+      });
     this.dispose = () => {
+      woken.abort();
       this.#stop();
       unwatch();
       held.delete(this);
@@ -857,9 +874,10 @@ export class HeldReading<T> {
   }
 
   hold(reading: T, ...baseline: [] | [shown: T | null]): T {
-    // Preparation draws no baseline. The first ready reading stands whole unless
-    // the caller already owns a drawn reading, for instance in a Model.
-    if (runtime.statePhase !== "ready") {
+    // Preparation draws no baseline. The first reading of the first answer's data
+    // stands whole, unless the caller already owns a drawn reading, for instance in a
+    // Model, which it compares from the moment the state is ready.
+    if (baseline.length ? runtime.statePhase !== "ready" : !stateApplied()) {
       if (!baseline.length) this.#shown = null;
       this.#stop();
       return reading;

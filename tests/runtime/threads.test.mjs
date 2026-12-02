@@ -42,12 +42,19 @@ test("readThreads returns an empty offline reading off Leaf", () => {
   assert.equal(page.commentable, false);
 
   const box = document.createElement("div");
+  const other = document.createElement("div");
   const scoped = readThreads(box);
   assert.equal(scoped.phase, "offline");
   assert.deepEqual(scoped.threads, []);
   assert.equal(scoped.places.size, 0);
+  assert.equal(scoped.outdated.size, 0);
   assert.equal(scoped.composing, null);
   assert.equal(scoped.commentable, false);
+  // Offline region collections are isolated per read so a caller cannot leak mutations.
+  /** @type {Map<string, Element>} */ (scoped.places).set("t1", box);
+  /** @type {Set<string>} */ (scoped.outdated).add("t1");
+  assert.equal(readThreads(other).places.size, 0);
+  assert.equal(readThreads(other).outdated.size, 0);
 });
 
 test("ThreadAction gates mutations on offlineInteractive before enqueuing", async () => {
@@ -338,7 +345,7 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
           ),
         )
         .children(
-          ...model.threads
+          model.threads
             .filter((key) => key === model.selected)
             .map((key) =>
               h.div

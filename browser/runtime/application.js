@@ -47,10 +47,8 @@ import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
   datumAnchorFor,
-  placePageThreads as registerPageConsumer,
   registerThreadSeat as registerSeat,
   releaseThreadSeats,
-  watchThreadSurfaces as watchSurfaces,
 } from "./records/thread/surfaces.js";
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
@@ -84,12 +82,10 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
+  composerAbout,
+  composerDraft,
   composerOpen,
-  composerOpenSignal,
   fabBar,
-  pendingAbout,
-  pendingAnchor,
-  pendingDrawing,
 } from "./annotations/composing/selection.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
@@ -248,7 +244,8 @@ function createApplication({
   createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
-  // A mechanical repaint — a draft, a hover, a narrowing — owes only the threads.
+  // A paint a caller waits for before it places a thread, or one for a change no state
+  // the threads read carries, such as a widget's layout, owes only the threads.
   // The presentation coordinator has already reported any paint that failed, once, for
   // the region that owns it; this observes the rejection rather than accounting for the
   // same fault a second time.
@@ -468,7 +465,7 @@ function createApplication({
     withdraw: undo.withdraw,
     open: openPageThread,
   });
-  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the user on the thread it
   // starts as a send from Leaf's own comment box does
   // (annotations/composing/selection.js): once the thread presentation draws it, with
   // the page left where it stands, and only while the user hasn't moved on.
@@ -485,9 +482,11 @@ function createApplication({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
   const compositionSurface = {
+    // An open box, not a bar that only names a target or offers reactions, so a widget
+    // reading `readThreads().composing` follows the box opening and closing.
     active: () => {
-      const anchor = composerOpenSignal.value ? responseSurface.fabAnchorAt() : null;
-      return anchor ? { anchor, about: pendingAbout } : null;
+      const anchor = composerOpen() ? responseSurface.fabAnchorAt() : null;
+      return anchor ? { anchor, about: composerAbout() } : null;
     },
     node: () => fabBar,
     open: (...args                                                    ) =>
@@ -664,12 +663,7 @@ function createApplication({
     anchorControls,
     drawingPaint,
     pageGeometry,
-    readDraft: () => ({
-      open: composerOpen,
-      anchor: pendingAnchor,
-      about: pendingAbout,
-      drawing: pendingDrawing,
-    }),
+    readDraft: composerDraft,
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
@@ -761,8 +755,22 @@ function createApplication({
   const threadSurfaceCommands = {
     invalidate: invalidateDom,
     composition: compositionSurface,
-    reveal: openPageThread,
   };
+  const freezeAnchor = (
+    anchor                                     ,
+  )                                      =>
+    Object.freeze(
+      Object.fromEntries(
+        Object.entries(anchor).map(([key, value]) => [
+          key,
+          Array.isArray(value)
+            ? Object.freeze([...value])
+            : value && typeof value === "object"
+              ? Object.freeze({ ...(value                           ) })
+              : value,
+        ]),
+      ),
+    )                                       ;
   const readActiveComposition = (
     region       ,
   )                                                       => {
@@ -774,7 +782,7 @@ function createApplication({
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
-        anchor: active.anchor,
+        anchor: freezeAnchor(active.anchor),
         seated: Boolean(outlet && outlet !== home),
         exact,
       });
@@ -786,7 +794,7 @@ function createApplication({
       Boolean(pending?.place && under(pending.place, region));
     if (!matchesRegion) return null;
     return Object.freeze({
-      anchor: active.anchor,
+      anchor: freezeAnchor(active.anchor),
       seated: Boolean(outlet && outlet !== home && under(outlet, region)),
       exact,
     });
@@ -812,7 +820,7 @@ function createApplication({
       const page = readPlacementThreads();
       const cached = cachedPageReadings.get(page);
       if (cached) return cached;
-      const reading                                                 = {
+      const reading                                                 = Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -821,7 +829,7 @@ function createApplication({
         get commentable() {
           return !offlineInteractive;
         },
-      };
+      });
       cachedPageReadings.set(page, reading);
       return reading;
     }
@@ -830,7 +838,7 @@ function createApplication({
     if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
       return cached.reading;
     const regionId = region instanceof Element ? region.id : "";
-    const reading                                                   = {
+    const reading                                                   = Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -851,7 +859,7 @@ function createApplication({
       get commentable() {
         return !offlineInteractive && Boolean(regionId);
       },
-    };
+    });
     cachedRegionReadings.set(region, {
       phase: scoped.phase,
       threads: scoped.threads,
@@ -865,24 +873,6 @@ function createApplication({
     owner         ,
     seat                                                                ,
   ) => registerSeat(owner, seat, threadSurfaceCommands);
-  // data-annotations=page is the one switch that hands presentation to the page: the
-  // page's thread outlets refuse a document that keeps Leaf's own margin.
-  const requirePageAnnotations = () => {
-    if (annotationMode !== "page")
-      throw new Error("Page annotation presentation requires data-annotations=page");
-  };
-  // The widgets whose element has `threadOutlets` (records/thread/surfaces.js), registered
-  // for as long as they stand.
-  const watchThreadSurfaces = () => watchSurfaces(threadSurfaceCommands);
-  const placePageThreads
-
-
-
-
-                                               = (owner, render) => {
-    requirePageAnnotations();
-    return registerPageConsumer(owner, render, threadSurfaceCommands);
-  };
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -1094,7 +1084,7 @@ function createApplication({
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     invalidateDom,
-    placePageThreads,
+    flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     wireInput,
     showHeldReadings,
@@ -1114,7 +1104,6 @@ function createApplication({
     mountAnnotations,
     mountRead: read.mount,
     presentThread,
-    watchThreadSurfaces,
     startFeed: feed.startFeed,
     version,
     floatingPanel,

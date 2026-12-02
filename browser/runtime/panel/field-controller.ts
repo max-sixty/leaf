@@ -13,6 +13,7 @@ import {
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
 import { pageControls } from "../base/page-controls.js";
+import { readAtom } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
   leafSays,
@@ -356,12 +357,17 @@ export function createFieldController({
     isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer: FieldPress | null = null;
   let offerShownAt = -1;
+  const resolvedOffer = (): FieldPress | null =>
+    !hasPointer() || inputCount() !== offerShownAt ? pageOffer() : shownOffer;
   function pagePress(): BoxPress | null {
+    const offer = resolvedOffer();
+    return offer ? pressReading(offer) : null;
+  }
+  function notePageOffer() {
     if (!hasPointer() || inputCount() !== offerShownAt) {
       shownOffer = pageOffer();
       offerShownAt = inputCount();
     }
-    return shownOffer ? pressReading(shownOffer) : null;
   }
   const pageOfferChanged = () => shownOffer !== pageOffer();
 
@@ -401,7 +407,7 @@ export function createFieldController({
       writing: writesIn(input),
       error: error && {
         message: error.message,
-        press: error.press?.stands() ? pressReading(error.press) : null,
+        press: error.press?.stands(readAtom) ? pressReading(error.press) : null,
       },
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
@@ -474,7 +480,7 @@ export function createFieldController({
       ? h.span
           .key("standing")
           .class("lf-fp-standing")
-          .children(...panelStatusNodes(h, lead))
+          .children(panelStatusNodes(h, lead))
       : null,
     ...panelStatusNodes(h, rest),
   ];
@@ -750,6 +756,7 @@ export function createFieldController({
     stanceHolds,
     errorsWaiting,
     pageOfferChanged,
+    notePageOffer,
     hasPageDraft: () => Boolean(draftOf(general?.input)),
     pageEditor,
     replyOutlet,

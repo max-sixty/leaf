@@ -54,8 +54,10 @@
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
    (transport/layer-client.js), neither records nor is told. */
-import { LIVE_ROOT, runtime } from "../state/context.js";
-import { effect, signal } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { LIVE_ROOT, runtimeAtoms } from "../state/context.js";
 import {
   onReadingInterrupted,
   readingIsContinuous,
@@ -64,9 +66,9 @@ import { sessionIsActive } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
 import { tabStore } from "../state/tab-store.js";
 import { notice } from "../transport/notifications.js";
-import { changesSince, selectedBase, showComparison } from "../features/version.js";
+import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
 import {
-  comparable,
+  comparableAt,
   revisionBase,
   sawLast,
   versionsShown,
@@ -78,6 +80,15 @@ const HANDOFF_KEY = "lf-seen-handoff";
 
 type Seen = ServedRevision;
 type Version = ServedReading["versions"][number];
+
+const hasStateAtom = Atom.make((get) => get(runtimeAtoms.state) !== null);
+const seenContextAtom = Atom.make((get) => ({
+  hasState: get(hasStateAtom),
+  current: get(runtimeAtoms.revision),
+  active: get(runtimeAtoms.active),
+  seen: get(runtimeAtoms.seen),
+  versions: get(runtimeAtoms.versions),
+}));
 
 export function createSinceSeen({
   markSeen,
@@ -98,31 +109,33 @@ export function createSinceSeen({
   let posted = 0;
   // Counts arrivals, so a count in flight answers only the arrival that started it, and
   // its notice stands only until the next (transport/notifications.js, `stands`).
-  const arrival = signal(0);
+  const arrival = createStateAtom(0);
 
-  const takesPart = () =>
-    window === window.top && LIVE_ROOT && sessionIsActive() && runtime.state !== null;
+  const takesPart = (hasState: boolean) =>
+    window === window.top && LIVE_ROOT && sessionIsActive() && hasState;
   const attended = () =>
     document.visibilityState === "visible" &&
     document.hasFocus() &&
     readingIsContinuous();
-  const newestSeen = () => {
-    const seen = runtime.seen;
-    return !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
-  };
-  const versionAt = (seen: { revision: number } | null) =>
+  const newestSeen = (seen: Seen | null) =>
+    !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
+  const versionAt = (seen: { revision: number } | null, versions: readonly Version[]) =>
     seen
-      ? (runtime.versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
+      ? (versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
       : null;
   // The notice of what changed since `since`, said once the count of the revision
   // being read is in, and only while no later arrival has come, nothing is marked
   // meanwhile and the page still holds changes since that version.
   async function tell(since: Version, mine: number) {
-    const holds = () =>
-      mine === arrival.value && !selectedBase() && comparable(since.revision);
+    const holds = (get: AtomRead) =>
+      mine === get(arrival.atom) &&
+      !get(selectedBaseAtom) &&
+      comparableAt(since.revision, get(runtimeAtoms.revision));
     await whenDocumentPresented();
-    const n = await changesSince(revisionBase(since), holds).catch(() => null);
-    if (n && holds())
+    const n = await changesSince(revisionBase(since), () => holds(readAtom)).catch(
+      () => null,
+    );
+    if (n && holds(readAtom))
       notice(`${counted(n, "change")} since v${since.version}`, {
         background: true,
         stands: holds,
@@ -141,26 +154,33 @@ export function createSinceSeen({
   }
 
   function present() {
-    const current = runtime.currentRevision;
-    if (!takesPart() || current === null || !runtime.showsActive || !attended()) return;
+    const { hasState, current, active, seen, versions } = readAtom(seenContextAtom);
+    const showsActive = active !== null && current === active.revision;
+    if (!takesPart(hasState) || current === null || !showsActive || !attended()) return;
     if (arriving) {
       arriving = false;
       const mine = arrival.peek() + 1;
-      arrival.value = mine;
-      const seen = newestSeen();
-      const since = versionAt(seen);
+      arrival.set(mine);
+      const latestSeen = newestSeen(seen);
+      const since = versionAt(latestSeen, versions);
       sawLast(since);
-      if (since && seen && seen.revision < current && comparable(since.revision))
+      if (
+        since &&
+        latestSeen &&
+        latestSeen.revision < current &&
+        comparableAt(since.revision, current)
+      )
         void tell(since, mine);
     }
-    if (runtime.active && (shown?.revision ?? 0) < current) shown = runtime.active;
+    if ((shown?.revision ?? 0) < current) shown = active;
   }
 
   function leave() {
     arriving = true;
-    if (!shown || !takesPart()) return;
+    const { hasState, seen } = readAtom(seenContextAtom);
+    if (!shown || !takesPart(hasState)) return;
     tabStore.set(HANDOFF_KEY, JSON.stringify(shown));
-    if (shown.revision > Math.max(runtime.seen?.revision ?? 0, posted)) {
+    if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
       posted = shown.revision;
       markSeen(shown.revision);
     }
@@ -169,9 +189,10 @@ export function createSinceSeen({
   onReadingInterrupted(() => {
     arriving = true;
   });
-  // Continuity and focus return on document and window events rather than signals; the
-  // state's readers are signals, which the effect follows.
+  // Continuity, session activation, and focus return on document and window events
+  // rather than atoms; the state's readers are atoms, which the subscription follows.
   document.addEventListener("lf-reading-continuity", present);
+  document.addEventListener("lf-session-active", present);
   addEventListener("focus", present);
   // Focus moving into a frame of this page blurs the window but keeps the user here,
   // which `hasFocus` answers once the move is done.
@@ -184,5 +205,7 @@ export function createSinceSeen({
     if (document.visibilityState === "hidden") leave();
   });
   addEventListener("pagehide", leave);
-  effect(present);
+  documentRuntime.registry.subscribe(seenContextAtom, () => present(), {
+    immediate: true,
+  });
 }

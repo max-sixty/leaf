@@ -675,7 +675,6 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
         "defaults.css",
         "instructions",
         "registry.json",
-        "runtime",
         "vendor",
         "widgets",
     ]

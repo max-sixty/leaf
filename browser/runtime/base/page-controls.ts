@@ -22,10 +22,10 @@
  * finger does on what the gesture acts on (dom/keyboard/AGENTS.md, "Touch routes").
  *
  * Each field may be a value or a function read when the rows are read, so a paint that
- * reads them follows their native signals.
+ * reads them follows their state atoms.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
- * so with `pageControlsChanged`, which publishes that invalidation as a signal. */
-import { signal } from "/vendor/signals-core.js";
+ * so with `pageControlsChanged`, which publishes that invalidation as a state atom. */
+import { createStateAtom } from "./state-atom.js";
 import { afterScript } from "./rendering.js";
 import type { WorkingPlace } from "./held-place.js";
 
@@ -64,7 +64,7 @@ export type PageControlGroup = "page" | "navigate" | "annotate" | "keys" | "abou
 // each such copy also standing in the menu.
 const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
-const revision = signal(0);
+const revision = createStateAtom(0);
 
 const read = <T extends string | boolean | readonly string[] | null | undefined>(
   value: T | (() => T),
@@ -103,7 +103,7 @@ export function registerPageControl(row: PageControl) {
  * read when asked, since the panel takes these rows on each paint to find its way out
  * and only a menu asks for the group, which can force a layout. */
 export function pageControls() {
-  revision.value;
+  revision.read();
   return [...rows.values()]
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered) ?? true)
@@ -132,5 +132,5 @@ export function pageControls() {
  * heard once, when it ends. */
 export const pageControlsChanged = () => afterScript(tell);
 function tell() {
-  revision.value = revision.peek() + 1;
+  revision.set(revision.peek() + 1);
 }

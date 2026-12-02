@@ -384,6 +384,7 @@ export function foldThreads(
       thread.msgs = thread.msgs.with(at, {
         ...message,
         text: gesture.text,
+        plainText: gesture.plainText ?? gesture.text,
         content_version: gesture.id,
         edited: {
           id: gesture.id,
@@ -549,20 +550,34 @@ const messageReading = keptEach(
       title,
       ...record
     } = message;
-    if (html && !authored)
+    // A captured body belongs to the content_version it was rendered from, so a pending
+    // edit, undone edit, or pending withdrawal falls through to the message's current words.
+    const pendingWithdrawal = Boolean(
+      message.withdrawn && "pending" in message.withdrawn && message.withdrawn.pending,
+    );
+    const captured =
+      authored &&
+      !pendingWithdrawal &&
+      (authored.version === undefined || authored.version === message.content_version)
+        ? authored
+        : undefined;
+    if (html && !captured && !pendingWithdrawal)
       throw new Error(`Authored message ${message.id} has no captured body`);
     const body:
-      | ({ kind: "authored"; units: readonly Unit[] } & CapturedBody)
+      | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
       | { kind: "reaction" | "suggestion" | "prose"; text: string } =
-      html && authored
-        ? { kind: "authored", ...authored, units }
+      html && captured
+        ? (() => {
+            const { version: _version, ...bodyFields } = captured;
+            return { kind: "authored", ...bodyFields, units };
+          })()
         : {
             kind: message.emoji
               ? "reaction"
               : message.suggestion
                 ? "suggestion"
                 : "prose",
-            text: authored?.text ?? plainText ?? message.text ?? message.emoji ?? "",
+            text: captured?.text ?? plainText ?? message.text ?? message.emoji ?? "",
           };
     return { ...record, thread, unread, key: messageKey(message), body, workflows };
   },

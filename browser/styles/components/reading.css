@@ -524,6 +524,7 @@
     :where(:is(div, section, article, aside, ul, ol, dl)[data-lf-bound]) {
       box-sizing: border-box;
       padding: var(--lf-focus-region-room);
+      --lf-top-start: calc(-1 * var(--lf-focus-region-room));
     }
     /* A list keeps the browser's markers at each depth, over a page's `reset` that
        clears them. `revert` gets there by reaching past every author rule to the

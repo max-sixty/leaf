@@ -54,8 +54,7 @@ import {
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
-import { signal } from "/vendor/signals-core.js";
-
+import { createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -131,16 +130,16 @@ export function reveal(el                , mayReveal               ) {
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). A widget's own rows that change with the grab are the widget's to
 // state, as `Contribute` does on the draw that changes them.
-const hands                     = signal(new Set());
+const hands = createStateAtom                    (new Set());
 
-export const dragHeld = () => hands.value.size > 0;
+export const dragHeld = () => hands.read().size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const move = (on         ) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
-    hands.value = held;
+    hands.set(held);
   };
   move(true);
   const ended = () => move(false);

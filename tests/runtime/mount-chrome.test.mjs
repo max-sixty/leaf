@@ -2,7 +2,8 @@
    drawn at once into the node the runtime gives it on its first draw, and in the flush
    on each later one, each view its own root whose events reach only its owner, keeping
    the user's place across each draw, put away by `close`, and, where the view fails, an
-   empty box in its place with the failure reported, so the page goes on without it. */
+   empty box in its place with the failure reported, so the page goes on without it;
+   and that a presentation region whose paint draws a view commits with that draw. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -19,7 +20,12 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
+import { closeLayer } from "/runtime/dom/focus-layers.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
+import {
+  createPresentationCoordinator,
+  createPresentationPipeline,
+} from "/runtime/base/presentation.js";
 import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
@@ -98,7 +104,7 @@ const Written = Html.component({
   update: {},
   view: (h) =>
     h.div.children(
-      ...h.props.words.map((word, index) =>
+      h.props.words.map((word, index) =>
         h.p.key(String(index)).onMount(Writes({ word })),
       ),
     ),
@@ -130,7 +136,7 @@ const Rows = Html.component({
   update: {},
   view: (h) =>
     h.div.children(
-      ...h.props.names.map((name) =>
+      h.props.names.map((name) =>
         h.button.key(name).attr("data-name", name).children(name),
       ),
     ),
@@ -162,6 +168,64 @@ test("a draw keeps the user on their control, or hands them to the stand-in wher
   view.close();
   await closed;
   assert.notEqual(document.activeElement, after);
+});
+
+test("a draw that takes the user's control away hands them on, though a closing dialog put them on the box meanwhile", async (t) => {
+  const box = document.createElement("div");
+  box.tabIndex = 0;
+  const after = document.createElement("button");
+  document.body.append(box, after);
+  const view = mountChrome(Rows, box, { keep: { standIns: [after] } });
+  view.draw({ names: ["a", "b"] });
+  t.after(() => {
+    view.close();
+    box.remove();
+    after.remove();
+  });
+  focusDestination(box.querySelector('[data-name="b"]'), "move");
+  const drawn = view.draw({ names: ["a"] });
+  // A dialog closing hands focus back to the box that opened it, which is the dialog's
+  // own move and no newer word than the hold's.
+  closeLayer(() => box.focus());
+  assert.equal(document.activeElement, box);
+  await drawn;
+  assert.equal(document.activeElement, after);
+});
+
+test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {
+  // As a comment box's placeholder view is drawn inside the field the user types in.
+  const field = document.createElement("div");
+  field.tabIndex = 0;
+  document.body.append(field);
+  const view = mountChrome(Count, field);
+  view.draw({ count: 1 });
+  t.after(() => {
+    view.close();
+    field.remove();
+  });
+  focusDestination(field, "move");
+  // A check of whether the field is drawn, after the draw wrote to the page, lays the
+  // page out again in the task.
+  let checked = 0;
+  field.checkVisibility = function (...options) {
+    checked += 1;
+    return Element.prototype.checkVisibility.apply(this, options);
+  };
+
+  await view.draw({ count: 2 });
+  assert.equal(field.querySelector(".count")?.textContent, "2");
+  assert.equal(document.activeElement, field);
+  assert.equal(checked, 0);
+
+  // A field moved while its view draws has lost the user's focus, and gets it back.
+  const elsewhere = document.createElement("section");
+  document.body.append(elsewhere);
+  t.after(() => elsewhere.remove());
+  const moved = view.draw({ count: 3 });
+  elsewhere.append(field);
+  assert.notEqual(document.activeElement, field);
+  await moved;
+  assert.equal(document.activeElement, field);
 });
 
 // A view whose Mount takes a while to let go, as one holding a library's element may.
@@ -392,4 +456,29 @@ test("mountChrome chains a follow-up draw triggered during focus restoration", a
     [...box.querySelectorAll("button")].map((node) => node.textContent),
     ["a", "final"],
   );
+});
+
+// A region whose paint draws a view of the chrome commits with that draw: the draw's
+// flush is queued in the paint, before `committed` can settle, so what waits on the
+// region reads the view as the paint drew it (readings/effect-root.js, `afterDraw`).
+test("a region's commit follows the chrome draws its paint started", async (t) => {
+  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
+  const publication = coordinator.begin();
+  const pipeline = createPresentationPipeline({ stages: ["margin"] });
+  const box = document.createElement("div");
+  const view = mountChrome(Count, box);
+  view.draw({ count: 0 });
+  t.after(view.close);
+  const margin = pipeline.presenter({
+    stage: "margin",
+    attach: () => coordinator.attach("margin"),
+    paint: (count) => void view.draw({ count }),
+  });
+  void margin.sync(1);
+  const waited = margin.committed().then(() => box.textContent);
+  coordinator.seal(publication);
+  assert.equal(await waited, "1");
+  void margin.sync(2);
+  await Promise.resolve();
+  assert.equal(await margin.committed().then(() => box.textContent), "2");
 });

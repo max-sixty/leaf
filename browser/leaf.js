@@ -61,7 +61,6 @@ import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./runtime/base/effect-runtime.js";
-import { atomFromSignal } from "./runtime/base/signal-atom.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
@@ -311,13 +310,11 @@ async function boot() {
   }
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
-  const cardThreadAtom = atomFromSignal(
-    () => app.overlay?.threadPreview.shown() ?? null,
-  );
+  const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;
   const openThreadAtom                               = Atom.make((get) => {
     const panel = get(floatingPanel.shownThreadAtom);
     if (panel) return { id: panel, reader: "primary"          };
-    const card = get(cardThreadAtom);
+    const card = cardThreadAtom ? get(cardThreadAtom) : null;
     return card ? { id: card, reader: "card"          } : null;
   });
   const threadAddress = createThreadAddress({
@@ -435,7 +432,6 @@ async function boot() {
           ),
     ]);
     if (!upgraded) return;
-    app.watchThreadSurfaces();
     // Read native document layout and subscribe annotations to its later changes.
     openDocumentLayout({
       onRead: (changed) => annotationRenderer?.syncMarginContentLayout(changed),

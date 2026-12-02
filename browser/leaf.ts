@@ -56,7 +56,7 @@ import {
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
 import { createEngagement } from "./runtime/annotations/composing/engagement.js";
-import { createCompositionInputs } from "./runtime/annotations/composing/input.js";
+import { publishInputHint, wireInput } from "./runtime/annotations/composing/input.js";
 import {
   composerOpen,
   fabBar,
@@ -369,10 +369,6 @@ async function boot() {
     },
   });
 
-  const inputs = createCompositionInputs({
-    inputHint: () => responseSurface.commentHint(),
-  });
-
   app = mountApplication({
     arriveAtQueueItem: (item) => queueWalk.arriveAtItem(item),
     showTodo: (todo) => floatingPanel.showTodo(todo),
@@ -380,7 +376,7 @@ async function boot() {
     goToObligation: (record) => queueWalk.goToObligation(record),
     createEngagement,
     targetPickerOpen: () => targets.targetPickerOpen(),
-    wireInput: inputs.wireInput,
+    wireInput,
     anchorPaint,
     anchorControls,
     drawingPaint,
@@ -473,7 +469,6 @@ async function boot() {
   });
 
   floatingPanel = createFloatingPanel({
-    wireInput: inputs.wireInput,
     observeFeedback: app.read.observeFeedback,
     threadActions: app.threadActions,
     registerChromeThreadPresentation: app.registerChromeThreadPresentation,
@@ -518,7 +513,6 @@ async function boot() {
     responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
     createComment: (command) => app.threadActions.create(command)?.delivery ?? null,
-    wireInput: inputs.wireInput,
     drawingEdits,
   });
   reactions = createReactionController({
@@ -632,7 +626,7 @@ async function boot() {
     paintCloseRequests,
     () => paintStatusContext(goToSequence.goToStatus),
     // Contextual entry hints and resting comment box.
-    inputs.publishInputHint,
+    () => publishInputHint(responseSurface.commentHint()),
     responseSurface.restFab,
     // Key chips and control bindings, ending with the page-wide key reflection tail.
     goToSequence.paintGoToHints,
@@ -713,7 +707,7 @@ async function boot() {
     mountRepaint([
       reflectFirstScopes,
       paintCloseRequests,
-      inputs.publishInputHint,
+      () => publishInputHint(responseSurface.commentHint()),
       paintCoreControls,
       reflectKeys,
     ]);

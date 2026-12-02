@@ -1,8 +1,8 @@
 /* Compiled from application.ts by build/typescript.mjs; edit that file. */ /* Fixed composition root for browser state, optimistic work, and presentation.
 
    Importing this module is inert. leaf.js supplies the concrete feature views once and
-   mounts the application before widget upgrade; exported functions are stable closures
-   for the public widget API and fail clearly if invoked before that boundary. */
+   mounts the application before widget upgrade; runtime owners and the public widget
+   facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { annotationMode } from "../state/context.js";
 import {
@@ -22,7 +22,12 @@ import { readObligations } from "../records/obligations/place.js";
 import { watchPendingTraffic } from "../transport/traffic.js";
 import { createCommandDispatch } from "../records/pending/dispatch.js";
 import { widgetAnswered } from "./widget-state.js";
-import { setMounted } from "./mounted.js";
+import {
+  setMounted,
+
+
+
+} from "./mounted.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";
 import { generate } from "./llm-api.js";
@@ -62,17 +67,6 @@ import { landInThread, landSent } from "../records/thread/landing.js";
 import { createStateApplication } from "./state-application.js";
 import { createStateFeed } from "./state-feed.js";
 import { reportCarried, reportPageError } from "../transport/layer-client.js";
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -162,25 +156,7 @@ import { reportCarried, reportPageError } from "../transport/layer-client.js";
 
 
 
-/** The application's routes under Leaf's widget services (host/mounted.js). */
-
-
-
-
-
-
-
-
-
-
-
-const commandDispatch = createCommandDispatch();
-
 let application                                              = null;
-const app = () => {
-  if (!application) throw new Error("Leaf application has not been mounted");
-  return application;
-};
 
 export function mountApplication                               (
   dependencies                                  ,
@@ -196,6 +172,11 @@ export function mountApplication                               (
     startThread: mounted.startThread,
     postComment: mounted.postComment,
     threadActions: mounted.threadActions,
+    dispatchWidget: mounted.dispatchWidget,
+    invalidateDom: mounted.invalidateDom,
+    placePageThreads: mounted.placePageThreads,
+    registerThreadPresentation: mounted.registerThreadPresentation,
+    wireInput: mounted.wireInput,
     showHeldReadings,
     generate,
     fetchConnection,
@@ -210,6 +191,7 @@ export function mountApplication                               (
 function createApplication                               (
   dependencies                                  ,
 ) {
+  const commandDispatch = createCommandDispatch();
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
   setPresentationFailureReporter(reportCarried);
   const { ledger } = commandDispatch;
@@ -696,8 +678,9 @@ function createApplication                               (
       },
     };
   };
-  let yielding                                                                    =
-    null;
+  let yielding
+
+           = null;
   let authored                           = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
@@ -743,7 +726,7 @@ function createApplication                               (
     owner         ,
     spec   ,
     install                                       ,
-  ) => {
+  )                           => {
     const entry                       = { owner, spec, attached: null };
     install(entry);
     let active = true;
@@ -785,7 +768,10 @@ function createApplication                               (
     mountRead: read.mount,
     registerThreadPresentation: (owner         , spec                  ) =>
       presentThreads(owner, spec, takePlace),
-    registerChromeThreadPresentation: (owner         , spec              ) =>
+    registerChromeThreadPresentation: (
+      owner         ,
+      spec                          ,
+    ) =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
@@ -831,28 +817,9 @@ function createApplication                               (
     nextObligation: (
       options                                                                ,
     ) => dependencies.nextObligationWithin(options),
+    dispatchWidget: commandDispatch.dispatchWidget,
     startFeed: feed.startFeed,
     wireInput: dependencies.wireInput,
   };
   return mounted;
 }
-
-export const dispatchWidget
-
-                    = commandDispatch.dispatchWidget;
-// A widget can draw before the application mounts, as one a page's own script defines
-// does. No document-wide presenter exists yet then, and each presents the document as
-// it stands when the mount registers it, so the request has nothing to reach.
-export const invalidateDom
-
-                   = () =>
-  application ? application.invalidateDom() : Promise.resolve();
-export const post = commandDispatch.post;
-export const placePageThreads
-
-                      = (...args) => app().placePageThreads(...args);
-export const registerThreadPresentation
-
-                                = (...args) =>
-  app().registerThreadPresentation(...args);
-export const wireInput            = (...args) => app().wireInput(...args);

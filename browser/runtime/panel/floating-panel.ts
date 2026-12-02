@@ -258,7 +258,10 @@ import { keeps, keepsHidden } from "../lib/keeps.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
-import type { mountApplication } from "../host/application.js";
+import type { RegisterChromeThreadPresentation } from "../host/mounted.js";
+import type { createThreadActions } from "../records/thread/actions.js";
+import type { createUndo } from "../records/undo.js";
+import type { createQueueActions } from "../state/queue-api.js";
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
@@ -275,12 +278,7 @@ import type { createThreadDestinations } from "../records/thread/destination.js"
 import type { createReadTracking } from "../records/thread/read.js";
 import { draftsReading } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
-import {
-  type createCompositionInputs,
-  draftOf,
-  syncInput,
-  writesIn,
-} from "../annotations/composing/input.js";
+import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
 import type { TargetPickerOptions } from "../annotations/composing/target-picker.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCount, readQueues } from "../state/queue-api.js";
@@ -357,7 +355,6 @@ export type FloatingPanelElement = FloatingPanel;
 class FloatingPanel extends HTMLElement {}
 customElements.define("leaf-floating-panel", FloatingPanel);
 
-type Application = NonNullable<ReturnType<typeof mountApplication>>;
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type PanelSearch = Parameters<TargetPickerOptions["searchInPanel"]>[0];
 type RunPress = {
@@ -367,11 +364,11 @@ type RunPress = {
 };
 type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
 
-export type FloatingPanelOptions = Pick<
-  Application,
-  "threadActions" | "registerChromeThreadPresentation" | "queueActions" | "withdraw"
-> & {
-  wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
+export type FloatingPanelOptions = {
+  threadActions: ReturnType<typeof createThreadActions>;
+  registerChromeThreadPresentation: RegisterChromeThreadPresentation;
+  queueActions: ReturnType<typeof createQueueActions>;
+  withdraw: ReturnType<typeof createUndo>["withdraw"];
   observeFeedback: ReturnType<typeof createReadTracking>["observeFeedback"];
   obligations: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
   arrivesAt: QueueWalk["arrivesAt"];
@@ -382,7 +379,6 @@ export type FloatingPanelOptions = Pick<
 };
 
 export function createFloatingPanel({
-  wireInput,
   threadActions,
   registerChromeThreadPresentation,
   observeFeedback,
@@ -874,7 +870,6 @@ export function createFloatingPanel({
   } = createFieldController({
     host,
     field,
-    wireInput,
     threadActions,
     observeFeedback,
     getStatus: status,

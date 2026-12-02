@@ -8,9 +8,9 @@ import { signal } from "/vendor/signals-core.js";
 import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
-  type createCompositionInputs,
   draftOf,
   standsAtItsBox,
+  wireInput,
   writesIn,
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
@@ -43,7 +43,7 @@ import {
 } from "../dom/keyboard/dispatch.js";
 import { versionPicker, versionsReading } from "../features/version-picker.js";
 import { comparisonBase, comparisonChanges } from "../features/version.js";
-import type { mountApplication } from "../host/application.js";
+import type { createThreadActions } from "../records/thread/actions.js";
 import { el } from "../lib/elements.js";
 import { actionName } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
@@ -80,7 +80,7 @@ import {
   threadTitle,
 } from "./panel-routes.js";
 
-type Application = NonNullable<ReturnType<typeof mountApplication>>;
+type ThreadActions = ReturnType<typeof createThreadActions>;
 type FieldPress = Omit<NoticePress, "stands">;
 type SelectedWords = { quote: string; comment: () => unknown };
 
@@ -175,8 +175,7 @@ const leadNodes: HintView<Words> = (h, lead) => voicedNodes(h, lead);
 export interface FieldControllerOptions {
   host: HTMLElement;
   field: HTMLElement;
-  wireInput: ReturnType<typeof createCompositionInputs>["wireInput"];
-  threadActions: Application["threadActions"];
+  threadActions: ThreadActions;
   observeFeedback: ObserveFeedbackFn;
   getStatus: () => { summaryParts: readonly StatusWord[] };
   getTop: () => PanelRoute | undefined;
@@ -200,7 +199,6 @@ export interface FieldControllerOptions {
 export function createFieldController({
   host,
   field,
-  wireInput,
   threadActions,
   observeFeedback,
   getStatus,

@@ -18,6 +18,7 @@ import { keepFoot, scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 
+
 import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
@@ -146,8 +147,7 @@ export function createPanelThreadController({
   // page's where the page draws it: its card opens beside the words it is about, and the
   // panel shows it only where nothing on the page does (`reveal`), or for a message of
   // it the view shows.
-  let presentation                                                                     =
-    null;
+  let presentation                                                      = null;
 
   // The thread the reader lands in once its reading is drawn: on opening,
   // at the turn the user comes back for (`showReturnTurn`); after the user's turn,

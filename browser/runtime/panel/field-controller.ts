@@ -186,7 +186,7 @@ export interface FieldControllerOptions {
   writeOnPage: () => void;
   paint: () => Promise<void>;
   whenCommitted: () => Promise<void>;
-  setCaretToField: () => void;
+  focusPageField: (source?: unknown) => void;
   onReplySent: (key: string) => void;
 }
 
@@ -207,7 +207,7 @@ export function createFieldController({
   writeOnPage,
   paint,
   whenCommitted,
-  setCaretToField,
+  focusPageField,
   onReplySent,
 }: FieldControllerOptions) {
   // The errors the field can say now, newest first (transport/errors.js): about
@@ -588,8 +588,8 @@ export function createFieldController({
           // (records/draft-delivery.js, `sendMessage`).
           () => {
             if (getTrailLength() && getTop() !== route) return;
-            setCaretToField();
             void paint();
+            focusPageField(document.documentElement);
           },
         );
         if (!handle) return;

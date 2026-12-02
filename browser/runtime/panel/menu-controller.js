@@ -87,7 +87,7 @@ export function createMenuController({
   getLeaf,
   runPress,
   getTop,
-  shownView,
+  paint,
   replaceErrorsRoute,
 }                       ) {
   // The menu offers a copy shortcut only where a copy can work
@@ -279,6 +279,7 @@ export function createMenuController({
         summary: summaryParts,
         explain: adds ? addsParts : [],
         heldLines: opening.menuLines,
+        ready: Boolean(statusReading()),
       },
       rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
       searchQuery: null,
@@ -344,6 +345,24 @@ export function createMenuController({
       case "PressedFindCommands":
         putAwayThen(() => findCommands(event.query, getLeaf()));
         return;
+      // The menu grows upward from the row, so news that adds a row to it, or takes one
+      // away, would carry every row above up or down the window under the reader: a row a
+      // revision offers, such as the newer version, or a status re-wrapping the head. So
+      // while one opening of it stands it holds what it showed with the first status it
+      // said (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row
+      // news takes off offer stands disabled, and one news offers joins at the next
+      // opening. Each part of its head keeps its lines (`menuLines`), measured by
+      // `HoldMenuLines` (`panel/menu-view.ts`): a later status re-wraps inside them,
+      // ending in an ellipsis where it runs past them. Turning back to the menu shows
+      // everything as it is. Rejected: holding the head's height and scrolling what runs
+      // past it, which still moves the words a re-wrap carries across its edge.
+      case "HeldLines": {
+        const opening = getOpening();
+        if (opening.menuLines || getTop()?.view !== "menu") return;
+        opening.menuLines = { summary: event.summary, explain: event.explain };
+        paint();
+        return;
+      }
     }
   }
 
@@ -420,37 +439,7 @@ export function createMenuController({
     else dismissError(id);
   }
 
-  // The menu grows upward from the row, so news that adds a row to it, or takes one
-  // away, would carry every row above up or down the window under the reader: a row a
-  // revision offers, such as the newer version, or a status re-wrapping the head. So
-  // while one opening of it stands it holds what it showed with the first status it said
-  // (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row news
-  // takes off offer stands disabled, and one news offers joins at the next opening.
-  // Each part of its head keeps its lines (`menuLines`): a later status re-wraps inside
-  // them, ending in an ellipsis where it runs past them. Turning back to the menu shows
-  // everything as it is. Rejected: holding the head's height and scrolling what runs
-  // past it, which still moves the words a re-wrap carries across its edge.
-  function holdMenu()          {
-    const opening = getOpening();
-    if (opening.menuLines || getTop()?.view !== "menu" || !statusReading())
-      return false;
-    const state = shownView()?.querySelector(".lf-fp-state");
-    if (!state) return false;
-    const lines = (part        ) => {
-      const line = state.querySelector(`.lf-fp-${part}`);
-      return line
-        ? Math.round(
-            line.getBoundingClientRect().height /
-              Number.parseFloat(getComputedStyle(line).lineHeight),
-          )
-        : 0;
-    };
-    opening.menuLines = { summary: lines("summary"), explain: lines("explain") };
-    return true;
-  }
-
   return {
-    holdMenu,
     menuProps,
     groupProps,
     heardMenu,

@@ -332,8 +332,11 @@ def _stylesheet(source: Path, root: Path, opened: tuple[Path, ...]) -> str:
         css = source.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise Refused(f"{source} must be UTF-8") from error
+    rules, error = _stylesheet_parts(css, source)
+    if error is not None:
+        raise Refused(error)
     parts = []
-    for part in _stylesheet_parts(css, source):
+    for part in rules:
         if isinstance(part, str):
             parts.append(part)
         else:
@@ -345,23 +348,21 @@ def _stylesheet(source: Path, root: Path, opened: tuple[Path, ...]) -> str:
 
 
 @lru_cache(maxsize=512)
-def _stylesheet_parts(css: str, source: Path) -> tuple:
-    """One exact source's validated, normalized parts and read-only import rules.
-
-    Only source-local work is held: every composition reads each source again and
-    resolves its imports against that call's root and active import chain.
-    """
+def _stylesheet_parts(css: str, source: Path) -> tuple[tuple, str | None]:
+    """The sheet's import rules interleaved with normalized CSS. For a broken sheet,
+    discovery still follows the imports and composition reports the first error."""
     import tinycss2
 
     from leaf.source.styles import css_stylesheet, css_syntax_errors
 
-    # Maintained layer code refuses declarations the browser drops; page CSS
-    # reports those as advice.
+    rules = css_stylesheet(css)
     if errors := css_syntax_errors(css, str(source)):
-        raise Refused(str(errors[0]))
-    return tuple(
-        node if _is_import(node) else tinycss2.serialize([node])
-        for node in css_stylesheet(css)
+        return tuple(filter(_is_import, rules)), str(errors[0])
+    return (
+        tuple(
+            node if _is_import(node) else tinycss2.serialize([node]) for node in rules
+        ),
+        None,
     )
 
 
@@ -373,15 +374,15 @@ def imported_sheets(source: Path, root: Path) -> list[Path]:
 
 
 def _imported_sheets(source: Path, root: Path, opened: tuple[Path, ...]) -> list[Path]:
-    from leaf.source.styles import css_stylesheet
-
     opened = (*opened, source.resolve())
     found = []
     try:
-        rules = css_stylesheet(source.read_text(encoding="utf-8"))
+        rules, _ = _stylesheet_parts(source.read_text(encoding="utf-8"), source)
     except (OSError, UnicodeDecodeError):
         return found
-    for node in filter(_is_import, rules):
+    for node in rules:
+        if isinstance(node, str):
+            continue
         try:
             path, _ = _import(node, source, root, opened)
         except Refused:

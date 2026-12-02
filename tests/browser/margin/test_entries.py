@@ -712,7 +712,7 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
     rendered(page)
     unplaced = page.evaluate(
         """async () => {
-          const {registerContribution} =
+          const {registerContribution, whenApplicationRegionsPresented} =
             await window.__lfCheckApi();
           await new Promise(requestAnimationFrame);
           const registration = registerContribution({
@@ -721,6 +721,9 @@ def test_a_margin_row_is_unseen_until_its_first_placement_lands(browser, serve):
               key: 'act', icon: 'dot', label: 'New margin action'
             }]}), activate: () => {}
           });
+          // The annotations presenter draws the row; placement comes in a
+          // later task.
+          await whenApplicationRegionsPresented(['annotations']);
           const row = registration.control('act', 'margin')
             .closest('.lf-margin-cluster');
           const rect = row.getBoundingClientRect();

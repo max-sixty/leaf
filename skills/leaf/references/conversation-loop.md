@@ -280,12 +280,14 @@ are not in this reading.
 Check `source` for an invalid or missing `index.html` before taking an empty list as a
 clean handoff.
 
-Before handing over a review, take each proposed change in turn and find the
-choice that decides whether it belongs. For a proposed CSV export, the choice
-is “Include CSV export” or “Keep the existing formats”. Assessing, preparing
-and verifying the change are your work. A choice of what goes first sets the
-order of the changes the user wants. It leaves every inclusion decision open.
-Finish authorized work without asking again. Ask about a paused project only
+Before handing over a review, check the scope of each proposal against the
+choices you have actually asked (`authoring-on-me.md`, "Asking and retiring").
+For a proposed CSV export, the scope choice is “Include CSV export” or “Keep
+the existing formats”. A priority choice only orders the proposals the user
+wants. Assessing, preparing and verifying them are your work.
+
+Once the decisions are accounted for, an empty On Me means you need nothing
+from the user now. Finish authorized work without asking again. Ask about a paused project only
 when resuming or dropping it needs the user's decision. Put a blocked action on
 the user only when they can unblock it, and leave questions about another
 session's work to that session.

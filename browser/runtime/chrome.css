@@ -1105,10 +1105,6 @@ html[data-lf-draw-mode] {
     line-height: var(--lf-code-line);
     white-space: pre-wrap;
   }
-  /* The box the count draws in lends it to the panel's row (target-picker.js). */
-  .lf-page-search-count {
-    display: contents;
-  }
   /* As wide as "99 of 99", so the field keeps its width as the count changes, and
      `--lf-clear` before the first step, so a hovered step's face doesn't touch it. */
   .lf-page-search-status {

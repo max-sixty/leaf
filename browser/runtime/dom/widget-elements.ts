@@ -1,4 +1,3 @@
-export { searchField } from "./control-labels.js";
 import { offerAction } from "../lib/controls.js";
 export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.

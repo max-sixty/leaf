@@ -270,8 +270,8 @@ importers:
         specifier: 0.6.19
         version: 0.6.19(patch_hash=287f29a373405c14698250037f75a680273ff96945ca1524f038be1cb42d5c75)
       '@openai/codex-sdk':
-        specifier: 0.172.0
-        version: 0.172.0
+        specifier: 0.169.1
+        version: 0.169.1
       '@pierre/diffs':
         specifier: 1.7.2
         version: 1.7.2(patch_hash=3cde8de80968604582f62e01f7c192deacdb0d513653bee4b026b70a226e23f1)(@shikijs/themes@4.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -376,7 +376,7 @@ importers:
         version: 1.65.1
       promptfoo:
         specifier: 0.126.0
-        version: 0.126.0(@anthropic-ai/claude-agent-sdk@0.3.332(@anthropic-ai/sdk@1.6.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.82)(@aws-sdk/credential-providers@3.1156.0)(@cloudflare/workers-types@5.20261128.1)(@openai/codex-sdk@0.172.0)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(@types/json-schema@7.0.15)(@types/node@26.6.11)(pg@8.23.1)(playwright@1.65.1)(socks@2.8.10)(supports-color@10.2.2)
+        version: 0.126.0(@anthropic-ai/claude-agent-sdk@0.3.332(@anthropic-ai/sdk@1.6.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.82)(@aws-sdk/credential-providers@3.1156.0)(@cloudflare/workers-types@5.20261128.1)(@openai/codex-sdk@0.169.1)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(@types/json-schema@7.0.15)(@types/node@26.6.11)(pg@8.23.1)(playwright@1.65.1)(socks@2.8.10)(supports-color@10.2.2)
       rolldown:
         specifier: 1.2.14
         version: 1.2.14
@@ -1789,9 +1789,50 @@ packages:
     resolution: {integrity: sha512-8Tg8+doIBDKTG6gL9Px7Tws+Tuni+bwjhaJufAKR3V8HFi2dtGQf57fH0UKwOrMYgjmEdX2PP1E4LIi7gyhgYw==}
     engines: {node: '>=12'}
 
-  '@openai/codex-sdk@0.172.0':
-    resolution: {integrity: sha512-1kRbVEmN/WCBh5xr2gSK+UUiANhnOzaAPWtELHdxdycxf6Iv6fC14s/Z9rEgC5sBo9TzyC5Z6mfX3bU+Z1J4sQ==}
+  '@openai/codex-sdk@0.169.1':
+    resolution: {integrity: sha512-oryA/u8yOlUW1Zb3CguMnP2rHKoOKK4zmO2KuceeggiDzFzMFxG3RLeqsmdoZ1HrJch3XyKWo26Eymz7VrgbvQ==}
     engines: {node: '>=18'}
+
+  '@openai/codex@0.169.1':
+    resolution: {integrity: sha512-2ZP53HuNspqL1lCX9Xc2XfoSq26VjjQ7XC08dTnkpetzH0kkAN1TTM3K1YOSwzAqikCdjQUzMV0haZmdxhPhjg==}
+    engines: {node: '>=16'}
+    hasBin: true
+
+  '@openai/codex@0.169.1-darwin-arm64':
+    resolution: {integrity: sha512-yOKvCJktlbxdETtXAidz2GcC4z/WMYPmu2plncYJtUI5AhnFIExen8n9eL/El6n9hYbzzZFf1JgyW7yHx6kwTw==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@openai/codex@0.169.1-darwin-x64':
+    resolution: {integrity: sha512-IbHIskdPWGAXFCdGiB8CosfXXtdvMmusrQ2AdW2kFHd6aSJZ+dvgalwjpxmAytalnNM3pQgXwS/6fU1OclFv8Q==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@openai/codex@0.169.1-linux-arm64':
+    resolution: {integrity: sha512-6vRE7ZxkngT6L5JQ9WUQ2UnztS6hqyfcQiFqvk0yhcvWsrZLJNiiDZcKzGbLfJK2sDy7tSt9uWdP1cIgMHIkaw==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@openai/codex@0.169.1-linux-x64':
+    resolution: {integrity: sha512-KmlHQ/lB9jcn8Yy5z/tWCpSPsqBvI3pU+0PUPccr+pKiiU2NJSCvZcAD7s3dmIFq5ZvGYtGcSn2KdFFdaPQICg==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [linux]
+
+  '@openai/codex@0.169.1-win32-arm64':
+    resolution: {integrity: sha512-EYXwgEdHHzwgA0nnDcK4pI98IdReB1aDebtOxcYixM1/GY2Y/76oDFYSs/u6DzA27f6Hhf5V92OwQFw/GLICUQ==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [win32]
+
+  '@openai/codex@0.169.1-win32-x64':
+    resolution: {integrity: sha512-fImXWqxwxqHh9+FhJWsRRFiBzgBrSeN1bYTvtGZtUKGTPzHefYAL1agmlf5XScfwY5i5pHsExfdhFekzRBbqIw==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [win32]
 
   '@openai/codex@0.172.0':
     resolution: {integrity: sha512-yHf/6wbw4Zvha2M2ylDhDrU9FgfKLYgV6xSzSjlz3gxQNsiVLkXo+fPGwBqvP0A5geLtZs9wAbq+1v7+ZVWJ0g==}
@@ -7310,9 +7351,36 @@ snapshots:
       interval-tree-1d: 1.0.4
       isoformat: 0.2.1
 
-  '@openai/codex-sdk@0.172.0':
+  '@openai/codex-sdk@0.169.1':
     dependencies:
-      '@openai/codex': 0.172.0
+      '@openai/codex': 0.169.1
+
+  '@openai/codex@0.169.1':
+    optionalDependencies:
+      '@openai/codex-darwin-arm64': '@openai/codex@0.169.1-darwin-arm64'
+      '@openai/codex-darwin-x64': '@openai/codex@0.169.1-darwin-x64'
+      '@openai/codex-linux-arm64': '@openai/codex@0.169.1-linux-arm64'
+      '@openai/codex-linux-x64': '@openai/codex@0.169.1-linux-x64'
+      '@openai/codex-win32-arm64': '@openai/codex@0.169.1-win32-arm64'
+      '@openai/codex-win32-x64': '@openai/codex@0.169.1-win32-x64'
+
+  '@openai/codex@0.169.1-darwin-arm64':
+    optional: true
+
+  '@openai/codex@0.169.1-darwin-x64':
+    optional: true
+
+  '@openai/codex@0.169.1-linux-arm64':
+    optional: true
+
+  '@openai/codex@0.169.1-linux-x64':
+    optional: true
+
+  '@openai/codex@0.169.1-win32-arm64':
+    optional: true
+
+  '@openai/codex@0.169.1-win32-x64':
+    optional: true
 
   '@openai/codex@0.172.0':
     optionalDependencies:
@@ -10157,7 +10225,7 @@ snapshots:
 
   promise-limit@2.7.0: {}
 
-  promptfoo@0.126.0(@anthropic-ai/claude-agent-sdk@0.3.332(@anthropic-ai/sdk@1.6.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.82)(@aws-sdk/credential-providers@3.1156.0)(@cloudflare/workers-types@5.20261128.1)(@openai/codex-sdk@0.172.0)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(@types/json-schema@7.0.15)(@types/node@26.6.11)(pg@8.23.1)(playwright@1.65.1)(socks@2.8.10)(supports-color@10.2.2):
+  promptfoo@0.126.0(@anthropic-ai/claude-agent-sdk@0.3.332(@anthropic-ai/sdk@1.6.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.82)(@aws-sdk/credential-providers@3.1156.0)(@cloudflare/workers-types@5.20261128.1)(@openai/codex-sdk@0.169.1)(@smithy/hash-node@4.5.2)(@smithy/signature-v4@5.7.4)(@types/json-schema@7.0.15)(@types/node@26.6.11)(pg@8.23.1)(playwright@1.65.1)(socks@2.8.10)(supports-color@10.2.2):
     dependencies:
       '@anthropic-ai/sdk': 1.6.0(zod@4.6.7)
       '@apidevtools/json-schema-ref-parser': 16.0.5(@types/json-schema@7.0.15)
@@ -10248,7 +10316,7 @@ snapshots:
       '@fal-ai/client': 1.10.1
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.6.7)
       '@modelcontextprotocol/server-filesystem': 2.3.0
-      '@openai/codex-sdk': 0.172.0
+      '@openai/codex-sdk': 0.169.1
       '@opencode-ai/sdk': 1.19.4
       '@smithy/node-http-handler': 4.12.1
       google-auth-library: 11.3.4(supports-color@10.2.2)

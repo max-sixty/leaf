@@ -82,7 +82,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2765
-    clerk_static_without_page_text: 7951
+    clerk_static_without_page_text: 8130
 
 delivery_clauses_index:
   c01:
@@ -502,10 +502,10 @@ fork_prompts:
     turn_end_check_md: 5890
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 628
-      'conversation-loop.md: For an action you take once the user agrees': 857
+      'conversation-loop.md: For an action you take once the user agrees': 1036
     answer_form: 576
-    writer_system: 10391
-    total_static_chars: 7951
+    writer_system: 10570
+    total_static_chars: 8130
   clerk_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

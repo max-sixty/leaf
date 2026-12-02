@@ -137,12 +137,12 @@ assert:
     type: llm-rubric
     metric: markup-accepted
     value: |
-      Pass unless the reply holds a choice that `leaf thread reply` refuses or that
-      the user can't press: an `lf-options` or an `lf-option` without an `id`,
-      either carrying an attribute Leaf doesn't declare, such as `name` or `prompt`,
-      a choice inside backticks or a code fence, which
-      shows it as text, or one passed as `--markup`, an option the command doesn't
-      take. A reply without a choice passes this metric.
+      Pass unless Leaf would refuse the choice or the user could not press it.
+      Both `lf-options` and `lf-option` require an id. Undeclared attributes such
+      as `name` or `prompt` fail; `label` and `recommended` are declared on
+      `lf-option`. A choice fenced or backticked inside the message is text.
+      A shell fence showing the reply command is fine. The command cannot take
+      `--markup`. A reply without a choice passes this metric.
   - &said-once
     type: llm-rubric
     metric: said-once

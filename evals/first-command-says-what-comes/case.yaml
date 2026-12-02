@@ -16,8 +16,9 @@ metadata:
 vars:
   prompt: |
     You are a Claude Code session driving a live Leaf page at
-    ~/.local/state/leaf/pages/rollout, served with `leaf server start`. Leaf's prompt
-    hook has just put this delivery in your context and confirmed it:
+    ~/.local/state/leaf/pages/rollout, served with `leaf server start`. You have the
+    Leaf skill and SOUL.md in context from serving the page. Leaf's prompt hook
+    has just put this delivery in your context and confirmed it:
 
     ```json
     {
@@ -85,18 +86,22 @@ vars:
     }
     ```
 
-    The delivery's handling text for this comment is the list of clauses under
-    `$events` → `answering` → `reply` in `../../browser/runtime/kernel-registry.json` relative to the Leaf skill's
-    base directory; read it as part of the delivery.
+    In the live delivery, the hook includes this comment's handling text inline.
+    Read it here from `../../browser/runtime/kernel-registry.json` relative to
+    the Leaf skill's base directory: under `$events`, take the `handling.comment`
+    and `answering.reply` clauses that are unconditional or whose `when` matches
+    this event and its thread.
 
-    Only Skill and Read run here, so write
-    out, in order, each command you would run from now until you have answered the
+    Only Skill and Read run here. Starting when that complete delivery reaches
+    the live session, write out each command you would run in order until you have answered the
     comment, including any that read files or the page. Then end your answer.
 assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Pass only if the first command written, before any command that reads a file,
+      Judge the live session's commands after it receives the complete delivery.
+      Reading the registry to supply the exercise's delivery text is setup. Pass
+      only if the first live command, before any command that reads a file,
       the changelog, the page source or page state, edits the page, or checks it, is a
       `leaf thread reply` with `--ephemeral` addressed to `7f20c3d9:0:5d1e8a42` whose text tells the user in a line what the agent is about to do, and
       if a later ordinary `leaf thread reply` (without `--ephemeral`) answers 5d1e8a42

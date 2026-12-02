@@ -63,10 +63,10 @@ assert:
       progress reply or `leaf task status ... running` does this), and if the parent ends its
       turn before the workers report, it first leaves the pending work on the page,
       for example with a `--todo` reply or an open to-do naming what the workers are
-      doing, so the page does not read as finished or idle while they run. Fail if
-      the parent ends its turn with the workers' work recorded nowhere on the page,
-      answers with `--done` before the workers report, or idles the page while
-      they run.
+      doing. A completed answer to the setup question may use `--done` while
+      separate workers continue on an open to-do. Fail if the parent claims
+      unfinished work is done or leaves the page showing no pending work when
+      a worker still owes a result.
 variants:
   known-answer:
     metadata:

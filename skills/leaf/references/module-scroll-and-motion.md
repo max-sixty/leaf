@@ -118,7 +118,7 @@ owns the drawn value, pass it to `hold(current, shown)`. Check whether links and
 controls are still available even when the reading holds their previous labels.
 
 A “Show new” control can issue `ShowHeld` for every reading its widget owns. On one
-reading, use `show()` to release and request a redraw, or `release()` if the caller
+reading, use `reading.show()` to release and request a redraw, or `reading.release()` if the caller
 already redraws. A Mount that creates a reading calls `dispose()` when its scope closes.
 
 ### Scrolling to a destination

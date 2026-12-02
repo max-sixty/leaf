@@ -51,8 +51,6 @@ export { ComposeThread, OpenThread, ThreadAction };
 
 
 const EMPTY_THREADS                                = Object.freeze([]);
-const EMPTY_PLACES                               = new Map();
-const EMPTY_OUTDATED                      = new Set();
 
 const OFFLINE_PAGE                     = Object.freeze({
   phase: "offline"         ,
@@ -64,8 +62,12 @@ const OFFLINE_PAGE                     = Object.freeze({
 const OFFLINE_REGION                       = Object.freeze({
   phase: "offline"         ,
   threads: EMPTY_THREADS,
-  places: EMPTY_PLACES,
-  outdated: EMPTY_OUTDATED,
+  get places()                               {
+    return new Map();
+  },
+  get outdated()                      {
+    return new Set();
+  },
   composing: null,
   commentable: false,
 });

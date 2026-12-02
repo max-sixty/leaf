@@ -146,31 +146,6 @@
    - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
      (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
      it back with `keptInTab(element, name)`.
-   - `OpenThread` opens the thread `thread` names, by its id or its `key`, where Leaf
-     opens it, as a margin mark does: inline, in the page's primary reader or in
-     Threads. `part` puts the user on the thread (`"thread"`) or in its reply box
-     (`"reply"`); a reader that draws no box for it leaves them on the thread. A
-     thread Threads no longer lists opens nothing.
-   - `StartThread` starts a thread with `text`, about `anchor` (`events.md`,
-     "Anchors"), or about the whole page without one, and leaves the user on it as a
-     send from Leaf's own comment box does, with the page where it stands. It
-     succeeds with the delivery as `RecordAction` does, `unrecorded` where Leaf
-     started nothing, as for empty `text` or off Leaf.
-   - `ReplyInThread` replies `text` in the thread `thread` names, by its id or its
-     `key`, as a send from its reply box does, which reopens a resolved thread.
-     `attempt` is a draft's, as for `RecordAction`. It succeeds with the delivery as
-     `RecordAction` does, `unrecorded` where Leaf sent nothing, as for empty `text`, a
-     thread the page doesn't hold, or off Leaf.
-   - `ResolveThread` resolves the thread `thread` names, or reopens it where
-     `resolved` is false, as its Resolve and Reopen do. It succeeds with the delivery
-     as `RecordAction` does, `unrecorded` where Leaf sent nothing, as for a thread
-     that already stands as asked.
-   - `ReactToMessage` puts the reaction `emoji` on the message whose `key` is
-     `message` in the thread `thread` names, or takes it off where `on` is false: the
-     state asked for, not a toggle, so a control drawn from a stale reading can't
-     undo another change. It succeeds with the delivery as `RecordAction` does,
-     `unrecorded` where Leaf sent nothing, as for a reaction that already stands as
-     asked or one the message doesn't take.
    - `ShowHeld` shows what the element's `HeldReading`s hold back, since the reader
      asked to see it (held-news.js, `showHeldReadings`).
 
@@ -232,41 +207,29 @@
    contributions"), are what its view states with `Contribute` (below), from its Model,
    and its outputs are values its component states with `Outputs` in
    `subscriptions` (below), which its element's properties of those names give
-   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its element, such as its thread
-   outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
-   `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
-   any other key. Each stands on the element until the returned cleanup runs or the root
-   closes, and a cleanup withdraws only keys that call still owns, so an older Mount
-   closing after a replacement leaves the replacement intact. A Mount on a node
-   the view drew for another widget, such as a child widget's element, declares for
-   this widget. Each call says `lf-layout`, so Leaf reads them again, except
-   `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
-   reader on the page for nothing, and `lf-preview` would show a preview under a
-   pointer that hasn't moved, so a widget whose standing preview changes says
-   `lf-preview` itself. A widget gives the
-   Mount, as its args, what its declarations read, and declares on each change of them
-   (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
-   Model starts. After the draws the adapter starts, from sets of `state`, an input or
-   a member (Drawing, below), the element also says `lf-commands` for every scope at or
-   under it, and `lf-layout` where it declares parts. A member Leaf reads off a node
-   the view draws, such as a child outlet's `lfHold` or a row's `lfPreview`, the view
+   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its
+   element with `declare(node, declarations)` from a Mount, where `node` is one its view
+   drew. `DECLARED` lists those members, and `declare` refuses any other key. Each stands
+   on the element until the returned cleanup runs or the root closes, and a cleanup
+   withdraws only keys that call still owns, so an older Mount closing after a replacement
+   leaves the replacement intact. A Mount on a node the view drew for another widget, such
+   as a child widget's element, declares for this widget. Each call says `lf-layout`, so
+   Leaf reads them again, except `lfPreview`, which Leaf reads at each aim: `lf-layout`
+   would wake every geometry reader on the page for nothing, and `lf-preview` would show a
+   preview under a pointer that hasn't moved, so a widget whose standing preview changes
+   says `lf-preview` itself. A widget gives the Mount, as its args, what its declarations
+   read, and declares on each change of them (the Mount's `changes`), the one hook Effect
+   UI gives on a draw the component's own Model starts. After the draws the adapter starts,
+   from sets of `state`, an input or a member (Drawing, below), the element also says
+   `lf-commands` for every scope at or under it, and `lf-layout` where it declares parts.
+   A member Leaf reads off a node the view draws, such as a row's `lfPreview`, the view
    sets on that node with `.prop`.
 
-   Thread outlets. The view draws each outlet a widget seats threads in as an element
-   it gives no children: Effect UI empties a node whose drawn children all go, which
-   would take Leaf's cards and the user's comment box with them. The Mount that
-   declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
-   row's Mount answers every target with its one outlet
-   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the outlets depend on
-   the targets, as a diff's outlet under each line does, the Mount sends the keys the
-   targets name that it doesn't draw yet as a message, the Model keeps which outlets to
-   draw, and the Mount answers once that draw commits, or with nulls as it leaves.
-   Leaf's `onCommit` sends the keys its placement kept, and the outlets it no longer
-   uses go then, once Leaf has moved its composer and cards out of them. Releasing
-   from the outlet's own Mount would come in time, since Effect UI closes a node's
-   Mounts before it removes the node, but `threadSurface(…).release` brings the
-   composer back through a hide that blurs it, and moves no card
-   (packages/diff/widgets/lf-diff.ts).
+   Thread seats. The view draws each outlet a widget seats threads in as an empty element
+   with `ThreadSeat` (`runtime/threads.js`): Effect UI empties a node whose drawn children
+   all go, which would take Leaf's cards and the user's comment box with them. Unmounting
+   the seat or closing the root rescues any seated composer or reply editors synchronously
+   before the outlet node leaves the document.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -439,16 +402,11 @@ export {
   Generate,
   KeepInTab,
   Navigate,
-  OpenThread,
-  ReactToMessage,
   ReadFile,
   RecordAction,
-  ReplyInThread,
-  ResolveThread,
   SaveFile,
   SendDraft,
   ShowHeld,
-  StartThread,
   TakeBack,
 
 } from "./host/leaf-services.js";
@@ -500,9 +458,7 @@ export const widgetProps = {
 
 
 
-// Every member Leaf reads off a widget's element (runtime-globals.d.ts), `lfHold`
-// included, which Leaf reads off the outlet a widget returns, the element itself where
-// the widget is its own outlet.
+// Every member Leaf reads off a widget's element (runtime-globals.d.ts).
 const DECLARED = [
   "lfParts",
   "lfPreview",
@@ -514,8 +470,6 @@ const DECLARED = [
   "lfElementsFor",
   "lfDataDatum",
   "lfDatumLabel",
-  "threadOutlets",
-  "lfHold",
 ]         ;
 
 /** What a widget states on its element for Leaf to read. */

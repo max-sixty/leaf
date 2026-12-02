@@ -2,10 +2,13 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
+import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import {
   createPresentationCoordinator,
-  createPresentationSchedule,
+  createPresentationPipeline,
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 
@@ -17,22 +20,51 @@ let reportPresentationFailure = (reason         ) =>
 const presentation = createPresentationCoordinator({
   reportFailure: (reason) => reportPresentationFailure(reason),
 });
+// The fixed order of document-wide presentation stages: projection decorates widget
+// output, threads resolve passages over that decoration, obligations locate controls in
+// threads, and annotations measure those targets. A widget's element draws a `state` Leaf
+// sets before that set returns (host/element-integration.js), so its nodes are in before
+// the pass that follows the publication. A draw a widget makes on its own schedule,
+// its first included, is ordered against no pass; the drawing of an arriving widget's
+// first sets (host/element-integration.js) presents the document again as it ends.
+// An imperative render commits in its synchronous stretch; what the thread stage decides
+// later, where it places and seats each thread, reaches the margin as readings its paint
+// follows (records/thread/anchor-placement.js `placedAt`, records/thread/surfaces.js
+// `claimed`), so a commit that moves one repaints annotations before the pass settles.
+const DOCUMENT_STAGES = [
+  "projection:chrome",
+  "thread",
+  "obligations",
+  "annotations",
+]         ;
 // A publication paints on the pass after it, so every subscriber has claimed its region
 // before any renderer touches the document.
-const schedule = createPresentationSchedule(bindQueuedWork);
+const pipeline = createPresentationPipeline({
+  stages: DOCUMENT_STAGES,
+  bindJob: bindQueuedWork,
+});
 
-export const applicationState = createSemanticApplication({ presentation });
+export const applicationState = createSemanticApplication({
+  presentation,
+  registry: documentRuntime.registry,
+});
 export const readApplication = applicationState.read;
+// A selection of one part of the root, exposing both its Effect `atom` (in
+// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`.
+export const selectPart =    (
+  derive                                                 ,
+) => applicationState.select(derive);
 // A reader of one part of the root, through its own selection. A key or button
 // reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
 // follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
 // reflection read again on every publication.
 export const readPart =    (derive                                                 ) =>
-  applicationState.select(derive).read;
+  selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
-const agent = readPart((root) => root.authoritative?.agent ?? null);
-export const agentName = () => agent() || "the agent";
+const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
+export const agentAtom = agentPart.atom;
+export const agentName = agentPart.read;
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 export const pageClaimed = readPart(
@@ -47,30 +79,6 @@ const widgetRegions = (widget        ) =>
   ["render", "preparation"].map((kind) => widgetRegion(widget, kind));
 export const attachWidgetPresentation = (widget        , kind        ) =>
   presentation.attach(widgetRegion(widget, kind));
-
-// These promises describe committed DOM, never semantic presentation completion.
-const documentCommits                                                     = new Map();
-
-// The DOM each document owner reads: projection decorates widget output, threads
-// resolve passages over that decoration, obligations locate controls in threads,
-// and annotations measure those targets. A widget's element draws a `state` Leaf
-// sets before that set returns (host/element-integration.js), so its nodes are in before
-// the pass that follows the publication. A draw a widget makes on its own schedule,
-// its first included, is ordered against no pass; the drawing of an arriving widget's
-// first sets (host/element-integration.js) presents the document again as it ends.
-// An imperative render commits in its call;
-// what the thread pass decides later, where it places and seats each thread, reaches
-// the margin as readings its paint follows (records/thread/anchor-placement.js `placedAt`,
-// records/thread/surfaces.js `claimed`), not as DOM it waits for. An obligation's control is a
-// widget, so one a seat mounts after this commit presents the whole document once
-// its first sets are drawn (host/widget-controller.js, `widgetMounted`), and obligations
-// locate it on the pass that follows. Each entry is transitive: it settles once its region and
-// everything upstream of it have committed.
-export const PRESENTATION_DOM = Object.freeze({
-  projection: () => documentCommits.get("projection:chrome")?.() ?? [],
-  thread: () => documentCommits.get("thread")?.() ?? [],
-  obligations: () => documentCommits.get("obligations")?.() ?? [],
-});
 
 // The document-wide presenters, in registration order. `presentDocument` is what a
 // caller reaches for when it has changed something every region may be showing and has
@@ -87,8 +95,7 @@ const documentPresenters                             = [];
 // `reading()` runs when its selected inputs move and returns the value to paint, or
 // null when the region has nothing to paint (before the page has read the log, or while
 // its renderer is not mounted). `paint(value, current, resume)` runs on the next
-// presentation pass, after the DOM named by `after` has committed, and reads the
-// state as it is then.
+// presentation pass, in `DOCUMENT_STAGES` order, and reads the state as it is then.
 //
 // Semantic dependencies are implicit. Both functions read through `readPart`
 // selectors; native Preact computed values and effects follow those reads. A publication
@@ -98,26 +105,22 @@ const documentPresenters                             = [];
 // (base/presentation.js, `begin`). Reading the whole root subscribes to every publication,
 // so renderers select the parts they draw.
 //
-// Recording sees only synchronous code. A paint that awaits wraps each continuation in
-// `resume`, as a `.then` callback or a function it calls after an `await`; reads in a
-// continuation it does not wrap are not followed. A paint's reads of values outside the
-// state, such as the time it shows (`clockValue`), are followed too,
-// and a change to one repaints the region. Anything else the paint takes from outside
-// the state, such as a draft or the page's own nodes, is not followed: whoever changes
-// it calls the returned `present()`, which paints what `reading` returns even if that
-// has not changed.
+// Recording sees only synchronous code. A paint that suspends wraps each synchronous
+// stretch in `resume`, as a `.then` callback or a stretch inside an Effect; reads in a
+// continuation it does not wrap are not followed. A paint's reads of signals outside the
+// state, such as the time it shows (`clockValue`), are followed too, and a change to one
+// repaints the region; nothing else the paint reads is followed. The returned
+// `present()` runs `reading` again and asks for a paint of what it returns, unless that
+// is null, even where it has not changed.
 //
 // The returned `committed()` is the region's own DOM commit. It settles at once when the
-// region owes no paint; a claimed paint commits only after the DOM `after` names, so its
-// commit waits for everything upstream as well.
+// region owes no paint, and settles after its synchronous paint stretch when claimed.
 export const applicationPresenter =    ({
   region,
-  after,
   reading,
   paint,
   failSoft,
 }
-
 
 
 
@@ -143,9 +146,9 @@ export const applicationPresenter =    ({
     for (const stop of following) stop();
     following = [];
   };
-  const presenter = schedule.presenter({
+  const presenter = pipeline.presenter({
+    stage: region,
     attach: () => presentation.attach(region),
-    after,
     paint: (value   , current) => {
       owed = false;
       forget();
@@ -186,13 +189,9 @@ export const applicationPresenter =    ({
     },
     failSoft,
   });
-  // An unchanged intermediary may owe no paint while an upstream owner does.
-  // Keep the dependency transitive even then; its last DOM commit cannot certify
-  // the new upstream DOM. Each owner still declares only the edges it reads.
-  documentCommits.set(region, () => [...(after?.() ?? []), presenter.committed()]);
   const claim = (value          ) => {
     claimed = value;
-    if (value === null) return schedule.passed();
+    if (value === null) return pipeline.passed();
     owed = true;
     return presenter.sync(value);
   };
@@ -231,22 +230,27 @@ export const applicationPresenter =    ({
 // a reactive render that reads one follows it and repaints when the nodes it drew from
 // change, as the floating panel's quote does when a datum's label does. The regions
 // it calls hear it after they have claimed, which owes them nothing more.
-const documentChanges = signal(0);
-export const documentChanged = () => documentChanges.value;
+const documentChanges = createStateAtom(0);
+export const documentChangesAtom = documentChanges.atom;
+export const documentChanged = documentChanges.read;
 
-/** Claim every document-wide region before native signal notifications run. */
+/** Claim every document-wide region before reactive notifications run. */
 export const presentDocument = () =>
   batch(() => {
-    tick(documentChanges);
-    for (const present of documentPresenters) void present();
-    return schedule.passed();
+    let passed                ;
+    Atom.batch(() => {
+      documentChanges.set(documentChanges.peek() + 1);
+      for (const present of documentPresenters) void present();
+      passed = pipeline.passed();
+    });
+    return passed;
   });
 
 // The page has caught up with the root it is reading: every presenter the current
 // publications collected has painted, including the ones their painting collected. This
 // is what a caller awaits instead of naming renderers, and it carries the first paint
 // failure of the pass so an accepted reading that could not be shown stays unrecorded.
-export const whenDocumentPresented = () => schedule.passed();
+export const whenDocumentPresented = () => pipeline.passed();
 
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();

@@ -34,7 +34,7 @@ import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
-import { anyOpenThread, threadNamed } from "./state.js";
+import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 import type { NoticePress } from "../../transport/notifications.js";
 import type { createPendingLedger } from "../pending/state.js";
 import type { createThreadActions } from "./actions.js";
@@ -53,7 +53,7 @@ const nextStep = (resolving: boolean, undo: NoticePress): NoticePress =>
     ? {
         action: "next-thread",
         command: "thread.next",
-        stands: () => undo.stands() && anyOpenThread(),
+        stands: (get) => undo.stands(get) && anyOpenThread(get(threadStateAtom)),
       }
     : undo;
 

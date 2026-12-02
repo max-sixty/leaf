@@ -122,7 +122,7 @@ leaf-composition-field,
   display: none;
 }
 /* A box's own press at rest, such as a passing notice's Undo
-   (annotations/composing/field-frame.js, `RestPress`), in the field's `end` slot
+   (annotations/composing/input.js, `paintRestPress`), in the field's `end` slot
    (text-field.js): its word and key stand
    whole at the box's far end, as the entering word and its key do, after the box's
    words, which shorten first. */
@@ -765,19 +765,25 @@ leaf-composition-field,
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-working {
   --lf-msg-text-end: var(--lf-comment-text-end);
 }
-/* Messages this tab just sent (`data-lf-attempt`) enter with a brief fade and rise on
-   the same clock as their container's resize transition. Existing turns stay opaque on
-   first paint so opening a thread reads visible unread replies immediately without
-   flashing Next unread. Reduced motion and pre-presentation disable transitions in
-   `state.css` and `base.css`. */
+/* A message this tab is sending (`aria-busy` while its send is unresolved) enters with a
+   brief fade and rise on the same clock as its container's resize transition. Every
+   message the user sent keeps its `data-lf-attempt`, so the entry keys on the send
+   rather than on that attribute: `@starting-style` applies again whenever an element
+   goes from `display: none` to shown, and a message revealed later, as a resolved
+   thread's history opening, stays where it lays out. Existing turns stay opaque on first
+   paint so opening a thread reads visible unread replies immediately without flashing
+   Next unread. Reduced motion and pre-presentation disable transitions in `state.css`
+   and `base.css`. */
 .lf-msg[data-lf-attempt] {
   overflow-anchor: none;
   transition:
     opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
     translate var(--lf-motion-box-resize, var(--lf-motion-fold)) var(--lf-motion-ease);
-  @starting-style {
-    opacity: 0;
-    translate: 0 8px;
+  &[aria-busy="true"] {
+    @starting-style {
+      opacity: 0;
+      translate: 0 8px;
+    }
   }
 }
 /* A rewrite in the card is the comment box the card grew from, its frame and padding in

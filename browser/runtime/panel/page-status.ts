@@ -1,21 +1,25 @@
 /* The page status, presented by the floating panel (floating-panel.js).
  *
  * The status says how the server answered the page's latest read (`reach`) and what the
- * reading it adopted says, in the words state/activity-words.js gives it (`statusReading`). It
+ * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
  * paints the tab's icon in its tone and announces a change after the first status
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
  */
+import { Atom } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
-import { runtime, runtimeResource } from "../state/context.js";
+import { type runtime, runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom, untrackedRead } from "../base/state-atom.js";
+import { share } from "../base/snapshot.js";
 import { announce, gesture } from "../transport/notifications.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
-import { agentName, readPart } from "../state/semantic-state.js";
+import { agentAtom, selectPart } from "../state/semantic-state.js";
+import { clockPulseAtom } from "../state/presence.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCount, readQueues } from "../state/queue-api.js";
+import { onUserCountAtom, queuesAtom, type readQueues } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
 import { holdingError } from "../transport/errors.js";
 
@@ -33,19 +37,36 @@ const LOADING = Object.freeze({
 
 // Before any answer the status says nothing until upgrade has opened the page, and then
 // that saved state is loading.
-const reach = readPart((root) => root.reach);
-const upgraded = signal(false);
+const reachPart = selectPart((root) => root.reach);
+const upgraded = createStateAtom(false);
 // The status with its words (`statusModel`), or null before there is one to say. It is
 // derived where it is read, so a presentation of it says the same words in the same tone
-// and follows the same inputs; only upgrade, which is mechanical, asks each to paint.
-function currentStatus() {
-  const answer = reach();
-  if (answer.reach === "waiting" && !upgraded.value) return null;
-  const status =
-    answer.reach === "waiting" ? LOADING : pageStatus(runtime.state, answer);
-  return { status, model: statusModel(status, readQueues(), agentName()) };
+// and follows the same inputs, including `upgraded` when the page opens.
+function computeStatus(
+  answer: ReturnType<typeof reachPart.read>,
+  isUpgraded: boolean,
+  state: typeof runtime.state,
+  queues: ReturnType<typeof readQueues>,
+  agent: string,
+) {
+  if (answer.reach === "waiting" && !isUpgraded) return null;
+  const status = answer.reach === "waiting" ? LOADING : pageStatus(state, answer);
+  return { status, model: statusModel(status, queues, agent) };
 }
-export const statusReading = () => currentStatus()?.model ?? null;
+type StatusEntry = NonNullable<ReturnType<typeof computeStatus>>;
+let lastStatusEntry: StatusEntry | null = null;
+export const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make((get) => {
+  const answer = get(reachPart.atom);
+  const isUpgraded = get(upgraded.atom);
+  const state = get(runtimeAtoms.state);
+  const queues = get(queuesAtom);
+  const agent = get(agentAtom);
+  get(clockPulseAtom);
+  const next = untrackedRead(() =>
+    computeStatus(answer, isUpgraded, state, queues, agent),
+  );
+  return (lastStatusEntry = share(lastStatusEntry, next));
+});
 
 // ---------- the tab's icon ----------
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of
@@ -55,10 +76,8 @@ export const statusReading = () => currentStatus()?.model ?? null;
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
-// The mark is the layer's icon.svg, composed like the theme, so a package
-// can put its own there, and all the runtime does to it is paint the one element it
-// declares. Refused rather than defaulted: a mark with no lf-tone leaves a tab that
-// never changes, which is a status readout that silently isn't one.
+// The mark is Leaf's icon.svg, and all the runtime does to it is paint its one
+// `lf-tone` element.
 const tabLink = Object.assign(document.createElement("link"), {
   rel: "icon",
   type: "image/svg+xml",
@@ -74,8 +93,7 @@ let iconMark: Element | null = null;
 const iconUrls = new Map<string, string>();
 // The mark with one colour written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
-// specificity of its own. So this knows nothing about the icon beyond the class it
-// promises, and a project's own mark is painted on the same terms.
+// specificity of its own. So this knows nothing about the icon beyond that class.
 function iconUrl(mark: Element, color: string) {
   let url = iconUrls.get(color);
   if (url === undefined) {
@@ -97,13 +115,6 @@ export async function loadIcon() {
   const response = await fetch(runtimeResource("/icon.svg"));
   if (!response.ok) throw new Error(`icon.svg answered ${response.status}`);
   const doc = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
-  // A package's replacement that is not SVG at all parses to an error document, which
-  // has no lf-tone element either.
-  if (!doc.querySelector(".lf-tone"))
-    throw new Error(
-      "icon.svg carries no lf-tone element, which is where the page's " +
-        "status is painted",
-    );
   iconMark = doc.documentElement;
   paintTab();
 }
@@ -133,7 +144,7 @@ let saidTone: string | undefined;
 // reports it in its own face, and a change the user sends meanwhile holds its own error
 // (host/delivery.js). The status announces a change of kind in its own words already.
 const holdBlocked = holdingError({ announce: false });
-function paintStatus(current: ReturnType<typeof currentStatus>) {
+function paintStatus(current: StatusEntry | null) {
   holdBlocked(
     current && ["refused", "broken"].includes(current.status.kind)
       ? current.status.summary
@@ -166,19 +177,21 @@ function paintStatus(current: ReturnType<typeof currentStatus>) {
 /** Start the page status. */
 export function mountPageStatus() {
   chromeRoot.append(toneProbe);
-  effect(() => {
-    const current = currentStatus();
-    untracked(() => paintStatus(current));
-  });
+  documentRuntime.registry.subscribe(
+    statusEntryAtom,
+    (current) => paintStatus(current),
+    {
+      immediate: true,
+    },
+  );
   // The count follows the same reading as the panel's badge (base/tab-title.js).
-  effect(() => {
-    const count = onUserCount();
-    untracked(() => paintTabTitle(count));
+  documentRuntime.registry.subscribe(onUserCountAtom, (count) => paintTabTitle(count), {
+    immediate: true,
   });
   document.addEventListener(
     UPGRADE,
     () => {
-      upgraded.value = true;
+      upgraded.set(true);
     },
     { once: true },
   );

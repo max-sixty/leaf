@@ -55,8 +55,9 @@ apart, Leaf keeps the quote but not which copy they meant. The comment has
 
 Threads lists each thread by its title, a few words naming its subject. Give one
 with `--title` when you open a thread. When the user opens a thread,
-Leaf usually titles it as they post. Where it hasn't, give `--title` on your first
-reply in the thread; a reply without one is refused.
+Leaf usually titles it as they post. Where it hasn't, give `--title` on your
+reply; a reply without one is refused, except `--ephemeral` progress and
+`--no-reply`.
 
 ```bash
 leaf thread create <page> --section <element-id> --title "Afternoon workshop" --text "…"
@@ -201,17 +202,19 @@ Every answer declares whose move it leaves:
 
 - `--todo "<what you owe>"`: yours. It promises work it does not deliver, and opens
   that to-do on the thread under the reply's id until
-  `leaf task end <page> <reply-id> done`
+  `leaf task status <page> <reply-id> done`
   ([Long-running work](conversation-loop.md#long-running-work)). A later `--done` on
   the same reference posts its reply in the thread, and Leaf names the to-do still
-  open for `leaf task end`.
+  open for `leaf task status`.
 
-  Where the work can't start until something you don't control happens, such as the
-  user's pick elsewhere on the page or another change landing, add
-  `--waiting-on "<what>"`, naming it in a few words as the user knows it (or park an
-  already-open or started to-do later with `leaf task wait <page> <todo> --on "<what>"`).
-  Each delivery from the page lists the to-do under `held`, so you meet it again when
-  input that may end its wait arrives ([event batches](event-batches.md)).
+  New to-dos start in `active` (waking if left unstarted or stalled when the turn
+  ends). Add `--later` for deferred work that shouldn't wake you until you take it up,
+  or `--on-hold "<what>"` where the work can't start until something you don't control
+  happens, naming it in a few words as the user knows it (or move an already-open or
+  started to-do later with `leaf task status <page> <todo> later` or
+  `leaf task status <page> <todo> on-hold --text "<what>"`).
+  Each delivery from the page lists `on_hold` to-dos under `held`, so you meet them
+  again when input that may end their wait arrives ([event batches](event-batches.md)).
 
 - `--done`: nobody's. It delivers what the message asked for and leaves the user
   nothing to decide.
@@ -224,12 +227,12 @@ Every answer declares whose move it leaves:
 ```bash
 leaf thread reply <answer.ref> --obligation --text "How long must exports be kept?"
 leaf thread reply <answer.ref> --todo "Rebuild the banner quieter" --text "Rebuilding it; it lands in v4."
-leaf thread reply <answer.ref> --todo "Redo the card's top line" --waiting-on "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
+leaf thread reply <answer.ref> --todo "Redo the card's top line" --on-hold "Whose Words" --text "Held until Whose Words lands, since the top line depends on it."
 leaf thread reply <answer.ref> --no-reply
 ```
 
 The answer's head shows what it leaves: **Waiting on me** while its question is open,
-and **Still to do**, or **Waiting on <what>**, until you start or end the to-do. A
+and **Still to do**, **Later**, or **Waiting on <what>**, until you start or end the to-do. A
 promise declared `--done` reads as finished work.
 
 A reply may be one emoji in place of words, `--emoji 👍` for `--text`, where an emoji
@@ -256,7 +259,9 @@ question holds"). In the titles, as in your text, “I” means you and “you�
 
 ```bash
 leaf thread reply <answer.ref> <<'EOF'
-Which store should own sessions? I'd keep the account store, which already expires them.
+Which store should own sessions?
+
+I'd keep the account store, which already expires them.
 
 <lf-options id="session-store">
 <lf-option id="session-store-account" label="Keep the account store" recommended><strong>Keep the account store</strong></lf-option>

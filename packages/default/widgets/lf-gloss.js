@@ -36,11 +36,10 @@ import { declare, defineWidget } from "/runtime/effect-widget.js";
 import { aimedAt, named, says } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
-const ElementNode = strictRef(
-  (value)                       => value instanceof HTMLElement,
-);
+const ElementNode = strictRef(isHTML);
 const Message = UiSchema.TaggedEnum({
   Pressed: { startedOpen: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },

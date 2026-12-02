@@ -136,10 +136,10 @@ def markdown_advice(parser: SourceDocument) -> list[Finding]:
 def markup_advice(parser) -> list[Finding]:
     """The advice any authored markup takes that reads only the markup
     (`instances.markup_findings`): a class naming a language Leaf doesn't colour
-    (`language_advice`), and Markdown an HTML element shows as typed
-    (`markdown_advice`). Which blocks a comment can aim at (`unpointable_blocks`) and
-    where an allocation holds (`instances.inert_allocation_advice`) are a page's
-    alone."""
+    (`language_advice`) and Markdown an HTML element shows as typed
+    (`markdown_advice`). Which blocks a comment can aim at (`unpointable_blocks`)
+    and where an allocation holds (`instances.inert_allocation_advice`) are a
+    page's alone."""
     return [*language_advice(parser), *markdown_advice(parser)]
 
 

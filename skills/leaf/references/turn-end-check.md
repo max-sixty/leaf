@@ -17,24 +17,27 @@ list is a complete answer.
 
 ## Asks waiting on the user
 
-Leaf's guidance for asking and for threads, the agent's own, comes after this
-check: what goes On Me (`conversation-loop.md`, "The On lists"), which action asks
-for permission and which is a step, how a question reads in a thread, and when it
-asks with a choice.
+Leaf's guidance for asking, the agent's own, comes after this check: what goes On
+Me (`conversation-loop.md`, "The On lists"), and which action asks for permission and
+which is a step.
 Name each ask that guidance puts On Me which the agent left to the user, in its
 replies or anywhere in the conversation, where no question the page state below
-lists as On Me or as still open holds it and the user hasn't answered it since. Leaf puts each ask On Me as the agent's own, the agent's
-message in a thread, and the agent takes the user's answer or withdraws the ask. For
-each, give:
+lists as On Me or as still open holds it and the user hasn't answered it since.
+From your notes, Leaf writes the thread that asks it, its title and message, as the
+agent's guidance has the agent write one, and puts it On Me as the agent's own; the
+agent takes the user's answer or withdraws the ask. For each, give:
 
-- `title`: a few words naming its thread's subject ("Merging the two mark styles",
+- `title`: a few words naming what it is about ("Merging the two mark styles",
   "Reloading the plugin").
-- `text`: the message that asks it, written as that guidance says the agent writes
-  one, a choice included, which Leaf posts as the agent's `leaf thread` command
-  would. It holds the question, in a paragraph of its own, and around it the facts
-  true of every option and any advice; what is true of one option alone, such as what
-  choosing it does, goes on that option's card. It marks an option recommended only
-  where the agent advised it.
+- `text`: notes from which Leaf writes the message, in the agent's words. The writer
+  sees only these notes, not the conversation or the page, and the user decides from
+  its message alone. So give the question; each answer the agent offered or the user
+  could give, and what choosing it does; the agent's advice among them, quoted from
+  its replies, or that it gave none, since the message advises only as the agent
+  did; and what the decision rests on, quoted as the user would judge it, such as the
+  words a change puts in place and the passage they replace, the lines of a diff or
+  the cases behind a count, with words the agent proposed but hadn't written drafted
+  as it would write them.
 - `passage`: where the ask concerns one passage of the page, a few of its words,
   exactly as the page shows them and found nowhere else on it, which the ask then
   stands on. Otherwise empty, and it stands on the page as a whole.
@@ -69,8 +72,8 @@ passed on. Name:
   made; the agent revises the page.
 - `settled`: an On Me item the user has answered elsewhere, such as in chat, or
   that the work has made moot. The agent retires a page question in a new version
-  with the attribute its `awaits.retired` names, such as `settled`, since markup
-  answers nothing, or resolves the thread that asks it.
+  by changing an attribute so its `awaits.when` no longer matches, as setting
+  `settled` does, since markup answers nothing, or resolves the thread that asks it.
 - `unshown`: work the agent promised the user, or set running, such as a
   background job or a subagent, that no page shows as owed or under way. Leave out
   servers, watchers and wait loops that only serve the agent's own checks. The

@@ -93,10 +93,13 @@ For recorded verbs, `detail` matches the record kind payload
 ([package-data.md, "User state"](package-data.md#user-state)); recordless verbs carry their
 declared `detail` schema.
 
-Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`:
+Widgets with `awaits` can define two statics in `defineWidget`'s `options.statics`. Leaf
+calls each with the widget's authored markup and its `state` in the page's reading at
+the time of the call. A static reads only these, never drawn DOM or the element's
+`state` property, which can trail that reading.
 
-- `static answerWords(value, element)`: returns short text for the On lists from
-  `answer.value` and authored markup only (never drawn DOM).
+- `static answerWords(value, element, state)`: returns short text for the On lists from
+  `answer.value`, such as the names of the options it picks.
 - `static answered(state, element)`: returns boolean completion, called by Leaf after each
   action or undo and logged with the gesture so On Me updates immediately:
 
@@ -115,7 +118,7 @@ defineWidget("lf-options", Options, {
 Without `answered`, Leaf considers the obligation answered while `awaits.value` has a user
 action in force with a non-empty recorded value (or any action for recordless verbs).
 Always inspect user actions (e.g. `action`), never authored defaults—revisions settle
-questions with `awaits.retired` and reopen them with `restated` (`authoring-revisions.md`).
+questions by stopping `awaits.when` matching and reopen them with `restated` (`authoring-revisions.md`).
 
 ## Bound data and projections
 
@@ -177,7 +180,7 @@ const shown = rows.map((row) => row.key);
 h.ul
   .onMount(ReportDrawn({ value: h.props.value, shown }))
   .children(
-    ...rows.map((row) =>
+    rows.map((row) =>
       h.li
         .key(row.key)
         .attr("data-lf-datum", row.key)
@@ -249,7 +252,7 @@ const Snippet = Html.component({
     const lines = h.queries.lines;
     const shown =
       AsyncResult.isSuccess(lines) && !lines.waiting ? lines.value : [h.props.source];
-    return h.pre.children(...shown.map((line) => h.span.children(line)));
+    return h.pre.children(shown.map((line) => h.span.children(line)));
   },
 });
 
@@ -269,21 +272,22 @@ their delivery until the new ones commit.
 Render relative server timestamps with `<lf-age datetime="…">` (no import needed, works in
 shadow trees; updates live and shows local full timestamp on hover).
 
-For any other time check (staleness, day boundaries), use page reading
-`clockValue((now) => …)` (`module-reading.md`, "Page readings"), where `now` is server
-epoch milliseconds. Return the derived condition (e.g.
-`clockValue((now) => now - Date.parse(collected) > STALE_MS)`) rather than `now` so
-dependents redraw only when the answer changes.
+For any other time check (staleness, day boundaries), read the shared `Clock` Atom
+from `/runtime/effect-widget.js` (`Clock.atom` is calibrated server epoch milliseconds,
+sampling local time with no background timer off Leaf). Derive displayed labels or
+predicates through a `UiAtom.family` or `Atom.make` in the component's `reads` rather
+than subscribing the component directly to raw milliseconds, so it redraws only when
+the displayed answer changes.
 
 ## Requests to the page's server
 
 Issue `ReadFile`, `SaveFile`, `FetchFromConnection`, and `Generate` from
-`/runtime/widget-services.js` as Commands in `update`. Each sends once without retrying,
+`/runtime/effect-widget.js` as Commands in `update`. Each sends once without retrying,
 failing with a user-displayable `Error.message` (e.g. on captures/exports):
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { Generate } from "/runtime/widget-services.js";
+import { Generate } from "/runtime/effect-widget.js";
 
 update: {
   Asked: ($, { story }) =>
@@ -342,8 +346,9 @@ samples. Fetching mutates no page state; publish derivations via outputs or `lea
 ### LLM generation
 
 `Generate` (`{input, schema, instructions?}`) requests structured JSON matching `schema`
-from the host's active harness claim (Codex: Luna; Claude Code: Haiku, requiring a running
-claimant session; Antigravity: Hydrogen; Pi: user-configured model). For portable schemas,
+from the host's active harness claim (Codex: Luna; Claude Code: Haiku; Antigravity:
+Hydrogen; Pi: the session's active model). Claude Code and Pi require a running claimant
+session. For portable schemas,
 use an object root, mark all properties `required`, set `additionalProperties: false`, and
 use nullable types for optional fields (Leaf checks schema validity locally; the harness
 reports unsupported features, and Claude Code/Pi validate output against the schema and

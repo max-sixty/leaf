@@ -1400,7 +1400,7 @@ def test_a_tool_boundary_reminds_the_agent_of_a_status_line_left_standing(
         "additionalContext"
     ]
     assert '"reading the traces" for 3 min' in context
-    assert f"leaf task start {claimed} {start['item']}" in context
+    assert f"leaf task status {claimed} {start['item']} running" in context
     assert hook("PostToolBatch") == ""
 
     declare_status(claimed, ts=stood.isoformat(timespec="seconds"), session="s1")
@@ -1665,9 +1665,10 @@ def test_a_start_holds_its_message_while_background_work_runs(
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(claimed),
             asked["id"],
+            "running",
             "--text",
             "A fork reads the lease",
         ],
@@ -1759,7 +1760,15 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     capsys.readouterr()
     started = CliRunner().invoke(
         cli_model.cli,
-        ["task", "start", str(claimed), asked["id"], "--text", "Running the suite"],
+        [
+            "task",
+            "status",
+            str(claimed),
+            asked["id"],
+            "running",
+            "--text",
+            "Running the suite",
+        ],
     )
     assert started.exit_code == 0, started.output
     [start] = [
@@ -1795,12 +1804,12 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     assert standing() == ("blocked", "stopped")
 
 
-def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
+def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(
     claimed, interactive, monkeypatch, capsys
 ):
-    """Progress (`task start`) resets `reminded()` so a second stall after new work
-    wakes once again, and a started to-do whose background work stops wakes once via
-    `left_owed` until resumed, parked with `leaf task wait --on`, or ended."""
+    """Progress (`task status ... running`) resets `reminded()` so a second stall after
+    new work wakes once again, and an active to-do that isn't running wakes once via
+    `left_owed` until resumed, deferred (`later`), held (`on-hold`), or ended."""
     serving(claimed, 1)
     session_model.cmd_waiting(claimed)
     live = {
@@ -1832,18 +1841,26 @@ def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
     capsys.readouterr()
     started = CliRunner().invoke(
         cli_model.cli,
-        ["task", "start", str(claimed), asked["id"], "--text", "Round 2 audit"],
+        [
+            "task",
+            "status",
+            str(claimed),
+            asked["id"],
+            "running",
+            "--text",
+            "Round 2 audit",
+        ],
     )
     assert started.exit_code == 0, started.output
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", stop)
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    # Progress from `task start` reset `reminded()`, so the new stall wakes again.
+    # Progress from `task status ... running` reset `reminded()`, so the new stall wakes again.
     assert left_owed() == [asked["id"]]
 
-    # 2. A started to-do whose background work dies wakes once with a stalled-to-do
-    # line; parking it with `leaf task wait --on` stops all future wakes.
+    # 2. A started active to-do whose background work dies wakes once with an active-to-do
+    # line; moving it to `on-hold` or `later` stops all future wakes.
     reply = thread_model.post_reply(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
@@ -1858,7 +1875,15 @@ def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
         CliRunner()
         .invoke(
             cli_model.cli,
-            ["task", "start", str(claimed), tid, "--text", "Running replay worker"],
+            [
+                "task",
+                "status",
+                str(claimed),
+                tid,
+                "running",
+                "--text",
+                "Running replay worker",
+            ],
         )
         .exit_code
         == 0
@@ -1867,19 +1892,19 @@ def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
     capsys.readouterr()
     assert left_owed() == []
 
-    # Worker dies -> to-do stalls -> watch wakes once with stalled-to-do notice.
+    # Worker dies -> to-do stalls -> watch wakes once with active-to-do notice.
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed() == [tid]
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
-    assert woke.startswith(f"{claimed} has a stalled to-do")
+    assert woke.startswith(f"{claimed} has an active to-do")
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
     assert tid in context
-    assert "leaf task wait" in context
+    assert "leaf task status" in context
 
     # If the reminded turn ignores it and ends, it does not wake a second time.
     hooks_model.cmd_hook("claude-code", stop)
@@ -1887,20 +1912,26 @@ def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed() == []
 
-    # Starting again and then parking via `leaf task wait --on` clears the start so
+    # Starting again and then moving to `on-hold` clears the start so
     # it stays parked and never wakes.
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
     hooks_model.cmd_hook("claude-code", prompt)
     capsys.readouterr()
     assert (
         CliRunner()
-        .invoke(cli_model.cli, ["task", "start", str(claimed), tid, "--text", "Retry"])
+        .invoke(
+            cli_model.cli,
+            ["task", "status", str(claimed), tid, "running", "--text", "Retry"],
+        )
         .exit_code
         == 0
     )
     assert (
         CliRunner()
-        .invoke(cli_model.cli, ["task", "wait", str(claimed), tid, "--on", "CI runner"])
+        .invoke(
+            cli_model.cli,
+            ["task", "status", str(claimed), tid, "on-hold", "--text", "CI runner"],
+        )
         .exit_code
         == 0
     )
@@ -1908,6 +1939,67 @@ def test_progress_resets_idle_wake_reminder_and_stalled_todos_wake_once(
     capsys.readouterr()
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     assert left_owed() == []
+
+    # 3. Unstarted active to-dos wake once; `later` to-dos never wake; promoting
+    # `later` -> `active` advances `progress_seq` and wakes once.
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    active_todo = json.loads(
+        CliRunner()
+        .invoke(
+            cli_model.cli,
+            ["task", "create", str(claimed), "page", "--title", "Unstarted active"],
+        )
+        .output.strip()
+        .splitlines()[-1]
+    )
+    later_todo = json.loads(
+        CliRunner()
+        .invoke(
+            cli_model.cli,
+            [
+                "task",
+                "create",
+                str(claimed),
+                "page",
+                "--title",
+                "Deferred later",
+                "--later",
+            ],
+        )
+        .output.strip()
+        .splitlines()[-1]
+    )
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    assert left_owed() == [active_todo["id"]]
+
+    # Deferring the active to-do silences it; promoting the later to-do wakes it.
+    live.update(state="busy", since=datetime.now().astimezone().isoformat())
+    hooks_model.cmd_hook("claude-code", prompt)
+    capsys.readouterr()
+    assert (
+        CliRunner()
+        .invoke(
+            cli_model.cli, ["task", "status", str(claimed), active_todo["id"], "later"]
+        )
+        .exit_code
+        == 0
+    )
+    assert (
+        CliRunner()
+        .invoke(
+            cli_model.cli, ["task", "status", str(claimed), later_todo["id"], "active"]
+        )
+        .exit_code
+        == 0
+    )
+    hooks_model.cmd_hook("claude-code", stop)
+    capsys.readouterr()
+    live.update(state="idle", since=datetime.now().astimezone().isoformat())
+    assert left_owed() == [later_todo["id"]]
 
 
 def test_a_prompt_reopens_the_acknowledged_move_it_carries_into_the_new_turn(

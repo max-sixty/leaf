@@ -175,9 +175,8 @@ dashboard, the body can instead be an ordinary `div` with the page's own layout;
 
 The browser wraps the regions in source order when they no longer fit. Put the
 `aside` before the body when its contents should be read first on a narrow screen,
-and after it when they should follow the body. Set `--lf-aside` on the Layout to a
-length or share, such as `20rem` or `25%`, to choose its width; its contents fit that
-width. The default dashboard shares are two thirds body and one third sidebar.
+and after it when they should follow the body. The body takes two thirds of the row and
+the sidebar one third, unless the page's CSS sizes them.
 
 Beside the body, `layout-track` sticks within its sidebar and scrolls within the
 window when tall. Stacked, it flows whole with the page. The authored wrapper is the
@@ -298,8 +297,7 @@ column and sidebar pages:
   and extends toward its end edge to `--lf-wide`, as far as the window allows.
 - `data-width="available"` is for a surface that uses every pixel, such as a board, a
   large drawing or a playground. It takes all the width Leaf's chrome and the margin
-  leave free, into both margins. A `figure` with it keeps its `figcaption` under the
-  prose by the caption's inline margins, so space the caption with `margin-block`.
+  leave free, into both margins.
 
 A `table` with either value is only as wide as its columns need, up to that width.
 A block widens when it is a child of the `layout-column`, or of a `section`,

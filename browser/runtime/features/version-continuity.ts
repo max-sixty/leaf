@@ -1079,10 +1079,11 @@ export function createVersionContinuity({
     let aimedAt: Element | false | null = null;
     let drawing: PromiseLike<unknown> | null = null;
     const land = () => {
-      const where = aimedAt && intent() && fragmentTarget(arrivedAt);
-      if (!where) return;
+      const address = aimedAt && intent() && fragmentAddress(arrivedAt);
+      if (!address) return;
+      const where = address.place ?? address.element;
       reveal(where, intent);
-      scrollToFragment(where);
+      scrollToFragment(address);
     };
     function landFragment() {
       const address = fragmentAddress(arrivedAt);

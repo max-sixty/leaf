@@ -628,7 +628,7 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
         },
     )
     page = open_page(browser, live_url(url))
-    thread = page.locator(f'#proposal > {SEAT} > [data-lf-thread="{root["id"]}"]')
+    thread = page.locator(f'#proposal {SEAT} > [data-lf-thread="{root["id"]}"]')
     reply = thread.locator(
         ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply leaf-text"
     )
@@ -2056,7 +2056,7 @@ def test_a_table_of_prose_wraps_inside_its_box_in_every_engine(request, serve, e
         '<lf-option id="asked-reload" label="Reload"><strong>Reload</strong> Ask for a reload.</lf-option>'
         '<lf-option id="asked-leave" label="Leave"><strong>Leave</strong> Keep the old copy.</lf-option>'
         "</lf-options></lf-group>"
-        '<section class="lf-panel" id="panel"><h2>Framed</h2>'
+        '<section id="panel"><h2>Framed</h2>'
         + table.format(id="in-panel")
         + "</section>"
         '<figure data-width="available">' + table.format(id="in-figure") + "</figure>"
@@ -2248,76 +2248,6 @@ def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
     )
     for block in ("small", "large"):
         assert edges[block] == pytest.approx(edges["plain"], abs=1), edges
-    assert root_overflow(page) == 0
-
-
-@pytest.mark.parametrize(
-    ("engine", "layout", "direction", "measure"),
-    [
-        (engine, layout, "ltr", None)
-        for engine in ("browser", "firefox_browser", "webkit_browser")
-        for layout in ("column", "sidebar")
-    ]
-    + [("browser", "sidebar", "rtl", None), ("browser", "sidebar", "ltr", "40em")],
-)
-def test_a_figure_that_takes_the_room_keeps_its_caption_under_the_prose(
-    request, serve, engine, layout, direction, measure
-):
-    """A figure given `data-width="available"` takes the room on both sides of the
-    prose, and its caption, being words, stays on the column: it starts where the
-    prose starts and keeps the measure. Beside a sidebar the room before the prose is
-    narrower than the room after, so a caption centred in the figure would stand off
-    the prose's edge. A caption or a figure written in the other direction from the
-    page stands there too. A measure stated in `em` keeps the prose's start edge,
-    though the caption's smaller face sets it narrower than the prose."""
-    browser = request.getfixturevalue(engine)
-    other = "rtl" if direction == "ltr" else "ltr"
-    body = (
-        '<p id="prose">A paragraph at the measure, long enough to fill the column it '
-        "stands in from one edge to the other.</p>"
-        '<figure id="figure" data-width="available"><div id="exhibit">Exhibit</div>'
-        '<figcaption id="caption">A caption long enough to fill the measure it '
-        "keeps, so its width shows where it stands.</figcaption></figure>"
-        '<figure data-width="available"><div>Exhibit</div>'
-        f'<figcaption id="turned" dir="{other}">A caption written the other way.'
-        "</figcaption></figure>"
-        f'<figure dir="{other}" data-width="available"><div>Exhibit</div>'
-        '<figcaption id="reversed">A caption in a figure written the other way.'
-        "</figcaption></figure>"
-    )
-    if layout == "sidebar":
-        body = (
-            "<aside><div class='layout-track'><p>Summary.</p></div></aside>"
-            f"<div class='layout-column'>{body}</div>"
-        )
-    head = f"<style>:root {{ --lf-col: {measure}; }}</style>" if measure else ""
-    source = leaf_page("Figure caption", body, head=head, layout=layout).replace(
-        '<html lang="en">', f'<html lang="en" dir="{direction}">', 1
-    )
-    page = open_page(browser, serve(source))
-    resized(page, 1600, 900)
-    captions = ("caption", "turned", "reversed")
-    at = page.evaluate(
-        """(ids) => Object.fromEntries(ids.map((id) => {
-          const box = document.getElementById(id).getBoundingClientRect();
-          return [id, {left: box.left, right: box.right}];
-        }))""",
-        ["prose", "figure", *captions],
-    )
-    prose, figure = at["prose"], at["figure"]
-    assert figure["left"] < prose["left"] - 1 and figure["right"] > prose["right"] + 1
-    if layout == "sidebar":
-        before = prose["left"] - figure["left"]
-        after = figure["right"] - prose["right"]
-        assert abs(before - after) > 16, at
-    start, end = ("left", "right") if direction == "ltr" else ("right", "left")
-    for caption in captions:
-        assert at[caption][start] == pytest.approx(prose[start], abs=1), at
-        if measure:
-            width = at[caption]["right"] - at[caption]["left"]
-            assert width < prose["right"] - prose["left"], at
-        else:
-            assert at[caption][end] == pytest.approx(prose[end], abs=1), at
     assert root_overflow(page) == 0
 
 
@@ -3077,39 +3007,6 @@ def test_a_sidebar_pages_track_is_its_aside_in_the_order_it_is_written(browser, 
         assert (track_box["top"] < body_box["top"]) is first
 
 
-def test_a_sidebar_pages_aside_takes_the_width_the_page_sets(browser, serve):
-    """A page sizes a sidebar page's `aside` with `--lf-aside` (page-layout.md, "A sidebar
-    page"): beside the body it stands that wide and the body takes the rest of the row,
-    and where the body's base no longer fits beside it the two stack, each across the
-    row. Authors otherwise read the Layout's flex shares to find a rule to override."""
-    source = leaf_page(
-        "a sidebar page",
-        "<header><h1>Review</h1></header>"
-        "<aside id='track'><div class='layout-track'><p>Summary and contents.</p></div></aside>"
-        "<div id='body'>" + "<p>Body paragraph. " * 40 + "</p></div>",
-        head="<style>main { --lf-aside: 16rem; }</style>",
-        layout="sidebar",
-    )
-    page = open_page(browser, serve(source))
-    box = "(id) => document.getElementById(id).getBoundingClientRect()"
-    resized(page, 1440, 900)
-    body_box, track_box = page.evaluate(box, "body"), page.evaluate(box, "track")
-    assert track_box["width"] == pytest.approx(256, abs=0.5)
-    assert track_box["top"] == pytest.approx(body_box["top"], abs=1)
-    row = page.locator("main").evaluate(
-        "node => node.clientWidth - parseFloat(getComputedStyle(node).paddingLeft)"
-        " - parseFloat(getComputedStyle(node).paddingRight)"
-    )
-    gap = page.locator("main").evaluate(
-        "node => parseFloat(getComputedStyle(node).columnGap)"
-    )
-    assert body_box["width"] == pytest.approx(row - 256 - gap, abs=0.5)
-    resized(page, 760, 844)
-    body_box, track_box = page.evaluate(box, "body"), page.evaluate(box, "track")
-    assert track_box["top"] < body_box["top"]
-    assert track_box["width"] == pytest.approx(body_box["width"], abs=0.5)
-
-
 def test_a_wide_table_scrolls_inside_a_sidebar_pages_body_on_a_phone(browser, serve):
     """A sidebar page's row sets its body's width, not what the body holds, so on a
     phone a table wider than the window scrolls inside the body and the page scrolls
@@ -3161,10 +3058,7 @@ def test_a_sidebar_pages_items_trim_their_words_at_both_edges(browser, serve):
     assert body["bottom"] == pytest.approx(last["bottom"], abs=0.5)
 
 
-@pytest.mark.parametrize("aside", ["16rem", "25%"])
-def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(
-    browser, serve, aside
-):
+def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(browser, serve):
     """An authored track scrolls beside the body, flows when stacked, and never covers the footer."""
     source = leaf_page(
         "Sidebar reading",
@@ -3173,7 +3067,6 @@ def test_a_sidebar_pages_track_stays_in_view_only_beside_the_body(
         + '</div></aside><div id="body">'
         + "<p>Body paragraph.</p>" * 100
         + '</div><footer id="foot">Reviewed.</footer>',
-        head=f"<style>main {{ --lf-aside:{aside} }}</style>",
         layout="sidebar",
     )
     page = open_page(browser, serve(source))

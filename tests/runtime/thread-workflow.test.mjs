@@ -57,7 +57,7 @@ const workflow = (id, standing, changes = {}) =>
     ...standing,
     ...changes,
   });
-// A send this tab has not delivered (`host/application.js`, `localWorkflow`), or with
+// A send this tab has not delivered (`state/semantic-application.js`, `localWorkflow`), or with
 // `refused` one the server refused.
 const local = (id, { refused = false, ...changes } = {}) => ({
   ...workflow(id, refused ? { ...HANDED_BACK, seen: false } : SENT, changes),
@@ -311,11 +311,19 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     word: { text: "Still to do", voice: "agent" },
     workflow: null,
   });
-  // One the agent named its work waiting on says so until a start takes it up.
-  assert.deepEqual(attention(todo({ waiting_on: "Whose Words" })).word, {
-    text: "Waiting on Whose Words",
+  // One the agent deferred to Later says so until started or promoted.
+  assert.deepEqual(attention(todo({ state: "waiting", lane: "later" })).word, {
+    text: "Later",
     voice: "agent",
   });
+  // One the agent named its work waiting on says so until a start takes it up.
+  assert.deepEqual(
+    attention(todo({ lane: "on_hold", waiting_on: "Whose Words" })).word,
+    {
+      text: "Waiting on Whose Words",
+      voice: "agent",
+    },
+  );
   assert.deepEqual(attention(todo({ state: "running" })).word, {
     text: "On it",
     voice: "agent",
@@ -387,7 +395,7 @@ test("a thread the user is still sending waits on that send", () => {
     ts: "2026-09-22T10:00:00Z",
   };
   const [thread] = foldThreads([], [root]);
-  // The fold names the record the send publishes (`host/application.js`, `localUpdates`),
+  // The fold names the record the send publishes (`state/semantic-application.js`, `localUpdates`),
   // which the thread's reading then stands by.
   assert.equal(thread.attention, sending.obligation);
   const publishes = owed(sending);

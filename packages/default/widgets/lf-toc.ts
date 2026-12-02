@@ -66,23 +66,28 @@
  * usually stands at its scroll end, so an outline that read it marked the last section
  * as current at every scroll.
  *
- * Marks. Each row also marks where the page's On Me items, its other open threads and,
- * while the changes view is on, its changes stand (toc-marks.js), and its link previews
- * how many of each its section holds. `inputs` reads them, so they draw again exactly
- * when those readings change. A row wears one mark, `data-lf-toc-mark`: `on-me` where its
- * section holds an On Me item (a widget question or an anchored thread waiting on the
- * user), else `thread`. While the changes view is on,
- * `data-lf-toc-changed` marks a changed section. toc.css draws both on the outline's rule
- * or the map's spine; the start row's go on the outline's head too, its toggle or its
- * label, which stands where that row would where the row is left out. On the map, the
- * row's marker wears its marks instead, so they show while the labels rest faded out. A
- * section off the map starts no stretch, so its marks count in the row above it, as a
- * heading past `max-level` does. The marks are aria-hidden and take no room; what they
- * count, the row's link previews (`lfPreview`) in place of its name, which its face
- * already says, and that preview describes the link to a screen reader where focus
- * lands on it. */
+ * Marks. Each row also marks where the page's On Me items, its other open threads, its
+ * page search matches (`PageSearch`, effect-widget.js) and, while the changes view is
+ * on, its changes stand (toc-marks.js), and its link previews how many of each its
+ * section holds. `inputs` reads threads, obligations and changes, while `TocSearch`
+ * derives each section's search counts and active-match section from `PageSearch.atom`
+ * so stepping through matches (`Tab` / `Shift+Tab`) re-renders only when the active
+ * match enters a different section. A row wears one mark, `data-lf-toc-mark`: `on-me`
+ * where its section holds an On Me item (a widget question or an anchored thread waiting
+ * on the user), else `thread`. While the changes view is on, `data-lf-toc-changed` marks
+ * a changed section; while page search is open (mutually exclusive with changes),
+ * `data-lf-toc-match` marks a matching section (`match`, or `active` for the section
+ * holding the active match). toc.css draws these on the outline's rule or the map's
+ * spine; the start row's go on the outline's head too, its toggle or its label, which
+ * stands where that row would where the row is left out. On the map, the row's marker
+ * wears its marks instead, so they show while the labels rest faded out. A section off
+ * the map starts no stretch, so its marks count in the row above it, as a heading past
+ * `max-level` does. The marks are aria-hidden and take no room; what they count, the
+ * row's link previews (`lfPreview`) in place of its name, which its face already says,
+ * and that preview describes the link to a screen reader where focus lands on it. */
 import {
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -99,18 +104,24 @@ import {
   named,
   nameOf,
   readObligations,
-  readThreads,
   scrollerFor,
   titledElement,
 } from "/runtime/widget-api.js";
-import { defineWidget } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { readThreads } from "/runtime/threads.js";
+import { defineWidget, KeepInTab } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
-import { marksWords, sectionMarks } from "./toc-marks.js";
+import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
+import {
+  createSearchCountsFamily,
+  EMPTY_SEARCH_COUNTS,
+  type SearchCountsState,
+} from "./search-counts.js";
+import { createSectionSearchMatcher, marksWords, sectionMarks } from "./toc-marks.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 
 type Marks = { threads: number; onMe: number; changes: number };
+type StandingMarks = Marks & { matches: number; activeMatch: boolean };
 /** A row of the outline: the start row first, then each heading's. */
 type Section = {
   key: string;
@@ -121,11 +132,25 @@ type Section = {
   destination: Element;
 };
 type Row = Section & { marks: Marks };
+type TocOutline = {
+  readonly main: Element | null;
+  readonly sections: readonly {
+    readonly heading: Element | null;
+    readonly destination: Element;
+  }[];
+};
 
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
 const LENS_FLOOR = 14;
 const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
 const NO_MARKS: Marks = { threads: 0, onMe: 0, changes: 0 };
+const NO_STANDING_MARKS: StandingMarks = {
+  threads: 0,
+  onMe: 0,
+  changes: 0,
+  matches: 0,
+  activeMatch: false,
+};
 
 // ---------------------------------------------------------------------------
 // The outline
@@ -829,12 +854,33 @@ const MarksSchema = Schema.Struct({
 });
 // The nodes `inputs` reads, which compare as themselves (effect-widget.js), in the
 // props and in the Mounts' args alike.
-const Main = Schema.NullOr(Schema.instanceOf(Element));
-const Heading = Schema.NullOr(Schema.instanceOf(Element));
-const Destination = Schema.instanceOf(Element);
+const Main = Schema.NullOr(strictRef(isElement));
+const Heading = Schema.NullOr(strictRef(isElement));
+const Destination = strictRef(isElement);
+const OutlineSchema = Schema.declare(
+  (value): value is TocOutline =>
+    value !== null &&
+    typeof value === "object" &&
+    "main" in value &&
+    "sections" in value,
+);
+
+export type TocSearchState = SearchCountsState;
+export const EMPTY_TOC_SEARCH: TocSearchState = EMPTY_SEARCH_COUNTS;
+
+/** Per-outline derived page search state: match count per section and which section
+ *  holds the active match, kept outside `view` so `Toc` stays pure and `Tab` only
+ *  re-renders `Toc` when the active match enters another section. */
+export const TocSearch = createSearchCountsFamily({
+  name: "TocSearch",
+  ready: (outline: TocOutline) => Boolean(outline.main && outline.sections.length),
+  build: (outline: TocOutline) =>
+    createSectionSearchMatcher(outline.main!, outline.sections),
+});
 
 const TocProps = Schema.Struct({
   main: Main,
+  outline: OutlineSchema,
   // The author's `open`, and the reader's choice this tab kept, null where it kept none.
   open: Schema.Boolean,
   savedOpen: Schema.NullOr(Schema.Boolean),
@@ -876,54 +922,57 @@ const RowsRef = Html.ref("Toc.rows", "div");
 const MarkersRef = Html.ref("Toc.markers", "div");
 const LensRef = Html.ref("Toc.lens", "span");
 
-const FollowPosture = Mount.makeStream("FollowPosture", {}, (summary: HTMLElement) =>
-  Stream.callback<boolean, never, Renderer.Refs>((queue) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
-      let exposed: boolean | undefined;
-      let chosen = false;
-      const details = summary.parentElement as HTMLDetailsElement;
-      const folded = () => {
-        if (!exposed) {
-          Queue.offerUnsafe(queue, details.open);
-          return;
-        }
-        if (details.open) return;
-        chosen = false;
-        details.open = true;
-      };
-      details.addEventListener("toggle", folded);
-      const sizes = sizeObserver(() => {
-        const now = getComputedStyle(summary).display === "none";
-        if (now === exposed) return;
-        const was = exposed;
-        exposed = now;
-        let open = details.open;
-        if (now) {
-          chosen = details.open;
-          open = true;
-        } else if (was) {
-          // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
-          if (!details.open) chosen = false;
-          const focused = (summary.getRootNode() as Document | ShadowRoot)
-            .activeElement;
-          open = chosen || Boolean(focused && rows?.contains(focused));
-        }
-        if (details.open !== open) details.open = open;
-      });
-      sizes.observe(summary);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          sizes.disconnect();
-          details.removeEventListener("toggle", folded);
-        }),
-      );
-    }),
-  ),
+export const FollowPosture = Mount.makeStream(
+  "FollowPosture",
+  {},
+  (summary: HTMLElement) =>
+    Stream.callback<boolean, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        const refs = yield* Renderer.Refs;
+        const rows = Option.getOrNull(yield* refs.lookup(RowsRef));
+        let exposed: boolean | undefined;
+        let chosen = false;
+        const details = summary.parentElement as HTMLDetailsElement;
+        const folded = () => {
+          if (!exposed) {
+            Queue.offerUnsafe(queue, details.open);
+            return;
+          }
+          if (details.open) return;
+          chosen = false;
+          details.open = true;
+        };
+        details.addEventListener("toggle", folded);
+        const sizes = sizeObserver(() => {
+          const now = getComputedStyle(summary).display === "none";
+          if (now === exposed) return;
+          const was = exposed;
+          exposed = now;
+          let open = details.open;
+          if (now) {
+            chosen = details.open;
+            open = true;
+          } else if (was) {
+            // A fold from outside whose `toggle` hasn't arrived is the reader's choice too.
+            if (!details.open) chosen = false;
+            const focused = (summary.getRootNode() as Document | ShadowRoot)
+              .activeElement;
+            open = chosen || Boolean(focused && rows?.contains(focused));
+          }
+          if (details.open !== open) details.open = open;
+        });
+        sizes.observe(summary);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            sizes.disconnect();
+            details.removeEventListener("toggle", folded);
+          }),
+        );
+      }),
+    ),
 );
 
-const FitMap = Mount.makeStream(
+export const FitMap = Mount.makeStream(
   "FitMap",
   {
     // The rows' keys too, though the fit reads none: a revision that replaces a label
@@ -954,7 +1003,7 @@ const FitMap = Mount.makeStream(
     ),
 );
 
-const FollowReading = Mount.makeStream(
+export const FollowReading = Mount.makeStream(
   "FollowReading",
   { args: { main: Main, headings: Schema.Array(Heading) } },
   (_nav: HTMLElement, _args, changes) =>
@@ -970,13 +1019,20 @@ const FollowReading = Mount.makeStream(
 );
 
 // The one mark a row wears, an On Me item outranking a thread.
-const markKind = (marks: Marks) =>
+const markKind = (marks: StandingMarks) =>
   marks.onMe ? "on-me" : marks.threads ? "thread" : undefined;
+
+const matchKind = (marks: StandingMarks) =>
+  marks.activeMatch ? "active" : marks.matches ? "match" : undefined;
 
 // Each row's marks, with those of a row off the map counted in the nearest row above it
 // on the map.
-function standingMarks(rows: readonly Row[], offMap: ReadonlySet<number>) {
-  const marks = rows.map(() => ({ ...NO_MARKS }));
+function standingMarks(
+  rows: readonly Row[],
+  search: TocSearchState,
+  offMap: ReadonlySet<number>,
+): StandingMarks[] {
+  const marks = rows.map(() => ({ ...NO_STANDING_MARKS }));
   let standing = 0;
   rows.forEach((row, index) => {
     if (!offMap.has(index)) standing = index;
@@ -984,15 +1040,25 @@ function standingMarks(rows: readonly Row[], offMap: ReadonlySet<number>) {
     held.threads += row.marks.threads;
     held.onMe += row.marks.onMe;
     held.changes += row.marks.changes;
+    if (search.open) {
+      held.matches += search.counts[index] ?? 0;
+      if (search.active === index) held.activeMatch = true;
+    }
   });
   return marks;
 }
 
-const Toc = Html.component({
+export const Toc = Html.component({
   name: "Toc",
   props: TocProps,
   model: TocModel,
   message: TocMessage,
+  reads: {
+    search: {
+      owner: TocSearch,
+      select: (_model, props) => props.outline,
+    },
+  },
 }).make({
   init: ($) => ({
     open: $.props.savedOpen ?? $.props.open,
@@ -1014,17 +1080,17 @@ const Toc = Html.component({
   view: (h, model) => {
     const rows = h.props.sections;
     const offMap = new Set(model.offMap);
-    const marks = standingMarks(rows, offMap);
+    const marks = standingMarks(rows, h.reads.search, offMap);
     let current = rows.length ? Math.min(model.current, rows.length - 1) : -1;
     while (current > 0 && offMap.has(current)) current--;
-    const first = marks[0] ?? NO_MARKS;
-    const changed = (held: Marks) => (held.changes ? "" : undefined);
-    const markView = (held: Marks) =>
+    const first = marks[0] ?? NO_STANDING_MARKS;
+    const changed = (held: StandingMarks) => (held.changes ? "" : undefined);
+    const markView = (held: StandingMarks) =>
       markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
     // A row's link previews its marks' counts alone, in place of the name its face
     // already says, so a room holding one line holds the counts, and a screen reader
     // hears them after the link's name; none where the row has none.
-    const preview = (held: Marks) => () => {
+    const preview = (held: StandingMarks) => () => {
       const words = marksWords(held);
       return words ? { name: words } : null;
     };
@@ -1036,7 +1102,11 @@ const Toc = Html.component({
     // the Page Map reach what it counts by keyboard.
     const words = marksWords(first);
     function beforeFirst(this: Element) {
-      return words && this.querySelector(":scope > .lf-toc-mark")?.checkVisibility()
+      const shown =
+        this.checkVisibility() &&
+        (this.parentElement?.localName !== "details" ||
+          this.parentElement.hasAttribute("open"));
+      return words && shown
         ? { name: "Before the first section", detail: [words] }
         : null;
     }
@@ -1044,6 +1114,7 @@ const Toc = Html.component({
       "data-lf-gen": "1",
       "data-lf-said": "",
       "data-lf-toc-changed": changed(first),
+      "data-lf-toc-match": matchKind(first),
       "data-lf-toc-mark": markKind(first),
     };
     const link = (row: Row, index: number) =>
@@ -1111,11 +1182,12 @@ const Toc = Html.component({
                   .class("lf-toc-markers")
                   .attr("aria-hidden", "true")
                   .children(
-                    ...rows.map((row, index) =>
+                    rows.map((row, index) =>
                       h.span
                         .class("lf-toc-marker")
                         .attr("data-lf-depth", String(row.depth))
                         .attr("data-lf-toc-changed", changed(marks[index]!))
+                        .attr("data-lf-toc-match", matchKind(marks[index]!))
                         .attr("data-lf-toc-mark", markKind(marks[index]!))
                         .attr("data-lf-current", index === current ? "" : undefined),
                     ),
@@ -1126,15 +1198,17 @@ const Toc = Html.component({
                         .class("lf-toc-start")
                         .attr("data-lf-depth", "0")
                         .attr("data-lf-toc-changed", changed(first))
+                        .attr("data-lf-toc-match", matchKind(first))
                         .attr("data-lf-toc-mark", markKind(first))
                         .children(link(start, 0), markView(first))
                     : null,
                   h.ol.children(
-                    ...items.map((row, at) =>
+                    items.map((row, at) =>
                       h.li
                         .key(row.key)
                         .attr("data-lf-depth", String(row.depth))
                         .attr("data-lf-toc-changed", changed(marks[at + 1]!))
+                        .attr("data-lf-toc-match", matchKind(marks[at + 1]!))
                         .attr("data-lf-toc-mark", markKind(marks[at + 1]!))
                         .children(link(row, at + 1), markView(marks[at + 1]!)),
                     ),
@@ -1145,6 +1219,33 @@ const Toc = Html.component({
       );
   },
 });
+
+const keptOutlines = new WeakMap<HTMLElement, TocOutline>();
+
+function stableOutline(
+  host: HTMLElement,
+  main: Element | null,
+  sections: readonly Section[],
+): TocOutline {
+  const prev = keptOutlines.get(host);
+  if (
+    prev &&
+    prev.main === main &&
+    prev.sections.length === sections.length &&
+    prev.sections.every(
+      (row, index) =>
+        row.heading === sections[index]?.heading &&
+        row.destination === sections[index]?.destination,
+    )
+  )
+    return prev;
+  const next: TocOutline = Equal.byReferenceUnsafe({
+    main,
+    sections: sections.map(({ heading, destination }) => ({ heading, destination })),
+  });
+  keptOutlines.set(host, next);
+  return next;
+}
 
 defineWidget("lf-toc", Toc, {
   inputs: (element, reread, signal) => {
@@ -1167,6 +1268,7 @@ defineWidget("lf-toc", Toc, {
     const kept = keptInTab(element, "open");
     return {
       main,
+      outline: stableOutline(element, main, sections),
       open: element.hasAttribute("open"),
       savedOpen: kept === null ? null : kept === "open",
       sections: sections.map((section) => ({

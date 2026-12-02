@@ -535,7 +535,7 @@ it must not reach (layouts.css, `--lf-prose-measure`).
 A `::highlight()` rule with no originating element adds to the restyle of every
 element, on every page, whether or not the highlight has a range there. Name the
 elements whose text the ranges paint. The comment marks can land on any text, so the
-runtime marks each element holding marked words (`annotations/anchor-paint.js`, `holdWords`) and
+runtime marks each element holding marked words (`lib/keeps.js`, `holdWords`) and
 their rules name those. A rule on the root alone would reach other elements only
 where highlight styles inherit, and there it pins every mark to the root's tokens and
 `color-scheme`, and makes Chromium restyle every element when even a non-inheriting
@@ -706,8 +706,9 @@ declaration states, such as its role and name. So the package interface holds on
 to write a widget, and a new widget is written that way. Leaf's own elements that draw
 no view but act on the author's nodes, as `lf-suggestion` marks its slots and offers
 margin entries, stay plain custom elements on the protocol
-`runtime/host/element-integration.ts` states, since `Margin` couldn't carry what they
-offer without growing the package interface (`widgets/lf-suggestion.js` says what).
+`runtime/host/element-integration.ts` states, since `Contribute` couldn't carry what
+they offer without growing the package interface (`widgets/lf-suggestion.js` says
+what).
 Leaf's chrome, the views the runtime draws itself, such as the floating panel and
 Threads, draws with Effect UI at the boundary of a whole surface, since each component
 keeps one renderer (below). A chrome surface has no element of its own. Its owner
@@ -730,7 +731,7 @@ leaves the view no harder to work on, and follows this rule:
   package interface any `widget-api.js` function or protocol event whose last use
   it drops.
 - **A port names in its commit what it made easier** to build, verify or maintain,
-  such as logic now under a Story test (`@effect/ui/testing`). The Effect UI form
+  such as logic now under a Story test (`effect/ui/testing`). The Effect UI form
   costs lines of its own: the Schemas of the props, Model and messages, and the
   Command, Subscription or Mount that each effect's lifetime gives it (below). A port
   pays that cost rather than working against it, counting only the scaffolding each
@@ -769,7 +770,7 @@ A port that can't meet this rule stops before it lands, and its author raises it
 the maintainer.
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
-as Effect UI's own guidance has them (`node_modules/@effect/ui/CLAUDE.md`), so a test
+as Effect UI's own guidance has them (`node_modules/effect/AGENTS.md`), so a test
 sees each one: a Story sees the Commands `init` and `update` return and delivers a
 Subscription's messages, and a Scene sees the args of each Mount the view issues
 (`expectMount`). What the component can derive from its props and Model, it derives
@@ -786,7 +787,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   author's children among them, such as reading the page around the widget, is one
   `init` returns. An act beyond the component's own nodes, such as recording an action,
   opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
-  services (`runtime/widget-services.js`). An act on the nodes its view drew, or on the
+  services (`runtime/effect-widget.js`, "Services"). An act on the nodes its view drew, or on the
   author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
   that supports the act, and otherwise the component's own Command (`Command.make`).
   That Command takes the nodes as arguments and calls Leaf's functions on them, such
@@ -800,15 +801,18 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   has one, and tells `update` only what `update` decides. It keeps no copy of the
   Model's state, which it reads from its args. It doesn't build or write nodes the view
   could draw.
-- To ask a Mount for an act that needs something only the Mount holds, such as where
-  a library drew a mark or the window of a frame the Mount loaded, name a target in the
-  Mount's args, such as the point a chart's reader crosses from and the series they
-  cross to. `update` keeps the target in the Model, or a page script sets it through one
-  of the widget's `properties`. A newer target replaces one the Mount hasn't reached, and
-  equal targets reach it as one. The component's header says how a caller asks for the
+- To ask a Mount for an act that needs something only the Mount holds, name a target
+  in the Mount's args, such as the point a chart's reader crosses from and the series
+  they cross to. Only a Mount holds where a library drew a mark, the window of a frame
+  it loaded, and the latest args it has received, which a walk's "Entry 3 of 14"
+  reads as entries arrive while the user stays on the row the step landed on
+  (`runtime/panel/page-map-dialog.ts`, `Walk`). `update` keeps the target in the
+  Model, or a page script sets it through one of the widget's `properties`. A newer
+  target replaces one the Mount hasn't reached, and equal targets reach it as one. The
+  component's header says how a caller asks for the
   same target again, what a newer target does to one the Mount is still acting on, and
   what a fresh Mount does with a target already standing, as Effect UI's guidance asks
-  (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
+  (`node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`, "Who owns the state").
 - The view draws what its nodes say about the component, from its props and Model, and
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
   Leaf, and a native disclosure's fold to the browser. Where what a node says depends on
@@ -822,10 +826,13 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched. A chrome view declares its key rows
-  with `DeclareKeys` (`runtime/dom/keyboard/scopes.js`), and for a button the view
-  draws and the row that names it, `../skills/leaf/references/module-input.md`,
-  "Command rows", says which of the two runs the press.
+  has to happen while the event is dispatched. A chrome view declares the key rows of
+  a node it draws with `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`
+  says when to use each), and `runtime/dom/keyboard/AGENTS.md`, "Scope resolution",
+  says which keys a focused text field or option keeps from the scopes around it. For
+  a button the view draws and the row that names it,
+  `../skills/leaf/references/module-input.md`, "Command rows", says which of the two
+  runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

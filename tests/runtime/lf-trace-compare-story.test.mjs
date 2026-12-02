@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { TraceComparison } from "../../packages/playwright/widgets/lf-trace-compare.js";
 

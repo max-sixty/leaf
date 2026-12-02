@@ -132,8 +132,8 @@ def cmd_idle(page_dir: Path) -> dict:
             raise Refused(
                 f"{len(todos)} open to-do{'s' if len(todos) != 1 else ''}: {named}. "
                 "End each before closing with "
-                '`leaf task end <page> <id> done --text "<where the result is>"`, or '
-                '`dropped --text "<why>"`.'
+                '`leaf task status <page> <id> done --text "<where the result is>"`, or '
+                '`leaf task status <page> <id> dropped --text "<why>"`.'
             )
         return set_status(page, "idle")
 
@@ -655,7 +655,7 @@ Wake = Literal["input", "owed", "told"]
 
 
 def wake_line(
-    page_dir: Path, wake: Wake, quoted: str, *, stalled_todo_only: bool = False
+    page_dir: Path, wake: Wake, quoted: str, *, due_todo_only: bool = False
 ) -> str:
     """What a watch says as it wakes the session for `wake` on `page_dir`, where the
     harness's prompt hook carries what woke it into the turn. New input ends with
@@ -667,10 +667,10 @@ def wake_line(
         )
         return f"{line}. {quoted}" if quoted else line
     if wake == "owed":
-        if stalled_todo_only:
+        if due_todo_only:
             return (
-                f"{page_dir} has a stalled to-do; Leaf's prompt hook "
-                "names it in your context with this notification"
+                f"{page_dir} has an active to-do waiting to be picked up or finished; "
+                "Leaf's prompt hook names it in your context with this notification"
             )
         return (
             f"{page_dir} has an update still owed an answer; Leaf's prompt hook "
@@ -922,14 +922,12 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             if wake == "input"
             else ""
         )
-        stalled_todo_only = (
+        due_todo_only = (
             wake == "owed"
             and bool(events)
             and all(event["author"] == "agent" for event in events)
         )
-        return wake_line(
-            tick.page_dir, wake, quoted, stalled_todo_only=stalled_todo_only
-        )
+        return wake_line(tick.page_dir, wake, quoted, due_todo_only=due_todo_only)
 
     def ready(reading: PageTick) -> bool:
         found = wakes_for(reading)

@@ -6,8 +6,8 @@
    (tests/browser/navigation/test_command_reference.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Story } from "@effect/ui/testing";
-import { HtmlScene } from "@effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Effect, Equal, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   CommandReference,

@@ -4,12 +4,19 @@
    each seat occupant (`idle`, `notice`, `step`) releases its own timer and watch on exit. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 
-import { effect, signal } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   NOTICE_MS,
   answerStep,
   answeringStep,
+  answeringStepAtom,
+  gesture,
+  gestureAtom,
+  gestureReading,
   liveEl,
   notice,
   noticeReading,
@@ -45,13 +52,14 @@ test("retiring a notice early clears its timer so a later step or news is not cu
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
-  const valid = signal(true);
-  notice("First notice", { stands: () => valid.value });
+  const valid = createStateAtom(true);
+  t.after(() => valid.dispose());
+  notice("First notice", { stands: (get) => get(valid.atom) });
   assert.equal(noticeReading().visible, true);
 
-  // Retire early via premise signal before NOTICE_MS elapses.
+  // Retire early via premise atom before NOTICE_MS elapses.
   t.mock.timers.tick(NOTICE_MS / 2);
-  valid.value = false;
+  valid.set(false);
   assert.equal(noticeReading().visible, false);
 
   // Start a queued background notice after the early retirement.
@@ -77,8 +85,9 @@ test("a foreground notice supersedes answerStep cleanly and releases queued news
 
   // Queue background news while stepping, then interrupt with a foreground notice.
   notice("Queued news", { background: true });
-  const valid = signal(true);
-  notice("Foreground override", { stands: () => valid.value });
+  const valid = createStateAtom(true);
+  t.after(() => valid.dispose());
+  notice("Foreground override", { stands: (get) => get(valid.atom) });
   assert.equal(answeringStep(), false);
   assert.equal(noticeReading().visible, true);
   assert.equal(noticeReading().message, "Foreground override");
@@ -86,7 +95,7 @@ test("a foreground notice supersedes answerStep cleanly and releases queued news
   // Retiring the foreground notice immediately releases the queued background news
   // instead of staying blocked behind a stale `stepping` flag.
   t.mock.timers.tick(NOTICE_MS / 4);
-  valid.value = false;
+  valid.set(false);
   assert.equal(noticeReading().visible, true);
   assert.equal(noticeReading().message, "Queued news");
 
@@ -123,8 +132,9 @@ test("a notice whose press or premise does not stand is skipped without speaking
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
-  const newsValid = signal(true);
-  notice("Active news", { background: true, stands: () => newsValid.value });
+  const newsValid = createStateAtom(true);
+  t.after(() => newsValid.dispose());
+  notice("Active news", { background: true, stands: (get) => get(newsValid.atom) });
   t.mock.timers.tick(30);
   liveEl.replaceChildren();
   assert.equal(noticeReading().visible, true);
@@ -144,22 +154,23 @@ test("a notice whose press or premise does not stand is skipped without speaking
   // later stale background notice whose premise is already false.
   notice("Valid queued", { background: true });
   notice("Stale queued", { background: true, stands: () => false });
-  newsValid.value = false;
+  newsValid.set(false);
   assert.equal(noticeReading().visible, true);
   assert.equal(noticeReading().message, "Valid queued");
 
   // A queued background notice whose press stops standing before its turn is skipped.
-  const pressValid = signal(true);
+  const pressValid = createStateAtom(true);
+  t.after(() => pressValid.dispose());
   notice("Expiring press news", {
     background: true,
     press: {
       action: "show",
       command: null,
       run: () => {},
-      stands: () => pressValid.value,
+      stands: (get) => get(pressValid.atom),
     },
   });
-  pressValid.value = false;
+  pressValid.set(false);
   t.mock.timers.tick(NOTICE_MS);
   assert.equal(noticeReading().visible, false);
 });
@@ -194,9 +205,13 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   t.after(() => window.happyDOM.cancelAsync());
 
   const transitions = [];
-  const dispose = effect(() => {
-    transitions.push(answeringStep());
-  });
+  const dispose = documentRuntimeFor(document).registry.subscribe(
+    answeringStepAtom,
+    (active) => {
+      transitions.push(active);
+    },
+    { immediate: true },
+  );
   t.after(dispose);
 
   answerStep();
@@ -209,4 +224,71 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.equal(answeringStep(), true);
   t.mock.timers.tick(NOTICE_MS / 2);
   assert.deepEqual(transitions, [false, true, false]);
+});
+
+test("answeringStepAtom and gestureAtom are read-only and publish synchronously in documentRuntime", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  assert.equal(Atom.isWritable(answeringStepAtom), false);
+  assert.equal(Atom.isWritable(gestureAtom), false);
+  const { registry } = documentRuntimeFor(document);
+  const seenSteps = [];
+  const stopStep = registry.subscribe(answeringStepAtom, (active) => {
+    seenSteps.push(active);
+  });
+  t.after(stopStep);
+
+  answerStep();
+  t.mock.timers.tick(NOTICE_MS);
+
+  assert.deepEqual(seenSteps, [true, false]);
+});
+
+test("gestureAtom notifies document-registry subscribers on repeated identical moments with distinct beats", async (t) => {
+  const { registry } = documentRuntimeFor(document);
+  const startBeat = gestureReading().beat;
+  const seen = [];
+  const stop = registry.subscribe(gestureAtom, (next) => {
+    seen.push(next);
+  });
+  t.after(stop);
+
+  gesture("notice");
+  gesture("notice");
+  gesture("walk");
+
+  assert.deepEqual(seen, [
+    { moment: "notice", beat: startBeat + 1 },
+    { moment: "notice", beat: startBeat + 2 },
+    { moment: "walk", beat: startBeat + 3 },
+  ]);
+  assert.deepEqual(gestureReading(), { moment: "walk", beat: startBeat + 3 });
+
+  // An isolated document keeps its own gesture beat alive across idle turns without
+  // subscribers, and resets cleanly when its DocumentRuntime closes.
+  const otherDoc = document.implementation.createHTMLDocument("other");
+  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
+  gesture("error", otherDoc);
+  await setImmediate();
+  assert.deepEqual(gestureReading(otherDoc), { moment: "error", beat: 1 });
+  assert.equal(seen.length, 3);
+  documentRuntimeFor(otherDoc).close();
+  assert.deepEqual(gestureReading(otherDoc), { moment: null, beat: 0 });
+});
+
+test("retiring notices with premise watches leaves no extra registry nodes behind", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  const { registry } = documentRuntimeFor(document);
+  const valid = createStateAtom(true);
+  t.after(() => valid.dispose());
+  notice("Warm", { stands: (get) => get(valid.atom) });
+  t.mock.timers.tick(NOTICE_MS);
+  await setImmediate();
+  const baseline = registry.getNodes().size;
+  for (let i = 0; i < 5; i += 1) {
+    notice(`Notice ${i}`, { stands: (get) => get(valid.atom) });
+    t.mock.timers.tick(NOTICE_MS);
+  }
+  await setImmediate();
+  assert.equal(registry.getNodes().size, baseline);
 });

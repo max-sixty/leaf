@@ -37,13 +37,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Keys,
+  Contribute,
   declare,
   defineWidget,
   widgetProps,
   type DrawnKeys,
+  Announce,
+  KeepInTab,
 } from "/runtime/effect-widget.js";
-import { Announce, KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import {
   actionPress,
@@ -564,7 +565,7 @@ export const Timeline = Html.component({
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
-      .onMount(Keys({ scope: timelineKeys(reading, current) }))
+      .onMount(Contribute({ keys: timelineKeys(reading, current) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-timeline-controls"))
@@ -588,13 +589,13 @@ export const Timeline = Html.component({
             "--lf-axis-edge": `${EDGE}px`,
           })
           .children(
-            ...reading.runs.map((run) =>
+            reading.runs.map((run) =>
               h.span
                 .class("lf-timeline-run", "lf-label")
                 .style({ gridRow: String(run.row) })
                 .children(run.label),
             ),
-            ...reading.lanes.map((lane, index) =>
+            reading.lanes.map((lane, index) =>
               h.span
                 .class("lf-timeline-name")
                 .style({
@@ -606,11 +607,11 @@ export const Timeline = Html.component({
             h.div
               .class("lf-timeline-ruler")
               .onMount(MeasureRuler())
-              .children(...(layout?.axis.ruler ?? []).map(axisMark)),
+              .children((layout?.axis.ruler ?? []).map(axisMark)),
             h.div
               .class("lf-timeline-grid")
-              .children(...(layout?.axis.grid ?? []).map(axisMark)),
-            ...reading.lanes.map((lane, index) =>
+              .children((layout?.axis.grid ?? []).map(axisMark)),
+            reading.lanes.map((lane, index) =>
               h.div
                 .class("lf-timeline-lane")
                 .style({
@@ -618,7 +619,7 @@ export const Timeline = Html.component({
                   "--lf-timeline-rows": String(layout?.rows[index] ?? 1),
                 })
                 .children(
-                  ...lane.events.map((at) => {
+                  lane.events.map((at) => {
                     const event = reading.events[at]!;
                     const placed = layout?.placed.get(event.id);
                     const { state, done } = stateAt(event, now);
@@ -672,7 +673,7 @@ export const Timeline = Html.component({
                   .class("lf-timeline-steps-head")
                   .attr("aria-hidden", "true")
                   .children(
-                    ...reading.runs.map((run, column) =>
+                    reading.runs.map((run, column) =>
                       h.span
                         .class("lf-timeline-steps-run", "lf-label")
                         .style({ gridColumn: String(column + 2) })
@@ -681,7 +682,7 @@ export const Timeline = Html.component({
                     ),
                   )
               : null,
-            ...reading.steps.map((step, index) =>
+            reading.steps.map((step, index) =>
               h.li.key(String(step.time)).children(
                 h.span
                   .attrs(selectableAttributes("button", "lf-timeline-step", "row"))
@@ -697,7 +698,7 @@ export const Timeline = Html.component({
                     h.span
                       .class("lf-timeline-step-time", "lf-row-lead")
                       .children(elapsed(step.time, reading.start)),
-                    ...columns.map((run, column) => {
+                    columns.map((run, column) => {
                       const events = step.events
                         .map((at) => reading.events[at]!)
                         .filter((event) => reading.lanes[event.lane]?.run === run);
@@ -712,7 +713,7 @@ export const Timeline = Html.component({
                               run === null ? undefined : reading.runs[run]?.label,
                             )
                             .children(
-                              ...events.map((event) =>
+                              events.map((event) =>
                                 h.span
                                   .class("lf-timeline-step-event")
                                   .children(

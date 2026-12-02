@@ -66,8 +66,7 @@
      (module-widgets.md). `reread()` asks for it to be read again, for a change no
      signal carries in what it reads, such as an authored node's attribute.
      `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
-     hold a reading, give it to a Mount that follows its args and disposes its
-     `HeldReading` when the scope closes.
+     hold a reading while its growth would be seen, use `HoldReading` (below).
      DOM nodes from this window compare by identity, including as Mount args, when
      `inputs` returns them in arrays or enumerable string-keyed fields of plain records.
    - `options.properties`, names of properties the page's own code sets on the
@@ -91,12 +90,99 @@
    (module-state.md).
 
    Calls to Leaf. What the component asks of Leaf, such as recording a gesture, it
-   issues as a Command of Leaf's services (widget-services.js), which the mount
-   provides for this element. A Command starts in the task that issued it, so a
+   issues as a Command of Leaf's services (Services, below), which the mount provides
+   for this element. A Command starts in the task that issued it, so a
    gesture's Command lands before the browser's next frame. The component's
    events are for the page around it: each is a bubbling, composed `CustomEvent` named
    by its lowercased tag, with the event as `detail`, as `BrowserHost.defineElement`
    dispatches one.
+
+   Services. This module also exports what a widget asks of or reads from Leaf, as
+   Command services (`Command.Service`) and read-only shared Atoms (`UiAtom.Shared`).
+   A component issues a Command service with `$.run(X.make(args))`, and reads a shared
+   Atom through `reads` (or a derived `Atom` / `UiAtom.family`). The element
+   `defineWidget` defines provides the live implementations (`host/leaf-services.js`,
+   `base/effect-runtime.js`) so calls and reads reach the Leaf that hosts that element.
+   A test or a story provides fakes instead (`X.toLayer(fn)`, `.shared(X, value)`), with
+   no page.
+
+   The services load in any document (portable-api.js), as this module does, so a
+   portable widget draws on a page without Leaf: `host/leaf-services.js` says what
+   they may import and what each does there.
+
+   Each service makes one of the widget protocol's calls (module-widgets.md) or
+   does what a function of Leaf's does, as its entry says:
+
+   - `RecordAction` is `lf-action`. Its success is the delivery Leaf gives the event:
+     `admitted` once the server admits it, `refused` where the server refuses it and
+     Leaf sets the server's state again, and `unrecorded` where nothing recorded it,
+     because the verb is unavailable or the page runs without Leaf. Leaf has set the
+     new `state` before the Command runs to its end, so a component that draws from
+     `state` maps the delivery to nothing.
+   - `SendDraft` records `verb` and `detail` as `RecordAction` does, for the words
+     the draft named `draft` holds (records/draft-delivery.js, `draft`). The action goes under
+     the attempt of the draft's current words, so a resend after a reload is the same
+     gesture, and the draft reads empty while the action travels. It succeeds with
+     `admitted` once the server admits the action, which settles those words; with
+     `refused` where the draft holds words to send again afterwards, as the words a
+     refusal gave back or newer ones; and with `unrecorded` where the draft holds
+     none, as once another tab sent or discarded them, or off Leaf.
+   - `TakeBack` is `lf-undo`: it takes back the action in force for `verb`, or for
+     one of its units, and succeeds with the delivery as `RecordAction` does.
+   - `Navigate` takes the user to `to`, which is one of:
+     - `{obligation: id}`: the obligation with that id, where it is answered, as a
+       row of On Me does: an update or a to-do at its row, a question asked in words
+       at its message, and any other where the On Me walk would arrive. An obligation
+       the page no longer holds opens nothing.
+     - `{nextOnMeIn: region}`: the next obligation waiting on the user inside the
+       element `region`, as `m` steps through On Me.
+     - `{datum, reference, success, missing, focus?}`: the datum `datum` names through
+       the element's reference attribute `reference` (features/anchor-travel.js,
+       `navigateToDatum`), announcing `success` or `missing`. Focus stays where the
+       user is, unless `focus` takes it to the datum, as a followed link takes it to
+       its destination.
+   - `Announce` is `lf-announce`: words a listener should hear now.
+   - `KeepInTab` keeps `value` for this tab under `name`, a name of the element's own
+     (state/tab-store.js, `widgetKey`), or clears it with null. The widget's inputs read
+     it back with `keptInTab(element, name)`.
+   - `ShowHeld` shows what the element's `HoldReading` mounts hold back, since the
+     reader asked to see it (held-news.js, `showHeldReadings`).
+
+   Four services ask the page's server for an answer and send once, never retrying,
+   since a request may have had its effect, as a generation its charge. Each
+   succeeds with the answer, and fails in the error channel with an `Error` whose
+   message says why in words a widget can show, as where the page isn't live or Leaf
+   doesn't serve it:
+
+   - `Generate` asks the host's model for a response to `input`, under
+     `instructions`, matching the JSON Schema `schema` (llm-api.js).
+   - `FetchFromConnection` reads `path` from the origin the host granted the page as
+     `connection`, and succeeds with the upstream's `{status, headers, body}`, an
+     HTTP error included (http-api.js).
+   - `ReadFile` reads the file the page binds as `binding` (file-api.js, `readFile`).
+   - `SaveFile` writes `text` to that file only while it is still at `revision`. A
+     refusal in the server's words, which wrote nothing, is a success,
+     `{refused, current}`, and a failure means the save may have reached the file
+     (file-api.js, `saveFile`).
+
+   Shared read-only Effect UI Atoms (`UiAtom.Shared`), backed by the document's
+   `AtomRegistry` (base/effect-runtime.js), which widgets list in `reads` or
+   compose with `Atom.make` / `UiAtom.family`:
+
+   - `PageSearch` carries the document's live page search state
+     (`{open, query, finding, active, matches}`, with one `StaticRange` per match
+     in reading order, 1:1 with `active`; matches crossing a shadow boundary are
+     cross-tree `StaticRange`s; state/page-search.js).
+   - `Clock` carries the document's calibrated clock in epoch milliseconds
+     (state/presence.js). Off Leaf it samples local time on first read with no
+     background timer. Derive displayed labels or predicates through `UiAtom.family`
+     or `Atom.make` so a widget redraws only when its displayed reading changes.
+
+   Held readings. `HoldReading(args, { current, shown?, regions?, moves? })` defines
+   a Mount factory that holds a region's reading while growth would move what the
+   reader sees (records/thread/held-news.js) and emits `{ shown, pending }` as args,
+   viewport visibility, or `ShowHeld` change. Off Leaf it emits
+   `{ shown: current(args), pending: false }`.
 
    Types. `defineWidget` takes the component's own types, so the type check holds a
    widget to the props and calls above. `inputs` returns every prop except `state`,
@@ -125,46 +211,34 @@
    and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
    `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
-   Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model, its margin entries are a contribution its view states with `Margin`
-   (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"), and its outputs are values its component states with `Outputs` in
+   Declarations. A widget's keys, a scope, and its margin entries, a contribution whose
+   entries Leaf draws beside its element (module-annotations.md, "Margin
+   contributions"), are what its view states with `Contribute` (below), from its Model,
+   and its outputs are values its component states with `Outputs` in
    `subscriptions` (below), which its element's properties of those names give
-   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its element, such as its thread
-   outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
-   `node` is one its view drew. `DECLARED` lists those members, and `declare` refuses
-   any other key. Each stands on the element until the returned cleanup runs or the root
-   closes, and a cleanup withdraws only keys that call still owns, so an older Mount
-   closing after a replacement leaves the replacement intact. A Mount on a node
-   the view drew for another widget, such as a child widget's element, declares for
-   this widget. Each call says `lf-layout`, so Leaf reads them again, except
-   `lfPreview`, which Leaf reads at each aim: `lf-layout` would wake every geometry
-   reader on the page for nothing, and `lf-preview` would show a preview under a
-   pointer that hasn't moved, so a widget whose standing preview changes says
-   `lf-preview` itself. A widget gives the
-   Mount, as its args, what its declarations read, and declares on each change of them
-   (the Mount's `changes`), the one hook Effect UI gives on a draw the component's own
-   Model starts. After the draws the adapter starts, from sets of `state`, an input or
-   a member (Drawing, below), the element also says `lf-commands` for every scope at or
-   under it, and `lf-layout` where it declares parts. A member Leaf reads off a node
-   the view draws, such as a child outlet's `lfHold` or a row's `lfPreview`, the view
+   (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its
+   element with `declare(node, declarations)` from a Mount, where `node` is one its view
+   drew. `DECLARED` lists those members, and `declare` refuses any other key. Each stands
+   on the element until the returned cleanup runs or the root closes, and a cleanup
+   withdraws only keys that call still owns, so an older Mount closing after a replacement
+   leaves the replacement intact. A Mount on a node the view drew for another widget, such
+   as a child widget's element, declares for this widget. Each call says `lf-layout`, so
+   Leaf reads them again, except `lfPreview`, which Leaf reads at each aim: `lf-layout`
+   would wake every geometry reader on the page for nothing, and `lf-preview` would show a
+   preview under a pointer that hasn't moved, so a widget whose standing preview changes
+   says `lf-preview` itself. A widget gives the Mount, as its args, what its declarations
+   read, and declares on each change of them (the Mount's `changes`), the one hook Effect
+   UI gives on a draw the component's own Model starts. After the draws the adapter starts,
+   from sets of `state`, an input or a member (Drawing, below), the element also says
+   `lf-commands` for every scope at or under it, and `lf-layout` where it declares parts.
+   A member Leaf reads off a node the view draws, such as a row's `lfPreview`, the view
    sets on that node with `.prop`.
 
-   Thread outlets. The view draws each outlet a widget seats threads in as an element
-   it gives no children: Effect UI empties a node whose drawn children all go, which
-   would take Leaf's cards and the user's comment box with them. The Mount that
-   declares `threadOutlets` answers Leaf's call with outlets the view drew, as a task
-   row's Mount answers every target with its one outlet
-   (examples/command-hub.page/widgets/lf-atlas-task.js). Where the outlets depend on
-   the targets, as a diff's outlet under each line does, the Mount sends the keys the
-   targets name that it doesn't draw yet as a message, the Model keeps which outlets to
-   draw, and the Mount answers once that draw commits, or with nulls as it leaves.
-   Leaf's `onCommit` sends the keys its placement kept, and the outlets it no longer
-   uses go then, once Leaf has moved its composer and cards out of them. Releasing
-   from the outlet's own Mount would come in time, since Effect UI closes a node's
-   Mounts before it removes the node, but `threadSurface(…).release` brings the
-   composer back through a hide that blurs it, and moves no card
-   (packages/diff/widgets/lf-diff.ts).
+   Thread seats. The view draws each outlet a widget seats threads in as an empty element
+   with `ThreadSeat` (`runtime/threads.js`): Effect UI empties a node whose drawn children
+   all go, which would take Leaf's cards and the user's comment box with them. Unmounting
+   the seat or closing the root rescues any seated composer or reply editors synchronously
+   before the outlet node leaves the document.
 
    Drawing follows the protocol's "Drawing" rule. The root mounts once the element has
    connected and the host has made its sets for this connection, so its first props
@@ -211,8 +285,8 @@
      the user back only while their focus is lost, so a nested widget's hold and this
      one need no order between them.
    - A row the widget moves to another parent, and whose user should stay on their
-     control with their words and caret, it writes as a keep-alive child
-     (`h.keepAlive`): its nodes move with it, and the hold puts the user back on theirs.
+     control with their words and caret, it binds with `Component.childMany` and places through `h.children`. Its nodes
+     move with it, and the hold puts the user back on theirs.
    - A draw the component's own message starts has no hold (Effect UI's limits,
      below), so where it removes or moves the user's row, the update that does it
      says where the user goes, with `HtmlCommand.focus` on a ref to the control they
@@ -262,7 +336,7 @@
      draws it starts, and a draw from the component's own messages is said by the
      widget's Mount (Declarations), and holds the user's place by no key.
      So the component says where the user goes (Focus, typed words and moves, above).
-     A keep-alive row that asks to move issues `HtmlCommand.focus` on its own control,
+     A bound row that asks to move issues `HtmlCommand.focus` on its own control,
      since a ref reaches only the instance that issues the Command.
    - `HtmlCommand` reaches its node through a ref, so it can't name the widget's
      element or a node a Mount built; a Mount puts the user on those with
@@ -272,7 +346,7 @@
      node (`including`), as a tab strip's is, goes through `scrollIntoView` from the
      widget's own Command, which finds the node through `Renderer.Refs` once its
      update's draw has committed (lf-tabs.js).
-   - A keep-alive child moved to another parent keeps its nodes and the words in them,
+   - A bound child moved to another parent keeps its nodes and the words in them,
      but focus in it drops to the body: the kernel takes the nodes out of the old
      parent before it puts them in the new one, and `insert` uses `moveBefore` only
      within one parent. The adapter's hold puts the user back for a draw it starts;
@@ -290,6 +364,7 @@
      loses focusability for an instant and Chromium blurs it. A widget keeps such a
      node focusable across both states (lf-activity.js, a row's target). */
 import {
+  type AtomRegistry,
   Cause,
   Command as UiCommand,
   Component,
@@ -324,11 +399,28 @@ import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { tick } from "./state/version-signal.js";
 import { drawsInto } from "./base/widget-roots.js";
-import type { Renderer } from "@effect/ui";
+import type { Renderer } from "effect/ui";
 import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
+
+export {
+  Announce,
+  FetchFromConnection,
+  Generate,
+  KeepInTab,
+  Navigate,
+  ReadFile,
+  RecordAction,
+  SaveFile,
+  SendDraft,
+  ShowHeld,
+  TakeBack,
+  type LeafServices,
+} from "./host/leaf-services.js";
+export { PageSearch, type PageSearchState } from "./state/page-search.js";
+export { Clock } from "./state/presence.js";
 
 export type { WidgetState };
 
@@ -341,9 +433,9 @@ export const widgetProps = {
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
 };
 
-// What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` its mount gives it (readings/effect-root.ts).
-type Provided = LeafServices | Html.Host;
+// What a component's Commands, Mounts, and shared `UiAtom`s may ask for: Leaf's
+// services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
+type Provided = LeafServices | Html.Host | AtomRegistry.AtomRegistry;
 
 // What `inputs` returns: every prop except `state`, which Leaf sets, for each member
 // of a union of props.
@@ -376,9 +468,7 @@ type Options<Props, Model, Msg> = {} extends Props
   ? [options?: Partial<WidgetOptions<Props, Model, Msg>>]
   : [options: WidgetOptions<Props, Model, Msg>];
 
-// Every member Leaf reads off a widget's element (runtime-globals.d.ts), `lfHold`
-// included, which Leaf reads off the outlet a widget returns, the element itself where
-// the widget is its own outlet.
+// Every member Leaf reads off a widget's element (runtime-globals.d.ts).
 const DECLARED = [
   "lfParts",
   "lfPreview",
@@ -390,8 +480,6 @@ const DECLARED = [
   "lfElementsFor",
   "lfDataDatum",
   "lfDatumLabel",
-  "threadOutlets",
-  "lfHold",
 ] as const;
 
 /** What a widget states on its element for Leaf to read. */
@@ -402,6 +490,9 @@ let mounts = 0;
 // Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap<Node, HTMLElement>();
+// Each live widget element's latest pending draw promise (`keepAcross.committed`), so
+// `HoldReading` waits for an owner's commit before settling a `ShowHeld` wake.
+const committedOf = new WeakMap<Element, () => Promise<void>>();
 // Each declared member on an element to the token of the call that last installed it,
 // so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
 const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
@@ -427,13 +518,13 @@ const drawerOf = (at: Node | null) => {
   return at ? elementOf.get(at) : undefined;
 };
 
-/** A row of the keys a view draws with `Keys`: a command row as the keyboard reads one
- *  (dom/keyboard/bindings.js), whose press the view names as data, since it holds no
- *  node to close over. `message` is a message of the component's own, which a press
- *  sends to the instance whose view drew the row, as a click's message reaches it;
- *  `control` may be a selector, read as the first element at or under the node `Keys`
- *  stands on (`controlAt`); and `when` may be the boolean the Model gives. A row names
- *  one of `message`, `run` and `runKey` at most. */
+/** A row of the keys a view draws with `Contribute`: a command row as the keyboard
+ *  reads one (dom/keyboard/bindings.js), whose press the view names as data, since it
+ *  holds no node to close over. `message` is a message of the component's own, which
+ *  a press sends to the instance whose view drew the row, as a click's message
+ *  reaches it; `control` may be a selector, read as the first element at or under the node
+ *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
+ *  A row names one of `message`, `run` and `runKey` at most. */
 export type DrawnRow<Msg> = Omit<Command, "control" | "when" | "run" | "runKey"> & {
   control?: Command["control"] | string;
   when?: boolean | (() => boolean);
@@ -462,8 +553,8 @@ const controlAt = (node: Element, selector: string) => {
   };
 };
 
-// The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
-// sends its messages.
+// The rows Leaf reads, each bound to the node `Contribute` stands on and to the
+// instance that sends its messages.
 const bound = (
   keys: DrawnKeys<unknown>,
   node: Element,
@@ -491,76 +582,13 @@ const bound = (
   }),
 });
 
-// Whether a draw wrote the same keys, as Leaf's snapshots compare (`share`): data by
-// value, so a view that draws its rows as data again states nothing, and a function or a
-// node by itself, since comparing a node by its properties would walk the document.
+// Whether a draw wrote the same keys or entries, as Leaf's snapshots compare
+// (`share`): data by value, so a view that draws them as data again states nothing,
+// and a function or a node by itself, since comparing a node by its properties would
+// walk the document.
 const sameDrawn = (a: unknown, b: unknown) => share(a, b) === a;
 
-const KeysMount = Mount.makeStream(
-  "Keys",
-  { args: { scope: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (
-    node: Element,
-    args: { scope: DrawnKeys<unknown> },
-    changes: Stream.Stream<{ scope: DrawnKeys<unknown> }>,
-  ): Stream.Stream<any, never, Scope.Scope> =>
-    Stream.callback((queue: any) =>
-      Effect.gen(function* () {
-        // The view's own node stands for the whole widget, its element included, so
-        // the keys it draws there answer wherever the user is in the widget.
-        const at = elementOf.get(node.parentNode as Node) ?? node;
-        let installed: Element["lfCommands"] = null;
-        const say = () =>
-          at.dispatchEvent(
-            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-          );
-        // Leaving withdraws the scope this Mount stated, and none another stated since.
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            if (!installed || at.lfCommands !== installed) return;
-            at.lfCommands = null;
-            say();
-          }),
-        );
-        const state = (scope: DrawnKeys<unknown>) => {
-          try {
-            installed = bound(scope, node, (message) =>
-              Queue.offerUnsafe(queue, message),
-            ) as unknown as Element["lfCommands"];
-          } catch (error) {
-            // Refused, the scope standing stays, and the next draw is read again.
-            reportFailure(at, error);
-            return;
-          }
-          at.lfCommands = installed;
-          say();
-        };
-        // The Mount starts once its first draw has committed, so that draw's scope
-        // stands at once; a later draw's waits for its commit.
-        state(args.scope);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ scope }) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(scope)),
-          ),
-        );
-      }),
-    ),
-);
-
-/** The keys that apply in a node a view draws: `h.div.onMount(Keys({ scope }))`, where
- *  `scope` is the node's `lfCommands` as module-input.md, "Commands and keyboard
- *  routes", gives it, with each row a `DrawnRow`. The view builds the scope from its
- *  Model on each draw. `Keys` states it once the draw has committed, and again on each
- *  draw whose scope differs (`sameDrawn`), so rows written as data state nothing while
- *  they read the same, and a row holding a function made in the view states itself on
- *  every draw. On the view's own node it stands for the widget, its element included;
- *  on any other node, for that node. It leaves with the Mount. */
-export const Keys = KeysMount as unknown as <Msg>(args: {
-  readonly scope: DrawnKeys<Msg>;
-}) => Mount.Issued<Msg, never, Element>;
-
-/** A margin contribution a view draws with `Margin`: what module-annotations.md,
+/** A margin contribution a view draws with `Contribute`: what module-annotations.md,
  *  "Margin contributions", says a contribution reads, whose presses the view names as
  *  data. An entry's or a reading's `message` is a message of the component's own, which
  *  a press of it sends to the instance whose view drew it. */
@@ -576,34 +604,62 @@ export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"
 
 // Names a contribution whose widget has no id, which no other names.
 let unnamed = 0;
-// The widgets a `Margin` stands for. Leaf names a widget's contribution, so it states
-// one; a second would share the first's name.
+// The widgets whose margin contribution a `Contribute` states. Leaf names a widget's
+// contribution, so it states one; a second would share the first's name.
 const margined = new WeakSet<Element>();
 
-const MarginMount = Mount.makeStream(
-  "Margin",
-  {
-    args: { contribution: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) },
-  },
+type Contributed = {
+  keys?: DrawnKeys<unknown> | undefined;
+  margin?: DrawnContribution<unknown> | undefined;
+};
+const Drawn = Schema.optional(Schema.Any.annotate({ toEquivalence: () => sameDrawn }));
+
+const ContributeMount = Mount.makeStream(
+  "Contribute",
+  { args: { keys: Drawn, margin: Drawn } },
   (
     node: Element,
-    args: { contribution: DrawnContribution<unknown> },
-    changes: Stream.Stream<{ contribution: DrawnContribution<unknown> }>,
+    args: Contributed,
+    changes: Stream.Stream<Contributed>,
   ): Stream.Stream<any, never, Scope.Scope> =>
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
-        const element = drawerOf(node.parentNode);
+        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
+        // The view's own node stands for the whole widget, its element included, so
+        // the keys it draws there answer wherever the user is in the widget.
+        const at = elementOf.get(node.parentNode as Node) ?? node;
+        let installed: Element["lfCommands"] = null;
+        const say = () =>
+          at.dispatchEvent(
+            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
+          );
+        // Withdraws the scope this Mount stated, and none another stated since.
+        const withdrawKeys = () => {
+          if (!installed || at.lfCommands !== installed) return;
+          at.lfCommands = installed = null;
+          say();
+        };
+        const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
+          if (!scope) return withdrawKeys();
+          try {
+            installed = bound(scope, node, send) as unknown as Element["lfCommands"];
+          } catch (error) {
+            // Refused, the scope standing stays, and the next draw is read again.
+            reportFailure(at, error);
+            return;
+          }
+          at.lfCommands = installed;
+          say();
+        };
+
         // Off Leaf no application stands, and nothing draws a margin; a widget
         // quoted in an exhibit offers nothing to act on.
+        const element = drawerOf(node.parentNode);
         const register = mounted()?.registerContribution;
-        if (!element || !register || element.matches("[data-lf-exhibit] *")) return;
-        if (margined.has(element)) {
-          reportFailure(element, new TypeError("leaf: a widget states one Margin"));
-          return;
-        }
-        margined.add(element);
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        let drawn = args.contribution;
+        const margins =
+          !!element && !!register && !element.matches("[data-lf-exhibit] *");
+        let drawn: DrawnContribution<unknown> = {};
+        let registration: ReturnType<NonNullable<typeof register>> | null = null;
         // What Leaf reads of the contribution: the drawn one, with each press its
         // message.
         const read = (): ReadingOptions => {
@@ -623,22 +679,30 @@ const MarginMount = Mount.makeStream(
             ),
           };
         };
-        let registration: ReturnType<typeof register> | null = null;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            margined.delete(element);
-            registration?.unregister();
-          }),
-        );
-        const state = (contribution: DrawnContribution<unknown>) => {
+        const withdrawMargin = () => {
+          if (!registration) return;
+          margined.delete(element!);
+          registration.unregister();
+          registration = null;
+        };
+        const stateMargin = (contribution: DrawnContribution<unknown> | undefined) => {
+          if (!margins) return;
+          if (!contribution) return withdrawMargin();
+          if (!registration && margined.has(element!)) {
+            reportFailure(
+              element!,
+              new TypeError("leaf: a widget states one margin contribution"),
+            );
+            return;
+          }
           const standing = drawn;
           drawn = contribution;
           try {
             if (registration) registration.update();
-            else
-              registration = register({
-                key: `${element.localName}#${element.id || `unnamed-${++unnamed}`}`,
-                target: element,
+            else {
+              registration = register!({
+                key: `${element!.localName}#${element!.id || `unnamed-${++unnamed}`}`,
+                target: element!,
                 read,
                 activate: (_, { entry }) => {
                   const message = drawn.entries?.find(
@@ -647,36 +711,63 @@ const MarginMount = Mount.makeStream(
                   if (message !== undefined) send(message);
                 },
               });
+              margined.add(element!);
+            }
           } catch (error) {
             // Refused, the contribution standing stays, and the next draw is read again.
             drawn = standing;
-            reportFailure(element, error);
+            reportFailure(element!, error);
           }
         };
-        // As `Keys` does, the first draw's contribution stands at once, and a later
-        // draw's once it has committed.
-        state(args.contribution);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ contribution }) =>
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdrawKeys();
+            withdrawMargin();
+          }),
+        );
+        let stated: Contributed = {};
+        const state = (next: Contributed) => {
+          if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
+          if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
+          stated = next;
+        };
+        // The Mount starts once its first draw has committed, so that draw's keys and
+        // entries stand at once; a later draw's wait for its commit.
+        state(args);
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(
             afterCommit,
-            Effect.sync(() => state(contribution)),
+            Effect.sync(() => state(next)),
           ),
         );
       }),
     ),
 );
 
-/** The widget's margin entries: `h.div.onMount(Margin({ contribution }))`, where
- *  `contribution` is a `DrawnContribution` the view builds from its Model on each draw,
- *  whose entries Leaf draws beside the widget's element, in its margin cluster and in
- *  Page Map, wherever the Mount stands. `Margin` states it once the draw has committed,
- *  and again on each draw whose contribution differs (`sameDrawn`). It leaves with the
- *  Mount. A widget states one, named by its element's tag and id, so an element with
- *  that id that replaces it, as a revision's may, names the same entries. A widget
- *  quoted in an exhibit states none. A node takes one Mount, so where `Keys` stands on
- *  a node, `Margin` stands on another. */
-export const Margin = MarginMount as unknown as <Msg>(args: {
-  readonly contribution: DrawnContribution<Msg>;
+/** States a widget's keys, its margin entries, or both, from a node its view draws:
+ *  `h.div.onMount(Contribute({ keys, margin }))`, each built from the Model on each
+ *  draw.
+ *
+ *  - `keys` is the scope of keys that apply in the node, its `lfCommands` as
+ *    module-input.md, "Commands and keyboard routes", gives it, with each row a
+ *    `DrawnRow`. On the view's own node it stands for the widget, its element included;
+ *    on any other node, for that node.
+ *  - `margin` is the widget's margin entries, a `DrawnContribution`, which Leaf draws
+ *    beside the widget's element, in its margin cluster and in Page Map, wherever the
+ *    Mount stands. A widget states one margin contribution, named by its element's
+ *    tag and id, so an element with that id that replaces it, as a revision's may,
+ *    names the same entries; another node's is refused while the first stands. A
+ *    widget quoted in an exhibit states none.
+ *
+ *  `Contribute` states each once the draw has committed, and again on each draw
+ *  where it differs (`sameDrawn`), so rows and entries written as data state nothing
+ *  while they read the same, and a row holding a function made in the view states
+ *  itself on every draw. A draw that leaves one out withdraws it, and both leave with
+ *  the Mount. */
+export const Contribute = ContributeMount as unknown as <Msg>(args: {
+  readonly keys?: DrawnKeys<Msg> | undefined;
+  readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>;
 
 type Values = Readonly<Record<string, unknown>>;
@@ -879,6 +970,149 @@ export const HoldPresentation = (
     Effect.runSync(hold.value({ complete: promise }) as Effect.Effect<void>);
     return () => resolve();
   });
+
+let nextHoldReading = 0;
+
+export type HeldReadingOptions<Args, T> = {
+  readonly current: (args: Args) => T;
+  readonly shown?: (args: Args) => T | null;
+  readonly regions?: (mount: Element, args: Args) => readonly Element[];
+  readonly moves?: (shown: T, current: T, args: Args) => boolean;
+};
+
+export type HeldReadingState<T> = {
+  readonly shown: T;
+  readonly pending: boolean;
+};
+
+const afterOwnerCommit = (owner: Element) =>
+  Effect.flatMap(afterCommit, () => {
+    const committed = committedOf.get(owner);
+    return committed ? Effect.promise(committed) : Effect.void;
+  });
+
+/** Define a Mount factory that holds a region's reading while growth would move what
+ *  the reader sees (records/thread/held-news.js), emitting `{ shown, pending }` as
+ *  args, viewport visibility, or `ShowHeld` change.
+ *
+ *  Define once per widget at module scope and map its result with `Mount.map` at the
+ *  call site. Omit `shown` to let the Mount remember its last accepted value (waiting
+ *  until the page's first answer is applied before holding); supply `shown` when the
+ *  component's Model already owns what is drawn, such as tab-restored rows (eligible
+ *  once the page's state is ready, with `null` admitting `current` immediately).
+ *  `regions` defaults to `[mount]`, resolved once Effect UI commits the draw, and
+ *  `moves` defaults to `shown !== current`. Off Leaf, emits
+ *  `{ shown: current(args), pending: false }`. */
+export function HoldReading<const In extends UiCommand.ArgsInput, T>(
+  args: In,
+  options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
+): Mount.Factory<UiCommand.ArgsOf<In>, HeldReadingState<T>, Element> {
+  type Args = UiCommand.ArgsOf<In>;
+  const { current, shown: readShown, regions, moves } = options;
+  const hasShown = readShown !== undefined;
+  // Preserve each owner's last accepted implicit baseline across disconnect/reconnect
+  // teardown so returning an element keeps its held reading until unseen or released.
+  const rememberedBy = new WeakMap<Element, { readonly value: T }>();
+  return Mount.makeStream(
+    `HoldReading:${++nextHoldReading}`,
+    { args },
+    (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
+      Stream.callback<HeldReadingState<T>>((queue) =>
+        Effect.gen(function* () {
+          const create = mounted()?.createHeldReading;
+          if (!create) {
+            yield* Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                Queue.offerUnsafe(queue, { shown: current(next), pending: false });
+              }),
+            );
+            return;
+          }
+          let latest = initial;
+          const owner = drawerOf(node.parentNode) ?? node;
+          const wakes = yield* Queue.sliding<undefined>(1);
+          let wakePending = false;
+          let releasePending = false;
+          const handle = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              create<T>(
+                owner,
+                () => (regions ? regions(node, latest) : [node]),
+                (reason) => {
+                  wakePending = true;
+                  if (reason === "show") releasePending = true;
+                  Queue.offerUnsafe(wakes, undefined);
+                },
+                hasShown ? undefined : rememberedBy.get(owner),
+              ),
+            ),
+            (held) =>
+              Effect.sync(() => {
+                if (!hasShown) {
+                  const accepted = held.baseline();
+                  if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+                }
+                held.dispose();
+              }),
+          );
+          let hasLast = false;
+          let lastShown: T | undefined;
+          let lastCurrent: T | undefined;
+          let lastPending = false;
+          const evaluate = (next: Args, released: boolean) => {
+            latest = next;
+            const value = current(next);
+            const decision = handle.hold(value, {
+              hasShown,
+              released,
+              ...(hasShown && { shown: readShown(next) }),
+              ...(moves && {
+                moves: (shownValue, currentValue) =>
+                  moves(shownValue, currentValue, next),
+              }),
+            });
+            if (!hasShown) {
+              const accepted = handle.baseline();
+              if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+            }
+            if (
+              hasLast &&
+              Object.is(decision.shown, lastShown) &&
+              Object.is(value, lastCurrent) &&
+              decision.pending === lastPending
+            )
+              return;
+            hasLast = true;
+            lastShown = decision.shown;
+            lastCurrent = value;
+            lastPending = decision.pending;
+            Queue.offerUnsafe(queue, decision);
+          };
+          yield* Effect.forkScoped(
+            Stream.runForEach(Stream.fromQueue(wakes), () =>
+              Effect.flatMap(afterOwnerCommit(owner), () =>
+                Effect.sync(() => {
+                  if (!wakePending) return;
+                  wakePending = false;
+                  const released = releasePending;
+                  releasePending = false;
+                  evaluate(latest, released);
+                }),
+              ),
+            ),
+          );
+          yield* Stream.runForEach(changes, (next) =>
+            Effect.sync(() => {
+              wakePending = false;
+              const released = releasePending;
+              releasePending = false;
+              evaluate(next, released);
+            }),
+          );
+        }),
+      ),
+  );
+}
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
@@ -1354,6 +1588,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         announced: false,
       };
       this.#phase = live;
+      committedOf.set(this, () => live.keeper.committed());
       let props: Props, root: Renderer.Root<Model, Msg, Props>;
       try {
         props = this.#props(live.inputs);
@@ -1401,7 +1636,11 @@ export function defineWidget<Props extends object, Model, Msg>(
     // Returns whether the element stayed idle after cleanup (false if cleanup reattached it).
     #teardown(phase: LivePhase) {
       if (phase.mounted) this.#ended = phase.mounted.root.model();
+      // Rescue any seated comment composer or live reply editors before removing the
+      // container so focus, caret and unsent words survive teardown synchronously.
+      mounted()?.releaseThreadSeats?.(phase.container);
       elementOf.delete(phase.container);
+      committedOf.delete(this);
       phase.container.remove();
       const own = this as unknown as Record<PropertyKey, unknown>;
       for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;

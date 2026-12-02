@@ -109,16 +109,16 @@ def thread_head(page, thread_id):
     reveals nothing on the page, as a row of Threads, which travels to the passage,
     would."""
     page.evaluate(
-        "async () => { window.__lfThreadsApi = await window.__lfWidgetApi(); }"
+        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
     )
     page.wait_for_function(
-        "id => window.__lfThreadsApi.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     choose_threads_in_panel(page)
     page.evaluate(
         """async (id) => {
-          const api = window.__lfThreadsApi;
+          const api = window.__lfThreadsModule;
           const {openThread} = (await window.__lfCheckApi()).mounted();
           const thread = api.readThreads().threads.find((t) => t.id === id);
           await openThread(thread.key, { part: "thread", travel: false });
@@ -147,7 +147,7 @@ def stranded_quotes(page):
     """The quote of each thread the page reads whose passage it finds nowhere, read in
     the panel's view of every thread, which is put away again."""
     ids = page.evaluate(
-        "async () => (await window.__lfWidgetApi()).readThreads().threads"
+        "async () => (await window.__lfThreadsApi()).readThreads().threads"
         ".map((thread) => thread.id)"
     )
     stranded = []
@@ -7182,16 +7182,17 @@ def test_a_search_match_across_blocks_marks_and_selects_each_piece(
         """() => {
           const late = document.getElementById('late');
           const second = (late?.shadowRoot ?? document).getElementById('second');
-          const blocks = [document.getElementById('first'), second]
-            .map((block) => block.getBoundingClientRect());
-          const marks = [...document.querySelectorAll('.lf-page-search-match')]
-            .map((mark) => mark.getBoundingClientRect())
-            .filter((box) => box.width && box.height);
-          return blocks.map((block) => marks.filter((box) =>
-            box.top >= block.top - 1 && box.bottom <= block.bottom + 1).length);
+          const elements = [document.getElementById('first'), second];
+          const ranges = [...(CSS.highlights.get('lf-search-active') ?? [])];
+          return elements.map((el) => ({
+            marked: el.hasAttribute('data-lf-search-words'),
+            ranges: ranges.filter((r) => el.contains(r.startContainer)).length,
+          }));
         }"""
     )
-    assert boxes[0] >= 1 and boxes[1] >= 1, boxes
+    assert boxes == [{"marked": True, "ranges": 1}, {"marked": True, "ranges": 1}], (
+        boxes
+    )
     page.keyboard.press("Enter")
     selected = page.evaluate(
         """() => {

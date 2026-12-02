@@ -15,6 +15,7 @@ from render_cases_interaction import (
     REPORT_PAGE,
     live_url,
 )
+from render_cases_layout import page_at_rest
 from render_cases_navigation import CHIPS, _publish, address_code, go_to_address
 from render_harness import (
     PANEL,
@@ -46,6 +47,7 @@ from browser.margin import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -216,16 +218,16 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
             update() {
               state = {...state, state: 'busy', expanded: false, popup: 'menu',
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             disable(disabled) {
               state = {...state, disabled};
-              registration.update({immediate: true});
+              registration.update();
             },
             behavior(behavior) {
               state = {...state, behavior, state: 'idle', disabled: false,
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             recordProof() {
               const current = registration.entry('inspect');
@@ -360,6 +362,8 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
           const first = register('a:b', 'c', 'First opaque action');
           const second = register('a', 'b:c', 'Second opaque action');
           window.lfIdentityMargins = {first, second};
+          // The margin draws a registration on its presentation pass, at the task's end.
+          await new Promise((resolve) => setTimeout(resolve));
           return {
             first: Boolean(first.control('c', 'margin', true)),
             second: Boolean(second.control('b:c', 'margin', true)),
@@ -403,7 +407,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
     page.evaluate(
         """() => Object.values(window.lfIdentityMargins)
-          .forEach(registration => registration.update({immediate: true}))"""
+          .forEach(registration => registration.update())"""
     )
     expect(first).to_have_attribute("data-identity-probe", "first")
     expect(second).to_have_attribute("data-identity-probe", "second")
@@ -532,7 +536,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             change() {
               movingTarget = 0;
               swapped = true;
-              reordered.update({immediate: true});
+              reordered.update();
             },
           };
         }"""
@@ -1049,6 +1053,36 @@ def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     assert page.locator(":focus").get_attribute("aria-label") == first
 
 
+def test_a_marker_scrolled_near_and_focused_at_once_names_the_walk_keys(browser, serve):
+    """The walk's keys stand on a marker while a visible marker is there to walk to,
+    and the Page Map names them to a screen reader. A marker the user reaches from more
+    than a window away, scrolled to and focused in one task as a press after a jump
+    does, counts as near only once the margin's IntersectionObserver reports it, after
+    the focus move read the keys; that report reads them again."""
+    page = open_page(browser, serve(named_source("review-a-plan")))
+    resized(page, 1440, 300)
+    page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
+    page_at_rest(page)
+    away = page.evaluate(
+        """() => {
+          const [top] = [...document.querySelectorAll('.lf-margin-marker')]
+            .filter(marker => marker.checkVisibility({visibilityProperty: true}))
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+          const away = -top.getBoundingClientRect().top;
+          top.scrollIntoView({block: 'nearest', behavior: 'instant'});
+          top.focus();
+          return away / innerHeight;
+        }"""
+    )
+    assert away > 2, f"the first marker stood only {away:.1f} windows above"
+    page_at_rest(page)
+    expect(page.locator(".lf-margin-marker:focus")).to_have_count(1)
+    assert (
+        page.locator("nav.lf-margin-projection").get_attribute("aria-keyshortcuts")
+        == "ArrowUp ArrowDown Home End"
+    )
+
+
 def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, serve):
     """Which location of how many, and how far down, is how a user listening places the
     margin entry they land on. Painted, the same words read as progress toward
@@ -1448,7 +1482,7 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
             ]}),
             activate: () => {
               expanded = true;
-              registration.update({immediate: true});
+              registration.update();
             },
           });
         }"""

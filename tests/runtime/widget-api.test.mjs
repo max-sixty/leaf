@@ -20,6 +20,8 @@ import { compile } from "../../build/typescript.mjs";
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SKILL = join(ROOT, "skills/leaf");
 const API = "/runtime/widget-api.js";
+const EFFECT_WIDGET_API = "/runtime/effect-widget.js";
+const THREADS_API = "/runtime/threads.js";
 
 const read = (path) => readFileSync(path, "utf8");
 // Read a runtime module's JavaScript from its `.ts` source when one exists, so
@@ -77,14 +79,18 @@ function referenceCode() {
     .map((name) => read(join(REFERENCES, name)))
     .join("\n");
   const { blocks, spans, code } = codeOf(text);
-  const imported = new Set(
-    blocks.flatMap((block) =>
-      [...block.matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g)]
-        .filter((found) => found[2] === API)
-        .flatMap((found) => found[1].split(",").map((name) => name.trim()))
-        .filter(Boolean),
-    ),
-  );
+  const importedFrom = (modulePath) =>
+    new Set(
+      blocks.flatMap((block) =>
+        [...block.matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g)]
+          .filter((found) => found[2] === modulePath)
+          .flatMap((found) => found[1].split(",").map((name) => name.trim()))
+          .filter(Boolean),
+      ),
+    );
+  const imported = importedFrom(API);
+  const importedEffectWidget = importedFrom(EFFECT_WIDGET_API);
+  const importedThreads = importedFrom(THREADS_API);
   // Names the reference's own code gives as an object's key or shorthand, or defines
   // as a method in an example: an option or hook a widget supplies. A method's head
   // stands on one line, so a span that calls a helper does not read as a method
@@ -100,7 +106,7 @@ function referenceCode() {
       .filter(Boolean)
       .map((found) => found[1]),
   );
-  return { spans, code, imported, members };
+  return { spans, code, imported, importedEffectWidget, importedThreads, members };
 }
 
 // The index of functions in module-authoring.md, "Functions": each list item names a
@@ -230,6 +236,13 @@ test("each indexed function is described in the section its entry names", () => 
 
 test("every helper the module references call is exported", () => {
   const exported = surface();
+  const effectWidgetExported = surface("effect-widget.js");
+  const threadsExported = surface("threads.js");
+  const allExported = new Set([
+    ...exported,
+    ...effectWidgetExported,
+    ...threadsExported,
+  ]);
   const reference = referenceCode();
   const runtime = runtimeNames();
   const called = new Set(
@@ -242,13 +255,25 @@ test("every helper the module references call is exported", () => {
     reference.members.has(name) ||
     (runtime.members.has(name) && !runtime.exports.has(name));
   assert.deepEqual(
-    [...called].filter((name) => !exported.has(name) && !member(name)),
+    [...called].filter((name) => !allExported.has(name) && !member(name)),
     [],
-    "the module references call these, and widget-api.js does not export them",
+    "the module references call these, and neither widget-api.js, effect-widget.js, nor threads.js exports them",
   );
   assert.deepEqual(
     [...reference.imported].filter((name) => !exported.has(name)),
     [],
     "the module references' examples import these from widget-api.js, which does not export them",
+  );
+  assert.deepEqual(
+    [...reference.importedEffectWidget].filter(
+      (name) => !effectWidgetExported.has(name),
+    ),
+    [],
+    "the module references' examples import these from effect-widget.js, which does not export them",
+  );
+  assert.deepEqual(
+    [...reference.importedThreads].filter((name) => !threadsExported.has(name)),
+    [],
+    "the module references' examples import these from threads.js, which does not export them",
   );
 });

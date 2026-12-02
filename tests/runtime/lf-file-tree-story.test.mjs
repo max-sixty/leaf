@@ -1,13 +1,13 @@
-/* The file tree's update as stories (`Story`, @effect/ui/testing): what opening a file
+/* The file tree's update as stories (`Story`, effect/ui/testing): what opening a file
    and closing folders ask of Leaf, with no page or Trees behind it; and, on an element,
    which folds the tab keeps across a new file list, a departure and a return. Trees'
    rows, search and folds on a page are the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { keptInTab } from "/runtime/portable-api.js";
-import { KeepInTab, NavigateToDatum } from "/runtime/widget-services.js";
+import { KeepInTab, Navigate } from "/runtime/effect-widget.js";
 import {
   FileTree,
   FileTreeMessage,
@@ -31,14 +31,16 @@ test("opening a keyed file in a linked tree reveals its datum", () => {
   story({}, (s) => {
     s.send(FileTreeMessage.OpenedFile({ path: "src/main.py" }))
       .expectExact(
-        NavigateToDatum.make({
-          reference: "for",
-          key: "main",
-          success: "Opened src/main.py.",
-          missing: "src/main.py is no longer available.",
+        Navigate.make({
+          to: {
+            reference: "for",
+            datum: "main",
+            success: "Opened src/main.py.",
+            missing: "src/main.py is no longer available.",
+          },
         }),
       )
-      .resolve(NavigateToDatum, Component.noop);
+      .resolve(Navigate, Component.noop);
   });
 });
 

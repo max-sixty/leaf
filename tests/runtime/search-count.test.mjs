@@ -1,51 +1,42 @@
-/* What the page search's count says (`searchCountReading`, annotations/composing/target-picker.js):
-   where the user stands among the matches, as words on screen and to a listener, while
-   the search finds them and once it has. Which matches a query finds, and the field
-   and steps around the count, are the browser suite's
-   (tests/browser/test_render_semantic_selection.py). */
-import assert from "node:assert/strict";
+/* The search count follows the shared search, including partial results. */
 import test from "node:test";
-import { searchCountReading } from "/runtime/annotations/composing/target-picker.js";
+import assert from "node:assert/strict";
+import { Effect } from "/vendor/effect-ui.js";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { PageMatchCount } from "/runtime/panel/panel-view.js";
+import { EMPTY_PAGE_SEARCH, PageSearch } from "/runtime/state/page-search.js";
 
-/** @param {{ query: boolean, total: number, active: number, finding: boolean }} props */
-const said = (props) => {
-  const { text, label, busy } = searchCountReading(props);
-  return [text, label ?? undefined, busy ? "true" : undefined];
-};
-
-test("before a query the count says nothing", () => {
-  assert.deepEqual(said({ query: false, total: 0, active: -1, finding: false }), [
-    "",
-    undefined,
-    undefined,
-  ]);
-});
-
-test("a search still finding its first match shows an ellipsis and is busy", () => {
-  assert.deepEqual(said({ query: true, total: 0, active: -1, finding: true }), [
-    "…",
-    "Searching",
-    "true",
-  ]);
-});
-
-test("a landed search says where the user stands, so far while it still finds more", () => {
-  assert.deepEqual(said({ query: true, total: 40, active: 2, finding: true }), [
-    "3 of 40",
-    "Match 3 of 40 so far",
-    "true",
-  ]);
-  assert.deepEqual(said({ query: true, total: 52, active: 2, finding: false }), [
-    "3 of 52",
-    "Match 3 of 52",
-    undefined,
-  ]);
-});
-
-test("a search that found nothing says so", () => {
-  assert.deepEqual(said({ query: true, total: 0, active: -1, finding: false }), [
-    "0 of 0",
-    "No matches",
-    undefined,
-  ]);
-});
+test("the panel reports search progress, the active match, and an empty result", () =>
+  Effect.gen(function* () {
+    const scene = yield* HtmlScene.make(PageMatchCount, {});
+    const status = HtmlLocator.role("status");
+    const matches = [
+      new StaticRange({
+        startContainer: document.body,
+        startOffset: 0,
+        endContainer: document.body,
+        endOffset: 0,
+      }),
+    ];
+    for (const [state, text, label] of [
+      [EMPTY_PAGE_SEARCH, "", undefined],
+      [{ query: "leaf", finding: true, active: -1, matches: [] }, "…", "Searching"],
+      [
+        { query: "leaf", finding: true, active: 0, matches },
+        "1 of 1",
+        "Match 1 of 1 so far",
+      ],
+      [{ query: "leaf", finding: false, active: 0, matches }, "1 of 1", "Match 1 of 1"],
+      [
+        { query: "leaf", finding: false, active: -1, matches: [] },
+        "0 of 0",
+        "No matches",
+      ],
+    ]) {
+      scene.shared(PageSearch, { open: true, ...state });
+      const node = scene.get(status);
+      scene.expect(status).toHaveText(text);
+      assert.equal(node.attrs["aria-label"], label);
+      assert.equal(node.attrs["aria-busy"], state.finding ? "true" : undefined);
+    }
+  }).pipe(Effect.scoped, Effect.runSync));

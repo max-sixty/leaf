@@ -1,55 +1,48 @@
-/* Compiled from panel-keyboard-controller.ts by build/typescript.mjs; edit that file. */ /* Keyboard scopes, page commands, Escape rung, Go-to doors, and cover give-way for
-   the floating panel (`floating-panel.ts`):
+/* Compiled from panel-keyboard-controller.ts by build/typescript.mjs; edit that file. */ /* Page commands, view keys, Escape rung, Go-to doors, and cover give-way for the
+   floating panel (`floating-panel.ts`):
 
    - Escape rung (`pageRung("floating panel")`): search clear/close, menu back/close,
      On item fold, and view close.
-   - Five element scopes (`keys` on `host`, `stage`, `threadSearchInput`, `opened`,
-     `editorSeat`): row walk, On tab turning (`turnTab`), Versions column/digit/latest/
-     compare keys, menu search keys, and comment-field Escape.
+   - View-owned command scope (`keys` on `opened`): `/` in Menu/Threads and Versions'
+     digit/latest/compare keys and character claims (shared with `doors`).
    - Page commands (`FOLD` `.` and `LEAF` `o`) and Go-to `doors`.
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
-     open view or row. */
-import { afterScript } from "../base/rendering.js";
+     open view or row.
 
+   Row walking, On tab turning, Versions column switching, menu-search keys, and
+   comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
+import { afterScript } from "../base/rendering.js";
+import { landingNode,              } from "../dom/arrival-plan.js";
 import {
   currentLocationIn,
   focusDestination,
   focused,
   onCurrentLocation,
-  pressLed,
 } from "../dom/focus.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
-import {               cycledRow, parsed } from "../dom/keyboard/bindings.js";
+import {               parsed } from "../dom/keyboard/bindings.js";
 import { pageCommand, pageDoor, pageRung } from "../dom/keyboard/register.js";
 import { keys } from "../dom/keyboard/scopes.js";
 import { overlaps } from "../dom/rect.js";
-import { retainUserIntent } from "../dom/user-intent.js";
 import {
   comparable,
   offeredVersion,
   versionPicker,
   versionsReading,
 } from "../features/version-picker.js";
-import { rowArrows } from "../lib/keys.js";
-import { rove } from "../lib/roving.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusPlace } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
-import { rowWalk } from "../records/walk-position.js";
-import { agentName } from "../state/semantic-state.js";
 import { announce } from "../transport/notifications.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF,
   LEAF_PRESSES,
-  ON_TABS,
   ON_VIEW,
-
-
 
 
   threadOf,
@@ -63,13 +56,13 @@ import { tabLabel } from "./queue-controller.js";
 
 const prefs = () => window.lfChrome;
 
-export function isLatestVersionOffered()          {
-  const { latest } = versionsReading();
+export function isLatestVersionOffered(reading = versionsReading())          {
+  const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
 
 // The version the user stands on in Versions: the row holding focus, else the one
-// Versions opened at (`versionsList`).
+// Versions opened at (versions-list.js, `versionsListView`).
 const standingVersionIn = (view                    ) => {
   const on = view && currentLocationIn(view) ? focused() : null;
   return (
@@ -193,49 +186,27 @@ export function createVersionsCommands({
 
 
 
-
-
-
-
-
-
-
-
-
-
-
 export function createPanelKeyboardController({
   host,
   opened,
-  stage,
-  controls,
   leaf,
-  editorSeat,
-  threadSearchInput,
   onMeLists,
   views,
   viewOf,
   getTrail,
-  getOpening,
+  getOpenItem,
   getQuery,
   clearQuery,
-  shownView,
-  listRows,
-  roveTargets,
   getQueueTab,
   open,
   openOnList,
-  onTab,
   back,
   close,
   setRest,
   foldItem,
   closeThreadSearch,
   leafOpensNow,
-  focusListView,
   refit,
-  paint,
-  whenCommitted,
 }                                ) {
   const menuSearching = () => getTrail().at(-1)?.view === "menu";
   const versionsShown = () => getTrail().at(-1)?.view === "versions";
@@ -264,7 +235,6 @@ export function createPanelKeyboardController({
             out: () => {
               clearQuery();
               refit();
-              void paint();
             },
           }
         : menuSearching()
@@ -298,7 +268,7 @@ export function createPanelKeyboardController({
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
-    const openItem = getOpening().openItem;
+    const openItem = getOpenItem();
     if (top.view === "queue" && currentLocationIn(host) && openItem)
       return { root: host, title: "fold item", out: () => foldItem(openItem) };
     return {
@@ -313,179 +283,6 @@ export function createPanelKeyboardController({
       },
     };
   });
-
-  // A view's list, the menu, Threads, On, Versions or a group, is one list the arrows,
-  // Home and End walk, from the view itself too, which a pointer opening it stands on: ↓
-  // there enters its first row. Only from a row or the view, so the arrows on an On
-  // card's own controls, or in a thread's messages, keep their meaning there. With
-  // nothing open the panel declares no Escape of its own: the page's foot of the ladder
-  // takes the user from the chrome back onto the page (page-keys/page.js), and a step
-  // declared over the whole panel would claim Escape on its every control, where the
-  // Go-to sequence refuses to arm.
-  // Focus stands in the open list on the view itself or on any stop of its Tab stop,
-  // a Versions row's Compare included (`roveTargets`).
-  const inList = () => {
-    const at = focused();
-    const stops = roveTargets();
-    return (
-      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
-    );
-  };
-  // The On view's tab it shows, or null where the view standing is no tab of it, as a
-  // thread or Versions is.
-  const shownTab = ()                    => {
-    const top = getTrail().at(-1)?.view;
-    return top === "queue"
-      ? getQueueTab()
-      : top === "menu" || top === "threads"
-        ? top
-        : null;
-  };
-  const tabOn = ()                     =>
-    focused()?.closest             (".lf-fp-tab") ?? null;
-  // Whether the user stands where ← and → turn the On view's tabs: on a tab, or where
-  // ↑ and ↓ walk its rows, a list that holds none included.
-  const atTabs = () =>
-    shownTab() !== null &&
-    (Boolean(tabOn()) || inList() || (focused() !== null && focused() === shownView()));
-  // ← and → turn the On view to the tab beside the one it shows, round from either
-  // end as a tab strip's walk comes round (`cycledRow`), while ↑ and ↓ walk its rows,
-  // so its lists stand on a grid the arrows cross. From the list the user lands on the
-  // new tab's list as a key opening it lands (`focusView`); from the tab strip, on the
-  // new tab, as a press on a tab keeps them (`onTab`), stepping from the tab they stand
-  // on, which Tab may have moved off the one shown. The arrows on a card's own controls
-  // keep their meaning there, as with the rows' walk.
-  function turnTab(binding        ) {
-    const strip = tabOn();
-    const stripTabs = [...controls.querySelectorAll(".lf-fp-tab")];
-    const from = strip ? ON_TABS[stripTabs.indexOf(strip)] : shownTab();
-    if (!from) return;
-    const goBack = binding === rowArrows(strip ?? host)[0];
-    const to = cycledRow(ON_TABS, from, goBack ? -1 : 1);
-    if (to === undefined) return;
-    if (to === "menu" || to === "threads") clearQuery();
-    onTab(to);
-    const route = getTrail().at(-1);
-    const targetOpening = getOpening();
-    const byPress = pressLed();
-    const intent = retainUserIntent();
-    void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || getTrail().at(-1) !== route || !intent())
-        return;
-      if (!strip) {
-        focusListView(route, byPress);
-        return;
-      }
-      const pressed = controls.querySelector('.lf-fp-tab[aria-pressed="true"]');
-      if (pressed) focusDestination(pressed, "move");
-    });
-  }
-
-  keys(host, "In the floating panel", [
-    ...rowWalk({
-      id: "panel.floating.rows",
-      noun: "Row",
-      plural: "rows of the open view",
-      rows: listRows,
-      // A list names its rows' places to a screen reader itself; the walk shows no
-      // position over it.
-      position: () => null,
-      // From a Versions row's Compare, the walk steps from that row's version.
-      from: () => {
-        const at = focused();
-        return at?.matches(".lf-fp-compare")
-          ? (at.parentElement?.querySelector(":scope > .lf-fp-item") ?? at)
-          : at;
-      },
-      landed: (row) => rove(roveTargets(), row),
-    }).map((row) => ({ ...row, when: inList })),
-    {
-      id: "panel.floating.tabs",
-      keys: ["ArrowLeft", "ArrowRight"],
-      title: "move through the tabs",
-      description: () => `Menu, On Me, On ${agentName()} and Threads`,
-      travels: true,
-      when: atTabs,
-      runKey: turnTab,
-    },
-    {
-      id: "panel.floating.versions.column",
-      keys: ["ArrowLeft", "ArrowRight"],
-      title: "switch between version and Compare",
-      touch: false,
-      travels: true,
-      when: () =>
-        versionsShown() &&
-        Boolean(
-          focused()?.matches(".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)") &&
-          standingCompareIn(shownView()),
-        ),
-      runKey: (binding) => {
-        const at = focused();
-        const view = shownView();
-        const [goBack, forward] = rowArrows(view ?? host);
-        const row = standingVersionIn(view);
-        if (!at || !row) return;
-        const target =
-          binding === forward && at.matches(".lf-fp-item")
-            ? row.querySelector(":scope > .lf-fp-compare")
-            : binding === goBack && at.matches(".lf-fp-compare")
-              ? row.querySelector(":scope > .lf-fp-item")
-              : null;
-        if (target instanceof HTMLElement) {
-          focusDestination(target, "move");
-          rove(roveTargets(), target);
-        }
-      },
-    },
-  ]);
-
-  keys(
-    stage,
-    "In the menu",
-    [
-      {
-        id: "panel.floating.menu.search",
-        keys: ["ArrowUp"],
-        title: "back to the search",
-        touch: false,
-        travels: true,
-        run: () => focusDestination(threadSearchInput, "move"),
-      },
-    ],
-    () => menuSearching() && focused() === listRows()[0],
-  );
-
-  // The menu's search box, as the page's find box does, takes Enter to press what it
-  // found first and ↓ to the rows, on the exact input, ahead of the text field's own
-  // claim on those keys (dom/keyboard/dispatch.js).
-  keys(
-    threadSearchInput,
-    "In the menu's search",
-    [
-      {
-        id: "panel.floating.menu.first",
-        keys: ["Enter"],
-        title: "press the first row found",
-        touch: false,
-        when: () => getQuery().trim() !== "" && listRows().length > 0,
-        run: () => listRows()[0]?.click(),
-      },
-      {
-        id: "panel.floating.menu.rows",
-        keys: ["ArrowDown"],
-        title: "to the rows",
-        touch: false,
-        travels: true,
-        when: () => listRows().length > 0,
-        run: () => {
-          const first = listRows()[0];
-          if (first) focusDestination(first, "move");
-        },
-      },
-    ],
-    () => menuSearching(),
-  );
 
   // A key the page has acts on the view standing open where the view has that act of
   // its own (`VIEWS`, `keys` and `claims`), as d and u already page the view the user is
@@ -513,23 +310,6 @@ export function createPanelKeyboardController({
     },
   );
 
-  // The caret in the field is the innermost thing open, so while a view is open
-  // Escape leaves the field first and leaves the rest standing, the draft included
-  // (dom/keyboard/AGENTS.md, "Escape"), and the next Escape puts the view away. A reply
-  // returns to its thread, the view, by the reply box's own way back (records/thread/landing.js,
-  // `text.leave`); the page's field returns to the leaf beside it. The step is the
-  // field's alone, so the leaf and the chips keep Escape for the page's ladder.
-  keys(editorSeat, "In the comment field", [
-    {
-      id: "panel.floating.leave",
-      keys: ["Escape"],
-      description: "The view above stays open",
-      title: "leave field",
-      when: () => getTrail().length > 0,
-      run: () => focusDestination(leaf, "return"),
-    },
-  ]);
-
   // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
   // listener hears the panel go, or come back, which nothing else says to them.
   const foldPanel = () => {
@@ -550,7 +330,7 @@ export function createPanelKeyboardController({
   // the leaf (`pressLeaf`), the leaf's preview names the key, and the leaf is the
   // finger's route. The user asked for keys that reach On Me and On <agent> and move
   // through them: this one opens the On view where the leaf points, ← and → turn its
-  // tabs (`turnTab`), and Go-to's `g M` and `g A` open each list by name.
+  // tabs, and Go-to's `g M` and `g A` open each list by name.
   pageCommand({
     id: LEAF,
     keys: ["o"],
@@ -645,9 +425,10 @@ export function createPanelKeyboardController({
   };
   const onMeHolds = (node                ) => doors.queue.shows() && onMeLists(node);
   function clearFor(
-    { where, focus }                                  ,
+    { where: target, focus }                                  ,
     landed                ,
   ) {
+    const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
     if (focus !== false && onMeHolds(focus ? focusElement(focus) : placeHolder(where)))
       return;
@@ -692,7 +473,6 @@ export function createPanelKeyboardController({
   });
 
   return {
-    inList,
     clearFor,
     doors,
   };

@@ -105,7 +105,7 @@ import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { readNavigationKind } from "./document-arrival.js";
 import { notice } from "../transport/notifications.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../base/state-atom.js";
 import type {
   EventMap,
   ServedDraft,
@@ -255,6 +255,11 @@ export function tellDraft(
       }
 }
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
+/** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
+ *  as the store would hold them: another tab's write arrives as new objects alike in
+ *  content, their members in the order the same code gave them, which JSON keeps. */
+export const alike = (a: unknown, b: unknown) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
 const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
   left === right ||
   (left !== null &&
@@ -263,17 +268,18 @@ const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
     left.settled === right.settled &&
     left.text === right.text &&
     left.held === right.held &&
-    JSON.stringify(left.payload) === JSON.stringify(right.payload));
-// Publish a generation the server handed this document after the current call returns,
-// so every mounted view follows the copy without making a composer's synchronous close
-// clear itself recursively.
-const projectDraftRecord = (ctx: string, record: DraftRecord | null) =>
-  queueMicrotask(() => {
-    const current = draftCache.get(ctx)?.record ?? null;
-    if (!sameDraftRecord(current, record)) return;
-    const active = current && !current.settled;
-    tellDraft(ctx, active ? current.text : null, active ? current.payload : undefined);
-  });
+    alike(left.payload, right.payload));
+// Tell a draft's views the draft as its boxes read it (`loadDraft`). Hearing the
+// server tells the views of each draft it changes once it has written them all, so a
+// view that reads another draft as it hears its own finds the change whole, and a
+// view that writes or sends another draft as it hears leaves that draft's views to
+// hear what it wrote. It tells them before its stretch ends, as the drafts list
+// publishes in that stretch (`listDraft`), so a presenter following both, as the
+// threads do with a comment box open on the draft, paints the change once.
+const tellRecord = (ctx: string) => {
+  const record = activeDraftRecord(ctx);
+  tellDraft(ctx, record ? record.text : null, record?.payload);
+};
 
 // The server's record as this document keeps it, less the version it carries apart.
 const recordOf = (
@@ -297,10 +303,11 @@ const bothWords = (theirs: string = "", mine: string = "") =>
 // which the log may already hold. So where the server's words don't already hold
 // them, the draft becomes both (`bothWords`), with this document's payload if it has
 // one, else the server's: a new generation written over the server's, which every tab
-// then hears, shown here with the caret at its end. Words alone decide whether to
-// write one. A payload such as the selection composer's, which records when it was
-// last touched, differs between tabs whatever they hold, so letting it decide would
-// have two tabs write over each other without end.
+// then hears. Words alone decide whether to write one. A payload such as the selection
+// composer's, which records when it was last touched, differs between tabs whatever
+// they hold, so letting it decide would have two tabs write over each other without
+// end. Answers whether the draft's views have news, which the caller tells them
+// (`tellRecord`).
 function adopt(
   ctx: string,
   record: DraftRecord | null,
@@ -321,17 +328,16 @@ function adopt(
     if (text !== record.text || held !== (record.held ?? "")) {
       draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
       saveDraft(ctx, text, mine.payload ?? record.payload, held || null);
-      projectDraftRecord(ctx, rawDraftRecord(ctx));
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
-      return;
+      return true;
     }
   }
   const shown = copy?.record ?? null;
   const next =
     record ??
     (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
-  if (next === null) return;
+  if (next === null) return false;
   moving.delete(ctx);
   draftCache.set(ctx, {
     record: next as DraftRecord,
@@ -341,7 +347,7 @@ function adopt(
     durable: true,
     ours: new Set(),
   });
-  if (!sameDraftRecord(shown, next)) projectDraftRecord(ctx, next);
+  return !sameDraftRecord(shown, next);
 }
 
 // The store this document last heard and its version then, from a reading or from a
@@ -364,13 +370,14 @@ let reading: Promise<void> | null = null;
 // and stands over the settlement.
 function hearReading({ store, version, drafts }: DraftsReading) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
+  const news: string[] = [];
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
     const incoming = drafts[ctx] ?? null;
     const copy = draftCache.get(ctx);
     if (copy && copy.store !== store) {
-      if (incoming && !replaces(ctx, copy, incoming.attempt))
-        adopt(ctx, recordOf(incoming), store, incoming.version);
-      else
+      if (incoming && !replaces(ctx, copy, incoming.attempt)) {
+        if (adopt(ctx, recordOf(incoming), store, incoming.version)) news.push(ctx);
+      } else
         draftCache.set(ctx, {
           ...copy,
           stored: incoming?.attempt ?? null,
@@ -391,9 +398,11 @@ function hearReading({ store, version, drafts }: DraftsReading) {
         continue;
       }
     }
-    adopt(ctx, recordOf(incoming), store, incoming?.version ?? version);
+    if (adopt(ctx, recordOf(incoming), store, incoming?.version ?? version))
+      news.push(ctx);
   }
   writeWaiting();
+  for (const ctx of news) tellRecord(ctx);
 }
 // What a look at the server heard of the drafts: their store and its version, which
 // moves with every write. Another store, or a later version of this one, is read
@@ -588,14 +597,8 @@ function heardWrite(
   if (!copy || (copy.store === store && copy.version > version)) return;
   const held = recordOf(record);
   const own = written || Boolean(held && replaces(ctx, copy, held.attempt));
-  const move = moving.get(ctx);
-  if (move && written && move.carrying.has(sent)) {
-    moving.delete(ctx);
-    const settled = settleDraft(move.from, move.attempt);
-    if (settled) projectDraftRecord(move.from, settled);
-  }
   if (!own) {
-    adopt(ctx, held, store, record?.version ?? version);
+    if (adopt(ctx, held, store, record?.version ?? version)) tellRecord(ctx);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
@@ -614,7 +617,14 @@ function heardWrite(
     durable: copy.durable || (written && copy.record === sent),
     ours: new Set(),
   });
-  if (spoken) projectDraftRecord(ctx, rawDraftRecord(ctx));
+  const move = moving.get(ctx);
+  let left: string | null = null;
+  if (move && written && move.carrying.has(sent)) {
+    moving.delete(ctx);
+    if (settleDraft(move.from, move.attempt)) left = move.from;
+  }
+  if (spoken) tellRecord(ctx);
+  if (left) tellRecord(left);
 }
 
 type DraftPart = "comment" | "reply" | "rewrite";
@@ -814,7 +824,7 @@ export function moveDraft(from: string, to: string, text: string): string | null
   const moved = rawDraftRecord(to);
   if (offlineInteractive || !moved) {
     const settled = settleDraft(from, source.attempt);
-    if (settled) projectDraftRecord(from, settled);
+    if (settled) tellRecord(from);
   } else
     moving.set(to, { from, attempt: source.attempt, carrying: new WeakSet([moved]) });
   return activeDraftRecord(to)?.text ?? text;
@@ -845,10 +855,11 @@ export type ListedDraft =
 // keystroke in a draft already listed costs one comparison and repaints nothing; a
 // view reads the draft's words where it draws them (`loadDraft`).
 const listing = new Map<string, ListedDraft>();
-const listed = signal(Object.freeze([]) as readonly ListedDraft[]);
-export const draftsReading = () => listed.value;
+const listed = createStateAtom<readonly ListedDraft[]>(Object.freeze([]));
+export const draftsAtom = listed.atom;
+export const draftsReading = listed.read;
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
-// is about and its drawing. Another tab's write arrives as new objects alike in content.
+// is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 export const field = (payload: DraftPayload | undefined, key: string) =>
   (payload as Record<string, unknown> | undefined)?.[key];
@@ -858,10 +869,7 @@ export const field = (payload: DraftPayload | undefined, key: string) =>
 const holdsWork = (record: ActiveDraft | null) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
 const listsAlike = (was: DraftPayload | undefined, now: DraftPayload | undefined) =>
-  LISTED.every((key) => {
-    const [a, b] = [field(was, key), field(now, key)];
-    return a === b || JSON.stringify(a) === JSON.stringify(b);
-  });
+  LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx: string) {
   const subject = draftSubject(ctx);
   if (!subject || subject.part === "page") return;
@@ -892,7 +900,7 @@ function listDraft(ctx: string) {
           },
     );
   else listing.delete(ctx);
-  listed.value = Object.freeze([...listing.values()]);
+  listed.set(Object.freeze([...listing.values()]));
 }
 // Where on the page a listed draft is about, as an anchor: a comment's. A reply or
 // rewrite has none of its own; it stands where its thread does.
@@ -956,6 +964,9 @@ const savedWritingPlaces = (): [WritingPlace | null, WritingPlace[]] => {
   }
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
+// Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
+// selection, while `RESUME_WRITING` only cares whether a writing place stands.
+const hasWritingPlace = createStateAtom(writingPlace !== null);
 export const currentWritingPlace = () => writingPlace;
 export const findWritingPlace = (ctx: string) =>
   [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
@@ -967,7 +978,7 @@ export const findWritingPlace = (ctx: string) =>
 export const RESUME_WRITING: NoticePress = {
   action: "resume-writing",
   command: "writing.resume",
-  stands: () => writingPlace !== null,
+  stands: (get) => get(hasWritingPlace.atom),
 };
 export function noticeDraftKept() {
   notice("Draft kept", { press: writingPlace && RESUME_WRITING });
@@ -989,6 +1000,7 @@ export const keepWritingPlace = (place: WritingPlace | null) => {
     ].slice(-8);
   writingPlace = place;
   storeWritingPlace();
+  hasWritingPlace.set(writingPlace !== null);
 };
 // Remove `ctx` from the writing-place stack, falling back to the latest earlier place
 // that still holds draft words or owner-reported content (`holdsContent`).
@@ -1005,6 +1017,7 @@ export function dropWritingPlace(
       writingPlace = place;
   }
   storeWritingPlace();
+  hasWritingPlace.set(writingPlace !== null);
 }
 // The end of a draft's words: its length, which the editor clamps to the end of its
 // words, since any attached images follow them.

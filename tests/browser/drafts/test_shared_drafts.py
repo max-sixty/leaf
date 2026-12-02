@@ -613,6 +613,98 @@ def test_unsaved_words_join_another_tab_s_later_words_in_every_tab(
     assert stored_draft_text(local, SEAT_DRAFT) == both
 
 
+def test_words_another_tab_writes_leave_the_caret_where_it_stood(
+    browser, serve, one_user
+):
+    """Words another tab writes into the draft a box shows arrive around the user's
+    caret: the selection keeps its place in the words it stood among, as SOUL.md keeps
+    the editing position through changes around it, and words added at its edge stay
+    outside it. One over words another tab replaced stands as a caret after what
+    replaced them, where the next key types beside them."""
+    page = open_page(browser, seated_reply_page(serve), context=one_user)
+    box = seat_reply(page).locator("leaf-text")
+    write(box, "Fit the bracket.")
+    wait_for(
+        lambda: stored_draft_text(page, SEAT_DRAFT),
+        lambda text: text == "Fit the bracket.",
+        failure="the server never took the box's words",
+    )
+    box.evaluate("box => box.setSelectionRange(8, 16)")
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit the bracket. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit the bracket. Then the cable.")
+    assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [8, 16]
+    expect(box).to_be_focused()
+
+    box.evaluate("box => box.setSelectionRange(4, 15)")
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit a clamp. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit a clamp. Then the cable.")
+    assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [11, 11]
+    page.keyboard.type("s")
+    expect(box).to_have_js_property("value", "Fit a clamps. Then the cable.")
+
+
+# Chromium composes through an EditContext where CodeMirror takes one, as it does on
+# Android, and through the DOM elsewhere.
+ANDROID = (
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"
+)
+
+
+@pytest.mark.parametrize("agent", [None, ANDROID], ids=["dom", "editcontext"])
+def test_words_another_tab_writes_leave_an_input_method_composing(
+    browser, serve, one_user, agent
+):
+    """Words another tab adds at the end of the draft while an input method composes
+    in the box leave the composition going where it stood: its next words replace the
+    ones it had composed rather than joining them, and its commit lands there. Any
+    other change ends the composition and loses no word around it, as when another tab
+    takes the composed words out or replaces the draft outright."""
+    context = browser.new_context(user_agent=agent) if agent else one_user
+    page = open_page(browser, seated_reply_page(serve), context=context)
+    box = seat_reply(page).locator("leaf-text")
+    write(box, "Fit the bracket.")
+    box.evaluate("box => box.setSelectionRange(4, 4)")
+    ime = page.context.new_cdp_session(page)
+
+    def compose(text):
+        ime.send(
+            "Input.imeSetComposition",
+            {"text": text, "selectionStart": len(text), "selectionEnd": len(text)},
+        )
+
+    compose("にほ")
+    # The other tab heard the words being composed, as this tab saves each step.
+    wait_for(
+        lambda: stored_draft_text(page, SEAT_DRAFT),
+        lambda text: text == "Fit にほthe bracket.",
+        failure="the server never took the composing words",
+    )
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit にほthe bracket. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit にほthe bracket. Then the cable.")
+    compose("にほん")
+    expect(box).to_have_js_property("value", "Fit にほんthe bracket. Then the cable.")
+    ime.send("Input.insertText", {"text": "日本"})
+    expect(box).to_have_js_property("value", "Fit 日本the bracket. Then the cable.")
+
+    compose("にほ")
+    wait_for(
+        lambda: stored_draft_text(page, SEAT_DRAFT),
+        lambda text: text == "Fit 日本にほthe bracket. Then the cable.",
+        failure="the server never took the composing words",
+    )
+    write_draft_elsewhere(page, SEAT_DRAFT, "Fit 日本the bracket. Then the cable.")
+    expect(box).to_have_js_property("value", "Fit 日本the bracket. Then the cable.")
+    ime.send("Input.insertText", {"text": "二"})
+    expect(box).to_have_js_property("value", "Fit 日本二the bracket. Then the cable.")
+
+    compose("に")
+    write_draft_elsewhere(page, SEAT_DRAFT, "Replaced.")
+    expect(box).to_have_js_property("value", "Replaced.")
+    ime.send("Input.insertText", {"text": "二"})
+    expect(box).to_have_js_property("value", "Replaced二.")
+
+
 def test_a_stale_tab_sends_what_it_shows_and_the_newer_words_stay_a_draft(
     browser, serve, one_user
 ):

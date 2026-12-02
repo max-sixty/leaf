@@ -1023,7 +1023,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "parent": root})
-    notice = page.locator(".lf-fp-news-outlet .lf-thread-news")
+    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")
@@ -1378,10 +1378,18 @@ def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):
     still edits it, and the query stays on the panel's bottom row at every width. A press on the
     marked match selects it."""
     page = floating(browser, serve(LONG_PAGE))
+    page.evaluate("""() => {
+      document.addEventListener('focusin', event => {
+        if (event.target.matches('input[type=search]'))
+          window.searchFocusName = event.target.getAttribute('aria-label');
+      });
+    }""")
     page.locator("body").focus()
     page.keyboard.press("/")
     search = page.locator(".lf-page-search")
     expect(search).to_be_visible()
+    expect(search.get_by_role("searchbox")).to_be_focused()
+    assert page.evaluate("window.searchFocusName") == "Search page text"
     expect(page.locator('.lf-fp-exit[aria-label="Close search"]')).to_be_visible()
     box = search.bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
@@ -1475,6 +1483,13 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     page.locator("body").focus()
     page.keyboard.press("/")
     expect(page.locator(".lf-page-search")).to_be_visible()
+    shared = page.get_by_role("searchbox", name="Search page text")
+    shared.fill("two words ")
+    expect(page.locator(".lf-page-search-status")).to_have_attribute(
+        "aria-label", "No matches"
+    )
+    expect(shared).to_have_value("two words ")
+    search_field = shared.element_handle()
     heights["page search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-search")).to_be_hidden()
@@ -1483,6 +1498,9 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
+    thread_search = page.get_by_role("searchbox", name="Search threads")
+    expect(thread_search).to_have_value("")
+    assert thread_search.evaluate("(node, shared) => node === shared", search_field)
     heights["threads search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator("input.lf-fp-search")).to_be_hidden()
@@ -2689,7 +2707,7 @@ def test_an_arrival_the_opening_view_will_cover_puts_it_away(browser, serve):
 
 def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, serve):
     """A package that draws the page's conversations itself keeps that place under the
-    panel (host/application.js, `registerThreadPresentation`, `yields`): the page starts
+    panel (`PrimaryReader`, `yielded`): the page starts
     without a fault, and a thread opened from the panel's Threads opens in the
     package's reader rather than above the row."""
     from render_cases_interaction import package_workspace
@@ -2705,10 +2723,9 @@ def test_a_page_s_own_conversation_reader_takes_the_panel_s_threads(browser, ser
 
 
 def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, serve):
-    """A page's own reader registered while the panel shows a thread takes that thread
-    (host/application.js, `yielded`): the panel's view goes and the reader is asked to show
-    it, at the message the user was located on, rather than the panel standing open on a
-    conversation it no longer draws."""
+    """A page's own reader (`PrimaryReader`) registered while the panel shows a thread
+    takes that thread: the panel's view goes and the reader is asked to show it at the
+    message the user was located on, with focus moving into the revealed message."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
@@ -2722,55 +2739,113 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
     assert stood_on
     page.evaluate(
         """async () => {
-          const api = await window.__lfWidgetApi();
-          const host = document.createElement('div');
-          document.querySelector('main').append(host);
+          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
+          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
+          const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
           window.revealed = [];
-          api.registerThreadPresentation(host, {
-            render: () => {},
-            reveal: (key, request) => { window.revealed.push(request); },
+          const Message = UiSchema.TaggedEnum({
+            Open: { token: Schema.Number, thread: Schema.String, part: Schema.NullOr(Schema.String), message: Schema.NullOr(Schema.String) },
+            Threads: { token: Schema.Number, threads: Schema.Unknown },
           });
+          const LateReader = Html.component({
+            name: 'LateReader',
+            props: Schema.Struct({ ...widgetProps }),
+            model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
+            message: Message,
+          }).make({
+            init: () => ({ token: 0, threads: [] }),
+            update: {
+              Open: ($, { token, thread, part, message }) => {
+                window.revealed.push({ thread, part, message });
+                return { ...$.model, token };
+              },
+              Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+            },
+            view: (h, model) =>
+              h.div
+                .onMount(
+                  PrimaryReader({ ready: model.token }).pipe(
+                    Mount.map((event) =>
+                      event._tag === 'Open'
+                        ? Message.Open({ token: event.token, thread: event.thread, part: event.part, message: event.message })
+                        : Message.Threads({ token: event.token, threads: event.threads }),
+                    ),
+                  ),
+                )
+                .children(
+                  model.threads.map((thread) =>
+                    h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+                  ),
+                ),
+          });
+          defineWidget('lf-late-reader', LateReader);
+          const host = document.createElement('lf-late-reader');
+          host.id = 'late-reader';
+          host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
+          document.querySelector('main').append(host);
         }"""
     )
     expect(view).to_have_count(0)
     page.wait_for_function("() => window.revealed.length === 1")
-    # It takes the user's place too: the message they stood on, with focus.
     asked = page.evaluate(
-        "() => ({focus: window.revealed[0].focus, part: window.revealed[0].part,"
-        " message: window.revealed[0].message})"
+        "() => ({part: window.revealed[0].part, message: window.revealed[0].message})"
     )
-    assert asked["focus"] is not False
-    assert asked["part"] == "message"
-    assert asked["message"] == stood_on
+    assert asked == {"part": "message", "message": stood_on}
+    expect(
+        page.locator(f'#late-reader .lf-msg[data-lf-message="{stood_on}"]')
+    ).to_be_focused()
 
 
 def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, serve):
-    """A package that names a whole thread and none of its head's places
-    (`parts.thread`, no `head`): Leaf draws the thread, and news that would move it
-    waits behind the notice beside its first message's head, as a card's does, which
-    stands there from its first paint."""
+    """A package that renders a whole thread (`PrimaryReader` + `ThreadPart({ kind: 'thread' })`):
+    Leaf draws the thread, and news that would move it waits behind the notice beside its
+    first message's head, as a card's does, which stands there from its first paint."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     page.evaluate(
         """async () => {
-          const api = await window.__lfWidgetApi();
-          const host = document.createElement('div');
+          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
+          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
+          const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
+          const Message = UiSchema.TaggedEnum({
+            Open: { token: Schema.Number },
+            Threads: { token: Schema.Number, threads: Schema.Unknown },
+          });
+          const WholeReader = Html.component({
+            name: 'WholeReader',
+            props: Schema.Struct({ ...widgetProps }),
+            model: Schema.Struct({ token: Schema.Number, threads: Schema.Unknown }),
+            message: Message,
+          }).make({
+            init: () => ({ token: 0, threads: [] }),
+            update: {
+              Open: ($, { token }) => ({ ...$.model, token }),
+              Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+            },
+            view: (h, model) =>
+              h.div
+                .onMount(
+                  PrimaryReader({ ready: model.token }).pipe(
+                    Mount.map((event) =>
+                      event._tag === 'Open'
+                        ? Message.Open({ token: event.token })
+                        : Message.Threads({ token: event.token, threads: event.threads }),
+                    ),
+                  ),
+                )
+                .children(
+                  model.threads.map((thread) =>
+                    h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+                  ),
+                ),
+          });
+          defineWidget('lf-whole-reader', WholeReader);
+          const host = document.createElement('lf-whole-reader');
           host.id = 'reader';
           // Over the page, so drawing it moves none of the page's words.
           host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
           document.querySelector('main').append(host);
-          window.reader = api.registerThreadPresentation(host, {
-            render: (collection, parts) => {
-              for (const thread of collection.threads) {
-                const outlet = document.createElement('div');
-                host.replaceChildren(outlet);
-                parts.thread(thread.key, outlet);
-              }
-            },
-            reveal: () => {},
-          });
-          await window.reader.update();
         }"""
     )
     reader = page.locator("#reader")
@@ -2779,56 +2854,92 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
     told(page)
     expect(reader.locator(".lf-thread-content > .lf-thread-news")).to_have_text("1 new")
     expect(reader.locator(".lf-msg")).to_have_count(1)
-    assert page.evaluate("() => window.reader.primary")
 
 
-# A package's reader that stands a thread's head controls and reply box apart, in its
-# own shadow tree, beside the outlet that holds the thread, and asks for its quote
-# (`parts.thread`'s `head`, `reply` and `quote`).
-APART_READER = """async (outside) => {
-  const api = await window.__lfWidgetApi();
-  const host = document.createElement('div');
+# A shadow-DOM `PrimaryReader` that switches between whole-thread (`kind: 'thread'`)
+# and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
+SHADOW_PRIMARY_READER = """async () => {
+  const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
+  const { defineWidget, widgetProps } = await window.__lfWidgetServices();
+  const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
+  const Message = UiSchema.TaggedEnum({
+    Open: { token: Schema.Number },
+    Threads: { token: Schema.Number, threads: Schema.Unknown },
+    SetMode: { mode: Schema.Literals(['whole', 'split']) },
+  });
+  const ShadowReader = Html.component({
+    name: 'ShadowReader',
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({
+      token: Schema.Number,
+      threads: Schema.Unknown,
+      mode: Schema.Literals(['whole', 'split']),
+    }),
+    message: Message,
+  }).make({
+    init: () => ({ token: 0, threads: [], mode: 'whole' }),
+    update: {
+      Open: ($, { token }) => ({ ...$.model, token }),
+      Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+      SetMode: ($, { mode }) => ({ ...$.model, mode }),
+    },
+    view: (h, model) =>
+      h.div
+        .onMount(
+          PrimaryReader({ ready: model.token }).pipe(
+            Mount.map((event) =>
+              event._tag === 'Open'
+                ? Message.Open({ token: event.token })
+                : Message.Threads({ token: event.token, threads: event.threads }),
+            ),
+          ),
+        )
+        .children(
+          h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
+          ...model.threads.map((thread) =>
+            model.mode === 'whole'
+              ? h.div
+                  .key(`whole-${thread.key}`)
+                  .class('whole-slot')
+                  .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
+              : h.div.key(`split-${thread.key}`).children(
+                  ...thread.turns.map((turn) =>
+                    h.div
+                      .key(`msg-${turn.key}`)
+                      .class('msg-slot')
+                      .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
+                  ),
+                  h.div
+                    .key(`reply-${thread.key}`)
+                    .class('reply-slot')
+                    .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
+                ),
+          ),
+        ),
+  });
+  defineWidget('lf-shadow-reader', ShadowReader, {
+    shadow: true,
+    members: {
+      mode: {
+        get: (model) => model.mode,
+        set: (mode) => Message.SetMode({ mode }),
+      },
+    },
+  });
+  const host = document.createElement('lf-shadow-reader');
   host.id = 'reader';
   host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
   document.querySelector('main').append(host);
-  const root = host.attachShadow({ mode: 'open' });
-  const stray = document.createElement('span');
-  document.body.append(stray);
-  window.reader = api.registerThreadPresentation(host, {
-    render: (collection, parts) => {
-      for (const thread of collection.threads) {
-        const news = document.createElement('span');
-        const controls = document.createElement('span');
-        const outlet = document.createElement('div');
-        const reply = document.createElement('div');
-        root.replaceChildren(news, controls, outlet, reply);
-        parts.thread(thread.key, outlet, {
-          head: { news: outside ? stray : news, controls },
-          reply: { outlet: reply },
-          quote: true,
-        });
-      }
-    },
-    reveal: () => {},
-  });
-  try {
-    await window.reader.update();
-    return 'drawn';
-  } catch {
-    return 'refused';
-  }
 }"""
 
 
 def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     browser, serve
 ):
-    """Every place a package names for a thread's parts is held to what its outlet is:
-    one outside the widget refuses the update, and one in the widget's shadow tree takes
-    the part through a slot, so the document's styles reach Resolve, the notice and the
-    reply box as they reach the messages. The quote the package asks for reads as the
-    panel's does, in three lines under the label that opens them whole. Reopen there
-    lands in the reply box, wherever the package stands it, as a card's does."""
+    """A long quote in the panel clamps to three lines under the label that opens it
+    whole; and a shadow-DOM `PrimaryReader` slots both whole-thread (`kind: 'thread'`)
+    and split (`kind: 'message'` + `kind: 'reply'`) parts through the widget's light tree
+    so document styles reach them and Reopen lands focus in the reply box."""
     url = serve(LONG_PAGE)
     words = "The earlier plan required a manual review before every rollout. " * 6
     panel_comment(
@@ -2837,38 +2948,56 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
         {"section": "gone", "quote": words + "FINAL WORDS"},
     )
     page = floating(browser, url)
-    assert page.evaluate(APART_READER, True) == "refused"
-    # The refused reader gives its place back to Leaf's own.
-    page.wait_for_function("() => !window.reader.primary")
-    consume_browser_errors(
-        page,
-        "leaf: Presentation failed: A primary Thread outlet must remain inside its "
-        "connected owner",
-    )
-    page.reload()
-    wait_until_ready(page)
-    assert page.evaluate(APART_READER, False) == "drawn"
-    reader = page.locator("#reader")
-    expect(reader.locator(".lf-msg")).to_have_count(1)
-    # The parts stand in the widget's light tree, each slotted into its place.
-    assert page.evaluate(
-        """() => ['.lf-resolve', 'leaf-text', '.lf-msg'].map(
-          (part) => Boolean(document.querySelector('#reader').querySelector(part)))"""
-    ) == [True, True, True]
-    quote = reader.locator(".lf-thread-quote")
+    # First verify the 3-line quote clamp & expand control on the panel's thread view.
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    view = page.locator(panel_view("thread"))
+    quote = view.locator(".lf-thread-quote")
     expect(quote).to_contain_text("FINAL WORDS")
     assert quote.evaluate("el => getComputedStyle(el).webkitLineClamp") == "3"
     assert quote.evaluate("el => el.scrollHeight > el.clientHeight")
-    full = reader.locator(".lf-quote-label").get_by_role("button")
+    full = view.locator(".lf-quote-label").get_by_role("button")
     expect(full).to_be_visible()
     full.click()
     expect(full).to_have_attribute("aria-expanded", "true")
     assert quote.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+
+    # Now mount a shadow-DOM `PrimaryReader`: whole-thread parts slot into its light tree
+    # and Resolve -> Reopen returns focus to the reply box.
+    page.evaluate(SHADOW_PRIMARY_READER)
+    reader = page.locator("#reader")
+    expect(reader.locator(".lf-msg")).to_have_count(1)
+    assert page.evaluate(
+        """() => ['.lf-resolve', 'leaf-text', '.lf-msg'].map(
+          (part) => Boolean(document.querySelector('#reader').querySelector(part)))"""
+    ) == [True, True, True]
     with sending(page, "the resolve"):
         reader.locator(".lf-resolve").click()
     with sending(page, "the reopen"):
         reader.locator(".lf-reopen").click()
     expect(reader.locator("leaf-text")).to_be_focused()
+
+    # Switching to split fragment parts (`message` + `reply`) retires the whole-thread
+    # slot and assigns the visible message and reply parts to their own shadow slots.
+    reader.locator(".switch-split").click()
+    expect(reader.locator(".lf-msg")).to_be_visible()
+    expect(reader.locator("leaf-text")).to_be_visible()
+    assert page.evaluate(
+        """() => {
+          const host = document.querySelector('#reader');
+          const root = host.shadowRoot;
+          const wholeCount = root.querySelectorAll('.whole-slot').length;
+          const msgSlot = root.querySelector('.msg-slot slot');
+          const replySlot = root.querySelector('.reply-slot slot');
+          const msgAssigned = msgSlot?.assignedElements({ flatten: true }) ?? [];
+          const replyAssigned = replySlot?.assignedElements({ flatten: true }) ?? [];
+          return {
+            wholeCount,
+            msgHasTurn: msgAssigned.some((el) => el.matches('.lf-msg') || Boolean(el.querySelector('.lf-msg'))),
+            replyHasField: replyAssigned.some((el) => el.matches('leaf-text') || Boolean(el.querySelector('leaf-text'))),
+          };
+        }"""
+    ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
 
 
 def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, serve):
@@ -2887,10 +3016,30 @@ def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, 
           box.style.cssText = 'position: fixed; top: 8px; left: 8px';
           document.querySelector('main').prepend(box);
           box.focus();
-          const api = await window.__lfWidgetApi();
-          const host = document.createElement('div');
+          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
+          const { defineWidget, widgetProps } = await window.__lfWidgetServices();
+          const { PrimaryReader } = await window.__lfThreadsApi();
+          const Message = UiSchema.TaggedEnum({
+            Ack: { token: Schema.Number },
+          });
+          const QuietReader = Html.component({
+            name: 'QuietReader',
+            props: Schema.Struct({ ...widgetProps }),
+            model: Schema.Struct({ token: Schema.Number }),
+            message: Message,
+          }).make({
+            init: () => ({ token: 0 }),
+            update: { Ack: ($, { token }) => ({ token }) },
+            view: (h, model) =>
+              h.div.onMount(
+                PrimaryReader({ ready: model.token }).pipe(
+                  Mount.map((event) => Message.Ack({ token: event.token })),
+                ),
+              ),
+          });
+          defineWidget('lf-quiet-reader', QuietReader);
+          const host = document.createElement('lf-quiet-reader');
           document.querySelector('main').append(host);
-          api.registerThreadPresentation(host, { render: () => {}, reveal: () => {} });
         }"""
     )
     expect(page.locator(panel_view("thread"))).to_have_count(0)
@@ -4220,10 +4369,10 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
         "steps"
     ][1:]
     page_dir = str(serve.page_dir)
-    leaf("task", "end", page_dir, reading["item"], "done", "--text", "Notes in #old")
-    leaf("task", "end", page_dir, asking["item"], "dropped", "--text", "Not needed")
+    leaf("task", "status", page_dir, reading["item"], "done", "--text", "Notes in #old")
+    leaf("task", "status", page_dir, asking["item"], "dropped", "--text", "Not needed")
     tidied = "Tidied in " + "https://example.com/changelog/" * 4
-    leaf("task", "end", page_dir, tidying["item"], "done", "--text", tidied)
+    leaf("task", "status", page_dir, tidying["item"], "done", "--text", tidied)
     page = floating(browser, url)
     page.locator(".lf-fp-leaf").click()
     view = page.locator(panel_view("queue"))
@@ -4288,14 +4437,20 @@ def test_only_an_open_thread_says_new_in_threads(browser, serve):
     expect(resolved).not_to_have_attribute("data-lf-unread", "")
 
 
-def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, serve):
-    """On Claude is the agent's work list: what it has in hand, what is queued behind
-    that, what waits on something the agent named, and what it finished, a line each
-    with its stage and how long it has stood there, and under the work in hand, what its running step wrote. The chooser at its foot shows the same work as a summary instead, a choice
-    the browser keeps across a reload."""
+def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
+    browser, serve, monkeypatch
+):
+    """On Claude is the agent's work list: what it has running, what stalled, what is
+    up next, what is deferred to later, what is on hold, and what it finished, a line
+    each with its stage and how long it has stood there, and under the running work,
+    what its running step wrote. The chooser at its foot shows the same work as a
+    summary instead, a choice the browser keeps across a reload."""
+    from leaf.base import sessions as sessions_model
+
     url = serve(LONG_PAGE)
     page_dir = serve.page_dir
-    record_claim(page_dir)
+    claim = record_claim(page_dir)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", claim["id"])
 
     def task(*args):
         done = CliRunner().invoke(cli_model.cli, ["task", *args])
@@ -4305,22 +4460,44 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     drafting = task(
         "create", str(page_dir), "page", "--title", "Draft the release note"
     )
+    stalled = task("create", str(page_dir), "page", "--title", "Replay the trace")
     task("create", str(page_dir), "page", "--title", "Check the rollout")
     task(
         "create",
         str(page_dir),
         "page",
         "--title",
+        "Polish the docs",
+        "--later",
+    )
+    task(
+        "create",
+        str(page_dir),
+        "page",
+        "--title",
         "Merge the release",
-        "--waiting-on",
+        "--on-hold",
         "its review",
     )
     tidied = task("create", str(page_dir), "page", "--title", "Tidy the wording")
-    task("end", str(page_dir), tidied["id"], "done")
+    task("status", str(page_dir), tidied["id"], "done")
+    # Start `stalled` in a previous closed turn so it lands in the `Stalled` band,
+    # then open a fresh turn for `drafting` so it lands in `Running`.
     task(
-        "start",
+        "status",
+        str(page_dir),
+        stalled["id"],
+        "running",
+        "--text",
+        "Replaying the trace",
+    )
+    sessions_model.close_session_turn(claim["id"])
+    sessions_model.open_session_turn(claim["id"])
+    task(
+        "status",
         str(page_dir),
         drafting["id"],
+        "running",
         "--text",
         "Drafting the note's first line",
     )
@@ -4333,9 +4510,11 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
         view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head")
     ).to_have_text(
         [
-            re.compile(r"^\s*In hand\s*1\s*$"),
+            re.compile(r"^\s*Running\s*1\s*$"),
+            re.compile(r"^\s*Stalled\s*1\s*$"),
             re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Waiting\s*1\s*$"),
+            re.compile(r"^\s*Later\s*1\s*$"),
+            re.compile(r"^\s*On hold\s*1\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
@@ -4343,7 +4522,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     expect(lines.locator(".lf-fp-label")).to_have_text(
         [
             "Draft the release note",
+            "Replay the trace",
             "Check the rollout",
+            "Polish the docs",
             "Merge the release",
             "Tidy the wording",
         ]
@@ -4351,15 +4532,17 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
         [
             re.compile(r"^On it \S+$"),
+            re.compile(r"^Stopped \S+$"),
             re.compile(r"^Still to do \S+$"),
+            re.compile(r"^Later \S+$"),
             re.compile(r"^Waiting on its review \S+$"),
             re.compile(r"^Done \S+$"),
         ]
     )
-    # Only the work in hand says what its running step wrote, under its name, and its
+    # Started work (running or stalled) says what its step wrote under its name, and its
     # card opened shows that line rather than a second copy.
     expect(lines.locator(".lf-fp-running")).to_have_text(
-        ["Drafting the note's first line"]
+        ["Drafting the note's first line", "Replaying the trace"]
     )
     lines.first.click()
     expect(view.locator(".lf-fp-on-item[data-lf-open] .lf-fp-running")).to_have_text(
@@ -4374,7 +4557,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(browser, se
     # Leaf says the summary, and the agent's own words, its line and a to-do's title,
     # stand in its own face within it.
     expect(summary).to_contain_text(
-        "Working on 1; 1 up next, 1 waiting. Now: Drafting the note's first line."
+        "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
     )
     expect(summary).to_contain_text("Last done: Tidy the wording")
     # Its age is a time, which says when to a pointer, as every age the panel shows:
@@ -6061,6 +6244,53 @@ def finish_panel_transitions(page):
         }"""
     )
     settled(page)
+
+
+def test_closing_a_view_keeps_the_bottom_row_still(browser, serve):
+    """Closing an open view shrinks `.lf-fp-card`'s top edge down to the row while
+    keeping `.lf-fp-row` and `.lf-fp-leaf` pinned to the card's bottom edge across
+    every frame (never bouncing up to the old view's top edge)."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator("body").focus()
+    page.keyboard.press("t")
+    view = page.locator(panel_view("thread"))
+    expect(view.locator(".lf-msg")).to_contain_text("Is the window long enough?")
+    settled(page)
+
+    measure = """() => ({
+      cardTop: document.querySelector('.lf-fp-card').getBoundingClientRect().top,
+      rowTop: document.querySelector('.lf-fp-row').getBoundingClientRect().top,
+      leafTop: document.querySelector('.lf-fp-leaf').getBoundingClientRect().top,
+    })"""
+    stood = page.evaluate(measure)
+
+    hold_panel_height(page)
+    page.locator(".lf-fp-head .lf-fp-close").click()
+    pause_panel_transitions(page)
+    frame0 = page.evaluate(measure)
+    assert [frame0["rowTop"], frame0["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, frame0)
+
+    page.evaluate(
+        "() => document.querySelector('.lf-floating-panel')"
+        ".getAnimations({subtree: true}).forEach(motion => {"
+        " motion.pause(); motion.currentTime = Number(motion.effect.getTiming().duration) / 2; })"
+    )
+    mid = page.evaluate(measure)
+    assert mid["cardTop"] > stood["cardTop"] + 5, (stood, mid)
+    assert [mid["rowTop"], mid["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, mid)
+
+    finish_panel_transitions(page)
+    rest = page.evaluate(measure)
+    assert [rest["rowTop"], rest["leafTop"]] == pytest.approx(
+        [stood["rowTop"], stood["leafTop"]], abs=1
+    ), (stood, rest)
 
 
 def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serve):

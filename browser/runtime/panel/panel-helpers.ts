@@ -9,16 +9,33 @@
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
    - `PanelAge`: draws a `<time>` element carrying `agePreview` from pre-computed
-     relative age text (computed inside the owner's signal effect so clock ticks stay
+     relative age text (computed inside the owner's frame atom so clock ticks stay
      subscribed).
    - `BandedGroups`: draws keyed `.lf-rows-group` sections with sticky count bands and
      optional foldable disclosure headings (`.lf-fp-settled`). */
-import type { View } from "@effect/ui";
-import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Renderer,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { agePreview } from "../state/presence.js";
+
+const ROW_REF_NAME = "FloatingPanel.row";
+// Walk stops in the panel's lists span `<button>`, `<section>` (On cards), and `<a>`
+// (neighbour pages). All share one ref name so `PanelWalk` and `HtmlCommand.focus`
+// resolve any stop by key.
+export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
+export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
+export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
+export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
 
 export const SaidPart = Schema.Struct({
   text: Schema.String,
@@ -156,7 +173,7 @@ export interface BandedGroup<T> {
 export const BandedGroups = <Msg, T>(
   h: Html.H<Msg>,
   groups: readonly BandedGroup<T>[],
-  renderRow: (item: T, group: BandedGroup<T>) => View.Input<Msg>,
+  renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg>,
   onToggle?: (key: string) => Msg,
 ) =>
   groups.map((group) => {
@@ -174,7 +191,9 @@ export const BandedGroups = <Msg, T>(
           .children(
             folds
               ? h.button
+                  .ref(PanelRowRef.at(`group:${group.key}`))
                   .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+                  .attr("data-lf-walk-key", `group:${group.key}`)
                   .attr("data-lf-band", "")
                   .attr("aria-expanded", isOpen ? "true" : "false")
                   .on("click", () => onToggle?.(group.key))
@@ -187,6 +206,6 @@ export const BandedGroups = <Msg, T>(
                   h.span.class("lf-row-end").children(String(count)),
                 ],
           ),
-        ...(folded ? [] : group.items.map((item) => renderRow(item, group))),
+        folded ? [] : group.items.map((item) => renderRow(item, group)),
       );
   });

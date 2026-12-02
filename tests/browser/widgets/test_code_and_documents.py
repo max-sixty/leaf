@@ -1758,7 +1758,7 @@ only
     )
     assert caption[0] > code_x and caption[1] < 2 * gutter[1], (gutter, caption)
 
-    # The rows a key addresses, as `NavigateToDatum` reads them through lfElementsFor.
+    # The rows a key addresses, as `Navigate` reads them through lfElementsFor.
     addressed = """key => [...document.querySelector('#walk').lfElementsFor(key)]
         .map(l => l.dataset.lfLine ?? `${l.dataset.lfFrom}-${l.dataset.lfTo}`)"""
     assert page.evaluate(addressed, "1507-1550") == ["1507", "1508-1549", "1550"]
@@ -2041,7 +2041,7 @@ print("no notes")
     expect(bar.locator(":scope > *")).to_have_count(2)
     assert bar.locator(":scope > *").evaluate_all(
         "marks => marks.map(m => m.getAttribute('aria-label'))"
-    ) == ["Hide notes", "Copy"]
+    ) == ["Hide notes", "Copy code"]
     expect(page.locator("#plain .lf-code-bar > *")).to_have_count(1)
     expect(page.locator("#plain .lf-code-bar > .lf-code-copy")).to_have_count(1)
     expect(note).to_be_visible()

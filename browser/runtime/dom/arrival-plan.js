@@ -9,6 +9,17 @@
 
 
 
+// A keyed landing keeps the widget that the URL names alongside the actual part it draws.
+
+
+const isAddress = (target               )                          =>
+  !("getBoundingClientRect" in target);
+export const landingNode = (target               ) =>
+  isAddress(target) ? (target.place ?? target.element) : target;
+export const partOwner = (target               ) =>
+  isAddress(target) && target.place && target.place !== target.element
+    ? target.element
+    : null;
 
 
 

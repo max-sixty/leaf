@@ -103,7 +103,7 @@
  *   stands, its words as of their last rest, the words of a save in flight, whether
  *   one was refused, and the typing rest above.
  * - A save is `StartedSave`, whose update records the edit with `SendDraft`
- *   (widget-services.js) under the draft's attempt. A refusal gives the words back to
+ *   (effect-widget.js) under the draft's attempt. A refusal gives the words back to
  *   the draft, where `EditDraft` hears them and opens the editor on them again, and
  *   the update shows Retry.
  *
@@ -138,15 +138,16 @@ import {
   onPressAway,
   pageLinks,
 } from "/runtime/widget-api.js";
-import { SendDraft } from "/runtime/widget-services.js";
 import {
   Outputs,
   declare,
   defineWidget,
   widgetProps,
   type WidgetState,
+  SendDraft,
 } from "/runtime/effect-widget.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -169,7 +170,7 @@ const PAUSE = 500;
 
 const DraftProps = Schema.Struct({
   ...widgetProps,
-  host: Schema.instanceOf(HTMLElement),
+  host: strictRef(isHTML),
   exhibit: Schema.Boolean,
   named: Schema.String,
   // The key of the draft that keeps the editor's unsent words (`draft`).
@@ -677,7 +678,7 @@ const EditDraft = Mount.makeStream(
 // Puts the user on the draft itself, which no ref names, as Leaf returns them there.
 export const FocusDraft = Command.make(
   "FocusDraft",
-  { args: { host: Schema.instanceOf(HTMLElement) } },
+  { args: { host: strictRef(isHTML) } },
   ({ host }) =>
     Effect.sync(() => {
       focusDestination(host, "return");
@@ -800,7 +801,7 @@ export const Draft = Html.component({
             .attr("role", "status")
             .attr("hidden", failed ? undefined : "")
             .children(failed ? "Save failed. The edit is kept." : ""),
-          ...TOOLS.map(([key, action]) =>
+          TOOLS.map(([key, action]) =>
             // A toolbar mark: its face and the symbol of the action it names.
             actionPress(h, "mark", "", undefined, {
               action: key === "save" && failed ? "retry" : action,

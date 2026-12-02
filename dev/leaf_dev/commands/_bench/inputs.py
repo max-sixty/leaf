@@ -655,7 +655,8 @@ def hint_letter(tab: Tab) -> None:
 
 
 def leave_go_to(tab: Tab) -> None:
-    """Close Go-to, which the last `hint_letter` left with no letter typed."""
+    """Close Go-to, which the last `hint_letter` or `arm_go_to` left with no letter
+    typed."""
     tab.page.keyboard.press("Escape")
 
 
@@ -665,9 +666,8 @@ def unfocus(tab: Tab) -> Goals:
 
 
 def arm_go_to(tab: Tab) -> None:
-    """Arm Go-to, whose map draws a chip on each target in view, or close it, in
-    turn."""
-    tab.page.keyboard.press("Escape" if tab.sample % 2 else "g")
+    """Arm Go-to, whose map draws a chip on each target in view."""
+    tab.page.keyboard.press("g")
 
 
 def leave_composer(tab: Tab) -> None:
@@ -751,6 +751,27 @@ def open_draft(tab: Tab) -> Goals:
     does (placement-rules.json, `size-width`)."""
     write_comment(tab, nth=2)
     tab.page.keyboard.insert_text(" Its words fill the least width ")
+    tab.quiet(600)
+    return {}
+
+
+def empty_draft(tab: Tab) -> Goals:
+    """A comment box on the third passage holding no words, so the next key starts its
+    draft: the drafts list gains it, and every reader of that list answers. The box
+    opens once; each later sample empties it, which takes the draft out of the list
+    again before the window opens."""
+    editor = tab.page.locator(".lf-composer leaf-text")
+    # Escape closes the box an earlier sample left and keeps its editor attached, hidden.
+    if not editor.first.is_visible():
+        write_comment(tab, nth=2)
+    editor.first.focus()
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    until(
+        tab.page,
+        "() => document.activeElement?.closest('.lf-composer') != null",
+        "the empty comment box never took the caret",
+    )
     tab.quiet(600)
     return {}
 
@@ -929,7 +950,13 @@ def name_status(tab: Tab) -> Goals:
 
 def agent_status(tab: Tab) -> float:
     return tab.bench.written(
-        "task", "start", tab.bench.directory, tab.bench.task, "--text", tab.words
+        "task",
+        "status",
+        tab.bench.directory,
+        tab.bench.task,
+        "running",
+        "--text",
+        tab.words,
     )
 
 
@@ -1283,7 +1310,7 @@ INPUTS: dict[str, Input] = {
         after=100,
         needs="lf-toc#contents",
     ),
-    "arm": Input(arm_go_to, 8, unfocus, each=False, after=400, needs="lf-toc"),
+    "arm": Input(arm_go_to, 8, unfocus, leave=leave_go_to, after=400, needs="lf-toc"),
     "draw": Input(draw_key, 2, halfway, each=False, after=400),
     "capture": Input(capture_toggle, 2, open_annotations, each=False, after=400),
     "data": Input(
@@ -1346,6 +1373,9 @@ INPUTS: dict[str, Input] = {
     ),
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
+    ),
+    "draft-start": Input(
+        type_letter, 8, empty_draft, leave=drop_draft, after=60, needs="h1"
     ),
     "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
     "fold": Input(

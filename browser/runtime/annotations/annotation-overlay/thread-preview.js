@@ -169,8 +169,7 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { signal } from "/vendor/signals-core.js";
-import { tick } from "../../state/version-signal.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -189,7 +188,8 @@ import { offerAction } from "../../lib/controls.js";
 import { keeps, keepsHidden, keepsText, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
-import { registerReadingRegion, scrollerFor } from "../../readings/reading-regions.js";
+import { registerReadingRegion } from "../../readings/reading-regions.js";
+import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
@@ -335,10 +335,15 @@ export function createThreadPreview({
 
  ) {
   let previewSession                 = null;
+  const shownThread = createStateAtom               (null);
+  const shownThreadAtom = shownThread.atom;
+  const syncShownThread = () => {
+    shownThread.set(previewSession?.item.thread.id ?? null);
+  };
   // The entry the card hangs from changes as the card opens, closes or moves to another
   // entry, which a row asking whether the user is on that entry reads through this
   // revision, as it reads where the user is through dom/focus.js's (`onOpener`).
-  const cardRevision = signal(0);
+  const cardRevision = createStateAtom(0);
   const { targetFor, entryPoint, entryPlace } = inventory;
   // The card is the margin's, as the cluster it hangs from is, rather than a layer over
   // the page: a top-layer popover made every press on the page a light dismissal and
@@ -490,7 +495,7 @@ export function createThreadPreview({
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
   // opens, closes or moves while focus stays where it is.
   const onOpener = () => {
-    void cardRevision.value;
+    cardRevision.read();
     const target = opener();
     return Boolean(target) && focused() === target;
   };
@@ -696,7 +701,7 @@ export function createThreadPreview({
     session.side.forget();
     session.away = false;
   }
-  function retirePreviewSession() {
+  function retirePreviewSession(switching = false) {
     carry.placed();
     const session = previewSession;
     if (!session) return;
@@ -709,7 +714,10 @@ export function createThreadPreview({
     session.end?.stop();
     preview.style.removeProperty("visibility");
     previewSession = null;
-    tick(cardRevision);
+    if (!switching) {
+      syncShownThread();
+      cardRevision.set(cardRevision.peek() + 1);
+    }
   }
 
   // The line a card on `side` keeps still now (the header's rule): the edge it is
@@ -873,7 +881,7 @@ export function createThreadPreview({
           column: null,
           direction: "ltr"         ,
           margin: null,
-          scroller: scrollerFor(cluster),
+          scroller: enclosingScroller(cluster),
         },
       };
     }
@@ -921,7 +929,7 @@ export function createThreadPreview({
     // Floating UI follows what moves what the card stands by, so a card with no room yet
     // is placed once something gives it some. Element resize is skipped on `autoUpdate`
     // because `observeFace` watches `face` directly without re-solving during a CSS
-    // height transition; a reference resize still triggers through `observeReference`.
+    // height transition; a reference resize still triggers through `cardAutoUpdate`.
     const watch = (ui                                        ) =>
       placementDriver.watch(
         element,
@@ -965,6 +973,7 @@ export function createThreadPreview({
       boundary,
       scroller,
       element: place.element,
+      context: place.contextNode,
       coarse: coarsePointer.matches,
     });
     const { side, fresh, opening } = seat;
@@ -1126,7 +1135,7 @@ export function createThreadPreview({
         // edge further out than the card paints cuts nothing, and stands at that reach,
         // so a scroll that moves it there writes nothing. Each
         // edge's cut is its own property, which the card's clip reads (annotation-chrome.css).
-        const region = boundary.cut(side === "left" || side === "right");
+        const region = boundary.cut;
         if (region) {
           const reach = shadowReach();
           const cuts = {
@@ -1172,7 +1181,7 @@ export function createThreadPreview({
     if (!session) return;
     forgetThreadPreviewPlacement(session);
     session.control = button;
-    tick(cardRevision);
+    cardRevision.set(cardRevision.peek() + 1);
     if (carry && button) focusDestination(button, "return");
   }
 
@@ -1188,51 +1197,56 @@ export function createThreadPreview({
   }                                                                        )          {
     if (preview.hasAttribute("data-lf-thread-placement") && !origin)
       cardHeight.capture();
-    retirePreviewSession();
-    const session          = {
-      entry,
-      choice,
-      item,
-      threadItem: item.id,
-      control,
-      accompanies,
-      forced,
-      disclosed,
-      preparing: false,
-      arriving: true,
-      // The box Send replaced, whose reading the card keeps (`showArrival`), whose
-      // field it grows out of and whose width it starts at (`placeThreadPreview`).
-      sent: origin
-        ? { fromEnd: origin.fromEnd, field: origin.field, width: origin.width }
-        : null,
-      away: false,
-      positionFrame: 0,
-      positionResult: null,
-      withheldFocus: null,
-      transcript: null,
-      settled: null,
-      answering: null,
-      placesEnd: null,
-      reading: null,
-      bar: null,
-      stopRegion: null,
-      stopDraw: null,
-      end: null,
-      side: commentPlacement(),
-      // The width the user carried the card at for this selection, in client pixels
-      // (`placeThreadPreview`), which it keeps in place of the measure.
-      itemView: null,
-      width: null,
-      // Whether a message has stood taller than wide at the width the card started
-      // at, which holds it at the measure for this selection (`placeThreadPreview`).
-      wide: false,
-      scroller: pageScroller,
-      // Whether the card's placement has landed for this selection, whose first spot its
-      // motion follows from (`placeThreadPreview`).
-      followed: false,
-    };
-    previewSession = session;
-    tick(cardRevision);
+    retirePreviewSession(true);
+    let session         ;
+    try {
+      session = {
+        entry,
+        choice,
+        item,
+        threadItem: item.id,
+        control,
+        accompanies,
+        forced,
+        disclosed,
+        preparing: false,
+        arriving: true,
+        // The box Send replaced, whose reading the card keeps (`showArrival`), whose
+        // field it grows out of and whose width it starts at (`placeThreadPreview`).
+        sent: origin
+          ? { fromEnd: origin.fromEnd, field: origin.field, width: origin.width }
+          : null,
+        away: false,
+        positionFrame: 0,
+        positionResult: null,
+        withheldFocus: null,
+        transcript: null,
+        settled: null,
+        answering: null,
+        placesEnd: null,
+        reading: null,
+        bar: null,
+        stopRegion: null,
+        stopDraw: null,
+        end: null,
+        side: commentPlacement(),
+        // The width the user carried the card at for this selection, in client pixels
+        // (`placeThreadPreview`), which it keeps in place of the measure.
+        itemView: null,
+        width: null,
+        // Whether a message has stood taller than wide at the width the card started
+        // at, which holds it at the measure for this selection (`placeThreadPreview`).
+        wide: false,
+        scroller: pageScroller,
+        // Whether the card's placement has landed for this selection, whose first spot its
+        // motion follows from (`placeThreadPreview`).
+        followed: false,
+      };
+      previewSession = session;
+    } finally {
+      syncShownThread();
+      cardRevision.set(cardRevision.peek() + 1);
+    }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than
     // at the width the last selection left (`placeThreadPreview`).
@@ -1271,6 +1285,7 @@ export function createThreadPreview({
         ? select({ ...current, entry, choice, item: selected })
         : current;
     Object.assign(session, { entry, choice, item: selected });
+    syncShownThread();
     session.reading = session.transcript && {
       input: inputCount(),
       scroll: session.transcript.scrollTop,
@@ -1597,12 +1612,9 @@ export function createThreadPreview({
   return {
     element: preview,
     isOpen: previewOpen,
-    // The thread the open card shows, read through the card's revision, which the
-    // entry's thread address follows (records/thread/address.js).
-    shownThread: () => {
-      void cardRevision.value;
-      return previewSession?.item.thread.id ?? null;
-    },
+    // The thread the open card shows, published in `documentRuntime.registry`, which
+    // the entry's thread address follows (records/thread/address.js).
+    shownThreadAtom,
     selection,
     show,
     refresh,

@@ -34,7 +34,7 @@ import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
-import { anyOpenThread, threadNamed } from "./state.js";
+import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
 
 
 
@@ -53,7 +53,7 @@ const nextStep = (resolving         , undo             )              =>
     ? {
         action: "next-thread",
         command: "thread.next",
-        stands: () => undo.stands() && anyOpenThread(),
+        stands: (get) => undo.stands(get) && anyOpenThread(get(threadStateAtom)),
       }
     : undo;
 

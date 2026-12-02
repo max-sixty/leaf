@@ -37,7 +37,7 @@
    paired with `d` in whichever reading region the user is in. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../dom/rect.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
@@ -160,9 +160,11 @@ export function createReadTracking({
     threshold: [0, 1],
   });
   const frameWatches: (() => void)[] = [];
-  // The threads the last presented pass drew. A signal, because the first-unread
+  // The threads the last presented pass drew. A state atom, because the first-unread
   // command's liveness reads it once the pass has committed.
-  const committedThreads = signal([] as ReturnType<typeof readThreads>["threads"]);
+  const committedThreads = createStateAtom(
+    [] as ReturnType<typeof readThreads>["threads"],
+  );
   let threadsPresented = false;
   let presentationGeneration = 0;
   let visitGeneration = 0;
@@ -192,7 +194,9 @@ export function createReadTracking({
     const live = new Set(
       unreadIn(readThreads().threads).map(({ item }) => keyOf(item)),
     );
-    return unreadIn(committedThreads.value).filter(({ item }) => live.has(keyOf(item)));
+    return unreadIn(committedThreads.read()).filter(({ item }) =>
+      live.has(keyOf(item)),
+    );
   };
 
   // The first unread message on the page, or in the thread keyed `thread`.
@@ -443,7 +447,7 @@ export function createReadTracking({
     void whenDocumentPresented()
       .then(() => {
         if (generation !== presentationGeneration) return;
-        committedThreads.value = threads;
+        committedThreads.set(threads);
         threadsPresented = true;
         const unread = unreadIn(threads);
         const current = new Set(unread.map(({ item }) => keyOf(item)));

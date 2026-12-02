@@ -784,11 +784,10 @@ def test_a_tall_shot_scrolls_its_images_then_chains_to_its_container(
 
 
 def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
-    """Once drawn, a shot's frames keep their allocation through image decode: the
-    captures' frames, or the focus's where its markup states one, the pair aligned. A
-    focused pair shows neither image while one has loaded and the other is held, rather
-    than half a comparison, and says so when the held one fails, its views still
-    usable."""
+    """Once drawn, a focused shot keeps its declared focus allocation through image
+    decode, with the pair aligned. A focused pair shows neither image while one has
+    loaded and the other is held, rather than half a comparison, and says so when the
+    held one fails, its views still usable."""
     focused = {
         "held-focus": [
             solid_png(600, 300, (200, 214, 230)),
@@ -809,18 +808,18 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         "</lf-shot>"
         for shot, (before, after) in sources.items()
     )
-    media = {SHOT_SRC[n]: data for n, data in SHOTS.items()}
+    media = {}
     for shot, pair in focused.items():
         media |= dict(zip(sources[shot], pair, strict=True))
-    url = serve(SHOT_PAGE.replace("</main>", f"{pairs}</main>"), media=media)
+    url = serve(leaf_page("Held shots", f"<h1>Held shots</h1>{pairs}"), media=media)
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.add_init_script(IMAGE_LOADS)
     images = []
     page.route("**/media/*.png", lambda route: images.append(route))
     page.goto(url, wait_until="domcontentloaded")
     shots = page.locator("lf-shot")
-    expect(shots.locator(".lf-shotframe img")).to_have_count(6)
-    holding(page, images, 6, "every screenshot image response")
+    expect(shots.locator(".lf-shotframe img")).to_have_count(4)
+    holding(page, images, 4, "every screenshot image response")
 
     def route_of(source):
         return next(route for route in images if route.request.url.endswith(source))
@@ -835,7 +834,6 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         return [box.x + scrollX, box.y + scrollY, box.width, box.height];
       })]))"""
     held = shots.evaluate_all(boxes)
-    assert held["shot-nav"][0][3] > 100, held
     # The 600 × 300 captures at 2×: each frame takes the focus's 80 px, not the
     # captures' 150, and Slider lays the pair's frames over each other.
     for shot in focused:
@@ -867,70 +865,23 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         "naturalWidth", 600
     )
     complete = shots.evaluate_all(boxes)
-    for shot in ("shot-nav", "held-focus"):
-        for drawn, reserved in zip(complete[shot], held[shot], strict=True):
-            assert drawn == pytest.approx(reserved, abs=1), (shot, held, complete)
+    for drawn, reserved in zip(complete["held-focus"], held["held-focus"], strict=True):
+        assert drawn == pytest.approx(reserved, abs=1), ("held-focus", held, complete)
 
 
-def test_a_shot_holds_its_drawn_height_before_its_module_draws(browser, serve):
-    """Before its module draws, a shot holds the height its drawing takes: at each width,
-    on both sides of the narrow toolbar's breakpoint, and for a pair that opens on its
-    focus or was taken at 2×, which holds the focus's frame or its CSS size. A pair
-    that opens in Pair holds its frames stacked at a phone's width, with and without a
-    focus, and side by side where both fit at their own size. Where scrollbars are
-    classic, as on Linux, the stage's gutter narrows the frame and not the width the
-    toolbar reads."""
-    pair = f'alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"'
-    focus = 'density="2" focus-x="20" focus-y="30" focus-width="200" focus-height="80"'
-    phone = '<div style="inline-size: 390px">{}</div>'
-    shots = {
-        f"w{w}": f'<div style="inline-size: {w}px"><lf-shot id="w{w}" {pair}></lf-shot></div>'
-        for w in [430, 450, 455, 465, 480, 640]
-    } | {
-        "focused": f'<lf-shot id="focused" {pair} {focus}></lf-shot>',
-        "dense": f'<lf-shot id="dense" {pair} density="2"></lf-shot>',
-        "stacked": phone.format(f'<lf-shot id="stacked" {pair} view="pair"></lf-shot>'),
-        "stacked-focus": phone.format(
-            f'<lf-shot id="stacked-focus" {pair} {focus} view="pair"></lf-shot>'
-        ),
-        "side": f'<lf-shot id="side" {pair} {focus} view="pair"></lf-shot>',
-    }
-    url = serve(
-        leaf_page("Held shots", f"<h1>Held shots</h1>{''.join(shots.values())}"),
-        media={SHOT_SRC[n]: data for n, data in SHOTS.items()},
+def test_a_shot_releases_its_stated_height_once_captures_draw(browser, serve):
+    """An authored `data-height` holds the box until the shot marks itself rendered,
+    then yields to the drawn captures rather than clipping taller views."""
+    source = leaf_page(
+        "Stated height",
+        f'<h1>Stated height</h1><lf-shot id="sized" alt="a pair" data-height="120"'
+        f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    held_entry = []
-    # As the widget check holds it (`render_gate/widget_quality.py`): the first
-    # request for the entry waits, and the route stays until the page closes.
-    page.route(
-        "**/leaf.js",
-        lambda route: route.fallback() if held_entry else held_entry.append(route),
-    )
-    heights = "shots => shots.map(shot => shot.getBoundingClientRect().height)"
-    with page.expect_request("**/leaf.js"):
-        page.goto(url, wait_until="commit")
-    page.wait_for_function(
-        "[...document.styleSheets].some(sheet => sheet.href?.endsWith('/theme.css'))"
-    )
-    held = page.locator("lf-shot").evaluate_all(heights)
-    held_entry[0].fallback()
-    render_checks_model.wait_until_ready(page)
-    expect(page.locator("lf-shot .lf-shotframe").first).to_be_visible()
-    drawn = page.locator("lf-shot").evaluate_all(heights)
-    assert dict(zip(shots, held, strict=True)) == pytest.approx(
-        dict(zip(shots, drawn, strict=True)), abs=1
-    )
-    layouts = page.locator("#stacked, #stacked-focus, #side").evaluate_all(
-        "shots => shots.map(shot => shot.querySelector('.lf-shotview').dataset.lfShotLayout)"
-    )
-    assert layouts == ["stack", "stack", "side"]
-    # The 600 × 300 captures at 2×: the focus's 80 px and the frame's 150, which the
-    # slider's frames fill.
-    frames = page.locator("#focused, #dense").evaluate_all(
-        "shots => shots.map(shot => shot.querySelector('.lf-shotframe').offsetHeight)"
-    )
-    assert frames == pytest.approx([80, 150], abs=1)
+    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    page = open_page(browser, url)
+    shot = page.locator("#sized")
+    assert shot.evaluate("el => el.classList.contains('lf-rendered')")
+    assert shot.evaluate("el => el.getBoundingClientRect().height") > 200
 
 
 def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(

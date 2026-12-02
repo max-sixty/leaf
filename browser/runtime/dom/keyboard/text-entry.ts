@@ -30,15 +30,17 @@ export function TEXT_ENTRY(binding: string) {
 // focus is on the widget or its item, and anything inside an application, which takes
 // the keyboard whole. Focus there claims those characters, alone or shifted, so Leaf's
 // page letters wait until focus leaves, as they do in a select (`takesLetters`, which
-// also covers an editable combobox's text box). Leaf reads a key after the page's
-// elements have heard it (panel/page-keys/controller.js), so a widget that prevents each letter it
-// handles keeps it without a claim. A typeahead widget needs one all the same, since it
-// prevents only a letter some name starts with, as Web Awesome's dropdown does, or none,
-// and Leaf would otherwise offer page letters the widget answers. Leaf's own file tree
-// types into its search this way.
+// also covers an editable combobox's text box). An item keeps no other key as typing,
+// so a list declares in its own scope the arrows pressed on its items, and Enter on one
+// that has no activation of its own (`nativeActivationAt`). Leaf reads a key after the
+// page's elements have heard it (panel/page-keys/controller.js), so a widget that
+// prevents each letter it handles keeps it without a claim. A typeahead widget needs
+// one all the same, since it prevents only a letter some name starts with, as Web
+// Awesome's dropdown does, or none, and Leaf would otherwise offer page letters the
+// widget answers. Leaf's own file tree types into its search this way.
 const TYPES_AHEAD = [
-  ...["listbox", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio"],
-  ...["tree", "treeitem", "combobox", "application"],
+  ...["listbox", "option", "menu", "menubar", "menuitem", "menuitemcheckbox"],
+  ...["menuitemradio", "tree", "treeitem", "combobox", "application"],
 ]
   .map((role) => `[role="${role}"]`)
   .concat('[role="application"] *')

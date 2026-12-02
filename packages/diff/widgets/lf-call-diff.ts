@@ -5,7 +5,7 @@
  * Each root keeps its disclosure separate from its source link. Every root opens as it
  * arrives, the maintainer's choice, so the whole capture reads at once; the toolbar's
  * Collapse all folds a long one.
- * Ordinary activation travels to the exact line (`NavigateToDatum`, widget-services.js);
+ * Ordinary activation travels to the exact line (`Navigate`, effect-widget.js);
  * modified activation keeps the native link's separate-tab, separate-window and
  * context-menu routes. CallDiff locations name the after tree for added and unchanged
  * rows, and the before tree for removed rows (calldiff's diffNode/pickLoc contract).
@@ -47,8 +47,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Announce, NavigateToDatum } from "/runtime/widget-services.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Announce,
+  defineWidget,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
@@ -314,12 +318,14 @@ export const CallDiff = Html.component({
       ),
     ClickedLocation: ($, { key, text }) =>
       $.run(
-        NavigateToDatum.make({
-          reference: "diff",
-          key,
-          success: `Opened ${text} in the exact patch`,
-          missing: `${text} is not present in the exact patch`,
-          focus: true,
+        Navigate.make({
+          to: {
+            reference: "diff",
+            datum: key,
+            success: `Opened ${text} in the exact patch`,
+            missing: `${text} is not present in the exact patch`,
+            focus: true,
+          },
         }),
       ),
   },
@@ -422,8 +428,8 @@ export const CallDiff = Html.component({
           .key("meta")
           .class("lf-call-line")
           .attrs(marks(records.meta))
-          .children(...words(records.meta)),
-        ...records.groups.flatMap(({ root, children }) => [
+          .children(words(records.meta)),
+        records.groups.flatMap(({ root, children }) => [
           // Source navigation and disclosure are separate controls: a link nested in
           // summary disappears from some accessibility readings. The summary stays the
           // tight root datum, and its source control stands beside it rather than
@@ -448,17 +454,17 @@ export const CallDiff = Html.component({
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
                 .attrs(marks(root))
 
-                .children(...words(root, groupLabel([root, ...children]))),
+                .children(words(root, groupLabel([root, ...children]))),
               h.div
                 .class("lf-call-group-body lf-text-scroller")
                 .attr("data-lf-scroll", "")
                 .children(
-                  ...children.map((record) =>
+                  children.map((record) =>
                     h.div
                       .key(record.key)
                       .class("lf-call-line")
                       .attrs(marks(record))
-                      .children(...words(record)),
+                      .children(words(record)),
                   ),
                 ),
             ),

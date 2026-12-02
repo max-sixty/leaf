@@ -9,9 +9,9 @@
  * panes and draws them.
  *
  * Each region is drawn once. The playground itself is no card: the stage is the
- * preview's own well, and each rail pane is a panel as a sidebar page draws its regions
- * (`section.lf-panel`), so a candidate the page draws on the stage is the only
- * surface inside the well rather than a card in a well in a card. */
+ * preview's own well, and each rail pane is a plain region, so a candidate the page
+ * draws on the stage is the only surface inside the well rather than a card in a well
+ * in a card. */
 lf-playground {
   --lf-block-frame: 1;
   display: grid;
@@ -243,7 +243,7 @@ lf-playground:has(> * > .lf-playground-split) {
 lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   display: flex;
   flex-direction: column;
-  --lf-pane-top: 0px;
+  --lf-top-start: 0px;
   padding: 0;
 }
 
@@ -278,9 +278,11 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
   border: 0;
 }
 
+/* Its slot starts at its top padding's outer edge, so what sticks in it sticks at the
+ * body's edge where it scrolls (module-scroll-and-motion.md, "Sticky headers"). */
 .lf-playground-controls-region > :not(header, footer) {
-  --lf-pane-top: 12px;
-  padding: var(--lf-pane-top) 18px 16px;
+  --lf-top-start: -12px;
+  padding: calc(-1 * var(--lf-top-start)) 18px 16px;
 }
 
 .lf-playground-controls-region > header.lf-playground-presets {
@@ -496,10 +498,6 @@ lf-playground-output output {
 }
 .lf-playground-instruction-title {
   margin: 0;
-}
-/* The seat of Leaf's copy control, which the head lays out as its own child. */
-.lf-playground-copy-seat {
-  display: contents;
 }
 .lf-playground-instruction-body {
   min-block-size: 0;

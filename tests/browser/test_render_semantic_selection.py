@@ -8,6 +8,8 @@ from render_cases_layout import AIMED, DRAFT_MARK
 from render_cases_navigation import (
     TARGETS_PAGE,
     pending_text,
+    search_match_box,
+    wait_for_search_mark,
 )
 from render_cases_widgets import (
     PART_DIAGRAM_PAGE,
@@ -219,7 +221,7 @@ def test_select_element_obeys_covering_surfaces_and_pointer_modes(browser, serve
     assert "target.picker.open" in available_commands(page)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("paragraph")
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page)
     page.keyboard.press("Escape")
     # Leaving nested search returns to Design mode.
     expect(page.locator(".lf-fp-mode")).to_have_text("Design")
@@ -232,7 +234,7 @@ def test_select_element_obeys_covering_surfaces_and_pointer_modes(browser, serve
     page.keyboard.press("/")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     page.get_by_role("searchbox", name="Search page text").fill("paragraph")
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-mode")).to_be_hidden()
 
@@ -805,11 +807,11 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     page.keyboard.type("b")
     expect(status).to_have_text(re.compile(r"\d+ of \d+"))
     assert search_field.bounding_box() == pytest.approx(search_box, abs=0.5)
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page)
     search.fill("button the key")
     expect(status).to_have_text("1 of 1")
     assert search_field.bounding_box() == pytest.approx(search_box, abs=0.5)
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page)
     page.keyboard.press("Tab")
     expect_panel_says(page, "Match 1 of 1")
     expect(page.locator(".lf-live")).to_contain_text(
@@ -844,11 +846,12 @@ def test_page_search_starts_with_the_first_match_at_the_reading_edge(browser, se
     page.keyboard.type("Unified")
 
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 2")
+    wait_for_search_mark(page, matches=2)
     title = page.locator("#title").bounding_box()
-    match = page.locator(".lf-page-search-match").first.bounding_box()
+    match = search_match_box(page)
     assert title is not None and match is not None
     assert title["x"] <= match["x"] < title["x"] + title["width"]
-    assert title["y"] <= match["y"] < title["y"] + title["height"]
+    assert title["y"] <= match["y"] + match["height"] / 2 < title["y"] + title["height"]
 
     # Words rewritten under the open search, as a revision does, leave the matches naming
     # nodes the page no longer reads. Moving on finds them again rather than placing a
@@ -982,7 +985,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     search.press("Tab")
     expect(page.locator(".lf-page-search-status")).to_have_text("2 of 2")
     rendered(page)
-    match = page.locator(".lf-page-search-match").first.bounding_box()
+    match = search_match_box(page)
     assert match is not None
     page.mouse.click(match["x"] + match["width"] / 2, match["y"] + match["height"] / 2)
     expect(search).to_be_hidden()
@@ -1006,7 +1009,7 @@ def test_touch_search_keeps_its_match_position_and_comment_route(browser, serve)
     page.get_by_role("button", name="Next match", exact=True).tap()
     expect(page.locator(".lf-page-search-status")).to_have_text("2 of 2")
     rendered(page)
-    match = page.locator(".lf-page-search-match").first.bounding_box()
+    match = search_match_box(page)
     assert match is not None
     page.touchscreen.tap(
         match["x"] + match["width"] / 2, match["y"] + match["height"] / 2
@@ -1109,16 +1112,8 @@ def test_selection_search_scrolls_to_the_match_inside_a_tall_text_block(browser,
     page.keyboard.type("copper needle")
 
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
-    match = page.locator(".lf-page-search-match").first
-    expect(match).to_be_visible()
-    mark = page.evaluate(
-        """() => {
-          const node = document.querySelector('.lf-page-search-match');
-          if (!node) return null;
-          const { x, y, width, height } = node.getBoundingClientRect();
-          return { x, y, width, height };
-        }"""
-    )
+    wait_for_search_mark(page)
+    mark = search_match_box(page)
     assert mark is not None
     row_top = page.locator(".lf-fp-row").bounding_box()["y"]
     assert mark["y"] > 0 and mark["y"] + mark["height"] < row_top
@@ -1177,9 +1172,8 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
 
 def test_an_open_search_mark_follows_the_page_it_marks(browser, serve):
-    """The mark is paint in a layer no ancestor scrolls, so it stays where the page put
-    it until something asks for a frame. Slash pressed from the page raises no target
-    map, so nothing else on screen is watching the scroll on the mark's behalf."""
+    """An open search highlights its match on the text itself, so scrolling carries the
+    active mark with its words without repainting."""
     html = leaf_page(
         "search mark travel",
         """
@@ -1190,18 +1184,24 @@ def test_an_open_search_mark_follows_the_page_it_marks(browser, serve):
     )
     page = open_page(browser, serve(html))
     gap = """() => {
-      const mark = document.querySelector('.lf-page-search-match');
+      const r = [...(CSS.highlights.get('lf-search-active') ?? [])][0];
+      if (!r) return null;
+      const live = document.createRange();
+      live.setStart(r.startContainer, r.startOffset);
+      live.setEnd(r.endContainer, r.endOffset);
       const text = document.querySelector('#mid');
-      return Math.round(mark.getBoundingClientRect().top
+      return Math.round(live.getBoundingClientRect().top
                         - text.getBoundingClientRect().top);
     }"""
 
     page.keyboard.press("/")
     page.keyboard.type("copper needle")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
-    expect(page.locator(".lf-page-search-match")).to_have_count(1)
+    wait_for_search_mark(page, matches=1)
     seated = page.evaluate(gap)
-    assert abs(seated) < 6, f"the mark did not land on its own words: {seated}"
+    assert seated is not None and abs(seated) < 6, (
+        f"the mark did not land on its own words: {seated}"
+    )
 
     page.evaluate("() => { document.scrollingElement.scrollTop += 60; }")
 
@@ -1436,7 +1436,7 @@ def test_selection_search_opens_when_the_viewport_has_no_hint_targets(browser, s
     page.keyboard.press("/")
     page.keyboard.type("phrase only appears")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page)
 
     page.keyboard.press("Enter")
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
@@ -1565,17 +1565,17 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
     page.keyboard.press("Escape")
     page.keyboard.press("/")
     # The search box stands centred above the panel, over the middle of the target's
-    # first line, and a match it covers takes no mark. Its opening words stand left of
-    # both the box and the row whatever the fonts' widths, as "crosses the edge" did
-    # not on Linux, where they went under the box.
+    # first line. Its opening words stand left of both the box and the row whatever the
+    # fonts' widths, as "crosses the edge" did not on Linux, where they went under the
+    # box.
     page.keyboard.type("This target")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
-    expect(page.locator(".lf-page-search-match")).to_have_count(1)
-    line, mark = page.evaluate(
-        """() => ['.lf-fp-row', '.lf-page-search-match'].map(
-          selector => document.querySelector(selector).getBoundingClientRect().toJSON()
-        )"""
+    wait_for_search_mark(page, matches=1)
+    line = page.locator(".lf-fp-row").evaluate(
+        "el => el.getBoundingClientRect().toJSON()"
     )
+    mark = search_match_box(page)
+    assert mark is not None
     assert not (
         mark["left"] < line["right"]
         and line["left"] < mark["right"]
@@ -1612,7 +1612,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     search.press("Tab")
     expect(status).to_have_text("3 of 4")
     expect(page.locator("#fold")).not_to_have_attribute("hidden")
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page, matches=4)
     search.press("Tab")
     expect(status).to_have_text("4 of 4")
     expect(page.locator("#details")).to_have_attribute("open", "")
@@ -1654,3 +1654,127 @@ def test_page_search_counts_the_words_an_off_screen_box_skips(browser, serve):
     expect(status).to_have_text("1 of 1")
     search.fill("needle restored")
     expect(status).to_have_text("1 of 1")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_page_search_highlights_every_match_and_distinguishes_the_active_one(
+    request, serve, engine
+):
+    """An open page search highlights every match on the page (`lf-search-match`) and
+    paints the active match distinctly above it (`lf-search-active`), across prose,
+    inline code and diff pills in all engines; stepping moves only the active highlight,
+    refining drops stale element marks, and closing or accepting clears every highlight
+    so `n` repeats via native selection alone."""
+    from browser.navigation.test_comment_marks import SEEN_APART, _apart, _drawn
+
+    html = leaf_page(
+        "Search all matches",
+        """
+<p id="p1">First copper needle here.</p>
+<p id="p2">Second <lf-suggestion id="s1"><lf-old>copper</lf-old><lf-new>brass</lf-new></lf-suggestion> and <code id="c1">copper</code>.</p>
+<p id="p3">Unmarked plain words.</p>
+<p id="p4">Another copper word.</p>
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(html))
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("copper")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 4")
+    wait_for_search_mark(page, matches=4)
+
+    counts = page.evaluate(
+        """() => ({
+          all: CSS.highlights.get('lf-search-match')?.size ?? 0,
+          active: CSS.highlights.get('lf-search-active')?.size ?? 0,
+          held: document.querySelectorAll('[data-lf-search-words]').length,
+        })"""
+    )
+    assert counts == {"all": 4, "active": 1, "held": 4}, counts
+
+    # Verify the rendered pixels: active match, non-active match and unmarked prose on
+    # the same paragraph ground each read visibly apart in light and dark schemes.
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        rendered(page)
+        active_px = _drawn(page, ("p1", "copper"))
+        other_px = _drawn(page, ("p4", "copper"))
+        plain_px = _drawn(page, ("p3", "plain"))
+        assert (
+            max(_apart(other_px[0], plain_px[0]), _apart(other_px[1], plain_px[1]))
+            >= SEEN_APART
+        ), (scheme, other_px, plain_px)
+        assert (
+            max(_apart(active_px[0], other_px[0]), _apart(active_px[1], other_px[1]))
+            >= SEEN_APART
+        ), (scheme, active_px, other_px)
+
+    # Stepping advances the active highlight without losing the full match set.
+    search.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
+    rendered(page)
+    stepped = page.evaluate(
+        """() => {
+          const r = [...(CSS.highlights.get('lf-search-active') ?? [])][0];
+          return {
+            all: CSS.highlights.get('lf-search-match')?.size ?? 0,
+            activeParent: r?.startContainer.parentElement?.localName ?? null,
+          };
+        }"""
+    )
+    assert stepped == {"all": 4, "activeParent": "lf-old"}, stepped
+
+    # A DOM edit under an open search drops stale highlights and element marks on the
+    # next repaint.
+    page.evaluate(
+        """() => {
+          document.getElementById('p4').textContent = 'Replaced plain word.';
+          dispatchEvent(new Event('resize'));
+        }"""
+    )
+    expect(page.locator(".lf-page-search-status")).to_have_text("2 of 3")
+    page.wait_for_function(
+        "() => (CSS.highlights.get('lf-search-match')?.size ?? 0) === 3"
+        " && !document.getElementById('p4').hasAttribute('data-lf-search-words')"
+    )
+
+    # Refining clears stale element marks from elements that no longer match.
+    search.fill("copper needle")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    rendered(page)
+    refined = page.evaluate(
+        """() => ({
+          all: CSS.highlights.get('lf-search-match')?.size ?? 0,
+          heldIds: [...document.querySelectorAll('[data-lf-search-words]')].map(e => e.id),
+        })"""
+    )
+    assert refined == {"all": 1, "heldIds": ["p1"]}, refined
+
+    # Escape clears both highlights and all element marks.
+    page.keyboard.press("Escape")
+    rendered(page)
+    cleared = page.evaluate(
+        """() => ({
+          all: CSS.highlights.has('lf-search-match'),
+          active: CSS.highlights.has('lf-search-active'),
+          held: document.querySelectorAll('[data-lf-search-words]').length,
+        })"""
+    )
+    assert cleared == {"all": False, "active": False, "held": 0}, cleared
+
+    # Enter also clears search highlights, and `n` repeats via native selection alone.
+    page.keyboard.press("/")
+    search.fill("copper")
+    wait_for_search_mark(page, matches=3)
+    page.keyboard.press("Enter")
+    rendered(page)
+    assert page.evaluate(
+        "() => !CSS.highlights.has('lf-search-match') && !CSS.highlights.has('lf-search-active')"
+        " && document.querySelectorAll('[data-lf-search-words]').length === 0"
+    )
+    page.keyboard.press("n")
+    rendered(page)
+    assert page.evaluate(
+        "() => !CSS.highlights.has('lf-search-match') && !CSS.highlights.has('lf-search-active')"
+        " && document.querySelectorAll('[data-lf-search-words]').length === 0"
+    )

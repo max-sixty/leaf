@@ -2,8 +2,9 @@
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
-   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
-   services, under a scope of its own, and reports a root that fails, or an owner's
+   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks only
+   for the document's shared `AtomRegistry`, under a scope of its own, and reports a
+   root that fails, or an owner's
    handling of its events that throws, and each later one gives the root its props.
    Every draw holds the user's place in the view (`keepAcross`), and so does every draw
    a widget's element starts (effect-widget.ts), so the user stays on a control a
@@ -17,7 +18,7 @@
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
    services the component's type still asks for, a widget's Leaf services
-   (widget-services.ts) for one, and the Scope the root stands until it closes. The root
+   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
    draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
    UI's flush, a microtask later and before the browser's next frame. The shared
    per-document context provides:
@@ -33,6 +34,9 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
+   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
+     `UiAtom` readers and writers across chrome roots and widgets share one reactive
+     graph per document.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -56,8 +60,9 @@
    Mount that writes as its args arrive has written what the draw gave it, since the
    flush hands a Mount its args and starts a new one synchronously, as a thread's
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
-   writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
+   writes a microtask later, as `Contribute` does (effect-widget.ts), may not have. */
 import {
+  AtomRegistry,
   BrowserHost,
   Cause,
   Component,
@@ -73,7 +78,9 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { focusDestination } from "../dom/focus.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { SameNode } from "../lib/effect-helpers.js";
@@ -97,16 +104,22 @@ const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 const buildDocumentContext = (doc: Document) =>
   Effect.runSync(
     Layer.buildWithScope(
-      Layer.mergeAll(BrowserHost.layer({ document: doc }), leafHost, syncScheduler),
+      Layer.mergeAll(
+        BrowserHost.layer({ document: doc }),
+        leafHost,
+        syncScheduler,
+        documentRuntimeFor(doc).layer,
+      ),
       Scope.makeUnsafe(),
     ),
   );
 
 type DocumentContext = ReturnType<typeof buildDocumentContext>;
 
-// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler context per
-// document. `BrowserHost.layer` attaches document listeners per active subscription, so
-// holding the context for the document's lifetime leaves no idle listeners.
+// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler + AtomRegistry
+// context per document. `BrowserHost.layer` attaches document listeners per active
+// subscription, so holding the context for the document's lifetime leaves no idle
+// listeners.
 const documentContexts = new WeakMap<Document, DocumentContext>();
 
 function documentContextFor(doc: Document): DocumentContext {
@@ -185,10 +198,17 @@ export function keepAcross(
   return {
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
+      // A user on `scope` itself, as on a text field whose placeholder a view draws
+      // inside it, who is still on the node they were on once it has drawn, is where
+      // the hold would leave them, and its restore would lay the page out again to ask
+      // whether `scope` is still drawn. Where the draw hides `scope` through a
+      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
+      // their focus a frame later.
+      const stays = restore && focused() === scope ? deepFocus() : null;
       const drawn: Promise<void> = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        restore?.(...standIns);
+        if (!stays || deepFocus() !== stays) restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();
@@ -215,15 +235,15 @@ export type ChromeView<Props, Msg = never> = {
   close(): void;
 };
 
-/** A view of the runtime's own chrome that asks for no services, drawn into
+/** A view of the runtime's own chrome that asks only for `AtomRegistry`, drawn into
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later
- *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), `onCommit`
- *  runs after focus restoration once the latest draw commits (and if it starts another
- *  draw, the promise waits for it too), and its promise resolves once that work has
- *  finished. `send` gives the root a message, its
- *  draw kept the same way, and `committed` resolves once the latest draw has committed.
+ *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
+ *  promise resolves once that draw has committed and focus has settled. `send` gives the
+ *  root a message, its draw kept the same way, and `committed` resolves once the latest
+ *  draw has committed. `latest` is the owner's work after its draws, which runs once
+ *  the latest of them has committed (`keepAcross`).
  *  `close` frees `container` at once, and the owner calls it before it drops
  *  `container`, since Effect UI keeps every container whose root is open, with all it
  *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
@@ -239,7 +259,7 @@ export function mountChrome<Props, Model, Msg, Events>(
     Model,
     Msg,
     Events,
-    never,
+    AtomRegistry.AtomRegistry,
     Html.Elements,
     unknown
   >,
@@ -247,16 +267,16 @@ export function mountChrome<Props, Model, Msg, Events>(
   {
     onFailure,
     keep,
+    latest,
     onEmit,
-    onCommit,
   }: Pick<BrowserHost.MountOptions<Html.Elements, never, Events>, "onEmit"> & {
     onFailure?: () => void;
     keep?: Keep;
-    onCommit?: () => void;
+    latest?: () => void;
   } = {},
 ): ChromeView<Props, Msg> {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep, onCommit);
+  const keeper = keepAcross(container, keep, latest);
   let root: Renderer.Root<Model, Msg, Props> | null = null;
   return {
     draw(props: Props): Promise<void> {

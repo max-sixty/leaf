@@ -42,7 +42,7 @@
      re-resolving anchors. Because `readQueues().on_user` already groups conversational
      questions onto their unanswered page widget via `also` while keeping independent
      thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-parts`,
-     `lf-deck`, `lf-toc`, and `NextOnMe`) agree with the panel badge and On Me list.
+     `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
    A region's reading also says whether its markup asks the user something (`asks`): it
    holds a widget declaring `awaits`, in the page or in a message's markup, whatever the
    inventory says of its obligation. Before the first reading the obligation isn't listed
@@ -68,7 +68,7 @@ import {
   pageReadingVersion,
 } from "../../readings/passages.js";
 import { readQueues,                       } from "../../state/queue-api.js";
-import { readPart } from "../../state/semantic-state.js";
+import { readPart, selectPart } from "../../state/semantic-state.js";
 import { under } from "../../lib/shadow-tree.js";
 import { kept, keptEach } from "../../state/kept.js";
 import { filedAbove, resolveThreadPlace } from "../thread/placement.js";
@@ -79,7 +79,9 @@ import { threadNamed } from "../thread/state.js";
 
 
 
-const pageObligations = readPart((root) => root.effective.obligations);
+const pageObligationsPart = selectPart((root) => root.effective.obligations);
+export const obligationsAtom = pageObligationsPart.atom;
+const pageObligations = pageObligationsPart.read;
 /** The page's reading less its index, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */

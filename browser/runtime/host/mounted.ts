@@ -1,7 +1,7 @@
 /* The Leaf application this document mounted, for code that must reach it without
    loading it. `mountApplication` sets it once; a document Leaf doesn't serve never
-   does. Effect UI widgets' services (widget-services.js), the margin entries a view
-   draws (effect-widget.js, `Margin`), the public facade's mounted routes
+   does. Effect UI widgets' services (effect-widget.js), the margin entries a view
+   draws (effect-widget.js, `Contribute`), the public facade's mounted routes
    (widget-api.js), and the widget controller (host/widget-controller.js) read it, so
    none of them loads the application, and a call made on a Leaf page runs in the task
    of the input that asked rather than after a module load. The render gate and the
@@ -13,19 +13,56 @@ import type { WireInput } from "../records/composition-input.js";
 import type { draft } from "../records/draft-delivery.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
-import type { showHeldReadings } from "../records/thread/held-news.js";
+import type {
+  createHeldReading,
+  showHeldReadings,
+} from "../records/thread/held-news.js";
 import type {
   PresentationSpec,
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
-import type { placePageThreads } from "../records/thread/surfaces.js";
+import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
+import type { readThreads as readPageThreads } from "../records/thread/state.js";
+import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
 import type { generate } from "./llm-api.js";
 
 type ThreadActions = ReturnType<typeof createThreadActions>;
 
+export type ActiveComposition = Readonly<{
+  anchor: Anchor;
+  seated: boolean;
+  exact: boolean;
+}>;
+
+export type PageThreadsReading = ReturnType<typeof readPageThreads> & {
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type RegionThreadsReading = ReturnType<typeof readPageThreads> & {
+  readonly places: ReadonlyMap<string, Element>;
+  readonly outdated: ReadonlySet<string>;
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type ReadThreads = {
+  (): PageThreadsReading;
+  (region: Node): RegionThreadsReading;
+};
+
 export type MountedApplication = {
+  offlineInteractive: boolean;
+  readThreads: ReadThreads;
+  composeThread: (owner: Element, datum?: string) => boolean;
+  datumAnchorFor: (owner: Element, datum: string) => Anchor | null;
+  registerThreadSeat: (
+    owner: Element,
+    seat: { outlet: Element; datum: string | null; hold: string | null },
+  ) => ThreadSeatHandle;
+  releaseThreadSeats: (node: Node) => void;
   navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
   openObligation: (
     id: string,
@@ -37,15 +74,13 @@ export type MountedApplication = {
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
   invalidateDom: () => Promise<void>;
-  placePageThreads: (
-    owner: Parameters<typeof placePageThreads>[0],
-    render: Parameters<typeof placePageThreads>[1],
-  ) => ReturnType<typeof placePageThreads>;
+  flushMarginLayout: (() => void) | undefined;
   registerThreadPresentation: (
     owner: Element,
     spec: PresentationSpec,
   ) => ThreadPresentationHandle;
   wireInput: WireInput;
+  createHeldReading: typeof createHeldReading;
   showHeldReadings: typeof showHeldReadings;
   generate: typeof generate;
   fetchConnection: typeof fetchConnection;

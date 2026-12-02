@@ -26,6 +26,7 @@ from leaf.base.files import (
 from leaf.base.rows import compact_activity
 from leaf.log.event_log import read_events
 from leaf.log.projection import page_reading
+from leaf.records.activity import source_handed_over
 from leaf.records.revision_publication import Activation
 from leaf.records.revisioning import activate_source, held_activation
 from leaf.records.transaction import PageTransaction
@@ -43,6 +44,7 @@ from leaf.source.revision_artifact import (
     RevisionArtifact,
     read_artifact,
     read_revision,
+    version_written,
 )
 
 
@@ -89,7 +91,7 @@ class PageSource(Protocol):
         self,
     ) -> AbstractContextManager[tuple[PageRead, str, str | None]]:
         """A context yielding the fold inputs, the news token, and the source error
-        activation met."""
+        activation met once handed over (`activity.source_handed_over`)."""
 
     def state_reading(self, reading: str, state: dict) -> str:
         """Finalize the state's source-specific refresh facts and return its token,
@@ -179,13 +181,24 @@ class LivePage:
         with PageTransaction(self.page_dir) as page:
             # The token is taken before the facts it names.
             activation, reading = self._activated(page)
-            yield (
-                read_page(
-                    self.page_dir, page.events, layer_identity=self.layer_identity
-                ),
-                reading,
-                activation.error,
+            context = read_page(
+                self.page_dir, page.events, layer_identity=self.layer_identity
             )
+            # Valid saves activate live immediately; a failing save keeps the last
+            # valid revision live and surfaces `source_error` only once handed over
+            # (`activity.source_handed_over`), the same boundary `HandoverPass` waits
+            # on, so mid-turn multi-edit tears don't flash an error in the browser.
+            source_error = (
+                activation.error
+                if activation.error is not None
+                and source_handed_over(
+                    context.presence,
+                    context.work.turn,
+                    version_written(self.page_dir),
+                )
+                else None
+            )
+            yield context, reading, source_error
 
     def state_reading(self, reading: str, state: dict) -> str:
         return page_inputs.join_reading(

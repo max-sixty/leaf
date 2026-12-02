@@ -69,7 +69,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     stalled = activity_reading(claimed)
     assert (stalled["presence"], stalled["state"]) == ("here", "blocked")
     ended = CliRunner().invoke(
-        cli_model.cli, ["task", "end", str(claimed), old_start["item"], "done"]
+        cli_model.cli, ["task", "status", str(claimed), old_start["item"], "done"]
     )
     assert ended.exit_code == 0, ended.output
     claim = service_model.page_claim(claimed)

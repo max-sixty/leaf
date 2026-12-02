@@ -49,7 +49,7 @@ export { inChrome, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { windowHoldsCard } from "./readings/content-layout.js";
 export { CONTRIBUTION_ENTRY_SCHEMA } from "./base/contribution-model.js";
-// The margin's own registration, which a widget reaches through `Margin`
+// The margin's own registration, which a widget reaches through `Contribute`
 // (effect-widget.js) and the suite calls directly, with every option it takes.
 export { registerContribution } from "./features/contributions.js";
 export { NOTICE_MS, notice } from "./transport/notifications.js";
@@ -158,7 +158,7 @@ export {
   onFrameVisibility,
   readSampleVisibility,
 } from "./base/frame-visibility.js";
-export { createPresentationSchedule } from "./base/presentation.js";
+export { createPresentationPipeline } from "./base/presentation.js";
 export { reachScrollers, releaseReachStop } from "./dom/reach.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
@@ -181,3 +181,4 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
+export { clockValue } from "./state/presence.js";

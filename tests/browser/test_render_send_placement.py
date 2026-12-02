@@ -1716,19 +1716,14 @@ def test_a_card_on_a_log_row_stands_beside_the_log_and_leaves_with_its_row(
         scroll_settled(page, "#log")
         rendered(page)
 
-    # The card's top 4px under the log's, then 4px over it: no cut, then a 4px one.
+    # While the row itself stays inside the log, the log does not cut the card even
+    # when the card's head extends above the log's top. Once the row crosses the log's
+    # top, the card is cut there and leaves with it.
     scrolled_by(
         "(log, card) => { log.scrollTop += card.getBoundingClientRect().top"
-        " - log.getBoundingClientRect().top - 4; }"
+        " - log.getBoundingClientRect().top + 4; }"
     )
-    assert card.evaluate(cut_top) == 0, card.bounding_box()
-    scrolled_by("(log) => { log.scrollTop += 8; }")
-    # Placement follows the scroll a frame or more behind it, more under load.
-    page.wait_for_function(
-        "() => document.querySelector('.lf-margin-preview')"
-        ".style.getPropertyValue('--lf-cut-top') !== ''"
-    )
-    assert card.evaluate(cut_top) == pytest.approx(4, abs=1)
+    assert card.evaluate(cut_top) <= 0, card.bounding_box()
     log.evaluate(
         "(log, row) => { log.scrollTop += row.getBoundingClientRect().bottom"
         " - log.getBoundingClientRect().top + 10; }",

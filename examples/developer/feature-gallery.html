@@ -1176,7 +1176,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
             </ul>
             <section id="bg-thread-api">
               <hgroup>
-                <p class="bg-feature-elements">lf-conversation-workspace</p>
+                <p class="bg-feature-elements">
+                  lf-conversation-workspace · lf-thread-inbox
+                </p>
                 <h3>Package conversation readers</h3>
               </hgroup>
               <p id="bg-thread-api-guide">
@@ -1238,6 +1240,43 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                   <lf-conversation-workspace
                     id="conversation-workspace"
                   ></lf-conversation-workspace>
+                </template>
+              </lf-sample>
+              <p id="bg-thread-inbox-guide">
+                A widget can also render and act on threads headlessly through
+                <code>/runtime/threads.js</code> (<code>readThreads</code>,
+                <code>OpenThread</code>, and all five <code>ThreadAction</code> verbs)
+                without claiming Leaf's primary reader or seating Leaf's cards.
+              </p>
+              <script id="bg-thread-inbox-history" type="application/json">
+                [
+                  {
+                    "id": "inbox-root",
+                    "kind": "comment",
+                    "author": "user",
+                    "text": "Should we ship the cache change before the release cut?"
+                  },
+                  {
+                    "id": "inbox-reply",
+                    "kind": "reply",
+                    "author": "agent",
+                    "parent": "inbox-root",
+                    "text": "Benchmarks are flat and tests pass; ready to include."
+                  }
+                ]
+              </script>
+              <lf-sample
+                id="bg-thread-inbox-sample"
+                label="headless thread inbox"
+                window
+              >
+                <template
+                  id="bg-thread-inbox-page"
+                  data-sample
+                  data-sample-events="bg-thread-inbox-history"
+                >
+                  <h1>Release check-in</h1>
+                  <lf-thread-inbox id="thread-inbox"></lf-thread-inbox>
                 </template>
               </lf-sample>
             </section>
@@ -2469,12 +2508,12 @@ gallery/
                 attributes.
               </p>
               <div id="bg-compare" class="layout-tiles">
-                <section id="bg-variant-paper" class="lf-panel">
+                <section id="bg-variant-paper">
                   <small id="bg-chip-power" class="lf-tag">power: none</small>
                   <small class="lf-tag ok">weight: low</small>
                   <strong>Paper map</strong> Easy to annotate and fold.
                 </section>
-                <section id="bg-variant-screen" class="lf-panel">
+                <section id="bg-variant-screen">
                   <small class="lf-tag">power: daily</small>
                   <small class="lf-tag warn">weight: medium</small>
                   <strong>Tablet map</strong> Searchable and backlit.
@@ -2493,23 +2532,23 @@ gallery/
                 <tbody>
                   <tr>
                     <th scope="row">Courtyard loop</th>
-                    <td class="lf-numeric">1.4</td>
+                    <td align="right">1.4</td>
                   </tr>
                   <tr>
                     <th scope="row">Riverside path</th>
-                    <td class="lf-numeric">12.6</td>
+                    <td align="right">12.6</td>
                   </tr>
                 </tbody>
               </table>
               <div id="bg-compare-prose">
-                <section id="bg-variant-paper-detail" class="lf-panel">
+                <section id="bg-variant-paper-detail">
                   <strong>Paper on the trail</strong>
                   <p>
                     Mark the route before leaving. The map stays readable when the
                     battery runs out.
                   </p>
                 </section>
-                <section id="bg-variant-screen-detail" class="lf-panel">
+                <section id="bg-variant-screen-detail">
                   <strong>Screen at a junction</strong>
                   <p>
                     Search the nearest stop and update the route. Carry enough power for

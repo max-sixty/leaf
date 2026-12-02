@@ -8,9 +8,10 @@
    (state-feed.js), and the list is asked for again only when that names another
    reading than the one it was last asked for (`hearPages`). So another page's
    change re-reads this list alone, and never this page's state. */
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
-import { signal } from "/vendor/signals-core.js";
-import { pageUrl, runtime } from "../state/context.js";
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { pageUrl, runtimeAtoms } from "../state/context.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { pagePresented } from "../base/page-paint.js";
 import { activityFacts, leafRow } from "../state/activity-words.js";
@@ -25,7 +26,7 @@ type LivePage = ServedLivePage;
 
 const NONE: readonly LivePage[] = Object.freeze([]);
 // The live neighbours, in title order; a closed one is not among them (presence.py).
-const neighbours = signal(NONE);
+const neighbours = createStateAtom(NONE);
 // The list's reading it was last asked for, null for none live, or undefined before
 // the first look, after a look that heard nothing and after a read that failed, so the
 // next look asks again.
@@ -47,18 +48,21 @@ export function hearPages(heard: string | null | undefined) {
     stopReading = null;
     cancel();
   }
-  if (heard === null) neighbours.value = NONE;
+  if (heard === null) neighbours.set(NONE);
   else if (heard !== undefined) {
     let done = false;
     let stop: (() => void) | null = null;
-    stop = Effect.runCallback(readPages, {
-      onExit: (exit) => {
-        done = true;
-        if (stop !== null && stopReading === stop) stopReading = null;
-        if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-          reportError(Cause.squash(exit.cause));
-      },
-    });
+    stop = documentRuntime.fork(
+      readPages.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            done = true;
+            if (stop !== null && stopReading === stop) stopReading = null;
+          }),
+        ),
+      ),
+      "live pages read",
+    );
     if (!done) stopReading = stop;
   }
 }
@@ -72,11 +76,9 @@ const readPages: Effect.Effect<void> = Effect.gen(function* () {
   );
   if (!response.ok)
     return yield* Effect.fail(new Error(`pages returned HTTP ${response.status}`));
-  const pages = yield* Effect.tryPromise(
-    () => response.json() as Promise<ServedPagesAnswer>,
-  );
-  yield* Effect.try(() => {
-    neighbours.value = Object.freeze(pages);
+  const pages: ServedPagesAnswer = yield* Effect.tryPromise(() => response.json());
+  yield* Effect.sync(() => {
+    neighbours.set(Object.freeze(pages));
   });
 }).pipe(
   Effect.catch(() =>
@@ -89,7 +91,7 @@ const readPages: Effect.Effect<void> = Effect.gen(function* () {
 // Something to show: a list of one, the page the user is already on, is not worth a
 // door. It reads the list itself, so a paint drawing it follows neighbours as they come
 // and go.
-export const leavesOffered = () => pagePresented() && neighbours.value.length > 0;
+export const leavesOffered = () => pagePresented() && neighbours.read().length > 0;
 
 // The whole of what the list knows about one page, for its hover. Everything drawn
 // on a row is cut to the panel's fixed width — the title ellipsizes, the line
@@ -112,12 +114,15 @@ const onLines = (facts: readonly (string | null)[]) => facts.filter(Boolean).joi
 // neighbour. A neighbour's row is its page, keyed by `page_key`, and its link is wherever
 // that page is served now. A server restarted on another port keeps the row, and the
 // focus on it, where they were; only the destination changes.
-const listedPages = (state: ServedState | null) =>
+const listedPages = (
+  state: ServedState | null,
+  currentNeighbours: readonly LivePage[] = neighbours.read(),
+) =>
   state === null
     ? []
     : [
         { key: "self", href: null, title: authoredTitle(), entry: state },
-        ...neighbours.value.map((entry) => ({
+        ...currentNeighbours.map((entry) => ({
           key: entry.page_key,
           href: entry.url,
           title: entry.title,
@@ -127,9 +132,12 @@ const listedPages = (state: ServedState | null) =>
 
 // Each page the list holds, as a row says it: its tone and line in the shape of the
 // page's own status, and the whole account its hover gives.
-export const leavesRows = (state: ServedState | null) =>
+export const leavesRows = (
+  state: ServedState | null,
+  currentNeighbours: readonly LivePage[] = neighbours.read(),
+) =>
   Object.freeze(
-    listedPages(state).map(({ key, href, title, entry }) => {
+    listedPages(state, currentNeighbours).map(({ key, href, title, entry }) => {
       const { tone, line, parts } = leafRow(entry);
       // The rest of the canonical agent obligations the line summarizes, expanded for
       // the row's hover. A raw cursor count cannot say whether those words are queued,
@@ -150,14 +158,18 @@ export const leavesRows = (state: ServedState | null) =>
     }),
   );
 
+export const leavesRowsWith = (get: AtomRead) =>
+  leavesRows(get(runtimeAtoms.state), get(neighbours.atom));
+
 // The list's row among the page's controls counts the pages its press lists, this page
 // included, so one neighbour says two.
 registerPageControl({
   key: "leaves",
   rank: PAGE_CONTROL_RANK.leaves,
   label: "All pages",
-  value: () => String(listedPages(runtime.state).length),
+  value: (get) =>
+    String(listedPages(get(runtimeAtoms.state), get(neighbours.atom)).length),
   command: "navigation.panel.leaves",
-  offered: leavesOffered,
+  offered: (get) => pagePresented() && get(neighbours.atom).length > 0,
   group: "navigate",
 });

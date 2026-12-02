@@ -3,7 +3,6 @@ element stands in (`enclosing_widgets`) and whether one is an exhibit (`shown_in
 `quoted_in`)."""
 
 import hashlib
-import json
 import re
 from collections.abc import Mapping
 from functools import cached_property, lru_cache
@@ -12,9 +11,9 @@ from html import escape
 import turbohtml
 
 from leaf.base.findings import Finding
-from leaf.base.schema import ASSETS, MEDIA_DIR
-from leaf.source.registry.contract import exhibits
-from leaf.source.registry.kernel import kernel_authored
+from leaf.base.schema import MEDIA_DIR
+from leaf.source.registry.contract import exhibits, leaf_idioms
+from leaf.source.registry.kernel import kernel_authored, native_marks
 from leaf.source.resource_urls import ReferenceError, resource_reference
 
 UTF8_BOM = "\ufeff"
@@ -90,9 +89,7 @@ def authored_classes(registry: Mapping) -> frozenset[str]:
     )
 
 
-AUTHORED_CLASSES = authored_classes(
-    json.loads((ASSETS / "registry.json").read_text(encoding="utf-8"))
-)
+AUTHORED_CLASSES = authored_classes(leaf_idioms())
 # The allocations a page occurrence may state, each attribute with the values it takes:
 # a block's width in the page's flow, whether it bounds its own height, the height in
 # CSS pixels of a widget that draws into a box of a stated height (`height`), and
@@ -369,7 +366,11 @@ class SourceDocument:
         self.data = source.encode("utf-8")
         self.digest = f"sha256:{hashlib.sha256(self.data).hexdigest()}"
         self.all_ids = []
-        # {tag, line, attrs, parent, direct, children, text, body, holder}
+        # {tag, line, attrs, parent, direct, children, text, body, holder, native}.
+        # `native` holds, by id, each native element an attribute record takes as a
+        # member (`kernel.native_marks`) for which this is the nearest lf-* element
+        # with an id: {tag, attrs, marks, holder}, `marks` the attributes HTML marks
+        # it with and `holder` its own nearest lf-* element.
         self.lf_elements = []
         self.samples = []
         # id → the record of the innermost lf-* element standing around it, an
@@ -456,11 +457,25 @@ class SourceDocument:
                     "text": False,
                     "body": "",
                     "holder": holder,
+                    "native": {},
                 }
                 self.lf_elements.append(record)
                 self._records[_start(element)] = record
                 if identity:
                     self.holders[identity] = record
+            elif identity and (marks := native_marks(tag, attrs)):
+                # Kept by the nearest lf-* element that has an id, which `by_id`
+                # reaches; the member's own holder is the nearest of any.
+                keeper = holder
+                while keeper and not keeper["attrs"].get("id"):
+                    keeper = keeper["holder"]
+                if keeper:
+                    keeper["native"][identity] = {
+                        "tag": tag,
+                        "attrs": attrs,
+                        "marks": marks,
+                        "holder": holder,
+                    }
 
         if in_svg or (located and tag == "svg"):
             for child in element.children:

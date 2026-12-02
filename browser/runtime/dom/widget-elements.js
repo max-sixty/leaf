@@ -1,5 +1,4 @@
-/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ export { searchField } from "./control-labels.js";
-import { offerAction } from "../lib/controls.js";
+/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ import { offerAction } from "../lib/controls.js";
 export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
@@ -55,8 +54,7 @@ import {
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
-import { signal } from "/vendor/signals-core.js";
-
+import { createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -131,17 +129,17 @@ export function reveal(el                , mayReveal               ) {
 // putting it down moves core's ⌘Z row — a row no widget declares. The hands are a
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). A widget's own rows that change with the grab are the widget's to
-// state, as `Keys` does on the draw that changes them.
-const hands                     = signal(new Set());
+// state, as `Contribute` does on the draw that changes them.
+const hands = createStateAtom                    (new Set());
 
-export const dragHeld = () => hands.value.size > 0;
+export const dragHeld = () => hands.read().size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const move = (on         ) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
-    hands.value = held;
+    hands.set(held);
   };
   move(true);
   const ended = () => move(false);
@@ -317,7 +315,13 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // selected words would pick the option rather than open the thread. Not as early as
 // `pointerup`: a tap's `mousedown`, which collapses the selection it landed beside,
 // comes after its `pointerup`. A click that no pointer press began, such as one a
-// script dispatches with a click count, reads the selection as it stands.
+// script dispatches with a click count, reads the selection as it stands, and so does
+// one whose `mouseup` found no words selected. Chromium collapses a drag's selection
+// while the pointer stands over a native button, such as a draft's Copy, and gives it
+// back only after the `mouseup`. So a drag released there would otherwise read as no
+// selection and open the container under it. A press makes no selection between its
+// `mouseup` and its click, so one standing at the click that the `mouseup` didn't
+// find is the drag's.
 //
 // A selection the press found standing and left as it was is the press's only where
 // the press came down on its words. Chromium also keeps a selection through a press
@@ -338,9 +342,9 @@ addEventListener(
     const release = releases.kept();
     if (!release) return;
     const focus = selectionFocus();
+    if (focus === null) return;
     const sel = getSelection();
     release.focus =
-      focus !== null &&
       sel !== null &&
       selectionEnds(sel).every((end, i) => end === release.before[i]) &&
       !onSelectedWords(pageRange(sel), event.clientX, event.clientY)

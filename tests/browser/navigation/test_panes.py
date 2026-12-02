@@ -33,7 +33,6 @@ from render_harness import (
 from browser.navigation import (
     READING_REGIONS_PAGE,
 )
-from browser.startup import _hold_startup
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
@@ -476,16 +475,14 @@ def test_the_page_hands_a_step_it_cannot_take_to_its_largest_pane_and_takes_it_b
     expect(page.locator("#second")).to_be_focused()
 
 
-@pytest.mark.parametrize("pressed", ["loaded", "held"])
 def test_of_two_panes_the_same_size_on_screen_the_one_with_more_to_scroll_takes_the_step(
-    browser, serve, pressed
+    browser, serve
 ):
     """The step ranks the panes by their boxes within the window and stops at a box
     smaller than the most a pane has shown. With nothing beside `main`, the page never
     scrolls, so both panes show their whole boxes and tie at that edge: the second must
     still be read, or the first, the shorter, takes every step. A footer clips both panes
-    as the page scrolls, which hides the tie from the test above. A `j` held while the
-    runtime loads takes the same step once the page upgrades."""
+    as the page scrolls, which hides the tie from the test above."""
     url = serve(
         leaf_page(
             "a rail and two panes",
@@ -501,19 +498,10 @@ def test_of_two_panes_the_same_size_on_screen_the_one_with_more_to_scroll_takes_
             layout="workspace",
         )
     )
-    if pressed == "held":
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
-        held, release = _hold_startup(page, "module")
-        page.goto(url, wait_until="commit")
-        holding(page, held, 1, "the runtime module")
-        expect(page.locator("#long")).to_be_attached()
-        page.keyboard.press("j")
-        release()
-    else:
-        page = open_page(browser, url)
-        resized(page, 1440, 900)
-        pane_scroll_behavior(page, page.locator("#long"), "bounded")
-        page.keyboard.press("j")
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    pane_scroll_behavior(page, page.locator("#long"), "bounded")
+    page.keyboard.press("j")
     long = "#long > :not(header, footer)"
     page.wait_for_function(f"() => document.querySelector('{long}').scrollTop > 0")
     scroll_settled(page, long)
@@ -1267,6 +1255,11 @@ def test_revision_restoration_yields_to_input_while_a_diagram_loads(
     left = page.locator("#left-reading > :not(header, footer)")
     left.evaluate("el => el.scrollTop = 300")
     page.locator("#reading-draft").evaluate("el => el.setSelectionRange(4, 4)")
+    # A fresh document waits while the user types, so the reload's user has left the
+    # field; a patch installs beneath the words being typed.
+    typing = install == "patch"
+    if not typing:
+        page.locator("#left-head").focus()
     held = []
     page.route("**/vendor/pele.esm.js", lambda route: held.append(route))
     revised = source.replace(
@@ -1287,8 +1280,9 @@ def test_revision_restoration_yields_to_input_while_a_diagram_loads(
         # Typing must remain possible throughout replacement, without a click to
         # recover the field while an unrelated renderer finishes downloading.
         draft = page.locator("#reading-draft")
-        expect(draft).to_be_focused()
-        assert draft.evaluate("el => el.selectionStart") == 4
+        if typing:
+            expect(draft).to_be_focused()
+            assert draft.evaluate("el => el.selectionStart") == 4
         if gesture == "wheel":
             left.hover()
             page.mouse.wheel(0, 220)
@@ -1331,7 +1325,7 @@ def test_revision_restoration_yields_to_input_while_a_diagram_loads(
             assert page.locator("#left-landmark").evaluate(
                 "el => el.getBoundingClientRect().top"
             ) == pytest.approx(before, abs=2)
-        if gesture in ("wheel", "untouched"):
+        if typing and gesture in ("wheel", "untouched"):
             expect(draft).to_be_focused()
             assert draft.evaluate("el => el.selectionStart") == 4
     finally:

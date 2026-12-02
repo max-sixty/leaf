@@ -7,7 +7,7 @@
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `threads-controller.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages so clock ticks remain tracked by the panel's
-   signal effect. Each draft and thread row renders through `h.lazy` with primitive
+   frame atom. Each draft and thread row renders through `h.lazy` with primitive
    fields and stable callback references so repainting one row leaves untouched rows
    unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -17,7 +17,13 @@ import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
-import { AgeProps, BandedGroups, PanelAge, SaidPart } from "./panel-helpers.js";
+import {
+  AgeProps,
+  BandedGroups,
+  PanelAge,
+  PanelRowRef,
+  SaidPart,
+} from "./panel-helpers.js";
 
 const DraftRowProps = Schema.Struct({
   key: Schema.String,
@@ -89,7 +95,9 @@ const DraftRowView =      (
 ) =>
   h.button
     .key(key)
+    .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-draft"))
+    .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-draft", context)
     .prop(
@@ -108,7 +116,7 @@ const DraftRowView =      (
           " ",
           h.span
             .class("lf-fp-note")
-            .children(...(gone ? voicedNodes(h, leafSays(about)) : [about])),
+            .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
         ),
       h.span.class("lf-row-end").children(kind),
     );
@@ -130,7 +138,9 @@ const ThreadRowView =      (
 ) =>
   h.button
     .key(key)
+    .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-thread"))
+    .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-unread", unread ? "" : undefined)
     .attr("data-lf-resolved", resolved ? "" : undefined)
@@ -151,7 +161,7 @@ const ThreadRowView =      (
       ),
       h.span
         .class("lf-fp-label lf-row-main")
-        .children(...threadHeadingNodes(h, { pending, name, titled: false })),
+        .children(threadHeadingNodes(h, { pending, name, titled: false })),
       h.span
         .class("lf-row-end")
         .children(
@@ -164,6 +174,27 @@ const ThreadRowView =      (
             : null,
         ),
     );
+
+export const threadsWalkStops = ({
+  drafts,
+  open,
+  hasResolved,
+  resolvedOpen,
+  resolved,
+}                  ) => ({
+  stops: [
+    ...drafts.map((draft) => draft.key),
+    ...open.map((thread) => thread.key),
+    ...(hasResolved
+      ? [
+          "group:resolved",
+          ...(resolvedOpen ? resolved.map((thread) => thread.key) : []),
+        ]
+      : []),
+  ],
+  defaultAtKey:
+    open[0]?.key ?? (hasResolved && resolvedOpen ? (resolved[0]?.key ?? null) : null),
+});
 
 export const threadsListView =      (
   h             ,
@@ -207,7 +238,7 @@ export const threadsListView =      (
       : []),
   ];
   return h.div.class("lf-fp-list lf-rows").children(
-    ...BandedGroups(
+    BandedGroups(
       h,
       drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
       (draft) =>
@@ -233,7 +264,7 @@ export const threadsListView =      (
               ? "Nothing matches."
               : `${NO_OPEN_THREADS}. Comment below to start one.`,
           ),
-    ...BandedGroups(
+    BandedGroups(
       h,
       threadGroups,
       (row) =>

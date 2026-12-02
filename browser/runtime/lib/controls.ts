@@ -25,7 +25,7 @@
  *   builds. The theme's one pressable rule reads its value, and printing drops every
  *   element that wears it, so structure that isn't injected UI is built without these
  *   writers. */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
@@ -48,7 +48,7 @@ const titlesName = () => !document.documentElement.hasAttribute("data-lf-interac
 // the pressability marker cannot disagree. Custom controls opt in (`pressable`) when
 // their host exposes the complete activation method that the go-to sequence can call,
 // `focus()` and `click()`.
-// The marks a press or box of controls wears, as attributes: what `offerElement` writes
+// The marks a press or box of controls wears, as attributes: what `offer` writes
 // on a node and what a view that builds its own elements, such as an Effect UI
 // component's, sets (`pressAttributes` for a worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
@@ -87,17 +87,6 @@ const ownType = (node: Element) =>
 const writeAttributes = (node: Element, attributes: Record<string, string>) => {
   for (const [name, value] of Object.entries(attributes)) keeps(node, name, value);
 };
-export const offerElement = <T extends Element>(
-  node: T,
-  cls?: string,
-  pressable = false,
-): T => {
-  writeAttributes(
-    node,
-    offerAttributes(node.localName, cls, { type: ownType(node), pressable }),
-  );
-  return node;
-};
 // A native control, or a box of controls, built and marked: `offer(tag, className,
 // label, inputType, pressable)`, where `inputType` is an input's type and `label` its
 // words.
@@ -128,7 +117,7 @@ export function offer(
       throw new TypeError("only an input offer can declare an input type");
     node.setAttribute("type", inputType);
   }
-  offerElement(node, cls, pressable);
+  writeAttributes(node, offerAttributes(tag, cls, { type: ownType(node), pressable }));
   if (label !== undefined) node.textContent = label;
   return node;
 }
@@ -204,21 +193,20 @@ export const searchFieldMarks = (
 });
 type SearchFieldMarks = ReturnType<typeof searchFieldMarks>;
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
-// `<input type="search">` pre-marked from `marks`, a Clear mark hidden while empty (that
-// keeps focus in the field on mousedown), and any trailing readings or controls.
-export function searchFieldView<Msg, R = never, RT = never>(
+// `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
+// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
+// caller appends any trailing readings or controls with its own `.children` call.
+export function searchFieldView<Msg, R = never>(
   h: Html.H<Msg>,
   marks: SearchFieldMarks,
   {
     value,
     input,
     onClear,
-    trailing = [],
   }: {
     value: string;
     input: (field: ReturnType<Html.H<Msg>["input"]["attrs"]>) => View.Input<Msg, R>;
     onClear: Msg;
-    trailing?: readonly View.Input<Msg, RT>[] | undefined;
   },
 ) {
   return h.div.attrs(marks.wrapper).children(
@@ -228,7 +216,6 @@ export function searchFieldView<Msg, R = never, RT = never>(
       .attr("hidden", value ? undefined : "")
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", onClear),
-    ...trailing,
   );
 }
 // Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with
@@ -255,7 +242,7 @@ export function radioGroup<Msg, T, R = never>(
       button: ReturnType<Html.H<Msg>["button"]["attrs"]>,
       item: T,
       state: { index: number; checked: boolean },
-    ) => View.Input<Msg, R>;
+    ) => View.Content<Msg, R>;
   },
 ) {
   const anyChecked = items.some((item, index) => checked(item, index));
@@ -269,7 +256,7 @@ export function radioGroup<Msg, T, R = never>(
     .attrs({ role: "radiogroup", "aria-label": label })
     .onMount(RoveRadioGroup({}))
     .children(
-      ...items.map((item, index) => {
+      items.map((item, index) => {
         const selected = checked(item, index);
         const tabStop = selected || (!anyChecked && index === 0);
         const button = h.button.attrs(pressAttributes("word", optionClass)).attrs({

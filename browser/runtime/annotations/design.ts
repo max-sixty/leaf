@@ -169,6 +169,7 @@ export function createDesignMode({
     overItem,
     crosshair,
     markedWords,
+    searchWords,
   } = RUNTIME_PAINT_ATTRIBUTE;
   const unmoving = new Set([
     "data-lf-content-start",
@@ -180,6 +181,7 @@ export function createDesignMode({
     overItem,
     crosshair,
     markedWords,
+    searchWords,
   ]);
   const movesPage = (r: MutationRecord) =>
     !inChrome(r.target) &&

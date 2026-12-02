@@ -337,9 +337,10 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(serve.page_dir),
             newest_move(serve.page_dir, "s-replace"),
+            "running",
             "--text",
             "applying the selected route",
         ],
@@ -759,7 +760,6 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
           let visible = {act: true, backup: true, locked: true, details: true};
           window.lfPrimaryClicks = 0;
           window.lfBackupClicks = 0;
-          window.lfMarginFocusResults = [];
           window.lfRequestedMarginFocus = null;
           const registration = registerContribution({
             key: 'fixture', target: document.querySelector('#how-cap'),
@@ -775,14 +775,13 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
                 behavior: 'disclosure', rank: 'reading', visible: visible.details,
                 relation: {kind: 'element', id: 'how-cap', expanded: true}},
             ]}),
-            activate: (token, {focus}) => {
+            // A contributor hands the user on from a press with the update it
+            // publishes (features/contributions.js, `update`).
+            activate: (token) => {
               if (token === 'act') window.lfPrimaryClicks += 1;
               if (token === 'backup') window.lfBackupClicks += 1;
               if (window.lfRequestedMarginFocus)
-                window.lfMarginFocusResults.push({
-                  capability: typeof focus,
-                  moved: focus(window.lfRequestedMarginFocus),
-                });
+                registration.update({focus: window.lfRequestedMarginFocus});
             }
           });
           window.lfMarginEntryFixture = {
@@ -790,7 +789,7 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
             hide(...keys) {
               visible = {...visible};
               keys.forEach(key => visible[key] = false);
-              registration.update({immediate: true});
+              registration.update();
             }
           };
         }"""
@@ -833,32 +832,19 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     expect(more).to_be_hidden()
     expect(primary).to_be_focused()
 
+    # An activation that hands the user on lands on the primary's control, as a
+    # press of the primary itself leaves them there.
     page.evaluate(
         """() => {
           document.activeElement.blur();
           window.lfRequestedMarginFocus = 'act';
           window.lfMarginEntryFixture.registration.activate('act');
+          window.lfRequestedMarginFocus = null;
         }"""
     )
     expect(primary).to_be_focused()
-    assert page.evaluate("() => window.lfMarginFocusResults.at(-1)") == {
-        "capability": "function",
-        "moved": True,
-    }
 
-    primary.evaluate(
-        """button => {
-          document.activeElement.blur();
-          window.lfRequestedMarginFocus = 'act';
-          button.click();
-        }"""
-    )
-    expect(page.locator("body")).to_be_focused()
-    assert page.evaluate("() => window.lfMarginFocusResults.at(-1)") == {
-        "capability": "function",
-        "moved": False,
-    }
-
+    page.evaluate("() => document.activeElement.blur()")
     page.keyboard.press("Escape")
     expect(more).to_be_hidden()
     expect(options.get_by_role("button", name="Locked")).to_be_visible()

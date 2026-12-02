@@ -1113,7 +1113,7 @@ def test_the_lens_follows_the_scroll_in_every_engine(request, serve, engine):
     ("layout", "holder"),
     [
         # A sidebar page's track, as pr-walkthrough holds its contents.
-        ("sidebar", '<section class="lf-panel">{toc}</section>'),
+        ("sidebar", "<section>{toc}</section>"),
         # A column's margin sidebar holding the map beside other notes.
         ("column", "{toc}<p>Owner: platform.</p>"),
     ],
@@ -2098,3 +2098,121 @@ def test_a_comment_on_a_gloss_reopens_its_explanation(browser, serve):
     page.locator(".lf-fp-thread").click()
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
     expect(bubble).to_be_visible()
+
+
+@pytest.mark.watch_shifts
+def test_page_search_marks_matching_contents_sections_and_tracks_the_active_match(
+    browser, serve
+):
+    """Opening page search publishes live matches through `PageSearch`, so `lf-toc`
+    marks every section holding a match on its spine or rule, distinguishes the active
+    match's section, previews each section's match count, and clears cleanly on close
+    without moving any row."""
+    sections = (
+        '<p id="intro">Lead with copper once.</p>'
+        '<section id="s1"><h2>First</h2>'
+        f"<p>Copper in first. {'Spacer. ' * 70}Copper again in first.</p></section>"
+        '<section id="s2"><h2>Second</h2>'
+        f"<p>No hit here. {'Spacer. ' * 70}</p></section>"
+        '<section id="s3"><h2>Third</h2>'
+        f"<p>Copper in third. {'Spacer. ' * 70}</p></section>"
+    )
+    page = open_page(
+        browser, serve(contents_page("search toc", f"<h1>Title</h1>{sections}"))
+    )
+    resized(page, 1440, 900)
+    rendered(page)
+
+    toc = page.locator("#contents")
+    markers = toc.locator(".lf-toc-marker")
+    expect(markers).to_have_count(4)
+
+    page.keyboard.press("/")
+    field = page.get_by_role("searchbox", name="Search page text")
+    expect(field).to_be_visible()
+    field.fill("copper")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 4")
+
+    # Start row holds match 1 (active), First holds 2 matches, Second none, Third 1.
+    expect(markers.nth(0)).to_have_attribute("data-lf-toc-match", "active")
+    expect(markers.nth(1)).to_have_attribute("data-lf-toc-match", "match")
+    expect(markers.nth(2)).not_to_have_attribute("data-lf-toc-match", re.compile(".*"))
+    expect(markers.nth(3)).to_have_attribute("data-lf-toc-match", "match")
+
+    stretch_colors = markers.evaluate_all(
+        """nodes => nodes.map(node => getComputedStyle(node, '::after').backgroundColor)"""
+    )
+    assert stretch_colors[0] != stretch_colors[1], stretch_colors
+    assert stretch_colors[1] == stretch_colors[3], stretch_colors
+    assert stretch_colors[2] in ("rgba(0, 0, 0, 0)", "transparent"), stretch_colors
+
+    # Previewing a matching section reports its match count.
+    toc.locator(".lf-toc-start a").focus()
+    expect(toc.locator(".lf-toc-labels")).to_have_css("opacity", "1")
+    assert preview_parts(toc.get_by_role("link", name="First", exact=True)) == [
+        "2 matches"
+    ]
+    assert (
+        toc.get_by_role("link", name="Second", exact=True).evaluate(
+            "link => link.lfPreview()"
+        )
+        is None
+    )
+    assert preview_parts(toc.get_by_role("link", name="Third", exact=True)) == [
+        "1 match"
+    ]
+    page.evaluate(RELEASE_FOCUS)
+
+    # Stepping with Tab moves the active stretch onto First, stays on First for match 3,
+    # and moves to Third on match 4.
+    field.focus()
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
+    expect(markers.nth(0)).to_have_attribute("data-lf-toc-match", "match")
+    expect(markers.nth(1)).to_have_attribute("data-lf-toc-match", "active")
+
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("3 of 4")
+    expect(markers.nth(1)).to_have_attribute("data-lf-toc-match", "active")
+
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("4 of 4")
+    expect(markers.nth(1)).to_have_attribute("data-lf-toc-match", "match")
+    expect(markers.nth(3)).to_have_attribute("data-lf-toc-match", "active")
+
+    # Closing search clears every search stretch from lf-toc.
+    page.keyboard.press("Escape")
+    expect(field).not_to_be_visible()
+    expect(toc.locator("[data-lf-toc-match]")).to_have_count(0)
+    page.close()
+
+    # Open sidebar outline: head carries matches before the first section and previews them.
+    sidebar = leaf_page(
+        "sidebar search toc",
+        '<header><h1>Title</h1></header><aside id="rail">'
+        '<div class="layout-track"><section>'
+        '<lf-toc id="contents"></lf-toc></section></div></aside>'
+        f'<div id="body">{sections}</div>',
+        layout="sidebar",
+    )
+    side = open_page(browser, serve(sidebar))
+    resized(side, 1440, 900)
+    rendered(side)
+    side_toc = side.locator("#contents")
+    side.keyboard.press("/")
+    side.get_by_role("searchbox", name="Search page text").fill("copper")
+    expect(side.locator(".lf-page-search-status")).to_have_text("1 of 4")
+    heading = side_toc.locator(".lf-toc-heading")
+    expect(heading).to_have_attribute("data-lf-toc-match", "active")
+    assert preview_parts(heading) == ["Before the first section", "1 match"]
+    expect(side_toc.locator("li").nth(0)).to_have_attribute(
+        "data-lf-toc-match", "match"
+    )
+    expect(side_toc.locator("li").nth(1)).not_to_have_attribute(
+        "data-lf-toc-match", re.compile(".*")
+    )
+    expect(side_toc.locator("li").nth(2)).to_have_attribute(
+        "data-lf-toc-match", "match"
+    )
+    side.keyboard.press("Escape")
+    expect(side_toc.locator("[data-lf-toc-match]")).to_have_count(0)

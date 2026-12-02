@@ -35,9 +35,9 @@ A module that builds its own panes, such as a playground's controls beside its p
 marks each generated box `data-lf-reading-role="pane"` and `data-lf-generated`, with a
 header, a body and a footer, and draws the frame around them itself. Keep the package
 theme to placement within the pane, such as track sizes, and don't copy the Layout's
-full-height rules. A rule that sets a pane body's padding also states the top
-padding as `--lf-pane-top`, which the workspace Layout reads to stick a header at the
-body's edge where the body scrolls on its own. Generate plain boxes rather than `lf-pane` elements, which the render
+full-height rules. A rule that sets a pane body's padding also sets `--lf-top-start`
+to minus its top padding, so a header sticks at the body's edge where the body scrolls
+on its own (below, "Sticky headers"). Generate plain boxes rather than `lf-pane` elements, which the render
 gate expects to find in the page's file.
 
 Leaf declares `--lf-track-scroll-behavior: flow` on each box marked `data-lf-scroll`
@@ -78,13 +78,14 @@ a comment on its contents, so a body sized to show everything it holds, as a
 screenshot fitted to its box is, declares `visible` or `clip`, or `hidden` where it
 keeps a `scrollbar-gutter` across states.
 
-`scrollerFor(element)` returns the box that scrolls an element, its region's or the
-page's, which is the document's own (`document.scrollingElement`).
+`scrollerFor(element)` returns the box that scrolls `element`'s contents — `element`
+itself where it is a scrolling reading region, otherwise its enclosing scrolling region
+or the page's (`document.scrollingElement`).
 
 A region that shows one subject of several at a time, as a trace's saved tree shows one
-checkpoint, replaces its body's contents inside
-`showReadingSubject(body, subject, render)`, and the user returns to their place in each
-subject.
+checkpoint, calls `const shown = showReadingSubject(body, subject)` before it replaces its
+body's contents and `shown()` once the new contents stand, as after the draw that puts
+them there commits, and the user returns to their place in each subject.
 
 ### Holding the reader's place
 
@@ -109,16 +110,19 @@ Leaf keeps the user's place in a member a widget hides and shows again later, wh
 the members are views of the page (`module-state.md`, "State only this tab keeps").
 
 A list fed by the log or the clock, such as a feed of reports, shouldn't push the text
-the user is reading. Create `new HeldReading(widget, region, changed)` with the widget
-element. Return the list's nodes from `region()` and request a redraw from `changed()`.
-Draw the value `hold(current)` returns. Pass a value that compares equal with `===` when
-the reading stays the same, such as `JSON.stringify` of the rows. When a Model already
-owns the drawn value, pass it to `hold(current, shown)`. Check whether links and
-controls are still available even when the reading holds their previous labels.
+the user is reading. Define a Mount factory once per widget with `HoldReading(args, { current, shown?, regions?, moves? })` from `/runtime/effect-widget.js` and attach it
+to the view with `Mount.map`: it emits `{ shown, pending }` as args, viewport
+visibility, or `ShowHeld` change, and passes `current` through with `pending: false`
+off Leaf. Omit `shown` to remember the last accepted value once the page's first answer
+is applied; supply `shown` when the component's Model already owns drawn state (such as
+tab-restored rows), eligible once the page's state is ready. `regions` defaults to
+`[mount]` and `moves` defaults to `shown !== current`. Keep drawing the accepted value
+from the Model while new props arrive, and keep live controls and labels accurate when
+only row order is held.
 
-A “Show new” control can issue `ShowHeld` for every reading its widget owns. On one
-reading, use `show()` to release and request a redraw, or `release()` if the caller
-already redraws. A Mount that creates a reading calls `dispose()` when its scope closes.
+A “Show new” control or gesture handler issues `ShowHeld.make()` from
+`/runtime/effect-widget.js` to release every `HoldReading` owned by the widget for the
+current gesture turn.
 
 ### Scrolling to a destination
 
@@ -174,11 +178,11 @@ viewport.
 
 A sticky header has a stated height, sticks at `var(--lf-top)`, and adds its height to
 `--lf-top` for what lies below it. A custom property can't read itself, so the holder
-copies the incoming value to a second name:
+copies the incoming value to a name of its own:
 
 ```css
 .file {
-  --lf-top-outer: var(--lf-top);
+  --top-outer: var(--lf-top);
 }
 .file > .head {
   position: sticky;
@@ -187,7 +191,7 @@ copies the incoming value to a second name:
   --lf-head-inset: var(--head-pad);
 }
 .file > .rows {
-  --lf-top: calc(var(--lf-top-outer) + var(--head-h));
+  --lf-top: calc(var(--top-outer) + var(--head-h));
 }
 .file .row {
   scroll-margin-top: var(--head-h);
@@ -209,8 +213,7 @@ box's overflow, so in a box that scrolls without that declaration or the mark, a
 sticks as far below the box's top as the headers stacked over the box, and covers what
 lies under the header. A header sticks below its scroller's top padding; to have it sit
 on the scroller's edge, set `--lf-top-start` to minus that padding and
-`--lf-top: var(--lf-top-start)`. A scroller
-with its own `scroll-padding` states it as `--lf-landing-room-start`. A box that only
+`--lf-top: var(--lf-top-start)`. A box that only
 clips, such as a card with rounded corners, uses `overflow: clip`, since a header inside
 an `overflow: hidden` box scrolls away with the page.
 
@@ -329,7 +332,7 @@ failure in the widget itself is an `error` (`module-widgets.md`, "`error`"), nev
 
 A `data-lf-quiet` attribute gives an element words screen readers say at its start,
 but the screen doesn't show: Leaf writes them there while the attribute stands, and
-takes them away with it. The words stand in a first child of class `lf-quiet`, which
+takes them away with it. The words stand in a first child marked `data-lf-gen`, which
 takes no room. Set the whole quiet word each time. Leaf writes
 quiet words for elements it marks as rewritten, changed or reported, so declare them only
 on parts the module builds or owns, such as a code line or a suggestion's slot. A page

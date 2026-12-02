@@ -5,7 +5,9 @@ each render check leaves behind.
 quick edit can hand the page over without it. So the server reads the version itself,
 and the agent hears what it found at its next delivery.
 
-**What starts a reading.** A live claimant has handed the page over, no file its version
+**What starts a reading.** A live claimant has handed the page over
+(`activity.source_handed_over`, the same handover boundary the served state uses to
+surface a failing save's `source_error`), no file its version
 is built from has been written for `QUIET_S` (`version_written`), and its live version
 is not the one the latest reading read. A handover is the turn's end, as the activity
 fold reads it (`presence.claimant_reading`), or the agent declaring the page open for
@@ -68,7 +70,6 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 
 from leaf.agents.presence import claimant_reading
@@ -77,6 +78,7 @@ from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
+from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
 from leaf.records.revisioning import activate_source
@@ -223,19 +225,6 @@ def _tell(
     return told
 
 
-def _handed_over(present: dict, turn, saved: int) -> bool:
-    """Whether the claimant has handed over the source it saved at `saved`, in
-    nanoseconds: its turn has ended, or it declared the page open (`present`, its
-    presence reading) in that save's millisecond or later, since the declaration keeps
-    its time only to the millisecond."""
-    declared = present["status"].get("ts")
-    return not turn.running or (
-        declared is not None
-        and round(datetime.fromisoformat(declared).timestamp() * 1000)
-        >= saved // 1_000_000
-    )
-
-
 def _has_read(reading: dict | None, digest: str) -> bool:
     """Whether the page's latest reading, `reading`, read the version `digest`."""
     return reading is not None and reading["digest"] == digest
@@ -297,7 +286,7 @@ class HandoverPass:
         if present["session_alive"] and present["status"]["state"] != "idle":
             saved = version_written(page_dir)
             if (
-                not _handed_over(present, turn, saved)
+                not source_handed_over(present, turn, saved)
                 or time.time() - saved / 1e9 < QUIET_S
             ):
                 return

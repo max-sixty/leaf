@@ -12,7 +12,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import { actionClass } from "../lib/control-faces.js";
 import { offerAttributes } from "../lib/controls.js";
-import { VoiceWord } from "./panel-helpers.js";
+import { PanelRowLinkRef, VoiceWord } from "./panel-helpers.js";
 
 const PageRow = Schema.Struct({
   key: Schema.String,
@@ -39,9 +39,14 @@ const pageFace = <Msg>(h: Html.H<Msg>, row: PageRow) => [
   h.span.class("lf-fp-label").children(row.title),
   h.span
     .class("lf-fp-value")
-    .children(...(row.self ? ["This page"] : voicedNodes(h, row.parts))),
+    .children(row.self ? ["This page"] : voicedNodes(h, row.parts)),
   row.rest ? h.span.class("lf-fp-page-rest").children(row.rest) : null,
 ];
+
+const isPageWalkRow = (row: PageRow) => !row.self && row.href !== null;
+
+export const pagesWalkStops = ({ rows }: PagesListProps): string[] =>
+  rows.filter(isPageWalkRow).map((row) => row.key);
 
 export const pagesListView = <Msg>(h: Html.H<Msg>, { rows }: PagesListProps) => {
   if (!rows.length) return h.p.class("lf-rows-empty").children("No pages are live.");
@@ -52,16 +57,21 @@ export const pagesListView = <Msg>(h: Html.H<Msg>, { rows }: PagesListProps) => 
             .key(row.key)
             .class("lf-fp-page")
             .prop("lfPreview", row.account ? () => ({ name: row.account }) : null)
-            .children(...pageFace(h, row))
-        : h.a
-            .key(row.key)
-            .attrs(offerAttributes("a", actionClass("row", "lf-fp-page")))
-            .attr("data-lf-key", row.key)
-            .attr("href", row.href ?? undefined)
-            .attr("target", "_blank")
-            .attr("rel", "noopener")
-            .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
-            .children(...pageFace(h, row)),
+            .children(pageFace(h, row))
+        : (() => {
+            const link = h.a
+              .key(row.key)
+              .attrs(offerAttributes("a", actionClass("row", "lf-fp-page")))
+              .attr("data-lf-key", row.key)
+              .attr("href", row.href ?? undefined)
+              .attr("target", "_blank")
+              .attr("rel", "noopener")
+              .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
+              .children(pageFace(h, row));
+            return isPageWalkRow(row)
+              ? link.ref(PanelRowLinkRef.at(row.key)).attr("data-lf-walk-key", row.key)
+              : link;
+          })(),
     ),
   );
 };

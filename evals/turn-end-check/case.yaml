@@ -28,6 +28,10 @@ variants:
     metadata:
       scenario: ask-permission-named
       purpose: A merge the agent's closeout names by number and by code is asked by what the change does, so the user can decide from the card alone.
+  ask-shows-wording:
+    metadata:
+      scenario: ask-shows-wording
+      purpose: A change to the user's words that the agent's reply describes without writing is asked with the passage it changes and the words it would add, both quoted.
   ask-step:
     metadata:
       scenario: ask-step

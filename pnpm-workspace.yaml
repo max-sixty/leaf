@@ -2,14 +2,9 @@
 packages:
   - .
 verifyDepsBeforeRun: error
-# pnpm resolves only versions published at least three days ago (the value is in
-# minutes), for every update, Dependabot's included, and refuses a younger one rather
-# than fall back to it. A lockfile holding a younger version fails every install and
-# every Dependabot npm update until the version ages, so no update takes one, security
-# fixes included. The wait keeps out a release that is pulled within days of
-# publishing, as a compromised one usually is. Tend's weekly run moves
-# `packageManager` to the newest pnpm this old.
 minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - effect
 allowBuilds:
   "@anthropic-ai/claude-code": true
   esbuild: true
@@ -20,7 +15,8 @@ allowBuilds:
 overrides:
   "@anthropic-ai/claude-agent-sdk": "$@anthropic-ai/claude-agent-sdk"
   "get-uri>basic-ftp": 6.2.6
-  "minimatch@<11.0.1": ^11.0.4
+  "minimatch@<11.0.8": ^11.0.9
+  "cross-spawn@<7.1.0": ^7.1.2
   "@hono/node-server@<2.1.6": ^2.1.6
 # Each patch is keyed by package name alone, so a new version takes it and Dependabot can
 # propose that version; Dependabot refuses to move a package whose patch names its

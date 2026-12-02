@@ -1267,8 +1267,8 @@ def thread_records(page_dir, name: str) -> list[str]:
     return [event["id"] for event in events if thread in memberships[event["id"]]]
 
 
-def state_json(d):
-    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(d)])
+def state_json(d, *extra: str):
+    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(d), *extra])
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
 
@@ -2013,7 +2013,7 @@ def end_work_on(page_dir, subject):
     for task in TodoReading(events_model.read_events(page_dir)).owed:
         if task["source"]["subject"] == named:
             ended = CliRunner().invoke(
-                cli_model.cli, ["task", "end", str(page_dir), task["id"], "done"]
+                cli_model.cli, ["task", "status", str(page_dir), task["id"], "done"]
             )
             assert ended.exit_code == 0, ended.output
 
@@ -2030,9 +2030,10 @@ def newest_move(page_dir, widget):
 
 
 def _start(page_dir, item, line):
-    """`leaf task start`: take a move or task in hand with the status's line."""
+    """`leaf task status ... running`: take a move or task in hand with the status's line."""
     return CliRunner().invoke(
-        cli_model.cli, ["task", "start", str(page_dir), str(item), "--text", line]
+        cli_model.cli,
+        ["task", "status", str(page_dir), str(item), "running", "--text", line],
     )
 
 

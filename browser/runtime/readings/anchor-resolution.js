@@ -13,6 +13,8 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { documentChanged } from "../state/semantic-state.js";
+import { keptEach, version } from "../state/kept.js";
+
 import {
   resolvedElement,
   resolvedPassage,
@@ -111,9 +113,47 @@ export function setAnchoringReady(ready         ) {
 export const sectionOf = (anchor                                                ) =>
   anchor?.section ? elementById(anchor.section) : null;
 
-// The data a widget drew for `key`. What says which they are, their source and
-// identity among it, is not what the page's reading hears, so a reader follows the
-// document changing (`documentChanged`), and so does whatever it reads of them after.
+// How many times Leaf has stamped the data each widget drew (records/projection/data.js,
+// `projectMarked`), moved as each stamp ends, so a reader after it finds what the widget
+// drew, in the task that drew it too, as travel to a datum just drawn is.
+const stamps = new WeakMap                  ();
+const stampsOf = (source         ) => {
+  let counted = stamps.get(source);
+  if (!counted) stamps.set(source, (counted = version()));
+  return counted;
+};
+export const dataStamped = (source         ) => stampsOf(source).move();
+
+// The data a widget drew, by key and by identity. What says which they are, their
+// source and identity among it, is not what the page's reading hears, so the index is
+// kept until Leaf stamps the widget's data again or the document changes
+// (`documentChanged`), and so is whatever a reader reads of them after. Each
+// presentation places every thread on a widget's data and names it in several views,
+// and those reads share one search of the widget.
+const drawnData = keptEach((source         , id        ) => {
+  stampsOf(source).read();
+  documentChanged();
+  const byKey = new Map                   ();
+  const byIdentity = new Map                   ();
+  const file = (
+    index                        ,
+    value               ,
+    datum         ,
+  ) => {
+    if (value === null) return;
+    const filed = index.get(value);
+    if (filed) filed.push(datum);
+    else index.set(value, [datum]);
+  };
+  for (const datum of queryAllUnder(source, DATUM))
+    if (datum.getAttribute("data-lf-projection") === id) {
+      file(byKey, datum.getAttribute("data-lf-datum"), datum);
+      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
+    }
+  return { byKey, byIdentity };
+});
+
+// The data a widget drew for `key`, or for `identity` where one is given.
 function currentDatums(
   source                ,
   key        ,
@@ -122,17 +162,14 @@ function currentDatums(
 ) {
   documentChanged();
   if (!source?.id) return [];
-  return queryAllUnder(source, DATUM).filter(
-    (datum) =>
-      datum.getAttribute("data-lf-projection") === source.id &&
-      (dataSource === null || datum.getAttribute("data-lf-source") === dataSource) &&
-      (identity === null
-        ? datum.getAttribute("data-lf-datum") === key
-        : datum.getAttribute("data-lf-identity") === identity),
-  );
+  const { byKey, byIdentity } = drawnData(source, source.id);
+  const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
+  return dataSource === null
+    ? drawn
+    : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
 }
 
-const projectedDatum = (source                , key        ) => {
+export const projectedDatum = (source                , key        ) => {
   const matches = currentDatums(source, key);
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
@@ -196,7 +233,7 @@ export const addressedFocus = (source         , key        ) =>
 // anything reads it. A visual part drawn only in another state is drawn now, as
 // a visual's `lfParts.reveal` promises; a lazy datum answers with its hydration promise. Every
 // travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`) and a
-// module's `NavigateToDatum` key alike, so neither route reaches a part the other
+// module's `Navigate` datum alike, so neither route reaches a part the other
 // cannot.
 export function revealAddressed(source         , key        ) {
   if (revealVisualPart(source, key)) return null;

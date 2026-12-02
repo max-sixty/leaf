@@ -1031,7 +1031,7 @@ def record_pickup(
     reminder: bool = False,
 ) -> dict | None:
     """Durably record one delivery transition for exact attention-bearing inputs,
-    or (`reminder=True`) a ref-less `opened` reminder for owed updates and stalled
+    or (`reminder=True`) a ref-less `opened` reminder for owed updates and due active
     to-dos (`hook_transport.pick_up_acknowledged`).
 
     ``queued`` means Codex's durable same-task queue accepted the batch;
@@ -1053,7 +1053,7 @@ def record_pickup(
     the record keeps for the inputs it names, so the page's workflows can name each
     owed input's ref to the owner who can use it (`activity._receipt_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
-    owed updates or stalled to-dos (`reminder=True`, skipping the user-attention
+    owed updates or due active to-dos (`reminder=True`, skipping the user-attention
     filter so agent-authored to-do ids share `reminded()` deduplication), passes none.
     """
     claim = page.claim

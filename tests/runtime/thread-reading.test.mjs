@@ -712,6 +712,303 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
   widget.remove();
 });
 
+test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  // An answer's phase turns ready before its data reaches the widgets.
+  applicationState.setPhase("ready");
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  let asked = 0;
+  const ask = () => (asked += 1);
+  const reading = (changed = ask) => new HeldReading(region, () => [region], changed);
+  // A widget whose wake throws is reported alone; the readings after it still hear.
+  const failing = reading(() => {
+    throw new Error("a widget's wake failed");
+  });
+  // Disposing a reading that shares another's callback leaves the other's wake.
+  const gone = reading();
+  const held = reading();
+  gone.dispose();
+  const reported = [];
+  const report = (event) => reported.push(event.error?.message);
+  window.addEventListener("error", report);
+  assert.equal(held.hold("authored"), "authored");
+  assert.equal(asked, 0);
+  markStateApplied({ reading: "first", taken: 1, activity: {} });
+  window.removeEventListener("error", report);
+  assert.deepEqual(reported, ["a widget's wake failed"]);
+  assert.equal(asked, 1);
+  assert.equal(held.hold("served"), "served");
+  assert.equal(held.hold("grown"), "served");
+  const later = reading();
+  markStateApplied({ reading: "second", taken: 2, activity: {} });
+  assert.equal(asked, 1);
+  for (const each of [failing, held, later]) each.dispose();
+  region.remove();
+  applicationState.setPhase(phase);
+});
+
+const flushMicrotasks = async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+};
+
+test("HoldReading + ShowHeld admits a held update and same-turn update in either order, and expires before any queued macrotask", async () => {
+  const { Command, Html, Mount, Schema, UiSchema } =
+    await import("/vendor/effect-ui.js");
+  const { signal } = await import("/vendor/signals-core.js");
+  const { defineWidget, HoldReading, ShowHeld } =
+    await import("/runtime/effect-widget.js");
+  const { ThreadAction } = await import("/runtime/threads.js");
+  const { createHeldReading, showHeldReadings } =
+    await import("/runtime/records/thread/held-news.js");
+  const { mounted, setMounted } = await import("/runtime/host/mounted.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+
+  const phase = readApplication().phase;
+  const previousApp = mounted();
+  applicationState.setPhase("ready");
+  markStateApplied({ reading: "ready", taken: 1, activity: {} });
+
+  const value = signal("initial");
+  setMounted({
+    ...(previousApp ?? {}),
+    offlineInteractive: false,
+    createHeldReading,
+    showHeldReadings,
+    threadActions: {
+      reply: (_thread, text) => {
+        value.value = text;
+        return Promise.resolve({ id: "ok" });
+      },
+    },
+  });
+
+  const Tag = "lf-test-hold-reading-release";
+  const Hold = HoldReading(
+    { current: Schema.String },
+    { current: ({ current }) => current },
+  );
+  const Message = UiSchema.TaggedEnum({
+    Held: { shown: Schema.String, pending: Schema.Boolean },
+    ShowOnly: {},
+    ShowThenReply: { text: Schema.String },
+    ReplyThenShow: { text: Schema.String },
+  });
+  if (!customElements.get(Tag)) {
+    defineWidget(
+      Tag,
+      Html.component({
+        name: "TestHoldReadingHost",
+        props: Schema.Struct({ current: Schema.String }),
+        model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+        message: Message,
+      }).make({
+        init: ({ props }) => ({ shown: props.current, pending: false }),
+        update: {
+          Held: ($, { shown, pending }) => $.evolve({ shown, pending }),
+          ShowOnly: ($) => $.run(ShowHeld.make()),
+          ShowThenReply: ($, { text }) =>
+            $.run(
+              ShowHeld.make(),
+              ThreadAction.make({ action: { kind: "reply", thread: "t1", text } }).pipe(
+                Command.asNoop,
+              ),
+            ),
+          ReplyThenShow: ($, { text }) =>
+            $.run(
+              ThreadAction.make({ action: { kind: "reply", thread: "t1", text } }).pipe(
+                Command.asNoop,
+              ),
+              ShowHeld.make(),
+            ),
+        },
+        view: (h, model) =>
+          h.div
+            .attr("data-shown", model.shown)
+            .attr("data-pending", String(model.pending))
+            .onMount(
+              Hold({ current: h.props.current }).pipe(
+                Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
+              ),
+            )
+            .children(
+              h.button.attr("data-act", "show").on("click", Message.ShowOnly()),
+              h.button
+                .attr("data-act", "show-then-reply")
+                .on("click", Message.ShowThenReply({ text: "optimistic-1" })),
+              h.button
+                .attr("data-act", "reply-then-show")
+                .on("click", Message.ReplyThenShow({ text: "optimistic-2" })),
+            ),
+      }),
+      { inputs: () => ({ current: value.value }) },
+    );
+  }
+  const host = document.body.appendChild(document.createElement(Tag));
+  try {
+    await flushMicrotasks();
+    const box = host.querySelector("[data-shown]");
+    assert.ok(box);
+    box.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+    assert.equal(box.getAttribute("data-shown"), "initial");
+    assert.equal(box.getAttribute("data-pending"), "false");
+
+    // 1. Passive remote edit is held behind "initial".
+    value.value = "remote-held";
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "initial");
+    assert.equal(box.getAttribute("data-pending"), "true");
+
+    // 2. ShowHeld BEFORE ThreadAction in one click while a remote edit is held
+    // admits the optimistic reply immediately.
+    host.querySelector('[data-act="show-then-reply"]').click();
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-1");
+    assert.equal(box.getAttribute("data-pending"), "false");
+
+    // 3. Subsequent passive remote edit is held again.
+    value.value = "remote-2";
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-1");
+    assert.equal(box.getAttribute("data-pending"), "true");
+
+    // 4. ThreadAction BEFORE ShowHeld in one click while a remote edit is held
+    // also admits the optimistic reply immediately.
+    host.querySelector('[data-act="reply-then-show"]').click();
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-2");
+    assert.equal(box.getAttribute("data-pending"), "false");
+
+    // 5. Imperative ShowHeld before a synchronous prop change outside root.send
+    // waits for the owner's commit and admits the update.
+    value.value = "remote-3";
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-2");
+    assert.equal(box.getAttribute("data-pending"), "true");
+    showHeldReadings(host);
+    value.value = "optimistic-3";
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-3");
+    assert.equal(box.getAttribute("data-pending"), "false");
+
+    // 6. Plain "Show updates" (no prop change) admits a held remote edit.
+    value.value = "remote-4";
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "optimistic-3");
+    assert.equal(box.getAttribute("data-pending"), "true");
+    host.querySelector('[data-act="show"]').click();
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "remote-4");
+    assert.equal(box.getAttribute("data-pending"), "false");
+
+    // 7. A macrotask queued *before* a no-op ShowHeld must still see the release expired.
+    const queued = new Promise((resolve) => {
+      setTimeout(() => {
+        value.value = "remote-queued";
+        resolve();
+      }, 0);
+    });
+    host.querySelector('[data-act="show"]').click();
+    await queued;
+    await flushMicrotasks();
+    assert.equal(box.getAttribute("data-shown"), "remote-4");
+    assert.equal(box.getAttribute("data-pending"), "true");
+  } finally {
+    host.remove();
+    setMounted(previousApp);
+    applicationState.setPhase(phase);
+  }
+});
+
+test("an implicit HeldReading treats null as a real accepted baseline", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  applicationState.setPhase("ready");
+  markStateApplied({ reading: "ready", taken: 1, activity: {} });
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  const held = new HeldReading(
+    region,
+    () => [region],
+    () => {},
+  );
+  try {
+    // Accepting null establishes null as the baseline (e.g. an empty worktree placeholder).
+    assert.deepEqual(held.decide(null), { shown: null, pending: false });
+    // First non-null snapshot is held while visible rather than expanding under the reader.
+    assert.deepEqual(held.decide({ branch: "main" }), { shown: null, pending: true });
+    // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
+    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
+      shown: { branch: "main" },
+      pending: false,
+    });
+  } finally {
+    held.dispose();
+    region.remove();
+    applicationState.setPhase(phase);
+  }
+});
+
+test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
+  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, HoldReading } = await import("/runtime/effect-widget.js");
+  const Msg = UiSchema.TaggedEnum({
+    Read: { value: Schema.String, pending: Schema.Boolean },
+  });
+  const Hold = HoldReading({ value: Schema.String }, { current: ({ value }) => value });
+  const seen = [];
+  const Probe = Html.component({
+    name: "OffLeafHoldProbe",
+    props: Schema.Struct({ value: Schema.String }),
+    model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+    message: Msg,
+  }).make({
+    init: ({ props }) => ({ shown: props.value, pending: false }),
+    update: {
+      Read: ($, { value, pending }) => {
+        seen.push({ value, pending });
+        return $.evolve({ shown: value, pending });
+      },
+    },
+    view: (h, model) =>
+      h.p
+        .onMount(
+          Hold({ value: h.props.value }).pipe(
+            Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
+          ),
+        )
+        .children(model.shown),
+  });
+  const tag = "lf-off-leaf-hold-probe";
+  if (!customElements.get(tag))
+    defineWidget(tag, Probe, {
+      properties: ["value"],
+      inputs: () => ({ value: "first" }),
+    });
+  const el = /** @type {HTMLElement & { value: string }} */ (
+    document.createElement(tag)
+  );
+  document.body.append(el);
+  try {
+    await afterTask();
+    el.value = "second";
+    await afterTask();
+    assert.equal(el.querySelector("p")?.textContent, "second");
+    assert.deepEqual(seen.at(-1), { value: "second", pending: false });
+  } finally {
+    el.remove();
+  }
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])
@@ -903,22 +1200,22 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     reader.unregister();
     owner.remove();
   });
-  const never = new Promise(() => {});
+  const never = new AbortController().signal;
   await reader.prepare(collection(), never).paint();
   assert.equal(drawn.length, 1);
 
   for (const abandoned of ["superseded", "cancelled"]) {
     intent = abandoned;
-    const cancellation = Promise.withResolvers();
+    const cancellation = new AbortController();
     deferred = Promise.withResolvers();
-    const pending = reader.prepare(collection("Never drawn"), cancellation.promise);
+    const pending = reader.prepare(collection("Never drawn"), cancellation.signal);
     deferred = null;
     intent = "later navigation";
     const count = drawn.length;
     let accepted;
     if (abandoned === "superseded")
       accepted = reader.prepare(collection("Drawn answer"), never);
-    else cancellation.resolve();
+    else cancellation.abort();
     assert.equal(await pending, null);
     assert.equal(drawn.length, count);
     accepted ??= reader.prepare(collection("Drawn answer"), never);
@@ -1070,4 +1367,69 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   await authoredSettled();
   assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
   for (const { node } of [margin, reader, part]) node.remove();
+});
+
+test("pending edits and pending undos of admitted edits do not reuse stale captured body.text", () => {
+  const root = {
+    id: "m1",
+    seq: 1,
+    author: "user",
+    kind: "comment",
+    revision: 1,
+    ts: "2026-01-01T00:00:00Z",
+    text: "Edited **server** words",
+    content_version: "e1",
+    edited: { id: "e1", seq: 2, ts: "2026-01-01T00:01:00Z", was: "Original words" },
+  };
+  const served = {
+    ...servedThread([root]),
+    revisions: [
+      {
+        id: "e1",
+        seq: 2,
+        message: "m1",
+        ts: "2026-01-01T00:01:00Z",
+        was: "Original words",
+      },
+    ],
+  };
+  const doc = {
+    ...NO_DOCUMENT,
+    messageBodies: new Map([
+      ["m1", new Map([["m1", { text: "Edited server words", version: "e1" }]])],
+    ]),
+  };
+
+  // Unchanged admitted message uses the captured server body.
+  const [admitted] = readThreadRecords([served], doc, new Map(), []);
+  assert.equal(admitted.root.body.text, "Edited server words");
+
+  // Pending edit updates content_version and falls through to the pending edit's plainText.
+  const withPendingEdit = foldThreads(
+    [served],
+    [
+      {
+        kind: "edit",
+        id: "pending:a1",
+        attempt: "a1",
+        message: "m1",
+        base: "e1",
+        text: "New **pending** words",
+        plainText: "New pending words",
+        author: "user",
+        ts: "2026-01-01T00:02:00Z",
+        pending: true,
+      },
+    ],
+  );
+  const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
+  assert.equal(edited.root.body.text, "New pending words");
+
+  // Pending undo of the admitted edit restores the prior version and falls through to `was`.
+  const withPendingUndo = foldThreads(
+    [served],
+    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
+  );
+  const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
+  assert.equal(undone.root.body.text, "Original words");
 });

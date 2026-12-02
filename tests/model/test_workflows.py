@@ -353,7 +353,7 @@ def test_a_request_outlives_the_users_resolve_and_not_the_agents(page_dir):
     )
 
     def reading():
-        state = state_json(page_dir)
+        state = state_json(page_dir, "--all")
         [thread] = state["threads"]
         return (
             thread["resolved"],

@@ -18,7 +18,7 @@
  *
  * The thing is the row's way there: a widget or section is an ordinary fragment link,
  * so the browser owns that travel as it does for lf-toc, and a thread is a button
- * onto `OpenThread` (widget-services.js), which chooses the thread's inline destination
+ * onto `OpenThread` (threads.js), which chooses the thread's inline destination
  * or Threads the same way a mark and t/T do. Links and buttons are the keyboard route:
  * each is a Tab stop and a go-to target. A row keeps its nodes, and so its focus, as
  * rows arrive around it.
@@ -40,32 +40,33 @@
  * shows the latest.
  *
  * Tab memory keeps the drawn presentation through a fresh document: the feed draws it
- * until the first ready reading, which `HeldReading` then compares with it. This never
+ * until the first ready reading, which `HoldReading` then compares with it. This never
  * folds events or records a decision. */
 import {
+  Component,
   Effect,
   Html,
   HtmlSubscription,
   Mount,
-  Option,
-  Queue,
-  Renderer,
   Schema,
   Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  HeldReading,
   keptInTab,
   anchorLabel,
   elementById,
   nameOf,
-  readThreads,
   readHistory,
 } from "/runtime/widget-api.js";
-import { KeepInTab, OpenThread } from "/runtime/widget-services.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  KeepInTab,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { OpenThread, readThreads } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
@@ -208,7 +209,6 @@ const Rows = Schema.Array(ActivityRow);
 const ActivityProps = Schema.Struct({
   ...widgetProps,
   ready: Schema.Boolean,
-  host: Schema.instanceOf(HTMLElement),
   // The history as the server serves it, and the rows the tab kept from the last
   // presentation, which the feed draws on screen until that history is ready.
   current: Rows,
@@ -259,41 +259,20 @@ function reading(model: ActivityModel, props: ActivityProps) {
   return { rows, news, label };
 }
 
-const ListRef = Html.ref("Activity.list", "ol");
-const EmptyRef = Html.ref("Activity.empty", "p");
-
 // While newer rows are pending, wait until drawing them would leave the reader's
 // place alone. The result admits whatever history is current at that point.
-const HoldRows = Mount.makeStream(
-  "HoldActivityRows",
-  { args: { host: ActivityProps.fields.host, current: Rows, shown: Rows } },
-  (_node: HTMLElement, { host }, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const regions = [
-          Option.getOrNull(yield* refs.lookup(ListRef)),
-          Option.getOrNull(yield* refs.lookup(EmptyRef)),
-        ].filter((el) => el !== null);
-        const wakes = yield* Queue.sliding<undefined>(1);
-        const held: HeldReading<readonly ActivityRow[]> = yield* Effect.acquireRelease(
-          Effect.sync(
-            () =>
-              new HeldReading<readonly ActivityRow[]>(
-                host,
-                () => regions,
-                () => Queue.offerUnsafe(wakes, undefined),
-              ),
-          ),
-          (reading) => Effect.sync(reading.dispose),
-        );
-        return Stream.zipLatestWith(
-          changes,
-          Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
-          ({ current, shown }) => held.hold(current, shown) === current,
-        ).pipe(Stream.filter(Boolean), Stream.as(ActivityMessage.ShowCurrent()));
-      }),
-    ),
+const HoldRows = HoldReading(
+  { current: Rows, shown: Schema.NullOr(Rows) },
+  {
+    current: ({ current }) => current,
+    shown: ({ shown }) => shown,
+    regions: (mount) => [
+      ...mount.querySelectorAll(
+        ":scope > .lf-activity-list, :scope > .lf-activity-empty",
+      ),
+    ],
+    moves: (shown, current) => !sameRows(shown, current),
+  },
 );
 
 // What a row's target previews: when its row happened, as the age at the row's end
@@ -391,10 +370,13 @@ export const Activity = Html.component({
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
             HoldRows({
-              host: h.props.host,
               current: h.props.current,
-              shown: model.shown ?? rows,
-            }),
+              shown: model.shown,
+            }).pipe(
+              Mount.map(({ pending }) =>
+                pending ? Component.noop : ActivityMessage.ShowCurrent(),
+              ),
+            ),
           )
         : h.div;
     return feed.children(
@@ -406,13 +388,12 @@ export const Activity = Html.component({
         .on("click", ActivityMessage.ClickedNotice())
         .children(label),
       h.ol
-        .ref(ListRef)
         .class("lf-activity-list")
         .attr("data-lf-scroll", "")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden ? "" : undefined)
         .children(
-          ...rows.map((row) =>
+          rows.map((row) =>
             h.li
               .key(row.id)
               .class("lf-activity-row")
@@ -447,7 +428,6 @@ export const Activity = Html.component({
           ),
         ),
       h.p
-        .ref(EmptyRef)
         .class("lf-activity-empty")
         .attr("data-lf-gen", "1")
         .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
@@ -495,7 +475,6 @@ defineWidget("lf-activity", Activity, {
       .filter((fragment) => elementById(fragment));
     return {
       ready,
-      host: element,
       current,
       initialRows: kept?.shown ?? null,
       targets: [...new Set(targets)],

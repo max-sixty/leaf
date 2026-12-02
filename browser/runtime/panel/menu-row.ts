@@ -3,13 +3,14 @@
    wires Leaf's copy behavior (`WatchCopy`, transport/copy-control.ts) directly onto the
    `menuRow` button so copy shortcuts in the menu and its groups own their element
    lifecycle declaratively. */
-import type { View } from "@effect/ui";
+import type { View } from "effect/ui";
 import { Mount } from "/vendor/effect-ui.js";
 import type { Html } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
+import { PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow = <Msg>(
   h: Html.H<Msg>,
@@ -51,6 +52,8 @@ export const CopyMenuRow = <Msg>(
 ) =>
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
+    .ref(PanelRowRef.at(key))
+    .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)
     .prop("lfPreview", title ? () => ({ detail: [title] }) : null)

@@ -37,6 +37,7 @@ from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, docs
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
+    PRODUCT_DOCS,
     data_operations,
     example_versions,
     file_bindings,
@@ -160,23 +161,30 @@ def example_media() -> Path:
 
 
 def media_source(source: Path) -> Path:
-    """A page's own `media/`, else its layer's. A page in this checkout with no layer
-    of its own, such as a test fixture, shares the example catalog's media, as it
-    shares its packages; a page outside the checkout keeps only its own."""
+    """A page's own `media/`, else its layer's. A page in a checkout (this one or an
+    arm's copy) that has no layer of its own, such as a test fixture, shares that
+    checkout's example catalog media; a page outside any checkout keeps only its own."""
     media = source.parent / "media"
     manifest = source_manifest(source)
-    if manifest is None and source.resolve().is_relative_to(ROOT):
-        manifest = DEFAULT_PACKAGES
+    if manifest is None and (checkout := assets_checkout(source.resolve())):
+        manifest = checkout / DEFAULT_PACKAGES.relative_to(ROOT)
     if media.is_dir() or manifest is None:
         return media
     return layer_media(manifest) or media
+
+
+def product_document(path: Path) -> bool:
+    """Whether `path` is a product document of a checkout, this one or an arm's copy,
+    which its builder composes from this checkout's owners (`leaf_dev.docs`)."""
+    checkout = assets_checkout(path)
+    return checkout is not None and path.parent == checkout / PRODUCT_DOCS
 
 
 def authored_markup(path: Path, assets: Path | None = None) -> str:
     """The markup a builder installs for one authored version: the file as written, and
     for a product document, with what other sources own composed into it."""
     markup = path.read_text(encoding="utf-8")
-    if path.parent != docs.DOCS:
+    if not product_document(path):
         return markup
     return docs.compose(path, markup, assets=assets)
 
@@ -187,7 +195,7 @@ def composition_inputs(path: Path) -> tuple[list[Path], list[Path]]:
 
     if root := corpus.source_root(path):
         return corpus.composition_inputs(root)
-    return (docs.inputs(path) if path.parent == docs.DOCS else []), []
+    return (docs.inputs(path) if product_document(path) else []), []
 
 
 def refresh_composition(source: Path) -> None:

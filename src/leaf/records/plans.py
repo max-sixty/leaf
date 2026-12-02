@@ -19,8 +19,8 @@ what was finished and what is still owed. A standing the plan's writer sets, the
 alternative, holds until the next rewrite, so a step the agent left reads under way long
 after its turn ended, and the step has no end that could say where its result is. Each
 step of work is therefore a record with an end of its own: the agent's a to-do, which
-`leaf task end` ends with where its result is (`detail`), the user's an obligation.
-`leaf task plan` opens a to-do for each step written as `todo` and names it in the plan
+`leaf task status ... done|failed|dropped` ends with where its result is (`detail`), the user's an obligation.
+`leaf task plan` opens a to-do in `later` for each step written as `todo` and names it in the plan
 by its id (`tasks.cmd_plan`), so an outline of new work is one command, and a later rewrite
 names that step by the id the plan printed.
 
@@ -29,7 +29,7 @@ own owner, rules and end (`todos`, `obligations`); a plan only arranges them und
 headings. So a rewrite that leaves out an open to-do ends nothing: the to-do stays on its
 list, outside the plan, until the agent ends it. This is the shape the user chose over
 giving to-dos a parent, which would have needed rules wherever a to-do ends (a stamp's
-`--completes`, `leaf task end`) and left obligations out of the tree, over grouping
+`--completes`, `leaf task status ... done`) and left obligations out of the tree, over grouping
 to-dos by the element they stand on, which shows no steps ahead, and over writing the
 plan into the page's markup, which makes every reshape a revision.
 
@@ -145,6 +145,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             "running": running,
             "since": running["ts"] if running else None,
             "detail": item["end"]["detail"] if item and item["end"] else None,
+            "lane": item["lane"] if todo else None,
             "waiting_on": item["waiting_on"] if todo else None,
         }
 
@@ -156,6 +157,7 @@ def plan_reading(events: list, withdrawn: set, records: list[dict]) -> dict | No
             "running": None,
             "since": None,
             "detail": None,
+            "lane": None,
             "waiting_on": None,
             **node(step),
             "steps": [],

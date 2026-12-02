@@ -59,7 +59,7 @@
    Each grouping orders its items within a group by page order (`inWalkOrder`), but a
    goal's by its steps' order.
 
-   The walk can also step within one region of the page (`NextOnMe`, as an
+   The walk can also step within one region of the page (`Navigate`, as an
    `lf-tally`'s Next On Me presses it): its stops are then the obligations waiting on the user
    that the region holds (`readObligations(region)`, records/obligations/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
@@ -105,7 +105,14 @@ import {
   readObligations,
   subjectPlace,
 } from "../records/obligations/place.js";
-import { readPlan, readQueues,                       } from "../state/queue-api.js";
+
+import {
+  planAtom,
+  queuesAtom,
+  readPlan,
+  readQueues,
+
+} from "../state/queue-api.js";
 import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { threadIn } from "../records/thread/focus.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
@@ -200,12 +207,8 @@ export const ON_ME_GROUPINGS                      = Object.freeze([
   "plan",
 ]);
 const chosenGrouping = userChoice("lf-on-me-grouping", ON_ME_GROUPINGS);
-export const groupingLabel = (grouping          ) =>
-  grouping === "plan"
-    ? `By ${agentName()}`
-    : grouping === "kind"
-      ? "By kind"
-      : "By place";
+export const groupingLabel = (grouping          , agent         = agentName()) =>
+  grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
 // and whether a step, or one under it, names something asked of the user.
 export const namedIn = (step          )           => [
@@ -263,6 +266,9 @@ export function createQueueWalk({
 
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
+  const groupingWith = (get          ) =>
+    chosenGrouping.readWith(get) ??
+    ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   const grouping = () =>
     chosenGrouping.read() ??
     ((readPlan()?.steps ?? []).some(givesUser) ? "plan" : "place");
@@ -274,13 +280,11 @@ export function createQueueWalk({
   // Everything On Me has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
   // the list empties.
-  const heldOnMe = () => {
-    const reading = readQueues();
-    return [
-      ...reading.on_user,
-      ...reading.done.filter((item) => item.owner === "user"),
-    ];
-  };
+  const heldOnMeFrom = (reading                               ) => [
+    ...reading.on_user,
+    ...reading.done.filter((item) => item.owner === "user"),
+  ];
+  const heldOnMe = () => heldOnMeFrom(readQueues());
   // `items` in On Me's groups (`grouping`), each a `title` over its items, and `leads`,
   // the items that lead their walk stops: the list's one order, which the walk follows
   // too. The groups and their order are read from
@@ -298,9 +302,11 @@ export function createQueueWalk({
     items                      ,
     by           = grouping(),
     carried              = new Set(),
+    get                  = null,
   ) {
+    const heldItems = get ? heldOnMeFrom(get(queuesAtom)) : heldOnMe();
     const keyed = new Map(
-      [...heldOnMe().filter((item) => !carried.has(item.id)), ...items].map((item) => [
+      [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
         item.id,
         item,
       ]),
@@ -326,7 +332,8 @@ export function createQueueWalk({
       groups.set(identity, created);
       return created;
     }
-    const goals = by === "plan" ? (readPlan()?.steps ?? []) : [];
+    const goals =
+      by === "plan" ? ((get ? get(planAtom) : readPlan())?.steps ?? []) : [];
     const planGroups = goals.map((goal, at) =>
       group(`goal:${at}`, `goal:${at}`, goal.title ?? `Goal ${at + 1}`, namedIn(goal)),
     );
@@ -642,7 +649,7 @@ export function createQueueWalk({
   const arriveAtItem = (item           ) => arriveAt(stopOf(item));
 
   // A press naming one obligation outright, as a Page Map row or
-  // `OpenObligation` does, arrives where the walk would and says where the
+  // `Navigate` does, arrives where the walk would and says where the
   // obligation stands in On Me as `m` landing there would, so every route counts the one
   // list. It says so only where the stop the user then stands on is the obligation's
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
@@ -708,10 +715,10 @@ export function createQueueWalk({
     wentTo = held ? { key: null, place: obligationPlace(held).source } : null;
   });
 
-  // The walk within a region that a widget's `NextOnMe` steps.
+  // The walk within a region that a widget's `Navigate` steps.
   function nextWithin({ within, dir = 1 }                                   ) {
     if (!(within instanceof Element))
-      throw new TypeError("leaf: NextOnMe needs an element `within`");
+      throw new TypeError("leaf: Navigate needs an element `nextOnMeIn`");
     const here = walkOrigin();
     const toward = dir < 0 ? -1 : 1;
     if (
@@ -759,6 +766,7 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groups: onMeGroups,
     grouping,
+    groupingWith,
     choose: (value                 ) => chosenGrouping.write(value),
     place: itemPlace,
     lists: (node                ) =>

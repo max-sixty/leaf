@@ -5,12 +5,16 @@
 
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
+import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
-const AuthoredNode = Schema.instanceOf(HTMLElement);
-const Button = Schema.instanceOf(HTMLButtonElement);
 const Steps = Schema.Array(
-  Schema.Struct({ row: AuthoredNode, button: Button, line: AuthoredNode }),
+  Schema.Struct({
+    row: SameNode,
+    button: strictRef((node) => isHTML(node, "button")),
+    line: SameNode,
+  }),
 );
 const State = Schema.Literals(["run", "skip", "fail", "unreached"]);
 const Tone = Schema.Literals(["ink", "ok", "bad"]);
@@ -27,7 +31,7 @@ const Frame = Schema.optional(
 
 const FollowFilm = Mount.make(
   "FollowMergeFilm",
-  { args: { list: AuthoredNode, steps: Steps, frame: Frame } },
+  { args: { list: SameNode, steps: Steps, frame: Frame } },
   (_anchor, { list, steps }, changes) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
@@ -80,7 +84,7 @@ const FollowFilm = Mount.make(
 const MergeSteps = Html.component({
   name: "MergeSteps",
   props: Schema.Struct({
-    list: Schema.NullOr(AuthoredNode),
+    list: Schema.NullOr(SameNode),
     steps: Steps,
     frame: Frame,
   }),

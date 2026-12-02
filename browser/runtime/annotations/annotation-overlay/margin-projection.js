@@ -74,6 +74,7 @@ import { afterScript } from "../../base/rendering.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import {
+  flushMarginLayout,
   layoutMarginRows,
   marginColumn,
   mountMarginLayer,
@@ -876,7 +877,13 @@ export function createMarginProjection({
 
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
-    placeContribution: roving.focusForNavigation,
+    // A contribution's hand-off can land on a row its draw just made, which stays
+    // unpainted until layout gives it a place, so such a row is laid out first.
+    placeContribution: (control, cause) => {
+      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
+        layoutMarginRows();
+      return roving.focusForNavigation(control, cause);
+    },
     materializeReading: materializeReadingItem,
     openSpill: (entry, spill) =>
       openPageMap(entry, { invoker: spill, focusSpill: true }),
@@ -2066,7 +2073,7 @@ export function createMarginProjection({
     },
     targetFor,
     paint: renderNow,
-    flushLayout: layoutMarginRows,
+    flushLayout: flushMarginLayout,
     scheduleThreadPreviewPosition: card.schedulePosition,
     marginTargetAt,
     marginEntryContextContains,
@@ -2086,7 +2093,7 @@ export function createMarginProjection({
       open: openInlineThread,
       focusTarget: card.focusTarget,
       accompanied: accompaniedThreadHere,
-      shown: card.shownThread,
+      shownAtom: card.shownThreadAtom,
       close: closePreview,
       control: (id        ) => {
         const entry = threadEntry(id);

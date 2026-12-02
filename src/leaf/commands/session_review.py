@@ -276,6 +276,8 @@ def _read_page(
                 if isinstance(ms := row.get("elapsedMs"), int | float):
                     clerk_s.append(float(ms) / 1000)
                 _add_tokens(clerk_tokens, row)
+                # The completion that wrote the check's asks (`clerk.written`).
+                _add_tokens(clerk_tokens, row.get("writer") or {})
             elif rtype == "fork_outcome":
                 fork_outcomes[str(row.get("outcome") or "unknown")] += 1
                 if why := row.get("why"):
@@ -303,9 +305,7 @@ def _read_page(
     unanswered = [
         sample
         for sample in samples
-        if sample["superseded_by_edit"] is None
-        and "answered" not in sample["milestones"]
-        and "failure" not in sample["milestones"]
+        if sample["owed"] and sample["superseded_by_edit"] is None
     ]
     counts["unanswered_inputs"] = len(unanswered)
     opened_s = [

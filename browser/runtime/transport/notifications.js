@@ -45,11 +45,13 @@
 
    The moments the panel's leaf answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the leaf plays once for each, a repeat
-   included (panel/floating-panel.js, `GESTURES`). A notice of the user's own command is
+   included (panel/box-motion-controller.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. */
+import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
@@ -118,13 +120,13 @@ export const NOTICE_MS = 4000;
 let seat       = { kind: "idle" };
 const waitingBackground               = [];
 let userContext = false;
-const stepping = signal(false);
+const stepping = createStateAtom(false);
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation
+const noticePresentation = createStateAtom
 
 
 
@@ -132,7 +134,7 @@ const noticePresentation
 
 
 
-  = signal(
+ (
   Object.freeze({
     message: "",
     visible: false,
@@ -142,15 +144,27 @@ const noticePresentation
   }),
 );
 
-export const noticeReading = () => noticePresentation.value;
+export const noticeReadingAtom = noticePresentation.atom;
+export const noticeReading = noticePresentation.read;
 
-// The latest moment the leaf answers, with its ordinal among them (`beat`).
-const gestures                                                            = signal(
-  Object.freeze({ moment: null, beat: 0 }),
+
+const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
+const writableGestureAtom = Atom.make             (INITIAL_GESTURE).pipe(
+  Atom.keepAlive,
 );
-export const gestureReading = () => gestures.value;
-export function gesture(moment        ) {
-  gestures.value = Object.freeze({ moment, beat: gestures.peek().beat + 1 });
+const readonlyGestureAtom                         = Atom.make((get) =>
+  get(writableGestureAtom),
+);
+
+// The latest moment the leaf answers, with its ordinal among them (`beat`), held in the
+// document's shared `AtomRegistry` (`base/effect-runtime.ts`).
+export const gestureAtom                         = readonlyGestureAtom;
+export const gestureReading = (doc           = document)              =>
+  documentRuntimeFor(doc).registry.get(writableGestureAtom);
+export function gesture(moment        , doc           = document) {
+  const { registry } = documentRuntimeFor(doc);
+  const current = registry.get(writableGestureAtom);
+  registry.set(writableGestureAtom, Object.freeze({ moment, beat: current.beat + 1 }));
 }
 
 // A notice is Leaf's news, so a notice given as a string is Leaf's words; one that
@@ -169,14 +183,14 @@ const presentNotice = (
   about                = null,
   news          = false,
 ) => {
-  noticePresentation.value = Object.freeze({ message, visible, press, about, news });
+  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
 };
 
 function premisesHold(
-  stands                        ,
+  stands                      ,
   press                    ,
 )          {
-  return untracked(() => (stands?.() ?? true) && (press?.stands() ?? true));
+  return (stands?.(readAtom) ?? true) && (press?.stands(readAtom) ?? true);
 }
 
 function leaveSeat(requeueBackground         ) {
@@ -189,7 +203,7 @@ function leaveSeat(requeueBackground         ) {
       queueBackground(previous.background, true);
   } else if (previous.kind === "step") {
     clearTimeout(previous.timer);
-    stepping.value = false;
+    stepping.set(false);
   }
 }
 
@@ -220,14 +234,14 @@ addEventListener(ANNOUNCE, ({ detail }) =>
 
 // An undo ("Undone: Chose “Fast” just now"), an arrival ("Updated to v3"): the
 // quiet words in the panel's seat. A widget's gesture is no notice, since the widget
-// draws it where it was made; the live region alone hears it (host/application.js,
+// draws it where it was made; the live region alone hears it (application.js,
 // `named`). A notice offering a press (`press`) has the field's end say that press's
 // word and key, where the page's own press stands at rest.
 function showNotice(
   msg       ,
   background                    = null,
   press                     = null,
-  stands                         = null,
+  stands                       = null,
   about                = null,
   holds          = false,
 ) {
@@ -252,13 +266,17 @@ function showNotice(
   if (!background) gesture("notice");
   const premises = [stands, press?.stands].filter((premise) => premise != null);
   if (seat === current && premises.length) {
-    // A notice another has replaced is no longer this watch's to retire, and an
-    // effect that retires synchronously inside `effect(...)` disposes itself
-    // without overwriting a replacement seat's watch.
-    const dispose = effect(() => {
-      if (!premises.every((premise) => premise()) && seat === current)
-        untracked(retireNotice);
-    });
+    // A notice another has replaced is no longer this watch's to retire, and a
+    // subscription that retires synchronously on subscribe disposes itself without
+    // overwriting a replacement seat's watch.
+    const standingAtom = Atom.make((get) => premises.every((premise) => premise(get)));
+    const dispose = documentRuntime.registry.subscribe(
+      standingAtom,
+      (stillStands) => {
+        if (!stillStands && seat === current) retireNotice();
+      },
+      { immediate: true },
+    );
     if (seat === current) current.stopWatching = dispose;
     else dispose();
   }
@@ -310,7 +328,7 @@ function showBackground(entry                        ) {
 
 const textBackground = (
   message       ,
-  stands                        ,
+  stands                      ,
   press                    ,
 )             => ({
   key: "text",
@@ -342,7 +360,7 @@ function queueBackground(entry            , front = false) {
 // User commands own the next brief interval. Background arrivals wait behind one,
 // while a command can interrupt an arrival and let it return after the acknowledgement.
 // A held status line coalesces each producer's news; the live region announces it now.
-// `stands` says whether what the words say still holds, by signals it reads; a notice
+// `stands` says whether what the words say still holds, by atoms it reads; a notice
 // offering a press stands while its press does too. `about` names the fact where the
 // user stands that the notice reports a change to (the header). `holds` keeps a notice
 // past its time until the user's next input, as one with a press stays (above).
@@ -396,7 +414,8 @@ function yieldNotice() {
 // where it landed after the moment; only the seat goes back to its own words, and a
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.
-export const answeringStep = () => stepping.value;
+export const answeringStepAtom                     = stepping.atom;
+export const answeringStep = stepping.read;
 export function answerStep() {
   if (seat.kind === "notice") yieldNotice();
   else if (seat.kind === "step") clearTimeout(seat.timer);
@@ -409,7 +428,7 @@ export function answerStep() {
     }, NOTICE_MS),
   };
   seat = current;
-  stepping.value = true;
+  stepping.set(true);
 }
 
 // Persistent command context outranks background news and pauses its visible interval.

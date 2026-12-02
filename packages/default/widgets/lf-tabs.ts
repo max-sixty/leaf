@@ -4,7 +4,7 @@
  * What it draws. The component draws the strip of tabs in defineWidget's box before the
  * authored panels, which stay where the author put them, so the strip comes first in
  * reading and focus order and nothing is drawn around the panels. The keys on a tab
- * (`Keys`) are the strip's own scope, so they apply where focus is on a tab and never in
+ * (`Contribute`) are the strip's own scope, so they apply where focus is on a tab and never in
  * a panel, which keys drawn on the view's own node would, since that node stands for
  * the whole set. So the view's own node is a box of its own, of no layout (`display:
  * contents`), and the strip is laid out among the panels, as a grid item of a side list
@@ -124,13 +124,19 @@
  * way (`asks`), so an answer moves no row; a row with no asking widget still shows On
  * Me's symbol (`on-me`) while an anchored On Me row waits in its panel. While the
  * version diff is on, each tab counts the marked passages its panel holds, including
- * inactive panels.
+ * inactive panels. While page search is open (mutually exclusive with the version diff),
+ * `TabSearch` derives per-panel match counts and the active match's panel from
+ * `PageSearch.atom` (`/runtime/effect-widget.js`), showing each matching tab's count
+ * in the same chip slot via attributes on an always-mounted `aria-hidden` chip (amber
+ * for matches, green for the panel holding the active match) and describing it in
+ * `aria-description`.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   Mount,
   Option,
@@ -154,7 +160,7 @@ import {
   scrollIntoView,
   viewMembers,
 } from "/runtime/widget-api.js";
-import { Keys, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget } from "/runtime/effect-widget.js";
 import type { DrawnKeys } from "/runtime/effect-widget.js";
 import { offerAttributes, selectableAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -162,11 +168,30 @@ import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
+import { hostIn, isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import {
+  createSearchCountsFamily,
+  EMPTY_SEARCH_COUNTS,
+  makeSearchIndex,
+  rangeStartNode,
+  type SearchCountsState,
+} from "./search-counts.js";
 
-const ElementNode = Schema.instanceOf(Element);
-const HostNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isElement);
+const HostNode = strictRef(isHTML);
+
+type TabPanels = {
+  readonly host: HTMLElement;
+  readonly panels: readonly Element[];
+};
+const TabPanelsSchema = Schema.declare(
+  (value): value is TabPanels =>
+    value !== null && typeof value === "object" && "host" in value && "panels" in value,
+);
 
 // A panel's obligations, where the list runs down beside the panels and the panel's
 // markup asks the user something: counted as `tally` counts them, with the answer's
@@ -197,6 +222,7 @@ type TabsPanel = typeof TabsPanel.Type;
 
 const TabsProps = Schema.Struct({
   host: HostNode,
+  panelScope: TabPanelsSchema,
   panels: Schema.Array(TabsPanel),
   side: Schema.Boolean,
   parts: Schema.Boolean,
@@ -516,7 +542,12 @@ const unasked = { onUser: 0, onAgent: 0, open: 0, total: 0, words: "" };
  *  state where the answer line leaves it out. */
 export function rowFacts(
   panel: TabsPanel,
-  { side, down, agent }: { side: boolean; down: boolean; agent: string },
+  {
+    side,
+    down,
+    agent,
+    matches = 0,
+  }: { side: boolean; down: boolean; agent: string; matches?: number },
 ) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
   // Withdrawn items are already left out, so every item that isn't open is answered.
@@ -529,12 +560,13 @@ export function rowFacts(
   // The answer line's words are in the name unless a face's label names the tab, so the
   // description then adds only the state they leave out.
   const said = panel.face === null && Boolean(answer);
-  const counted = `${total - open} of ${total} answered`;
+  const answeredProgress = `${total - open} of ${total} answered`;
   const { changes } = panel;
   const description = [
     group && `${group} group`,
     summarized ? "" : panel.summary,
-    changes === 1 ? "1 change" : changes ? `${changes} changes` : "",
+    changes ? counted(changes, "change") : "",
+    matches && !changes ? counted(matches, "match", "matches") : "",
     panel.onMe && !onUser ? "To answer" : "",
     !total
       ? ""
@@ -544,8 +576,8 @@ export function rowFacts(
             ? ""
             : turn
           : said
-            ? counted
-            : `${turn}, ${counted}`
+            ? answeredProgress
+            : `${turn}, ${answeredProgress}`
         : panel.onMe
           ? only
             ? answer && !said
@@ -572,11 +604,15 @@ export function rowFacts(
 // A run of neighbouring panels sharing a group, which a side list stands under its
 // group's label.
 function runsOf(panels: readonly TabsPanel[]) {
-  const runs: { group: string | null; panels: TabsPanel[] }[] = [];
-  for (const panel of panels) {
+  const runs: {
+    group: string | null;
+    panels: { panel: TabsPanel; index: number }[];
+  }[] = [];
+  for (let index = 0; index < panels.length; index++) {
+    const panel = panels[index]!;
     const run = runs.at(-1);
-    if (run && run.group === panel.group) run.panels.push(panel);
-    else runs.push({ group: panel.group, panels: [panel] });
+    if (run && run.group === panel.group) run.panels.push({ panel, index });
+    else runs.push({ group: panel.group, panels: [{ panel, index }] });
   }
   return runs;
 }
@@ -674,10 +710,16 @@ const Tab = (
   h: Html.H<TabsMessage>,
   panel: TabsPanel,
   open: boolean,
-  facts: { side: boolean; down: boolean; agent: string },
+  facts: {
+    side: boolean;
+    down: boolean;
+    agent: string;
+    matches: number;
+    activeMatch: boolean;
+  },
 ) => {
   const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
-  const { down } = facts;
+  const { down, matches, activeMatch } = facts;
   const mark = h.span.class("lf-tab-mark").attr("aria-hidden", "true");
   return h.span
     .key(`tab:${panel.id}`)
@@ -724,6 +766,21 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
+      h.span
+        .class("lf-tab-matches lf-chip")
+        .attr("aria-hidden", "true")
+        .attr(
+          "data-lf-tab-matches",
+          matches && !panel.changes ? String(matches) : undefined,
+        )
+        .attr(
+          "data-lf-tone",
+          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
+        )
+        .attr(
+          "data-lf-tab-match",
+          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
+        ),
       panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
@@ -762,7 +819,7 @@ const Tab = (
 //   the strip stands over inside its panels stacks through `--lf-top` (the package
 //   theme). A page's list of parts is that header only while it is a row over the open
 //   part, as on a phone; beside the part it covers none of it.
-const TrackStrip = Mount.makeStream(
+export const TrackStrip = Mount.makeStream(
   "TrackStrip",
   { args: { host: HostNode, panels: Schema.Array(ElementNode), root: Schema.Boolean } },
   (_view: HTMLElement, { host, panels: first }, changes) =>
@@ -825,6 +882,54 @@ const TrackStrip = Mount.makeStream(
 );
 
 // ---------------------------------------------------------------------------
+// Derived page search state per tab set (`TabSearch`)
+// ---------------------------------------------------------------------------
+
+export type TabSearchState = SearchCountsState;
+export const EMPTY_TAB_SEARCH: TabSearchState = EMPTY_SEARCH_COUNTS;
+
+const tabPanelsCache = new WeakMap<HTMLElement, TabPanels>();
+
+function stablePanels(host: HTMLElement, panels: readonly Element[]): TabPanels {
+  const held = tabPanelsCache.get(host);
+  if (
+    held &&
+    held.panels.length === panels.length &&
+    held.panels.every((node, i) => node === panels[i])
+  )
+    return held;
+  const next: TabPanels = Equal.byReferenceUnsafe({ host, panels });
+  tabPanelsCache.set(host, next);
+  return next;
+}
+
+function createPanelSearchIndex(host: Element, panels: readonly Element[]) {
+  const root = host.getRootNode();
+  const indexByPanel = new Map<Element, number>();
+  for (let i = 0; i < panels.length; i++) indexByPanel.set(panels[i]!, i);
+  return makeSearchIndex(panels.length, (match: StaticRange): number => {
+    const inRoot = hostIn(rangeStartNode(match), root);
+    let at: Element | null =
+      inRoot instanceof Element ? inRoot : (inRoot?.parentElement ?? null);
+    while (at && at !== host) {
+      const idx = indexByPanel.get(at);
+      if (idx !== undefined) return idx;
+      at = at.parentElement;
+    }
+    return -1;
+  });
+}
+
+/** Per-tab-set derived page search state: match count per panel and which panel
+ *  holds the active match, kept outside `view` so `TabSet` stays pure and only
+ *  re-renders when a panel's count or active-match panel changes. */
+export const TabSearch = createSearchCountsFamily({
+  name: "TabSearch",
+  ready: (scope: TabPanels) => scope.panels.length > 0,
+  build: (scope: TabPanels) => createPanelSearchIndex(scope.host, scope.panels),
+});
+
+// ---------------------------------------------------------------------------
 // The component
 // ---------------------------------------------------------------------------
 
@@ -833,6 +938,12 @@ export const TabSet = Html.component({
   props: TabsProps,
   model: TabsModel,
   message: TabsMessage,
+  reads: {
+    search: {
+      owner: TabSearch,
+      select: (_model, props) => props.panelScope,
+    },
+  },
 }).make({
   init: ($) => {
     const { props } = $;
@@ -866,15 +977,25 @@ export const TabSet = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
+    const { search } = h.reads;
     const { side, agent } = props;
     const down = side || (props.parts && props.root);
-    const facts = { side, down, agent };
-    const tab = (panel: TabsPanel) => Tab(h, panel, panel.id === model.open, facts);
+    const tab = (panel: TabsPanel, index: number) => {
+      const matches = search.open ? (search.counts[index] ?? 0) : 0;
+      const activeMatch = search.open && search.active === index;
+      return Tab(h, panel, panel.id === model.open, {
+        side,
+        down,
+        agent,
+        matches,
+        activeMatch,
+      });
+    };
     // Group runs are fixed by the authored panels.
     const tabs = side
       ? runsOf(props.panels).map((run) =>
           h.div
-            .key(`run:${run.panels[0]!.id}`)
+            .key(`run:${run.panels[0]!.panel.id}`)
             .class("lf-tab-run")
             .attr("role", "none")
             .children(
@@ -887,7 +1008,7 @@ export const TabSet = Html.component({
                     .attr("data-lf-said", "")
                     .children(run.group)
                 : null,
-              ...run.panels.map(tab),
+              run.panels.map(({ panel, index }) => tab(panel, index)),
             ),
         )
       : props.panels.map(tab);
@@ -904,10 +1025,10 @@ export const TabSet = Html.component({
       )
       .attr("data-lf-down", down ? "" : undefined)
       .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-      .onMount(Keys({ scope: tabKeys(props, model) }))
+      .onMount(Contribute({ keys: tabKeys(props, model) }))
       .children(
         Edge(h, "start"),
-        ...tabs,
+        tabs,
         Edge(h, "end"),
         h.span.key("selection").class("lf-tab-selection").attr("aria-hidden", "true"),
       );
@@ -962,7 +1083,8 @@ export const tabSetInputs =
         ? getComputedStyle(main).getPropertyValue("--lf-layout-box").trim() !== "1"
         : main.querySelector(":scope > lf-tabs") === host);
     const down = side || (parts && root);
-    const panels = viewMembers(host).map((node) => {
+    const panelNodes = viewMembers(host);
+    const panels = panelNodes.map((node) => {
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
       const held = down ? readObligations(node) : null;
@@ -984,6 +1106,7 @@ export const tabSetInputs =
     });
     return {
       host,
+      panelScope: stablePanels(host, panelNodes),
       panels,
       side,
       parts,

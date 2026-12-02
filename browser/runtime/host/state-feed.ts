@@ -22,7 +22,8 @@
    leave the candidate sequence unresolved; authored content stays readable while
    state-dependent controls remain unavailable. */
 
-import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { countTraffic } from "../transport/traffic.js";
 import { activityTransitionDue, tickClock } from "../state/presence.js";
 import {
@@ -450,11 +451,12 @@ export function createStateFeed({
           return yield* Effect.fail(new Error("news belongs to another delivery"));
         if (!response.ok)
           return yield* Effect.fail(new Error(`news returned HTTP ${response.status}`));
-        const answer = yield* Effect.tryPromise(
-          () => response.json() as Promise<ServedNewsAnswer>,
-        );
+        const {
+          reading: observed,
+          pages,
+          drafts,
+        }: ServedNewsAnswer = yield* Effect.tryPromise(() => response.json());
         const needsReturnPresentation = yield* Effect.try(() => {
-          const { reading: observed, pages, drafts } = answer;
           // The machine's other pages, and the user's drafts, each followed on its own.
           hearPages(pages);
           hearDrafts(drafts);
@@ -488,27 +490,30 @@ export function createStateFeed({
           }),
         ),
       );
-      const stop = Effect.runCallback(
+      const entry: Extract<EarPhase, { phase: "listening" }> = {
+        phase: "listening",
+        stop: () => {},
+        get freshness() {
+          return state.freshness;
+        },
+      };
+      ear = entry;
+      const stop = documentRuntime.fork(
         Effect.gen(function* () {
           while (true) {
             const delay = yield* lookOnce;
             yield* Effect.sleep(delay);
           }
-        }),
-        {
-          onExit: (exit) => {
-            if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-              reportCarried(Cause.squash(exit.cause), "news look failed");
-          },
-        },
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (ear === entry) ear = { phase: "stopped" };
+            }),
+          ),
+        ),
+        "news look failed",
       );
-      ear = {
-        phase: "listening",
-        stop,
-        get freshness() {
-          return state.freshness;
-        },
-      };
+      if (ear === entry) entry.stop = stop;
     };
     document.addEventListener("visibilitychange", () => {
       if (!pageIsVisible()) {

@@ -24,14 +24,11 @@
 /* The board's minimum is every column at its floor and the gaps between them. A layout
  * that respects a widget's minimum, as a flex item's or a grid track's automatic minimum
  * does, gives the board that much or wraps it onto a row of its own; held to less, the
- * board scrolls its columns inside itself. Its declared reach caps the minimum at the
- * room its holder grants, including the page's occupied margins. A frame grants only
- * its own width. Only a document declares a reach (layouts.css); without one (a
- * workspace, a page with no Layout, a thread message) the box the board stands in caps
- * it, a grid cell included, and so does the nearest size container: a framed box
- * holding the board (a pane's body, a card), and a sample, which cannot be one, through
- * `--lf-box-cap`. So a box narrower than the minimum scrolls the board rather than the
- * page, and one too narrow to share between columns, a phone's, stacks them (below).
+ * board scrolls its columns inside itself. The box the board stands in caps the
+ * minimum, a grid cell included, and so does the nearest size container, a framed box
+ * holding the board (a pane's body, a card). So a box narrower than the minimum scrolls
+ * the board rather than the page, and one too narrow to share between columns, a
+ * phone's, stacks them (below).
  * Screen only: a sheet has no room beside the column to give, so on paper the board is
  * the column's width. */
 lf-board {
@@ -47,8 +44,8 @@ lf-board {
         var(--lf-board-columns) * var(--lf-reading-column-floor) +
           (var(--lf-board-columns) - 1) * var(--lf-sp-2)
       ),
-      var(--lf-reach, min(100%, 100cqi)),
-      var(--lf-box-cap, 100vw)
+      100%,
+      100cqi
     );
   }
 }
@@ -228,7 +225,7 @@ lf-card {
     block-size: var(--lf-grip-block);
     margin-block-start: calc(var(--lf-grip-inset) - var(--lf-card-inset-block));
   }
-  lf-card > :not(:first-child, .lf-quiet + *) {
+  lf-card > :not(:first-child, [data-lf-gen]:first-child + *) {
     clear: right;
   }
 }

@@ -227,8 +227,8 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
                 pair for pair in zip(seats, whole, strict=True) if pair[0] != pair[1]
             ]
 
-    def rows(keys, entries=1, immediate=False):
-        page.evaluate(ROWS, {"keys": keys, "entries": entries, "immediate": immediate})
+    def rows(keys, entries=1):
+        page.evaluate(ROWS, {"keys": keys, "entries": entries})
 
     rows(["line-1", "line-2", "heading", "words", "question", "below"])
     rows(["gridded"], entries=2)
@@ -252,9 +252,9 @@ def test_a_pass_for_a_change_to_the_rows_seats_them_as_a_whole_pass_would(
     rows(["after"])
     compare("a hold ends")
 
-    # A face grown and laid out in one task, as an immediate update flushes it.
-    rows(["question"], entries=3, immediate=True)
-    compare("a face grows at once")
+    # A face grown by an update, drawn and laid out on the margin's pass.
+    rows(["question"], entries=3)
+    compare("a face grows")
 
     page.evaluate("() => window.seatRows.get('line-1').registration.unregister()")
     compare("a row leaves")

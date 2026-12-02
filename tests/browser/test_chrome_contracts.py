@@ -969,10 +969,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     This emulation cannot show the native iOS
     selection menu, whose placement needs actual-device verification."""
     page = open_page(None, serve(PHONE_READING_PAGE), context=iphone)
-    # Every field in the composed tree but the one its author sized, the vendored
-    # controls' own native fields in their shadow roots included: the Threads find box
-    # and the Map's search are Web Awesome inputs, and Safari zooms onto the field
-    # inside them.
+    # Include native fields in shadow roots and the panel's shared search field.
     sizes = page.evaluate("""() => {
       const sizes = {};
       const walk = (root) => {
@@ -990,7 +987,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       walk(document);
       return sizes;
     }""")
-    assert any("lf-page-search-box" in name for name in sizes), sizes
+    assert any("lf-fp-search" in name for name in sizes), sizes
     assert min(sizes.values()) >= 16, sizes
     own = page.locator("#own-field")
     assert own.evaluate("field => parseFloat(getComputedStyle(field).fontSize)") == 13
@@ -1316,7 +1313,7 @@ WIDE_PAGE = leaf_page(
 <header><h1 id="t">Wide page</h1></header>
 <div id="body">{paras}</div>
 <aside id="side">
-  <section class="lf-panel" id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section>
+  <section id="rail"><h2>Rail</h2><p>Counts beside the body.</p></section>
 </aside>
 """,
     layout="sidebar",
@@ -1468,7 +1465,7 @@ def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
             'moving', () => document.querySelector(`#place-${at}`), 'Moving action');
           window.lfMoveToTop = () => {
             at = 0;
-            moving.update({immediate: true});
+            moving.update();
           };
         }"""
     )

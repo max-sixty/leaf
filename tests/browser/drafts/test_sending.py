@@ -61,7 +61,7 @@ def thread_listed(page, attempt):
     `attempt` opened, pending or admitted."""
     return page.evaluate(
         """async (attempt) => {
-          const {readThreads} = await window.__lfWidgetApi();
+          const {readThreads} = await window.__lfThreadsApi();
           return readThreads().threads.some((thread) =>
             [attempt, `pending:${attempt}`].includes(thread.key));
         }""",

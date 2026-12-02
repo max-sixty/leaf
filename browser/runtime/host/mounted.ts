@@ -13,7 +13,10 @@ import type { WireInput } from "../records/composition-input.js";
 import type { draft } from "../records/draft-delivery.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
-import type { showHeldReadings } from "../records/thread/held-news.js";
+import type {
+  createHeldReading,
+  showHeldReadings,
+} from "../records/thread/held-news.js";
 import type {
   PresentationSpec,
   ThreadPresentationHandle,
@@ -77,6 +80,7 @@ export type MountedApplication = {
     spec: PresentationSpec,
   ) => ThreadPresentationHandle;
   wireInput: WireInput;
+  createHeldReading: typeof createHeldReading;
   showHeldReadings: typeof showHeldReadings;
   generate: typeof generate;
   fetchConnection: typeof fetchConnection;

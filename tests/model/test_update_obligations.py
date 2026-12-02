@@ -76,7 +76,7 @@ def test_two_messages_in_a_row_publish_one_record_both_workflows_name(page_dir):
         {"parent": second["id"], "responds": second["id"]},
         "Answered together",
     )
-    answered = state_json(page_dir)
+    answered = state_json(page_dir, "--all")
     assert answered["workflows"] == []
     assert answered["queues"]["on_agent"] == []
     [done] = [

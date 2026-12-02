@@ -125,7 +125,9 @@ def cmd_status(page_dir: Path, item: str, status: str, text: str | None = None) 
         if status == "running":
             if text is None:
                 raise ValueError("status 'running' requires text")
-            return take_in_hand(page, item, text, message_identity())
+            return take_in_hand(
+                page, item.removeprefix("update:"), text, message_identity()
+            )
         if status in {"active", "later"}:
             if text is not None:
                 raise ValueError(f"status {status!r} does not take text")

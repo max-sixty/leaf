@@ -239,7 +239,7 @@ export function createStateApplication({
         return;
       }
       islands.commit();
-      observeServerNow(state.now);
+      observeServerNow(state.now, reportCarried);
       observeWorkingGrace(state.working_grace_ms);
       stateApplying = true;
       try {

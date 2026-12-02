@@ -1,0 +1,296 @@
+/* Compiled from lf-prose-diff.ts by build/typescript.mjs; edit that file. */ /* lf-prose-diff: a rendered Markdown diff between two texts of a document, drawn in
+ * the light DOM so the reading theme, word selection, passage comments, and syntax /
+ * math dressing apply directly to the prose.
+ *
+ * Inputs reuse the existing `text-document` contract (`before` + `after` or `for`, the
+ * same bindings `lf-diff` accepts), so a prose diff can compare two snapshots or follow
+ * a live editor (`lf-file` / `lf-draft`) with no new data contract.
+ *
+ * Markdown rendering (`markdownFileFragment`) is async and lazy; `RenderDiff` runs it
+ * inside an Effect UI Mount, declares pending arrival via `PendingTaskEvent` so initial
+ * presentation waits for the rendered prose, diffs the sanitized fragments with
+ * `diffProseFragments`, folds long unchanged stretches into native `<details>` elements
+ * (`buildFoldedProseTree`), and dresses unchanged code/math blocks with `dressCode`. */
+
+import {
+  Command,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { Announce, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { dressCode, pageLinks } from "/runtime/widget-api.js";
+import { actionPress } from "/runtime/lib/controls.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+
+import { buildFoldedProseTree, diffProseFragments } from "./prose-diff.js";
+
+function textOf(doc                  )         {
+  return typeof doc === "string" ? doc : doc.text;
+}
+
+function nameOf(doc                  )                {
+  return typeof doc === "string" ? null : doc.name;
+}
+
+const TextDocument = strictRef(
+  (value         )                            =>
+    typeof value === "string" || (typeof value === "object" && value !== null),
+);
+
+const ProseDiffProps = Schema.Struct({
+  ...widgetProps,
+  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
+  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+});
+
+const ProseDiffModel = Schema.Struct({
+  ready: Schema.Boolean,
+  changedBlocks: Schema.Number,
+  foldCount: Schema.Number,
+  expand: Schema.Boolean,
+});
+
+export const ProseDiffMessage = UiSchema.TaggedEnum({
+  Rendered: {
+    changedBlocks: Schema.Number,
+    foldCount: Schema.Number,
+    expand: Schema.Boolean,
+  },
+  ClickedToggleAll: {},
+  SyncedExpand: { expand: Schema.Boolean },
+  Folded: { open: Schema.Boolean },
+});
+
+const BodyRef = Html.ref("ProseDiff.body", "div");
+
+const ToggleAllFolds = Command.make("ToggleAllProseFolds", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const body = Option.getOrNull(yield* refs.lookup(BodyRef));
+    if (!body) return ProseDiffMessage.SyncedExpand({ expand: false });
+    const folds = [
+      ...body.querySelectorAll                    (
+        ":scope > details.lf-prose-diff-fold",
+      ),
+    ];
+    const open = folds.some((fold) => !fold.open);
+    for (const fold of folds) if (fold.open !== open) fold.open = open;
+    return ProseDiffMessage.Folded({ open });
+  }),
+);
+
+
+
+
+
+
+
+
+
+
+const RenderDiff = Mount.makeStream(
+  "RenderProseDiff",
+  {
+    args: {
+      beforeText: Schema.NullOr(TextDocument),
+      afterText: Schema.NullOr(TextDocument),
+    },
+  },
+  (node             , _args, changes) =>
+    Stream.callback             ((queue) =>
+      Effect.gen(function* () {
+        let renderSeq = 0;
+        let drawnBefore                                     ;
+        let drawnAfter                                     ;
+        const reportDrawn = (
+          element                ,
+          nextBefore                         ,
+          nextAfter                         ,
+        ) => {
+          if (!element) return;
+          if (nextBefore !== drawnBefore) {
+            drawnBefore = nextBefore;
+            element.dispatchEvent(
+              new CustomEvent("drawn", { detail: { beforeText: nextBefore } }),
+            );
+          }
+          if (nextAfter !== drawnAfter) {
+            drawnAfter = nextAfter;
+            element.dispatchEvent(
+              new CustomEvent("drawn", { detail: { afterText: nextAfter } }),
+            );
+          }
+        };
+        const readFolds = () => [
+          ...node.querySelectorAll                    (
+            ":scope > details.lf-prose-diff-fold",
+          ),
+        ];
+        const onToggle = (event       ) => {
+          const target = event.target;
+          if (
+            target instanceof HTMLDetailsElement &&
+            target.classList.contains("lf-prose-diff-fold")
+          ) {
+            Queue.offerUnsafe(queue, {
+              kind: "expand",
+              expand: readFolds().some((fold) => !fold.open),
+            });
+          }
+        };
+        node.addEventListener("toggle", onToggle, true);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            renderSeq++;
+            node.removeEventListener("toggle", onToggle, true);
+          }),
+        );
+
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ beforeText, afterText }) =>
+            Effect.sync(() => {
+              const element = node.closest("lf-prose-diff");
+              if (beforeText === null || afterText === null) {
+                node.replaceChildren();
+                if (element?.classList.contains("lf-rendered")) {
+                  element.classList.remove("lf-rendered");
+                }
+                reportDrawn(element, null, null);
+                return;
+              }
+              const seq = ++renderSeq;
+              const task = (async () => {
+                await loadMarkdown();
+                if (seq !== renderSeq) return;
+                const [beforeFrag, afterFrag] = await Promise.all([
+                  markdownFileFragment(textOf(beforeText), pageLinks),
+                  markdownFileFragment(textOf(afterText), pageLinks),
+                ]);
+                if (seq !== renderSeq) return;
+                const result = diffProseFragments(beforeFrag, afterFrag, document);
+                const openFoldKeys = new Set        ();
+                for (const fold of readFolds()) {
+                  const key = fold.dataset.lfFoldKey;
+                  if (fold.open && key) openFoldKeys.add(key);
+                }
+                const tree = buildFoldedProseTree(
+                  result.blocks,
+                  document,
+                  1,
+                  3,
+                  openFoldKeys,
+                );
+                node.replaceChildren(tree);
+                dressCode(node);
+                const folds = readFolds();
+                if (element && !element.classList.contains("lf-rendered")) {
+                  element.classList.add("lf-rendered");
+                }
+                reportDrawn(element, beforeText, afterText);
+                Queue.offerUnsafe(queue, {
+                  kind: "rendered",
+                  changedBlocks: result.changedBlocks,
+                  foldCount: folds.length,
+                  expand: folds.some((fold) => !fold.open),
+                });
+              })();
+              element?.dispatchEvent(new PendingTaskEvent(task));
+            }),
+          ),
+        );
+      }),
+    ),
+);
+
+export const ProseDiff = Html.component({
+  name: "ProseDiff",
+  props: ProseDiffProps,
+  model: ProseDiffModel,
+  message: ProseDiffMessage,
+}).make({
+  init: () => ({ ready: false, changedBlocks: 0, foldCount: 0, expand: false }),
+  update: {
+    Rendered: ($, { changedBlocks, foldCount, expand }) =>
+      $.evolve({ ready: true, changedBlocks, foldCount, expand }),
+    ClickedToggleAll: ($) => $.run(ToggleAllFolds.make()),
+    SyncedExpand: ($, { expand }) =>
+      $.model.expand === expand ? $ : $.evolve({ expand }),
+    Folded: ($, { open }) =>
+      $.evolve({ expand: !open }).run(
+        Announce.make({
+          words: `${open ? "Expanded" : "Collapsed"} all unchanged sections`,
+        }),
+      ),
+  },
+  view: (h, model) => {
+    const beforeText = h.props.beforeText ?? null;
+    const afterText = h.props.afterText ?? null;
+    const ready = beforeText !== null && afterText !== null;
+    const title =
+      (afterText && nameOf(afterText)) || (beforeText && nameOf(beforeText)) || null;
+
+    const statusText = !model.ready
+      ? "Rendering prose diff…"
+      : model.changedBlocks === 0
+        ? "No changes"
+        : `${model.changedBlocks} changed ${model.changedBlocks === 1 ? "block" : "blocks"}`;
+
+    return h.div.class("lf-prose-diff-frame").children(
+      ready
+        ? h.div
+            .key("head")
+            .class("lf-prose-diff-head")
+            .children(
+              h.div
+                .class("lf-prose-diff-title")
+                .children(
+                  title ? h.code.class("lf-prose-diff-name").children(title) : null,
+                  h.span.class("lf-prose-diff-summary").children(statusText),
+                ),
+              model.foldCount > 0
+                ? actionPress(
+                    h,
+                    "symbol",
+                    "lf-prose-diff-toggle",
+                    `${model.expand ? "Expand" : "Collapse"} all ${model.foldCount} unchanged ${model.foldCount === 1 ? "section" : "sections"}`,
+                    { action: model.expand ? "expand-all" : "collapse-all" },
+                  ).on("click", ProseDiffMessage.ClickedToggleAll())
+                : null,
+            )
+        : h.div
+            .key("waiting")
+            .class("lf-prose-diff-empty")
+            .children("Waiting for before and after text."),
+      h.div
+        .key("body")
+        .ref(BodyRef)
+        .class("lf-prose-diff-body")
+        .onMount(
+          RenderDiff({ beforeText, afterText }).pipe(
+            Mount.map((event) =>
+              event.kind === "rendered"
+                ? ProseDiffMessage.Rendered({
+                    changedBlocks: event.changedBlocks,
+                    foldCount: event.foldCount,
+                    expand: event.expand,
+                  })
+                : ProseDiffMessage.SyncedExpand({ expand: event.expand }),
+            ),
+          ),
+        ),
+    );
+  },
+});
+
+defineWidget("lf-prose-diff", ProseDiff, {
+  properties: ["beforeText", "afterText"],
+});

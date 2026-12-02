@@ -36,6 +36,7 @@
  * Each item costs a binary search over the rows, comparing positions in the document. */
 import { hostIn, under } from "/runtime/lib/shadow-tree.js";
 import { counted } from "/runtime/lib/words.js";
+import { makeSearchIndex, rangeStartNode,                  } from "./search-counts.js";
 
 
 
@@ -94,12 +95,6 @@ function createSectionIndex(scope         , sections                          ) 
 
 
 
-
-
-
-
-
-
 /** Build a reusable O(log S) section matcher for page search `StaticRange`s in `scope`. */
 export function createSectionSearchMatcher(
   scope         ,
@@ -107,9 +102,8 @@ export function createSectionSearchMatcher(
 )                       {
   if (!sections.length) {
     return {
+      ...makeSearchIndex(0, () => -1),
       sectionOf: () => -1,
-      count: () => [],
-      countFrom: () => [],
     };
   }
   const { nodeIndex } = createSectionIndex(scope, sections);
@@ -117,24 +111,9 @@ export function createSectionSearchMatcher(
     const node = rangeStartNode(match);
     return under(node, scope) ? nodeIndex(node) : -1;
   };
-  const countFrom = (
-    matches                        ,
-    previous                   ,
-    from        ,
-  )                    => {
-    const counts = previous.slice();
-    for (let i = from; i < matches.length; i++) {
-      const index = sectionOf(matches[i] );
-      if (index >= 0) counts[index] = (counts[index] ?? 0) + 1;
-    }
-    return counts;
-  };
   return {
+    ...makeSearchIndex(sections.length, sectionOf),
     sectionOf,
-    count(matches                        )                    {
-      return countFrom(matches, new Array        (sections.length).fill(0), 0);
-    },
-    countFrom,
   };
 }
 
@@ -202,13 +181,6 @@ export function marksWords(marks                          ) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-function rangeStartNode(range             )       {
-  const { startContainer, startOffset } = range;
-  if (startContainer.nodeType === Node.ELEMENT_NODE)
-    return startContainer.childNodes[startOffset] ?? startContainer;
-  return startContainer;
 }
 
 // Whether `node` stands after `at` in the page, inside it included.

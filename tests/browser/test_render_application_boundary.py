@@ -2133,13 +2133,39 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
     show_updates.click()
     expect(root_turn.locator(".turn-body")).to_contain_text("Line 4")
 
-    # 3. Reply draws immediately while in flight, then react, resolve, and reopen.
+    # 3. Reply draws immediately while in flight even when a passive remote edit is
+    # still held (unclicked Show updates), then react, resolve, and reopen.
+    next_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+    }""")
+    jump_btn.hover()
+    with sending(page, "a second passive edit left held before replying"):
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {
+                    "action": {
+                        "kind": "edit",
+                        "thread": "inbox-root",
+                        "message": "inbox-root-key",
+                        "text": "Held edit before user reply",
+                        "base": next_version,
+                    }
+                },
+            )
+            == "admitted"
+        )
+    round_trip(page)
+    expect(show_updates).to_be_visible()
     inbox.get_by_role("textbox", name="Reply to thread").fill("Sounds good, shipping.")
     held_reply = []
     page.route("**/api/event", lambda route: held_reply.append(route))
     inbox.get_by_role("button", name="Reply").click()
     holding(page, held_reply, 1, "the headless reply")
     expect(inbox.locator(".turn")).to_have_count(3)
+    expect(root_turn.locator(".turn-body")).to_have_text("Held edit before user reply")
     held_reply[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)

@@ -64,9 +64,6 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-// Holding a region's rows the log or the clock decides while their growth would be seen
-// (browser/AGENTS.md, "The page holds still under the user's aim").
-export { HeldReading } from "./records/thread/held-news.js";
 export const wireInput                                  = (...args) =>
   requireMounted().wireInput(...args);
 export { rowWalk } from "./records/walk-position.js";
@@ -75,7 +72,6 @@ export { pageLinks } from "./records/page-markdown.js";
 export { scopedMediaUrl } from "./records/media.js";
 export { scrollerFor, showReadingSubject } from "./readings/reading-regions.js";
 export { named, phrasing, says } from "./readings/passages.js";
-export { clockValue } from "./state/presence.js";
 export { boundFile } from "./host/file-api.js";
 export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";

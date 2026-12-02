@@ -2008,3 +2008,122 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tabs.nth(1)).to_have_accessible_description("Answered")
     expect(tally_words).to_have_text("Answered")
     expect(next_on_me).to_be_disabled()
+
+
+@pytest.mark.watch_shifts
+def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
+    browser, serve
+):
+    """Live page search badges matching tabs (row strip) and parts (vertical down list)
+    via PageSearch, moves the active badge across hidden until-found panels as Tab steps,
+    keeps tab accessible names intact, and clears on Escape."""
+    source = leaf_page(
+        "Search tabs and parts",
+        '<lf-parts id="page-parts">'
+        '<lf-part id="part-a" label="Overview">'
+        '<article class="layout-column">'
+        "<h1>Overview</h1>"
+        '<lf-tabs id="demo-tabs">'
+        '<lf-tab id="tab-a" label="First">'
+        "<p>copper one and copper two</p>"
+        "</lf-tab>"
+        '<lf-tab id="tab-b" label="Second">'
+        "<p>nothing here</p>"
+        "</lf-tab>"
+        '<lf-tab id="tab-c" label="Third">'
+        "<p>copper three</p>"
+        "</lf-tab>"
+        "</lf-tabs>"
+        "</article>"
+        "</lf-part>"
+        '<lf-part id="part-b" label="Details">'
+        '<article class="layout-column">'
+        "<h1>Details</h1>"
+        "<p>copper four</p>"
+        "</article>"
+        "</lf-part>"
+        "</lf-parts>",
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    rendered(page)
+
+    parts_strip = page.locator("#page-parts > [data-lf-gen] .lf-tabstrip")
+    expect(parts_strip).to_have_attribute("data-lf-down", "")
+    parts_tabs = parts_strip.locator(".lf-tab-btn")
+    inner_tabs = page.locator("#demo-tabs > [data-lf-gen] .lf-tabstrip .lf-tab-btn")
+    expect(parts_tabs).to_have_count(2)
+    expect(inner_tabs).to_have_count(3)
+
+    page.keyboard.press("/")
+    field = page.get_by_role("searchbox", name="Search page text")
+    expect(field).to_be_visible()
+    field.fill("copper")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 4")
+
+    # Overview part has 3 matches (active), Details part has 1 (match); names stay clean.
+    expect(parts_tabs.nth(0)).to_have_accessible_name("Overview")
+    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_be_visible()
+    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "3"
+    )
+    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "active"
+    )
+    expect(parts_tabs.nth(0)).to_have_accessible_description("3 matches")
+    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_be_visible()
+    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "1"
+    )
+    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "match"
+    )
+    expect(parts_tabs.nth(1)).to_have_accessible_description("1 match")
+
+    # Inner strip: First has 2 (active), Second hidden, Third 1 (match).
+    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "2"
+    )
+    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "active"
+    )
+    expect(inner_tabs.nth(1).locator(".lf-tab-matches")).to_be_hidden()
+    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "1"
+    )
+    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "match"
+    )
+
+    # Match 2 stays in First; match 3 reveals inactive Third and moves active badge there.
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("2 of 4")
+    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "active"
+    )
+
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("3 of 4")
+    expect(inner_tabs.nth(2)).to_have_attribute("aria-selected", "true")
+    expect(inner_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "match"
+    )
+    expect(inner_tabs.nth(2).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "active"
+    )
+
+    # Match 4 reveals inactive Details part and moves active badge onto Details.
+    page.keyboard.press("Tab")
+    expect(page.locator(".lf-page-search-status")).to_have_text("4 of 4")
+    expect(parts_tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    expect(parts_tabs.nth(0).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "match"
+    )
+    expect(parts_tabs.nth(1).locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-match", "active"
+    )
+
+    # Closing search hides every match chip.
+    page.keyboard.press("Escape")
+    expect(field).not_to_be_visible()
+    expect(page.locator(".lf-tab-matches[data-lf-tab-matches]")).to_have_count(0)

@@ -151,7 +151,7 @@ def demo_page(version: int, board: dict[str, list[str]] | None = None) -> str:
 <html lang="en">
 <head>
 <title>Migration plan</title>
-<style>#demo-metrics dl {{ margin: 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); }} #demo-metrics dt {{ color: var(--lf-muted); font: 500 var(--lf-t-6)/1.3 var(--lf-sans); }} #demo-metrics dd {{ margin: 0; font: 600 var(--lf-t-2)/1.3 var(--lf-sans); }} #demo-metrics dd small {{ font-size: var(--lf-t-6); }}</style>
+<style>#demo-metrics dl {{ margin: 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); }} #demo-metrics dt {{ color: var(--lf-muted); font: 500 var(--lf-t-6)/1.3 var(--lf-sans); }} #demo-metrics dd {{ margin: 0; font: 600 1.5rem/1.3 var(--lf-sans); }} #demo-metrics dd small {{ font-size: var(--lf-t-6); }}</style>
 </head>
 <body>
 <main class="layout-column">

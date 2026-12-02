@@ -118,9 +118,8 @@
      A set a script made before the root stood reaches it after that first reading,
      so it is kept. A kept value that reads a prop is kept as the prop moves it, as
      lf-activity.ts's presentation follows the history, so a member that should keep
-     only what the user chose reads the Model, or gives where the choice differs from
-     what the props give, as lf-shot.ts's inspection does. An element with no id
-     keeps nothing.
+     only what the user chose reads the Model alone, and gives `undefined` until they
+     choose, as lf-code.ts's `wrap` does. An element with no id keeps nothing.
 
    The adapter reads the members after each update the root takes, whoever sent its
    message, and after each set of props that differs. Effect UI's `MessageLog` tells it

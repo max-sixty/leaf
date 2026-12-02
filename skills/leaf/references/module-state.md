@@ -52,7 +52,7 @@ Users undo with ⌘Z / Ctrl+Z or the Leaf menu. Signal async widget rendering wi
   "First paint"); each value arrives as `unknown`, so check it before use. What a root
   starts with is never written, and id-less elements store nothing. A kept value that
   reads a prop is kept when the prop moves it, so for a choice only the user makes,
-  read the Model, or give where the choice differs from what the props give.
+  read the Model alone and give `undefined` until they choose.
 - **Native disclosures (`data-lf-open-key`)**: put a stable non-empty `data-lf-open-key` on
   a widget-drawn `<details>` (refused in page markup; unnamed only—not in a `name` group)
   so Leaf persists its fold per widget `id` in light or shadow DOM (for disclosures drawn

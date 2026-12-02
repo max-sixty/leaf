@@ -925,16 +925,9 @@ function ageAt(now, at) {
 defineWidget("lf-repo-feed", RepoFeed, {
   properties: ["value"],
   inputs: (host, reread, signal) => {
-    const { value, stories } = host;
-    // A property setter updates the view. Its draw reports when to read a new source,
-    // and its `change` when the `stories` output has moved.
-    host.addEventListener(
-      "drawn",
-      () => {
-        if (host.value !== value) reread();
-      },
-      { signal },
-    );
+    // The cards' ages follow the stories they draw, which the `stories` output states
+    // once the view first draws, and the bound data before then.
+    const { stories } = host;
     host.addEventListener(
       "change",
       (event) => {
@@ -942,11 +935,7 @@ defineWidget("lf-repo-feed", RepoFeed, {
       },
       { signal },
     );
-    const dates = [
-      ...new Set(
-        [...(value?.items ?? []), ...(stories?.items ?? [])].map(({ at }) => at),
-      ),
-    ];
+    const dates = [...new Set((stories ?? host.value)?.items.map(({ at }) => at))];
     const times = dates.map((at) => Date.parse(at));
     const ages = clockValue((now) =>
       times.map((at) => ageAt(now, at)).join("\n"),

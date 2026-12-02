@@ -117,6 +117,9 @@ type RegionRegistration = ReadingRegion & {
   scroller: Element | null;
   width: number | null | undefined;
   away: boolean;
+  // The latest move to another subject whose showing is still to be said
+  // (`showReadingSubject`).
+  move: object | null;
 };
 type RegionTarget = string | ReadingRegion | Element | null | undefined;
 export type RegionShift =
@@ -227,6 +230,7 @@ export function registerReadingRegion({
     scroller: null,
     width: null,
     away: false,
+    move: null,
   };
   const stopReaching = reachReadingScroller(body, onReach);
   regions.set(id, region);
@@ -297,14 +301,22 @@ export function syncLayoutRegion() {
 // Move a region to another subject (see the header): the subject it shows is leaving
 // now, and the returned step says the new one is showing, once its contents stand. A
 // box that is no region's body, or a region already on `subject`, has no place to
-// move, so its step does nothing.
+// move, so its step does nothing. Only the region's latest move says its showing, once
+// and while the region stands: an earlier step would return the reader to a place in
+// contents that no longer show.
 export function showReadingSubject(body: Element, subject: string | null) {
   readMarks();
   const region = byBody.get(body)?.find(current);
   if (!region || region.subject === subject) return () => {};
   notify({ phase: "leaving", region: regionRecord(region) });
   region.subject = subject;
-  return () => notify({ phase: "showing", region: regionRecord(region) });
+  const move = (region.move = {});
+  return () => {
+    readMarks();
+    if (region.move !== move || !current(region)) return;
+    region.move = null;
+    notify({ phase: "showing", region: regionRecord(region) });
+  };
 }
 
 export const readingRegion = (id: string | null | undefined) => {

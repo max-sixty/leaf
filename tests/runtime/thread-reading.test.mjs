@@ -712,32 +712,38 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
   widget.remove();
 });
 
-test("a held reading asks to be read again once as the page turns ready", async () => {
+test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
   const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
-  const before = readApplication().phase;
-  applicationState.setPhase("waiting");
-  const widget = document.body.appendChild(document.createElement("section"));
+  const phase = readApplication().phase;
+  // An answer's phase turns ready before its data reaches the widgets.
+  applicationState.setPhase("ready");
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
   let asked = 0;
-  const held = new HeldReading(
-    widget,
-    () => [widget],
-    () => (asked += 1),
-  );
+  const reading = () =>
+    new HeldReading(
+      region,
+      () => [region],
+      () => (asked += 1),
+    );
+  const held = reading();
+  reading().dispose();
   assert.equal(held.hold("authored"), "authored");
-  applicationState.setPhase("offline");
   assert.equal(asked, 0);
-  applicationState.setPhase("ready");
+  markStateApplied({ reading: "first", taken: 1, activity: {} });
   assert.equal(asked, 1);
-  applicationState.setPhase("ready");
+  assert.equal(held.hold("served"), "served");
+  assert.equal(held.hold("grown"), "served");
+  const later = reading();
+  markStateApplied({ reading: "second", taken: 2, activity: {} });
   assert.equal(asked, 1);
   held.dispose();
-  applicationState.setPhase("waiting");
-  applicationState.setPhase("ready");
-  assert.equal(asked, 1);
-  widget.remove();
-  applicationState.setPhase(before);
+  later.dispose();
+  region.remove();
+  applicationState.setPhase(phase);
 });
 
 test("prepared thread readings consume only their own held-news release", async () => {

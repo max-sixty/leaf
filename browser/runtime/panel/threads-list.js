@@ -17,7 +17,13 @@ import { pressAttributes } from "../lib/controls.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
-import { AgeProps, BandedGroups, PanelAge, SaidPart } from "./panel-helpers.js";
+import {
+  AgeProps,
+  BandedGroups,
+  PanelAge,
+  PanelRowRef,
+  SaidPart,
+} from "./panel-helpers.js";
 
 const DraftRowProps = Schema.Struct({
   key: Schema.String,
@@ -89,7 +95,9 @@ const DraftRowView =      (
 ) =>
   h.button
     .key(key)
+    .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-draft"))
+    .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-draft", context)
     .prop(
@@ -130,7 +138,9 @@ const ThreadRowView =      (
 ) =>
   h.button
     .key(key)
+    .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-thread"))
+    .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-unread", unread ? "" : undefined)
     .attr("data-lf-resolved", resolved ? "" : undefined)
@@ -164,6 +174,27 @@ const ThreadRowView =      (
             : null,
         ),
     );
+
+export const threadsWalkStops = ({
+  drafts,
+  open,
+  hasResolved,
+  resolvedOpen,
+  resolved,
+}                  ) => ({
+  stops: [
+    ...drafts.map((draft) => draft.key),
+    ...open.map((thread) => thread.key),
+    ...(hasResolved
+      ? [
+          "group:resolved",
+          ...(resolvedOpen ? resolved.map((thread) => thread.key) : []),
+        ]
+      : []),
+  ],
+  defaultAtKey:
+    open[0]?.key ?? (hasResolved && resolvedOpen ? (resolved[0]?.key ?? null) : null),
+});
 
 export const threadsListView =      (
   h             ,

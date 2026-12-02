@@ -85,7 +85,6 @@ export interface PanelView<R extends PanelRoute> {
     parts: NominationParts,
   ) => unknown;
   over?: readonly ("threads" | "queue" | "menu")[];
-  rows?: string;
   at?: string;
   row?: PanelRoute;
   launcher?: boolean;

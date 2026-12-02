@@ -241,6 +241,15 @@ const renderRow = <Msg>(
   }
 };
 
+const isMenuWalkRow = (item: MenuRowItem) =>
+  item.kind !== "rule" && !("disabled" in item && item.disabled);
+
+export const menuWalkStops = ({ rows, searchQuery }: MenuViewProps): string[] => {
+  const stops = rows.filter(isMenuWalkRow).map((row) => row.key);
+  if (searchQuery !== null) stops.push("find-commands");
+  return stops;
+};
+
 export const menuView = <Msg>(
   h: Html.H<Msg>,
   { status, rows, searchQuery, observeFeedback }: MenuViewProps,

@@ -175,6 +175,27 @@ const ThreadRowView = <Msg>(
         ),
     );
 
+export const threadsWalkStops = ({
+  drafts,
+  open,
+  hasResolved,
+  resolvedOpen,
+  resolved,
+}: ThreadsListProps) => ({
+  stops: [
+    ...drafts.map((draft) => draft.key),
+    ...open.map((thread) => thread.key),
+    ...(hasResolved
+      ? [
+          "group:resolved",
+          ...(resolvedOpen ? resolved.map((thread) => thread.key) : []),
+        ]
+      : []),
+  ],
+  defaultAtKey:
+    open[0]?.key ?? (hasResolved && resolvedOpen ? (resolved[0]?.key ?? null) : null),
+});
+
 export const threadsListView = <Msg>(
   h: Html.H<Msg>,
   {

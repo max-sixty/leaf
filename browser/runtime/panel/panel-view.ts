@@ -30,7 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { voicedNodes } from "../base/voice.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   DeclareKeys,
@@ -41,8 +41,8 @@ import {
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { noop, SameNode, strictRef } from "../lib/effect-helpers.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
-import { keeps } from "../lib/keeps.js";
 import { rowArrows } from "../lib/keys.js";
+import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { newsNoticeView } from "../records/thread/held-news.js";
@@ -50,19 +50,26 @@ import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import { agentName } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
-import { MenuViewEvents, MenuViewProps, menuView } from "./menu-view.js";
-import { PagesListProps, pagesListView } from "./pages-list.js";
+import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
+import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
 import { PanelRowAnyRef, VoiceWord } from "./panel-helpers.js";
-import { QueueViewEvents, QueueViewProps, queueView } from "./queue-view.js";
+import {
+  QueueViewEvents,
+  QueueViewProps,
+  queueView,
+  queueWalkStops,
+} from "./queue-view.js";
 import {
   ThreadsListEvents,
   ThreadsListProps,
   threadsListView,
+  threadsWalkStops,
 } from "./threads-list.js";
 import {
   VersionsListEvents,
   VersionsListProps,
   versionsListView,
+  versionsWalkModel,
 } from "./versions-list.js";
 
 const keepsFocus = { preventDefault: "always" } as const;
@@ -179,6 +186,7 @@ const PanelStageProps = Schema.Struct({
   threadId: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
   room: Schema.NullOr(Schema.Number),
+  landingKeys: Schema.optional(Schema.Array(Schema.String)),
   body: PanelStageBody,
 });
 type PanelStageProps = typeof PanelStageProps.Type;
@@ -324,72 +332,54 @@ const onThreadsEvent = (event: ThreadsListEvents) =>
 const onQueueEvent = (event: QueueViewEvents) =>
   emit(FloatingPanelEvents.QueueEvent({ event }));
 
-// Derives the open view's ordered list-walk stops and Versions column map directly from
-// the props the view draws, so keyboard walks read the model rather than querying the DOM.
+// Derives the open view's ordered list-walk stops, roving set, default opening stop, and
+// Versions column map by delegating to each view's own walk helper beside its renderer.
 export function panelWalkModel(stage: PanelStageProps | null) {
-  const compareFor = new Map<string, string>();
-  const versionFor = new Map<string, string>();
-  if (!stage) return { stops: [] as string[], compareFor, versionFor };
+  const empty = {
+    stops: [] as string[],
+    rovingKeys: [] as string[],
+    defaultAtKey: null as string | null,
+    compareFor: new Map<string, string>(),
+    versionFor: new Map<string, string>(),
+  };
+  if (!stage) return empty;
   const { body } = stage;
   switch (body.kind) {
     case "menu": {
-      const stops = body.props.rows
-        .filter((row) => row.kind !== "rule" && !("disabled" in row && row.disabled))
-        .map((row) => row.key);
-      if (body.props.searchQuery !== null) stops.push("find-commands");
-      return { stops, compareFor, versionFor };
+      const stops = menuWalkStops(body.props);
+      return { ...empty, stops, rovingKeys: stops };
     }
     case "threads": {
-      const { drafts, open, hasResolved, resolvedOpen, resolved } = body.props;
-      const stops = [
-        ...drafts.map((draft) => draft.key),
-        ...open.map((thread) => thread.key),
-        ...(hasResolved
-          ? [
-              "group:resolved",
-              ...(resolvedOpen ? resolved.map((thread) => thread.key) : []),
-            ]
-          : []),
-      ];
-      return { stops, compareFor, versionFor };
+      const { stops, defaultAtKey } = threadsWalkStops(body.props);
+      return { ...empty, stops, rovingKeys: stops, defaultAtKey };
     }
     case "queue": {
-      if (body.props.kind === "summary") {
-        return { stops: [] as string[], compareFor, versionFor };
-      }
-      const stops: string[] = [];
-      for (const group of body.props.groups) {
-        if (group.folds) stops.push(`group:${group.key}`);
-        if (!group.folds || group.open) {
-          for (const item of group.items) {
-            stops.push(`${item.card ? "card" : "line"}:${item.key}`);
-          }
-        }
-      }
-      return { stops, compareFor, versionFor };
+      const stops = queueWalkStops(body.props);
+      return { ...empty, stops, rovingKeys: stops };
     }
-    case "versions": {
-      const stops: string[] = [];
-      for (const row of body.props.rows) {
-        stops.push(row.key);
-        if (row.comparable) {
-          const compareKey = `compare:${row.key}`;
-          compareFor.set(row.key, compareKey);
-          versionFor.set(compareKey, row.key);
-        }
-      }
-      return { stops, compareFor, versionFor };
-    }
+    case "versions":
+      return versionsWalkModel(body.props);
     case "leaves": {
-      const stops = body.props.rows
-        .filter((row) => !row.self && row.href !== null)
-        .map((row) => row.key);
-      return { stops, compareFor, versionFor };
+      const stops = pagesWalkStops(body.props);
+      return { ...empty, stops, rovingKeys: stops };
     }
     case "errors":
     case "thread":
-      return { stops: [] as string[], compareFor, versionFor };
+      return empty;
   }
+}
+
+// Whether focus stands in the open view's list: on any roving row/column stop, or on the
+// list view itself when it holds at least one stop. Shared by `PANEL_KEYS` and
+// `floating-panel.ts` (`threads-controller.ts`).
+export function isInPanelList(host: Element): boolean {
+  const at = focused();
+  if (!isHTML(at) || !host.contains(at)) return false;
+  if (at.dataset.lfWalkKey !== undefined) return true;
+  return (
+    at.classList.contains("lf-fp-view") &&
+    at.querySelector("[data-lf-walk-key]") !== null
+  );
 }
 
 // Leaving the comment field while a view stands open returns focus to the leaf beside it
@@ -437,15 +427,7 @@ export const PANEL_KEYS: DeclaredKeys<FloatingPanelMessage> = (shell, send) => {
     const at = focused();
     return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
   };
-  const inList = () => {
-    const at = focused();
-    if (!isHTML(at) || !host.contains(at)) return false;
-    if (at.dataset.lfWalkKey !== undefined) return true;
-    return (
-      at.classList.contains("lf-fp-view") &&
-      at.querySelector("[data-lf-walk-key]") !== null
-    );
-  };
+  const inList = () => isInPanelList(host);
   const tabAt = (): { el: HTMLElement; id: TabId } | null => {
     const el = focused()?.closest<HTMLElement>("[data-lf-tab]") ?? null;
     const id = el && host.contains(el) ? (el.dataset.lfTab as TabId) : null;
@@ -579,20 +561,38 @@ export const PresentView = Mount.make(
   },
 );
 
-// Lands each list-walk or Versions column step resolved through `PanelRowAnyRef` and
-// keeps the list's single roving `tabindex="0"` stop in sync without unchanged writes.
+// Owns the floating panel's roving `tabindex` (single writer across commits, focus moves,
+// and walk/column steps) and lands each list-walk or Versions column step via `PanelRowAnyRef`.
 export const PanelWalk = Mount.make(
   "FloatingPanel.walk",
   {
     args: {
+      openingKey: Schema.NullOr(Schema.String),
       stops: Schema.Array(Schema.String),
+      rovingKeys: Schema.Array(Schema.String),
+      defaultAtKey: Schema.NullOr(Schema.String),
+      landingKeys: Schema.Array(Schema.String),
       walk: Schema.NullOr(WalkStep),
     },
   },
   (
     card: HTMLElement,
-    args: { stops: readonly string[]; walk: WalkStep | null },
-    changes: Stream.Stream<{ stops: readonly string[]; walk: WalkStep | null }>,
+    args: {
+      openingKey: string | null;
+      stops: readonly string[];
+      rovingKeys: readonly string[];
+      defaultAtKey: string | null;
+      landingKeys: readonly string[];
+      walk: WalkStep | null;
+    },
+    changes: Stream.Stream<{
+      openingKey: string | null;
+      stops: readonly string[];
+      rovingKeys: readonly string[];
+      defaultAtKey: string | null;
+      landingKeys: readonly string[];
+      walk: WalkStep | null;
+    }>,
   ) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
@@ -600,23 +600,57 @@ export const PanelWalk = Mount.make(
         key === undefined
           ? Effect.succeed(null)
           : Effect.map(refs.lookup(PanelRowAnyRef.at(key)), Option.getOrNull);
-      const roveTo = (target: HTMLElement) => {
+      const roveElements = () => {
         const viewEl = card.querySelector<HTMLElement>(".lf-fp-view");
-        if (!viewEl) return;
-        for (const prev of viewEl.querySelectorAll(
-          '[data-lf-walk-key][tabindex="0"]',
-        )) {
-          if (prev !== target) keeps(prev, "tabindex", -1);
-        }
-        keeps(target, "tabindex", 0);
+        return viewEl
+          ? [...viewEl.querySelectorAll<HTMLElement>("[data-lf-walk-key]")]
+          : [];
       };
+      const syncRove = (
+        landingKeys: readonly string[],
+        defaultAtKey: string | null,
+      ) => {
+        const listed = roveElements();
+        if (!listed.length) return;
+        const stop =
+          (landingKeys.length
+            ? listed.find((el) => {
+                const key = el.dataset.lfKey;
+                return key !== undefined && landingKeys.includes(key);
+              })
+            : undefined) ??
+          listed.find((el) => el === focused()) ??
+          listed.find((el) => el.getAttribute("tabindex") === "0") ??
+          (defaultAtKey !== null
+            ? listed.find((el) => el.dataset.lfWalkKey === defaultAtKey)
+            : undefined) ??
+          listed[0];
+        rove(listed, stop);
+      };
+      const stopLocation = onCurrentLocation((node) => {
+        if (
+          !isHTML(node) ||
+          node.dataset.lfWalkKey === undefined ||
+          !card.contains(node)
+        )
+          return;
+        const listed = roveElements();
+        if (listed.includes(node)) rove(listed, node);
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => stopLocation()));
       let landed = args.walk?.step;
-      yield* Stream.runForEach(changes, ({ stops, walk }) =>
+      yield* Stream.runForEach(changes, ({ stops, defaultAtKey, landingKeys, walk }) =>
         Effect.gen(function* () {
-          if (!walk || walk.step === landed) return;
+          if (!walk || walk.step === landed) {
+            syncRove(landingKeys, defaultAtKey);
+            return;
+          }
           landed = walk.step;
           const target = yield* row(walk.key);
-          if (!target) return;
+          if (!target) {
+            syncRove(landingKeys, defaultAtKey);
+            return;
+          }
           if (walk.kind === "walk") {
             const first = yield* row(stops[0]);
             const last = stops.length > 1 ? yield* row(stops.at(-1)) : first;
@@ -625,11 +659,11 @@ export const PanelWalk = Mount.make(
               noun: "Row",
               position: () => null,
               list: () => [first, last],
-              landed: roveTo,
+              landed: (el) => rove(roveElements(), el),
             });
           } else {
             focusDestination(target, "move");
-            roveTo(target);
+            rove(roveElements(), target);
           }
         }),
       );
@@ -1021,7 +1055,16 @@ export const FloatingPanelView = Html.component({
         h.div
           .key("card")
           .class("lf-fp-card")
-          .onMount(PanelWalk({ stops: walkModel.stops, walk: model.walk }))
+          .onMount(
+            PanelWalk({
+              openingKey: stage?.openingKey ?? null,
+              stops: walkModel.stops,
+              rovingKeys: walkModel.rovingKeys,
+              defaultAtKey: walkModel.defaultAtKey,
+              landingKeys: stage?.landingKeys ?? [],
+              walk: model.walk,
+            }),
+          )
           .children(
             h.div.class("lf-fp-inner").children(
               h.div

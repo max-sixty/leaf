@@ -57,7 +57,16 @@ const scene = (props, steps) =>
     const walkModel = panelWalkModel(props.stage);
     const menuSearching = props.searchMode === "menu";
     s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
-    s.expectMount(PanelWalk({ stops: walkModel.stops, walk: null }));
+    s.expectMount(
+      PanelWalk({
+        openingKey: props.stage?.openingKey ?? null,
+        stops: walkModel.stops,
+        rovingKeys: walkModel.rovingKeys,
+        defaultAtKey: walkModel.defaultAtKey,
+        landingKeys: props.stage?.landingKeys ?? [],
+        walk: null,
+      }),
+    );
     if (menuSearching) {
       s.expectMount(DeclareKeys({ declared: MENU_STAGE_KEYS }));
     }
@@ -1245,6 +1254,260 @@ test("mountChrome preserves .lf-fp-editors and adopted editor across stage open 
     await root.draw(baseProps({ activeEditor: editor, stage: null }));
     assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
     assert.equal(editor.parentElement?.parentElement, seatBefore);
+  } finally {
+    root.close();
+  }
+});
+
+test("drawn data-lf-walk-key markers match panelWalkModel across every view kind and PanelWalk owns roving tabindex", async () => {
+  const host = document.createElement("div");
+  const root = mountChrome(FloatingPanelView, host);
+  const queueItem = (key, list, card) => ({
+    key,
+    list,
+    card,
+    opened: card,
+    obligationId: null,
+    walked: false,
+    seatHeight: null,
+    where: "",
+    kind: "task",
+    heading: { kind: "text", text: key },
+    name: { kind: "text", text: key },
+    title: key,
+    prompt: "",
+    message: null,
+    carried: [],
+    canShow: false,
+    answered: false,
+    answers: { kind: "none" },
+    discussThreadKey: null,
+    end: { kind: "none" },
+    runningLine: null,
+    previewAt: null,
+  });
+  const stages = [
+    {
+      openingKey: "c-menu",
+      route: "menu",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "menu",
+        props: {
+          status: null,
+          rows: [
+            { kind: "rule", key: "rule:0" },
+            {
+              kind: "control",
+              key: "off",
+              row: "off",
+              label: "Off",
+              value: "",
+              shortcut: [],
+              command: null,
+              urgent: false,
+              opens: false,
+              disabled: true,
+            },
+            {
+              kind: "control",
+              key: "on",
+              row: "on",
+              label: "On",
+              value: "",
+              shortcut: [],
+              command: null,
+              urgent: false,
+              opens: false,
+              disabled: false,
+            },
+          ],
+          searchQuery: "on",
+          observeFeedback: null,
+        },
+      },
+    },
+    {
+      openingKey: "c-threads",
+      route: "threads",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "threads",
+        props: {
+          drafts: [
+            {
+              key: "draft:page",
+              context: "page",
+              said: "Note",
+              about: "Page",
+              gone: false,
+              kind: "Draft",
+            },
+          ],
+          open: [
+            {
+              key: "t-open",
+              heading: { pending: false, name: "Open", titled: true },
+              unread: false,
+              resolved: false,
+              userTurn: true,
+              status: null,
+              resolvedAge: null,
+            },
+          ],
+          openCount: 1,
+          resolved: [],
+          hasResolved: true,
+          resolvedCount: 1,
+          resolvedOpen: false,
+          searched: false,
+          phase: "ready",
+          callbacks: null,
+        },
+      },
+    },
+    {
+      openingKey: "c-queue",
+      route: "queue",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "queue",
+        props: {
+          kind: "list",
+          plans: [],
+          groups: [
+            {
+              key: "open",
+              title: "Open",
+              folds: false,
+              open: true,
+              count: 2,
+              items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+            },
+            {
+              key: "done",
+              title: "Done",
+              folds: true,
+              open: true,
+              count: 1,
+              items: [queueItem("q-3", "done", false)],
+            },
+          ],
+          empty: null,
+        },
+      },
+    },
+    {
+      openingKey: "c-versions",
+      route: "versions",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "versions",
+        props: {
+          failed: null,
+          rows: [
+            {
+              key: "version:2",
+              version: 2,
+              active: true,
+              name: "v2",
+              note: null,
+              current: true,
+              at: false,
+              comparable: false,
+              comparing: false,
+            },
+            {
+              key: "version:1",
+              version: 1,
+              active: false,
+              name: "v1",
+              note: null,
+              current: false,
+              at: true,
+              comparable: true,
+              comparing: false,
+            },
+          ],
+          token: "v2",
+        },
+      },
+    },
+    {
+      openingKey: "c-leaves",
+      route: "leaves",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "leaves",
+        props: {
+          rows: [
+            {
+              key: "self",
+              self: true,
+              href: null,
+              title: "Current",
+              tone: "",
+              parts: [],
+              account: "",
+              rest: "",
+            },
+            {
+              key: "peer-1",
+              self: false,
+              href: "http://127.0.0.1:4123/",
+              title: "Peer",
+              tone: "",
+              parts: [],
+              account: "",
+              rest: "",
+            },
+          ],
+        },
+      },
+    },
+    {
+      openingKey: "c-errors",
+      route: "errors",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: { kind: "errors", props: { rows: [], details: null } },
+    },
+  ];
+  try {
+    for (const stage of stages) {
+      await root.draw(baseProps({ stage }));
+      const model = panelWalkModel(stage);
+      const drawnRoving = [...host.querySelectorAll("[data-lf-walk-key]")].map((el) =>
+        el.getAttribute("data-lf-walk-key"),
+      );
+      const drawnStops = [
+        ...host.querySelectorAll("[data-lf-walk-key]:not([data-lf-walk-column])"),
+      ].map((el) => el.getAttribute("data-lf-walk-key"));
+      assert.deepEqual(
+        drawnRoving,
+        model.rovingKeys,
+        `roving mismatch on ${stage.route}`,
+      );
+      assert.deepEqual(drawnStops, model.stops, `stops mismatch on ${stage.route}`);
+      if (model.rovingKeys.length > 0) {
+        const expectedZero = model.defaultAtKey ?? model.rovingKeys[0];
+        const zeroes = [
+          ...host.querySelectorAll('[data-lf-walk-key][tabindex="0"]'),
+        ].map((el) => el.getAttribute("data-lf-walk-key"));
+        assert.deepEqual(zeroes, [expectedZero], `default rove stop on ${stage.route}`);
+      }
+    }
   } finally {
     root.close();
   }

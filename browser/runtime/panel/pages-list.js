@@ -43,6 +43,11 @@ const pageFace =      (h             , row         ) => [
   row.rest ? h.span.class("lf-fp-page-rest").children(row.rest) : null,
 ];
 
+const isPageWalkRow = (row         ) => !row.self && row.href !== null;
+
+export const pagesWalkStops = ({ rows }                )           =>
+  rows.filter(isPageWalkRow).map((row) => row.key);
+
 export const pagesListView =      (h             , { rows }                ) => {
   if (!rows.length) return h.p.class("lf-rows-empty").children("No pages are live.");
   return h.div.class("lf-fp-list").children(
@@ -63,7 +68,7 @@ export const pagesListView =      (h             , { rows }                ) => 
               .attr("rel", "noopener")
               .prop("lfPreview", row.account ? () => ({ detail: [row.account] }) : null)
               .children(...pageFace(h, row));
-            return row.href !== null
+            return isPageWalkRow(row)
               ? link.ref(PanelRowLinkRef.at(row.key)).attr("data-lf-walk-key", row.key)
               : link;
           })(),

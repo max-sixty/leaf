@@ -110,8 +110,8 @@ const VersionView = <Msg>(
         ? h.button
             .ref(PanelRowRef.at(`compare:${key}`))
             .attrs(pressAttributes("word", "lf-fp-compare"))
-            .attr("tabindex", "-1")
             .attr("data-lf-walk-key", `compare:${key}`)
+            .attr("data-lf-walk-column", "")
             .attr("data-lf-comparable", "")
             .attr("data-lf-key", `compare:${key}`)
             .attr("aria-pressed", comparing ? "true" : "false")
@@ -127,6 +127,26 @@ const VersionView = <Msg>(
             )
         : null,
     );
+
+export const versionsWalkModel = ({ rows }: VersionsListProps) => {
+  const stops: string[] = [];
+  const rovingKeys: string[] = [];
+  const compareFor = new Map<string, string>();
+  const versionFor = new Map<string, string>();
+  let defaultAtKey: string | null = null;
+  for (const row of rows) {
+    stops.push(row.key);
+    rovingKeys.push(row.key);
+    if (row.at && defaultAtKey === null) defaultAtKey = row.key;
+    if (row.comparable) {
+      const compareKey = `compare:${row.key}`;
+      rovingKeys.push(compareKey);
+      compareFor.set(row.key, compareKey);
+      versionFor.set(compareKey, row.key);
+    }
+  }
+  return { stops, rovingKeys, defaultAtKey, compareFor, versionFor };
+};
 
 export const versionsListView = <Msg>(
   h: Html.H<Msg>,

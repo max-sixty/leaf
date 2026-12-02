@@ -703,6 +703,20 @@ const queueItemView =      (
     );
 };
 
+export const queueWalkStops = (props                )           => {
+  if (props.kind === "summary") return [];
+  const stops           = [];
+  for (const group of props.groups) {
+    if (group.folds) stops.push(`group:${group.key}`);
+    if (!group.folds || group.open) {
+      for (const item of group.items) {
+        stops.push(`${item.card ? "card" : "line"}:${item.key}`);
+      }
+    }
+  }
+  return stops;
+};
+
 export const queueView =      (
   h             ,
   props                ,

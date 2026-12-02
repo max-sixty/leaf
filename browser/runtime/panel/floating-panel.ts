@@ -199,6 +199,7 @@ import {
   FloatingPanelView,
   type FloatingPanelEvents,
   type FloatingPanelProps,
+  isInPanelList,
   type PanelBadgesProps,
   type PanelCallbacks,
   type PanelControlsProps,
@@ -282,7 +283,6 @@ import {
 import { holdFocus } from "../dom/focus-holds.js";
 import { letGo, openLayer } from "../dom/focus-layers.js";
 import { onPressAway, pressRecords } from "../dom/press.js";
-import { rove } from "../lib/roving.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling, holdRendering } from "../base/rendering.js";
@@ -929,8 +929,7 @@ export function createFloatingPanel({
   // - `nominate`: the outlets in it Leaf's reader draws threads or messages into.
   // - `row`: the menu leads to it by a row of the page's controls, which the panel then
   //   opens itself, those rows leading the menu in this order.
-  // - `rows`: the rows of a list the arrows walk (`listRows`), and `at`, the one it opens
-  //   at (`focusView`).
+  // - `at`: the row a list opens at (`focusView`).
   // - `over`: the lists it opens over, which its way back returns to, the first where it
   //   was opened from anywhere else (`open`). A list the menu leads to, such as
   //   Versions, opens over the menu, so its way back returns there.
@@ -947,7 +946,6 @@ export function createFloatingPanel({
       title: () => "Menu",
       quiet: () => true,
       launcher: true,
-      rows: ".lf-fp-item:not(:disabled)",
       keys: [
         {
           id: "panel.floating.menu.find",
@@ -960,7 +958,6 @@ export function createFloatingPanel({
     threads: {
       title: () => "Threads",
       quiet: () => true,
-      rows: ".lf-fp-draft, .lf-fp-thread, .lf-fp-settled",
       // It opens on its first thread, so Enter there opens a conversation whether or
       // not Drafts stands over it.
       at: ".lf-fp-thread",
@@ -983,19 +980,14 @@ export function createFloatingPanel({
       title: () => tabLabel(getQueueTab()),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
-      // Done's band is a row, as Threads' Resolved is, so the arrows reach what it
-      // folds (`BandedGroups`).
-      rows: ".lf-fp-on-item[data-lf-card], .lf-fp-on-line, .lf-fp-settled",
     },
     leaves: {
       title: () => "All pages",
-      rows: ".lf-fp-page[href]",
       row: { view: "leaves" },
     },
     versions: {
       title: () => "Versions",
       launcher: true,
-      rows: ".lf-fp-version > .lf-fp-item",
       at: ".lf-fp-version[data-lf-at] > .lf-fp-item",
       row: { view: "versions" },
       over: ["menu"],
@@ -1011,7 +1003,6 @@ export function createFloatingPanel({
       key: (route) => `group:${route.group.name}`,
       title: (route) => route.group.label,
       launcher: true,
-      rows: ".lf-fp-item:not(:disabled)",
       over: ["menu"],
     },
   });
@@ -1059,12 +1050,14 @@ export function createFloatingPanel({
   }
   function stageProps(route: PanelRoute): PanelStageProps {
     const thread = threadOf(route);
+    const landing = takeLandingKeys();
     return {
       openingKey: String(opening.id),
       route: route.view,
       threadId: thread?.id ?? null,
       rises: Boolean(route.thread),
       room: opening.room,
+      ...(landing ? { landingKeys: [...landing] } : {}),
       body: stageBody(route),
     };
   }
@@ -1111,7 +1104,7 @@ export function createFloatingPanel({
       openInPackage(route.thread, { focus, part, travel });
       return;
     }
-    const place = before && placeOf(before);
+    const place = before && placeOf();
     // A view opened from a list it opens over, as a thread from Threads or On, has that
     // list behind it, so its back link returns where the user came from.
     trail.value =
@@ -1561,47 +1554,26 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => inList(),
+    inList: () => isInPanelList(host),
     threadRows: () => threadRows(),
   });
 
   // The view standing open.
   const shownView = (): HTMLElement | null =>
     stage.querySelector<HTMLElement>(".lf-fp-view");
-  // The rows of the open view's list, which ↑ and ↓ walk and Tab stands at one of. A
-  // version's Compare sits beside its version for ← and → rather than in the vertical
-  // walk; an On card's own controls stay Tab's, inside the card the walk stands on.
-  const listRows = (
-    top: PanelRoute | undefined = trail.value.at(-1),
-  ): HTMLElement[] => {
-    const rows = top && viewOf(top).rows;
-    const view = shownView();
-    const found = rows && view ? view.querySelectorAll<HTMLElement>(rows) : null;
-    return found ? [...found] : [];
-  };
-  // Every control that shares the open list's single Tab stop: its rows, plus Versions'
-  // Compare buttons, which ← and → reach from their version row.
-  const roveTargets = (
-    top: PanelRoute | undefined = trail.value.at(-1),
-  ): HTMLElement[] => {
-    if (top?.view !== "versions") return listRows(top);
+  // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
+  // excluding Versions' horizontal Compare column).
+  const listRows = (): HTMLElement[] => {
     const view = shownView();
     return view
       ? [
           ...view.querySelectorAll<HTMLElement>(
-            ".lf-fp-version > :is(.lf-fp-item, .lf-fp-compare)",
+            "[data-lf-walk-key]:not([data-lf-walk-column])",
           ),
         ]
       : [];
   };
   const threadRows = () => (showing({ view: "threads" }) ? listRows() : []);
-  const inList = () => {
-    const at = focused();
-    const stops = roveTargets();
-    return (
-      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
-    );
-  };
   // What names a list's row: its item's key, or the route a menu row opens. A row that
   // is one part of a keyed item, as an On line is, takes the item's.
   const rowKey = (row: HTMLElement) =>
@@ -1609,18 +1581,18 @@ export function createFloatingPanel({
     row.dataset.lfRow ??
     row.closest(".lf-fp-view [data-lf-key]")?.getAttribute("data-lf-key") ??
     null;
-  // Where the user stands in the list `route` shows: the row focus is on, or on a
+  // Where the user stands in the open list: the row focus is on, or on a
   // control of, as an On line's Discuss is of its item, where that row stands in the
   // list (`rowTop`), and how far the list is scrolled. Its way back (`back`) and
   // history's record of the entry (`listShown`) both keep it.
-  const placeOf = (route: PanelRoute): ListPlace | null => {
+  const placeOf = (): ListPlace | null => {
     const view = shownView();
     if (!view) return null;
     const at = focused();
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
-        : listRows(route).find((node) =>
+        : listRows().find((node) =>
             renderedUnder(at, node.closest("[data-lf-key]") ?? node),
           )
       : null;
@@ -1976,23 +1948,6 @@ export function createFloatingPanel({
     if (hold && hold.view === shownView()) hold.restore?.(hold.view);
     opening.drawn = true;
     const top = trail.value.at(-1) ?? null;
-    const declaredAt = top ? viewOf(top).at : undefined;
-    // A notice's landing outranks the focused row, so its paint stands the walk on the
-    // landing in one write; `showJoined` then moves focus there where it stood in the
-    // list or on the notice.
-    const landing = takeLandingKeys();
-    const listed = roveTargets();
-    rove(
-      listed,
-      listed.find((row) => {
-        const key = row.dataset.lfKey;
-        return key !== undefined && landing?.has(key);
-      }) ??
-        listed.find((row) => row === focused()) ??
-        listed.find((row) => row.getAttribute("tabindex") === "0") ??
-        (declaredAt ? listed.find((row) => row.matches(declaredAt)) : undefined) ??
-        listed[0],
-    );
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
@@ -2270,7 +2225,7 @@ export function createFloatingPanel({
     },
     listShown: () => {
       const top = trail.value.at(-1);
-      const place = top && placeOf(top);
+      const place = top && placeOf();
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,

@@ -241,6 +241,15 @@ const renderRow =      (
   }
 };
 
+const isMenuWalkRow = (item             ) =>
+  item.kind !== "rule" && !("disabled" in item && item.disabled);
+
+export const menuWalkStops = ({ rows, searchQuery }               )           => {
+  const stops = rows.filter(isMenuWalkRow).map((row) => row.key);
+  if (searchQuery !== null) stops.push("find-commands");
+  return stops;
+};
+
 export const menuView =      (
   h             ,
   { status, rows, searchQuery, observeFeedback }               ,

@@ -474,7 +474,7 @@ export const RepoFeed = Html.component({
               action: {
                 kind: "start",
                 text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
-                anchor: { section: $.props.id, datum: id },
+                datum: id,
               },
             }).pipe(Command.asNoop),
           )

@@ -106,7 +106,7 @@ test("discussing a story opens its existing discussion or starts a thread on its
           action: {
             kind: "start",
             text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
-            anchor: { section: "repo-feed", datum: "2" },
+            datum: "2",
           },
         }),
       )

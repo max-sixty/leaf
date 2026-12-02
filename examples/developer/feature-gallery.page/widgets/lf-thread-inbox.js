@@ -3,14 +3,20 @@
  * verbs: `start`, `reply`, `edit`, `resolve`, `react`), without registering a
  * `PrimaryReader` or `ThreadSeat`.
  *
- * Start and reply keep refusal-safe drafts keyed by edit count so a refused delivery
- * restores unsent words unless the user has typed since. Inline edit captures the
- * turn's `content_version` when opened and passes it as `base`, surfacing a conflict
- * notice if another tab or agent edited the turn in between. Resolve and react pass
- * desired states rather than toggles. */
-import { Command, Component, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+ * Start, reply, and inline edit live in child components so typing never rebuilds
+ * the thread list or sibling turns. Reply drafts and edit counters are keyed by
+ * thread so switching threads preserves unsent drafts and restores a refusal only
+ * to the thread it was sent from. Inline edit opens a multiline textarea seeded
+ * from raw Markdown (`turn.text`), skips unchanged saves, moves focus via
+ * `HtmlCommand.focus`, and distinguishes stale-base conflicts from other refusals.
+ * `HeldReading` holds incoming updates while the user hovers or focuses inside the
+ * thread list or messages so passive edits never shift controls under the pointer. */
+import { Command, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
+import { HeldReading } from "/runtime/widget-api.js";
+import { ShowHeld } from "/runtime/widget-services.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
 const styles = `@layer lf-base {
@@ -18,11 +24,11 @@ const styles = `@layer lf-base {
   .inbox { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr);
     gap:12px; padding:12px; border:1px solid var(--lf-rule); border-radius:8px; }
   .head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-  .head-meta { display:flex; gap:8px; align-items:baseline; }
+  .head-meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .head h4 { margin:0; }
   .counts { color:var(--lf-muted); font-size:12px; font-variant-numeric:tabular-nums; }
   .start-form { display:flex; gap:6px; align-items:center; flex:1; min-width:14rem; justify-content:flex-end; }
-  .start-form input, .reply-form input, .edit-form input { flex:1; min-width:8rem; }
+  .start-form input, .reply-form input { flex:1; min-width:8rem; }
   .panes { display:grid; grid-template-columns:minmax(0,13rem) minmax(0,1fr); gap:16px; min-height:0; }
   .list, .detail { min-width:0; min-height:0; overflow:auto; --lf-holds-height:1; }
   .list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
@@ -39,11 +45,14 @@ const styles = `@layer lf-base {
   .turn-author { color:var(--lf-ink); font-weight:600; }
   .turn-body { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
   .turn-foot { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .edit-form, .reply-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .edit-form { display:flex; flex-direction:column; gap:6px; }
+  .edit-form textarea { width:100%; min-height:4rem; resize:vertical; font:inherit; box-sizing:border-box; }
+  .edit-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .reply-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .conflict { margin:0; font-size:12px; color:var(--lf-danger, var(--lf-ink)); }
   .empty { margin:0; color:var(--lf-muted); }
   @container (width < 520px) {
-    .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(8rem,auto) minmax(0,1fr); gap:10px; }
+    .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,9rem) minmax(0,1fr); gap:10px; }
   }
 }
 `;
@@ -57,6 +66,7 @@ const Turn = Schema.Struct({
   author: Schema.String,
   label: Schema.String,
   text: Schema.String,
+  rawText: Schema.String,
   edited: Schema.Boolean,
   contentVersion: Schema.NullOr(Schema.String),
   reactions: Schema.Array(ReactionChoice),
@@ -67,63 +77,356 @@ const InboxThread = Schema.Struct({
   resolved: Schema.Boolean,
   turns: Schema.Array(Turn),
 });
-const EditingState = Schema.Struct({
-  thread: Schema.String,
-  message: Schema.String,
+
+const StartComposerMessage = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Submitted: {},
+  Settled: {
+    outcome: Schema.Literals(["admitted", "refused", "unrecorded"]),
+    text: Schema.String,
+    edit: Schema.Number,
+  },
+});
+
+export const StartComposer = Html.component({
+  name: "StartComposer",
+  props: Schema.Struct({ commentable: Schema.Boolean }),
+  model: Schema.Struct({ draft: Schema.String, edit: Schema.Number }),
+  message: StartComposerMessage,
+}).make({
+  init: () => ({ draft: "", edit: 0 }),
+  update: {
+    Typed: ($, { text }) => $.evolve({ draft: text, edit: $.model.edit + 1 }),
+    Submitted: ($) => {
+      const text = $.model.draft.trim();
+      if (!text) return $;
+      const edit = $.model.edit + 1;
+      return $.evolve({ draft: "", edit }).run(
+        ThreadAction.make({ action: { kind: "start", text } }).pipe(
+          Command.map((outcome) =>
+            StartComposerMessage.Settled({ outcome, text, edit }),
+          ),
+        ),
+      );
+    },
+    Settled: ($, { outcome, text, edit }) => {
+      const step =
+        outcome !== "admitted" && $.model.edit === edit && !$.model.draft
+          ? $.evolve({ draft: text })
+          : $;
+      return step.run(ShowHeld.make());
+    },
+  },
+  view: (h, model) =>
+    h.form
+      .attrs(offerAttributes("form", "start-form"))
+      .on("submit", StartComposerMessage.Submitted(), { preventDefault: true })
+      .children(
+        h.input
+          .attrs(offerAttributes("input"))
+          .attr("type", "text")
+          .attr("aria-label", "New inbox thread")
+          .attr("placeholder", "Start a new thread…")
+          .attr("disabled", h.props.commentable ? undefined : "")
+          .prop("value", model.draft)
+          .on("input", ({ value }) => StartComposerMessage.Typed({ text: value })),
+        h.button
+          .attrs(pressAttributes("word", "", "Start"))
+          .attr("type", "submit")
+          .attr("disabled", h.props.commentable ? undefined : "")
+          .children("Start"),
+      ),
+});
+
+const ReplyComposerMessage = UiSchema.TaggedEnum({
+  Typed: { thread: Schema.String, text: Schema.String },
+  Submitted: { thread: Schema.String },
+  Settled: {
+    outcome: Schema.Literals(["admitted", "refused", "unrecorded"]),
+    thread: Schema.String,
+    text: Schema.String,
+    edit: Schema.Number,
+  },
+});
+
+export const ReplyComposer = Html.component({
+  name: "ReplyComposer",
+  props: Schema.Struct({ thread: Schema.String, commentable: Schema.Boolean }),
+  model: Schema.Struct({
+    drafts: Schema.Record(Schema.String, Schema.String),
+    edits: Schema.Record(Schema.String, Schema.Number),
+  }),
+  message: ReplyComposerMessage,
+}).make({
+  init: () => ({ drafts: {}, edits: {} }),
+  update: {
+    Typed: ($, { thread, text }) =>
+      $.evolve({
+        drafts: { ...$.model.drafts, [thread]: text },
+        edits: { ...$.model.edits, [thread]: ($.model.edits[thread] ?? 0) + 1 },
+      }),
+    Submitted: ($, { thread }) => {
+      const text = ($.model.drafts[thread] ?? "").trim();
+      if (!text) return $;
+      const edit = ($.model.edits[thread] ?? 0) + 1;
+      return $.evolve({
+        drafts: { ...$.model.drafts, [thread]: "" },
+        edits: { ...$.model.edits, [thread]: edit },
+      }).run(
+        ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
+          Command.map((outcome) =>
+            ReplyComposerMessage.Settled({ outcome, thread, text, edit }),
+          ),
+        ),
+      );
+    },
+    Settled: ($, { outcome, thread, text, edit }) => {
+      const step =
+        outcome !== "admitted" &&
+        ($.model.edits[thread] ?? 0) === edit &&
+        !($.model.drafts[thread] ?? "")
+          ? $.evolve({ drafts: { ...$.model.drafts, [thread]: text } })
+          : $;
+      return step.run(ShowHeld.make());
+    },
+  },
+  view: (h, model) => {
+    const { thread, commentable } = h.props;
+    const draft = model.drafts[thread] ?? "";
+    return h.form
+      .attrs(offerAttributes("form", "reply-form"))
+      .on("submit", ReplyComposerMessage.Submitted({ thread }), {
+        preventDefault: true,
+      })
+      .children(
+        h.input
+          .attrs(offerAttributes("input"))
+          .attr("type", "text")
+          .attr("aria-label", "Reply to thread")
+          .attr("placeholder", "Write a reply…")
+          .attr("disabled", commentable ? undefined : "")
+          .prop("value", draft)
+          .on("input", ({ value }) =>
+            ReplyComposerMessage.Typed({ thread, text: value }),
+          ),
+        h.button
+          .attrs(pressAttributes("word", "", "Reply"))
+          .attr("type", "submit")
+          .attr("disabled", commentable ? undefined : "")
+          .children("Reply"),
+      );
+  },
+});
+
+const EditFieldRef = Html.ref("TurnRow.editField", "textarea");
+const EditButtonRef = Html.ref("TurnRow.editButton", "button");
+
+const TurnEditingState = Schema.Struct({
   base: Schema.String,
+  original: Schema.String,
   text: Schema.String,
 });
-const EditConflict = Schema.Struct({
-  thread: Schema.String,
-  message: Schema.String,
+const TurnConflict = Schema.Struct({
+  base: Schema.String,
   draft: Schema.String,
+  reason: Schema.Literals(["refused", "unrecorded"]),
 });
-
-const InboxProps = Schema.Struct({
-  threads: Schema.Array(InboxThread),
-  commentable: Schema.Boolean,
-});
-const InboxModel = Schema.Struct({
-  selected: Schema.NullOr(Schema.String),
-  startDraft: Schema.String,
-  startEdit: Schema.Number,
-  replyDraft: Schema.String,
-  replyEdit: Schema.Number,
-  editing: Schema.NullOr(EditingState),
-  conflict: Schema.NullOr(EditConflict),
-});
-
-const InboxMessage = UiSchema.TaggedEnum({
-  SelectedThread: { key: Schema.String },
-  TypedStart: { text: Schema.String },
-  SubmittedStart: {},
-  StartDeclined: { text: Schema.String, edit: Schema.Number },
-  TypedReply: { text: Schema.String },
-  SubmittedReply: { thread: Schema.String },
-  ReplyDeclined: { text: Schema.String, edit: Schema.Number },
-  BeganEdit: {
-    thread: Schema.String,
-    message: Schema.String,
-    base: Schema.String,
-    text: Schema.String,
-  },
+const TurnRowMessage = UiSchema.TaggedEnum({
+  BeganEdit: {},
   TypedEdit: { text: Schema.String },
   CancelledEdit: {},
   SavedEdit: {},
   EditSettled: {
     outcome: Schema.Literals(["admitted", "refused", "unrecorded"]),
-    thread: Schema.String,
-    message: Schema.String,
+    base: Schema.String,
     draft: Schema.String,
   },
-  ToggledResolve: { thread: Schema.String, resolved: Schema.Boolean },
-  ToggledReaction: {
+  ToggledReaction: { emoji: Schema.String, on: Schema.Boolean },
+  ActionSettled: {},
+  Jumped: {},
+});
+
+export const TurnRow = Html.component({
+  name: "TurnRow",
+  props: Schema.Struct({
     thread: Schema.String,
-    message: Schema.String,
-    emoji: Schema.String,
-    on: Schema.Boolean,
+    turn: Turn,
+    commentable: Schema.Boolean,
+  }),
+  model: Schema.Struct({
+    editing: Schema.NullOr(TurnEditingState),
+    conflict: Schema.NullOr(TurnConflict),
+  }),
+  message: TurnRowMessage,
+}).make({
+  init: () => ({ editing: null, conflict: null }),
+  update: {
+    BeganEdit: ($) => {
+      const { turn } = $.props;
+      if (turn.contentVersion === null) return $;
+      const kept = $.model.conflict ? $.model.conflict.draft : turn.rawText;
+      return $.evolve({
+        editing: { base: turn.contentVersion, original: turn.rawText, text: kept },
+        conflict: null,
+      }).run(HtmlCommand.focus(EditFieldRef, noop));
+    },
+    TypedEdit: ($, { text }) =>
+      $.model.editing ? $.evolve({ editing: { ...$.model.editing, text } }) : $,
+    CancelledEdit: ($) =>
+      $.evolve({ editing: null }).run(HtmlCommand.focus(EditButtonRef, noop)),
+    SavedEdit: ($) => {
+      const editing = $.model.editing;
+      if (!editing) return $;
+      const text = editing.text.trim();
+      if (!text) return $;
+      const closed = $.evolve({ editing: null, conflict: null }).run(
+        HtmlCommand.focus(EditButtonRef, noop),
+      );
+      if (text === editing.original.trim()) return closed;
+      const { thread, turn } = $.props;
+      return closed.run(
+        ThreadAction.make({
+          action: {
+            kind: "edit",
+            thread,
+            message: turn.key,
+            text,
+            base: editing.base,
+          },
+        }).pipe(
+          Command.map((outcome) =>
+            TurnRowMessage.EditSettled({
+              outcome,
+              base: editing.base,
+              draft: text,
+            }),
+          ),
+        ),
+      );
+    },
+    EditSettled: ($, { outcome, base, draft }) =>
+      (outcome === "admitted"
+        ? $
+        : $.evolve({ conflict: { base, draft, reason: outcome } })
+      ).run(ShowHeld.make()),
+    ToggledReaction: ($, { emoji, on }) =>
+      $.run(
+        ThreadAction.make({
+          action: {
+            kind: "react",
+            thread: $.props.thread,
+            message: $.props.turn.key,
+            emoji,
+            on,
+          },
+        }).pipe(Command.map(() => TurnRowMessage.ActionSettled())),
+      ),
+    ActionSettled: ($) => $.run(ShowHeld.make()),
+    Jumped: ($) =>
+      $.run(
+        OpenThread.make({
+          thread: $.props.thread,
+          message: $.props.turn.key,
+        }).pipe(Command.asNoop),
+      ),
   },
-  OpenedThread: { thread: Schema.String, message: Schema.optional(Schema.String) },
+  view: (h, model) => {
+    const { turn, commentable } = h.props;
+    const { editing, conflict } = model;
+    const baseMoved =
+      conflict !== null &&
+      turn.contentVersion !== null &&
+      turn.contentVersion !== conflict.base;
+    return h.div.style({ display: "contents" }).children(
+      h.div.attrs(offerAttributes("div", "turn-head")).children(
+        h.span.class("turn-author").children(turn.label),
+        conflict !== null
+          ? h.span
+              .key("conflict")
+              .class("conflict")
+              .attr("role", "alert")
+              .children(
+                baseMoved
+                  ? "Couldn't save — message changed (draft kept)"
+                  : "Couldn't save — try again (draft kept)",
+              )
+          : h.span.key("edited").children(turn.edited ? "edited" : ""),
+      ),
+      editing !== null
+        ? h.form
+            .attrs(offerAttributes("form", "edit-form"))
+            .on("submit", TurnRowMessage.SavedEdit(), { preventDefault: true })
+            .children(
+              h.textarea
+                .ref(EditFieldRef)
+                .attrs(offerAttributes("textarea"))
+                .attr("aria-label", "Edit message")
+                .prop("value", editing.text)
+                .on("input", ({ value }) => TurnRowMessage.TypedEdit({ text: value })),
+              h.div.class("edit-actions").children(
+                h.button
+                  .attrs(pressAttributes("word", "", "Save"))
+                  .attr("type", "submit")
+                  .children("Save"),
+                h.button
+                  .attrs(pressAttributes("word", "", "Cancel"))
+                  .attr("type", "button")
+                  .on("click", TurnRowMessage.CancelledEdit())
+                  .children("Cancel"),
+              ),
+            )
+        : h.p.class("turn-body").children(turn.text),
+      h.div.attrs(offerAttributes("div", "turn-foot")).children(
+        turn.author === "user" &&
+          turn.contentVersion !== null &&
+          commentable &&
+          editing === null
+          ? h.button
+              .key("edit")
+              .ref(EditButtonRef)
+              .attrs(pressAttributes("word", "", "Edit"))
+              .on("click", TurnRowMessage.BeganEdit())
+              .children("Edit")
+          : null,
+        ...turn.reactions.map((choice) =>
+          h.button
+            .key(`react:${choice.emoji}`)
+            .attrs(pressAttributes("word", "", `React ${choice.emoji}`))
+            .attr("aria-label", `React ${choice.emoji}`)
+            .attr("aria-pressed", String(choice.inForce))
+            .attr("disabled", commentable ? undefined : "")
+            .on(
+              "click",
+              TurnRowMessage.ToggledReaction({
+                emoji: choice.emoji,
+                on: !choice.inForce,
+              }),
+            )
+            .children(choice.emoji),
+        ),
+        h.button
+          .key("jump")
+          .attrs(pressAttributes("word", "", "Jump"))
+          .on("click", TurnRowMessage.Jumped())
+          .children("Jump"),
+      ),
+    );
+  },
+});
+
+const InboxProps = Schema.Struct({
+  threads: Schema.Array(InboxThread),
+  commentable: Schema.Boolean,
+  holding: Schema.Boolean,
+});
+const InboxModel = Schema.Struct({
+  selected: Schema.NullOr(Schema.String),
+});
+const InboxMessage = UiSchema.TaggedEnum({
+  SelectedThread: { key: Schema.String },
+  ToggledResolve: { thread: Schema.String, resolved: Schema.Boolean },
+  OpenedThread: { thread: Schema.String },
+  ClickedUpdates: {},
 });
 
 const selectedOf = (threads, selected) =>
@@ -135,156 +438,47 @@ export const ThreadInbox = Html.component({
   model: InboxModel,
   message: InboxMessage,
 }).make({
-  init: () => ({
-    selected: null,
-    startDraft: "",
-    startEdit: 0,
-    replyDraft: "",
-    replyEdit: 0,
-    editing: null,
-    conflict: null,
-  }),
+  init: () => ({ selected: null }),
   update: {
     SelectedThread: ($, { key }) =>
-      $.evolve({ selected: key, replyDraft: "", editing: null, conflict: null }),
-    TypedStart: ($, { text }) =>
-      $.evolve({ startDraft: text, startEdit: $.model.startEdit + 1 }),
-    SubmittedStart: ($) => {
-      const text = $.model.startDraft.trim();
-      if (!text) return $;
-      const edit = $.model.startEdit + 1;
-      return $.evolve({ startDraft: "", startEdit: edit }).run(
-        ThreadAction.make({ action: { kind: "start", text } }).pipe(
-          Command.map((outcome) =>
-            outcome === "admitted"
-              ? Component.noop
-              : InboxMessage.StartDeclined({ text, edit }),
-          ),
-        ),
-      );
-    },
-    StartDeclined: ($, { text, edit }) =>
-      $.model.startEdit === edit && !$.model.startDraft
-        ? $.evolve({ startDraft: text })
-        : $,
-    TypedReply: ($, { text }) =>
-      $.evolve({ replyDraft: text, replyEdit: $.model.replyEdit + 1 }),
-    SubmittedReply: ($, { thread }) => {
-      const text = $.model.replyDraft.trim();
-      if (!text) return $;
-      const edit = $.model.replyEdit + 1;
-      return $.evolve({ replyDraft: "", replyEdit: edit }).run(
-        ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
-          Command.map((outcome) =>
-            outcome === "admitted"
-              ? Component.noop
-              : InboxMessage.ReplyDeclined({ text, edit }),
-          ),
-        ),
-      );
-    },
-    ReplyDeclined: ($, { text, edit }) =>
-      $.model.replyEdit === edit && !$.model.replyDraft
-        ? $.evolve({ replyDraft: text })
-        : $,
-    BeganEdit: ($, { thread, message, base, text }) => {
-      const kept =
-        $.model.conflict?.thread === thread && $.model.conflict?.message === message
-          ? $.model.conflict.draft
-          : text;
-      return $.evolve({
-        editing: { thread, message, base, text: kept },
-        conflict: null,
-      });
-    },
-    TypedEdit: ($, { text }) =>
-      $.model.editing ? $.evolve({ editing: { ...$.model.editing, text } }) : $,
-    CancelledEdit: ($) => $.evolve({ editing: null }),
-    SavedEdit: ($) => {
-      const editing = $.model.editing;
-      if (!editing) return $;
-      const text = editing.text.trim();
-      if (!text) return $;
-      return $.evolve({ editing: null, conflict: null }).run(
-        ThreadAction.make({
-          action: {
-            kind: "edit",
-            thread: editing.thread,
-            message: editing.message,
-            text,
-            base: editing.base,
-          },
-        }).pipe(
-          Command.map((outcome) =>
-            InboxMessage.EditSettled({
-              outcome,
-              thread: editing.thread,
-              message: editing.message,
-              draft: text,
-            }),
-          ),
-        ),
-      );
-    },
-    EditSettled: ($, { outcome, thread, message, draft }) =>
-      outcome === "admitted" ? $ : $.evolve({ conflict: { thread, message, draft } }),
+      selectedOf($.props.threads, $.model.selected)?.key === key
+        ? $
+        : $.evolve({ selected: key }),
     ToggledResolve: ($, { thread, resolved }) =>
       $.run(
         ThreadAction.make({
           action: { kind: "resolve", thread, resolved },
-        }).pipe(Command.asNoop),
+        }).pipe(Command.map(() => InboxMessage.ClickedUpdates())),
       ),
-    ToggledReaction: ($, { thread, message, emoji, on }) =>
-      $.run(
-        ThreadAction.make({
-          action: { kind: "react", thread, message, emoji, on },
-        }).pipe(Command.asNoop),
-      ),
-    OpenedThread: ($, { thread, message }) =>
-      $.run(
-        OpenThread.make(
-          message ? { thread, message } : { thread, part: "thread" },
-        ).pipe(Command.asNoop),
-      ),
+    OpenedThread: ($, { thread }) =>
+      $.run(OpenThread.make({ thread, part: "thread" }).pipe(Command.asNoop)),
+    ClickedUpdates: ($) => $.run(ShowHeld.make()),
   },
   view: (h, model) => {
-    const { threads, commentable } = h.props;
+    const { threads, commentable, holding } = h.props;
     const selected = selectedOf(threads, model.selected);
     const openCount = threads.filter((thread) => !thread.resolved).length;
     const resolvedCount = threads.length - openCount;
-    const editing = model.editing;
     return h.section
       .key("inbox")
       .attrs(offerAttributes("section", "inbox"))
       .attr("aria-label", "Headless thread inbox")
       .children(
         h.div.attrs(offerAttributes("div", "head")).children(
-          h.div
-            .attrs(offerAttributes("div", "head-meta"))
-            .children(
-              h.h4.attrs(offerAttributes("h4")).children("Headless inbox"),
-              h.span
-                .attrs(offerAttributes("span", "counts"))
-                .children(`${openCount} open · ${resolvedCount} resolved`),
-            ),
-          h.form
-            .attrs(offerAttributes("form", "start-form"))
-            .on("submit", InboxMessage.SubmittedStart(), { preventDefault: true })
-            .children(
-              h.input
-                .attrs(offerAttributes("input"))
-                .attr("type", "text")
-                .attr("aria-label", "New inbox thread")
-                .attr("placeholder", "Start a new thread…")
-                .attr("disabled", commentable ? undefined : "")
-                .prop("value", model.startDraft)
-                .on("input", ({ value }) => InboxMessage.TypedStart({ text: value })),
-              h.button
-                .attrs(pressAttributes("word", "", "Start"))
-                .attr("type", "submit")
-                .attr("disabled", commentable ? undefined : "")
-                .children("Start"),
-            ),
+          h.div.attrs(offerAttributes("div", "head-meta")).children(
+            h.h4.attrs(offerAttributes("h4")).children("Headless inbox"),
+            h.span
+              .attrs(offerAttributes("span", "counts"))
+              .children(`${openCount} open · ${resolvedCount} resolved`),
+            holding
+              ? h.button
+                  .key("show-updates")
+                  .attrs(pressAttributes("word", "", "Show updates"))
+                  .on("click", InboxMessage.ClickedUpdates())
+                  .children("Show updates")
+              : null,
+          ),
+          StartComposer(h, { props: { commentable } }),
         ),
         h.div.attrs(offerAttributes("div", "panes")).children(
           h.ul
@@ -323,7 +517,7 @@ export const ThreadInbox = Html.component({
             ),
           selected
             ? h.div
-                .key(`detail:${selected.key}`)
+                .key("detail")
                 .attrs(offerAttributes("div", "detail"))
                 .children(
                   h.div.attrs(offerAttributes("div", "detail-head")).children(
@@ -359,183 +553,90 @@ export const ThreadInbox = Html.component({
                     .attrs(offerAttributes("ol", "turns"))
                     .attr("aria-label", "Messages")
                     .children(
-                      selected.turns.map((turn) => {
-                        const isEditing =
-                          editing !== null &&
-                          editing.thread === selected.key &&
-                          editing.message === turn.key;
-                        const hasConflict =
-                          model.conflict !== null &&
-                          model.conflict.thread === selected.key &&
-                          model.conflict.message === turn.key;
-                        return h.li
-                          .key(turn.key)
+                      selected.turns.map((turn) =>
+                        h.li
+                          .key(`${selected.key}:${turn.key}`)
                           .attrs(offerAttributes("li", "turn"))
                           .attr("data-turn", turn.key)
                           .children(
-                            h.div
-                              .attrs(offerAttributes("div", "turn-head"))
-                              .children(
-                                h.span.class("turn-author").children(turn.label),
-                                hasConflict
-                                  ? h.span
-                                      .key("conflict")
-                                      .class("conflict")
-                                      .attr("role", "alert")
-                                      .children(
-                                        "Couldn't save — message changed (draft kept)",
-                                      )
-                                  : h.span
-                                      .key("edited")
-                                      .children(turn.edited ? "edited" : ""),
-                              ),
-                            isEditing
-                              ? h.form
-                                  .attrs(offerAttributes("form", "edit-form"))
-                                  .on("submit", InboxMessage.SavedEdit(), {
-                                    preventDefault: true,
-                                  })
-                                  .children(
-                                    h.input
-                                      .attrs(offerAttributes("input"))
-                                      .attr("type", "text")
-                                      .attr("aria-label", "Edit message")
-                                      .prop("value", editing.text)
-                                      .on("input", ({ value }) =>
-                                        InboxMessage.TypedEdit({ text: value }),
-                                      ),
-                                    h.button
-                                      .attrs(pressAttributes("word", "", "Save"))
-                                      .attr("type", "submit")
-                                      .children("Save"),
-                                    h.button
-                                      .attrs(pressAttributes("word", "", "Cancel"))
-                                      .attr("type", "button")
-                                      .on("click", InboxMessage.CancelledEdit())
-                                      .children("Cancel"),
-                                  )
-                              : h.p.class("turn-body").children(turn.text),
-                            h.div.attrs(offerAttributes("div", "turn-foot")).children(
-                              turn.author === "user" &&
-                                turn.contentVersion !== null &&
-                                commentable &&
-                                !isEditing
-                                ? h.button
-                                    .key("edit")
-                                    .attrs(pressAttributes("word", "", "Edit"))
-                                    .on(
-                                      "click",
-                                      InboxMessage.BeganEdit({
-                                        thread: selected.key,
-                                        message: turn.key,
-                                        base: turn.contentVersion,
-                                        text: turn.text,
-                                      }),
-                                    )
-                                    .children("Edit")
-                                : null,
-                              ...turn.reactions.map((choice) =>
-                                h.button
-                                  .key(`react:${choice.emoji}`)
-                                  .attrs(
-                                    pressAttributes(
-                                      "word",
-                                      "",
-                                      `React ${choice.emoji}`,
-                                    ),
-                                  )
-                                  .attr("aria-label", `React ${choice.emoji}`)
-                                  .attr("aria-pressed", String(choice.inForce))
-                                  .attr("disabled", commentable ? undefined : "")
-                                  .on(
-                                    "click",
-                                    InboxMessage.ToggledReaction({
-                                      thread: selected.key,
-                                      message: turn.key,
-                                      emoji: choice.emoji,
-                                      on: !choice.inForce,
-                                    }),
-                                  )
-                                  .children(choice.emoji),
-                              ),
-                              h.button
-                                .key("jump")
-                                .attrs(pressAttributes("word", "", "Jump"))
-                                .on(
-                                  "click",
-                                  InboxMessage.OpenedThread({
-                                    thread: selected.key,
-                                    message: turn.key,
-                                  }),
-                                )
-                                .children("Jump"),
-                            ),
-                          );
-                      }),
+                            TurnRow(h, {
+                              key: `${selected.key}:${turn.key}`,
+                              props: {
+                                thread: selected.key,
+                                turn,
+                                commentable,
+                              },
+                            }),
+                          ),
+                      ),
                     ),
-                  h.form
-                    .attrs(offerAttributes("form", "reply-form"))
-                    .on(
-                      "submit",
-                      InboxMessage.SubmittedReply({ thread: selected.key }),
-                      { preventDefault: true },
-                    )
-                    .children(
-                      h.input
-                        .attrs(offerAttributes("input"))
-                        .attr("type", "text")
-                        .attr("aria-label", "Reply to thread")
-                        .attr("placeholder", "Write a reply…")
-                        .attr("disabled", commentable ? undefined : "")
-                        .prop("value", model.replyDraft)
-                        .on("input", ({ value }) =>
-                          InboxMessage.TypedReply({ text: value }),
-                        ),
-                      h.button
-                        .attrs(pressAttributes("word", "", "Reply"))
-                        .attr("type", "submit")
-                        .attr("disabled", commentable ? undefined : "")
-                        .children("Reply"),
-                    ),
+                  ReplyComposer(h, {
+                    props: { thread: selected.key, commentable },
+                  }),
                 )
-            : h.p.class("empty").children("Select a conversation to read."),
+            : h.div
+                .key("detail-empty")
+                .attrs(offerAttributes("div", "detail"))
+                .children(
+                  h.p
+                    .class("empty")
+                    .children("Start a thread above to see turns here."),
+                ),
         ),
       );
   },
 });
 
-const threadTitle = (thread) =>
-  thread.title ||
-  thread.root.body.text
-    .split("\n")
-    .map((line) => line.trim())
-    .find(Boolean) ||
-  "Untitled thread";
+/** @param {ReturnType<typeof readThreads>["threads"][number]} thread */
+const projectThread = (thread) => {
+  const title = thread.root.body.text.trim() || thread.root.text.trim() || thread.key;
+  return {
+    key: thread.key,
+    title,
+    resolved: thread.resolved,
+    turns: thread.turns.map((turn) => ({
+      key: turn.key,
+      author: turn.author,
+      label: turn.author === "user" ? "You" : (turn.agent ?? "Agent"),
+      text: turn.body.text.trim() || turn.text,
+      rawText: turn.text ?? turn.body.text,
+      edited: Boolean(turn.edited),
+      contentVersion: turn.content_version ?? null,
+      reactions: (turn.reactions?.choices ?? []).map((choice) => ({
+        emoji: choice.emoji,
+        inForce: Boolean(choice.inForce),
+      })),
+    })),
+  };
+};
+
+/** @type {WeakMap<HTMLElement, HeldReading<string>>} */
+const heldReadings = new WeakMap();
+
+/** @param {HTMLElement} host @param {() => void} reread */
+function readInbox(host, reread) {
+  const reading = readThreads();
+  const projected = reading.threads.map(projectThread);
+  let held = heldReadings.get(host);
+  if (!held) {
+    held = new HeldReading(
+      host,
+      () => [...(host.shadowRoot?.querySelectorAll(".list, .turns") ?? [])],
+      reread,
+    );
+    heldReadings.set(host, held);
+  }
+  const current = JSON.stringify(projected);
+  const shown = held.hold(current);
+  return {
+    threads: JSON.parse(shown),
+    commentable: reading.commentable,
+    holding: shown !== current,
+  };
+}
 
 defineWidget("lf-thread-inbox", ThreadInbox, {
   shadow: true,
   styles,
-  inputs: () => {
-    const reading = readThreads();
-    return {
-      commentable: reading.commentable,
-      threads: reading.threads.map((thread) => ({
-        key: thread.key,
-        title: threadTitle(thread),
-        resolved: Boolean(thread.resolved),
-        turns: thread.turns.map((turn) => ({
-          key: turn.key,
-          author: turn.author,
-          label: turn.author === "user" ? "Me" : (turn.agent ?? turn.author),
-          text: turn.body.text.trim(),
-          edited: Boolean(turn.edited),
-          contentVersion: turn.content_version ?? null,
-          reactions: (turn.reactions?.choices ?? []).map((choice) => ({
-            emoji: choice.emoji,
-            inForce: Boolean(choice.inForce),
-          })),
-        })),
-      })),
-    };
-  },
+  inputs: (host, reread) => readInbox(host, reread),
 });

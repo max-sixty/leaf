@@ -60,11 +60,13 @@ Options:
 ## leaf page claim --help
 Usage: leaf page claim [OPTIONS] PAGE
 
-  Connect PAGE's updates to this session without changing its server.
+  Connect PAGE's updates to this session without starting or stopping its
+  server.
 
-  Delivery is ready before ownership moves. A watch another session runs on PAGE
-  stops watching it. --manual-delivery leaves delivery to your explicit leaf
-  wait.
+  Delivery is ready before ownership moves; renewing an older page protocol
+  still restarts a running server under this Leaf. A watch another session runs
+  on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
+  leaf wait.
 
 Options:
   --manual-delivery  claim for an explicit leaf wait watcher instead of

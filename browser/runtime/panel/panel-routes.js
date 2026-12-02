@@ -77,6 +77,35 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 
 
 
+// A route's key is also the `data-lf-row` of the menu's row that opens it, which going
+// back stands on, and determines whether a route transition starts a fresh `Opening`.
+export function panelRouteKey(route            )         {
+  if (route.view === "thread") return `thread:${route.thread}`;
+  if (route.view === "group") return `group:${route.group.name}`;
+  return route.view;
+}
+
+const ROUTE_OVER
+
+  = Object.freeze({
+  thread: ["threads", "queue", "menu"],
+  versions: ["menu"],
+  errors: ["menu"],
+  group: ["menu"],
+});
+
+export function panelRouteOver(
+  route            ,
+)                                                        {
+  return ROUTE_OVER[route.view];
+}
+
+// The trail a route opens at from anywhere other than a list it opens over.
+export function pathToRoute(route            )                        {
+  const [over] = panelRouteOver(route) ?? [];
+  return over ? [{ view: over }, route] : [route];
+}
+
 
 
 
@@ -150,10 +179,9 @@ export const threadTitle = (key        ) => {
 
 
 
-export function createOpeningFactory()                {
-  let openingSeq = 0;
-  return () => ({
-    id: ++openingSeq,
+export function createOpening(id        )          {
+  return {
+    id,
     drawn: false,
     resolved: null,
     room: null,
@@ -166,5 +194,5 @@ export function createOpeningFactory()                {
     seatHeights: new Map(),
     menuSeats: null,
     menuLines: null,
-  });
+  };
 }

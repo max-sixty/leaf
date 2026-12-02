@@ -63,6 +63,12 @@ import {
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { scrollToPassage } from "../../features/anchor-travel.js";
+import {
+  EMPTY_PAGE_SEARCH,
+  EMPTY_SEARCH_MATCHES,
+  freezeSearchMatches,
+  publishPageSearch,
+} from "../../state/page-search.js";
 import type { Segment } from "../../readings/passages.js";
 import type { AimTarget } from "../../readings/anchor-resolution.js";
 import type { Signal } from "@preact/signals-core";
@@ -262,6 +268,9 @@ export function createTargetPicker({
   let paintedActive: Match | null = null;
   const heldSearchWords = holdWords(SEARCH_WORDS);
   let refreshScheduled = false;
+  let publishedRun = -1;
+  let publishedRanges: StaticRange[] = [];
+  let publishedSnapshot: readonly StaticRange[] = EMPTY_SEARCH_MATCHES;
 
   // One reading of the room the user has, shared by every member of a pass: the clips
   // over their common ancestors are walked once, and admission, exposure, and paint read
@@ -394,6 +403,7 @@ export function createTargetPicker({
       );
     } else {
       clearSearchPaint();
+      publishSearch();
       hints.disarm();
     }
     armChanged();
@@ -425,11 +435,13 @@ export function createTargetPicker({
     if (on) {
       focusDestination(pageSearchInput, "move");
       presentSearchStatus();
+      publishSearch();
       announce("Search the page.");
     } else {
       pageSearchInput.value = "";
       clearMatches();
       clearSearchPaint();
+      publishSearch();
       releaseFocus();
       // Search may have travelled to a match, so the map the user comes back to is read
       // again rather than being the one search covered.
@@ -569,6 +581,7 @@ export function createTargetPicker({
     const before = matches.value.length;
     const landed = search !== null && take(() => false, performance.now() + SLICE_MS);
     presentSearchStatus();
+    publishSearch();
     if (landed || !pending.value || first || matches.value.length > before) repaint();
     if (pending.value) setTimeout(() => pending.value === search && findMore());
   }
@@ -669,14 +682,20 @@ export function createTargetPicker({
   function moveMatch(direction: Step) {
     settle((found) => direction < 0 || active + 1 < found.length);
     const found = matches.value;
-    if (!hasRows(found)) return presentSearchStatus();
+    if (!hasRows(found)) {
+      presentSearchStatus();
+      publishSearch();
+      return;
+    }
     if (stillFinding(active, direction)) {
       presentSearchStatus();
+      publishSearch();
       return notice(searching);
     }
     const selected = cycledRow(found, found[active], direction);
     active = found.indexOf(selected);
     presentSearchStatus();
+    publishSearch();
     showMatch();
     const query = searchQuery();
     const said =
@@ -808,6 +827,44 @@ export function createTargetPicker({
     },
   };
   const hints = createHintSession(hintOptions);
+
+  function matchRange(segments: Match): StaticRange {
+    const first = segments[0]!;
+    const last = segments.at(-1)!;
+    const [startContainer, startOffset] = segmentBounds(first);
+    const [, , endContainer, endOffset] = segmentBounds(last);
+    return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
+  }
+
+  function publishSearch() {
+    if (!pageSearchOpen()) {
+      publishedRun = -1;
+      publishedRanges = [];
+      publishedSnapshot = EMPTY_SEARCH_MATCHES;
+      publishPageSearch(EMPTY_PAGE_SEARCH);
+      return;
+    }
+    const found = matches.value;
+    if (publishedRun !== searchRun || found.length < publishedRanges.length) {
+      publishedRun = searchRun;
+      publishedRanges = [];
+      publishedSnapshot = EMPTY_SEARCH_MATCHES;
+    }
+    if (found.length > publishedRanges.length) {
+      for (let i = publishedRanges.length; i < found.length; i++) {
+        const segments = found[i];
+        if (segments?.length) publishedRanges.push(matchRange(segments));
+      }
+      publishedSnapshot = freezeSearchMatches(publishedRanges);
+    }
+    publishPageSearch({
+      open: true,
+      query: matchesFor,
+      finding: pending.value !== null,
+      active,
+      matches: publishedSnapshot,
+    });
+  }
 
   function matchRanges(segments: Match): StaticRange[] {
     const ranges: StaticRange[] = [];

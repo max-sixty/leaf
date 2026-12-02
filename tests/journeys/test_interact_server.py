@@ -1082,6 +1082,22 @@ def test_a_server_start_re_vendors_an_older_page_and_refuses_a_newer_one(page_di
         assert started.exit_code == 0, started.output
         assert server_model.running_server(page_dir)
         assert write_refusal(page_dir) is None
+        first_url = json.loads(started.output)["url"]
+
+        # Across an update that changes both the claim shape and the page protocol,
+        # `server start` takes over the other-shape claim, renews the layer and
+        # restarts the running server at the same URL.
+        payload = claims_model.claim_path(page_dir)
+        claims_model.CLAIM.file(payload).rename(
+            payload.with_name(f"{payload.stem}@13{payload.suffix}")
+        )
+        vendored_at_another_protocol(page_dir)
+        upgraded = runner.invoke(cli_model.cli, ["server", "start", str(page_dir)])
+        assert upgraded.exit_code == 0, upgraded.output
+        assert json.loads(upgraded.output)["url"] == first_url
+        assert claims_model.CLAIM.others(payload) == []
+        assert write_refusal(page_dir) is None
+
         vendored_at_another_protocol(page_dir, newer=True)
         reused = runner.invoke(cli_model.cli, ["server", "start", str(page_dir)])
         assert reused.exit_code != 0, reused.output

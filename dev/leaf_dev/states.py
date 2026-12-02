@@ -2035,6 +2035,28 @@ def page_search(page: Page) -> None:
     page.get_by_role("searchbox", name="Search page text").fill("review")
 
 
+def toc_map_search(page: Page) -> None:
+    """Page search over a reading-column document with its gutter contents map showing
+    matching sections and the active match's stretch."""
+    page.keyboard.press("Tab")
+    page.keyboard.press("/")
+    page.get_by_role("searchbox", name="Search page text").fill("policy")
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"\d+ of \d+")
+    )
+
+
+def toc_outline_search(page: Page) -> None:
+    """Page search over a sidebar document with its open outline marking matching
+    sections."""
+    page.keyboard.press("Tab")
+    page.keyboard.press("/")
+    page.get_by_role("searchbox", name="Search page text").fill("lock")
+    expect(page.locator(".lf-page-search-status")).to_have_text(
+        re.compile(r"\d+ of \d+")
+    )
+
+
 def accepted_page_search(page: Page) -> None:
     """The current match remains named after Return accepts the query."""
     page_search(page)
@@ -4260,6 +4282,8 @@ STATES = (
     State("plan-execution", "review-a-plan", plan_execution, region="#plan-execute"),
     State("plan-caveat", "review-a-plan", plan_caveat, region="#plan-network"),
     State("page-search", "review-a-plan", page_search, region=PANEL),
+    State("toc-map-search", "security-boundary", toc_map_search),
+    State("toc-outline-search", "pr-walkthrough", toc_outline_search),
     State(
         "accepted-page-search",
         "review-a-plan",

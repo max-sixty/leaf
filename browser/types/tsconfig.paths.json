@@ -88,6 +88,9 @@
       "/vendor/jsdiff.esm.js": [
         "../../build/entries/jsdiff/entry.mjs"
       ],
+      "/vendor/diff-match-patch.esm.js": [
+        "../../build/entries/diff-match-patch/entry.mjs"
+      ],
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
       ],

@@ -266,13 +266,13 @@ def held_elsewhere(page_dir: Path, harness: Claimant | None) -> str | None:
 def refuse_held(page_dir: Path, harness: Claimant | None) -> None:
     """Refuse to serve `page_dir` or change its layer record for anyone but the
     session holding it (`held_elsewhere`). Another session takes the page over first
-    by claiming it (`leaf server start`)."""
+    by claiming it (`leaf page claim`)."""
     if (holder := held_elsewhere(page_dir, harness)) is None:
         return
     raise Refused(
         f"{page_dir} is held by {holder}, and only that session serves it or changes "
         "its layer. Work on the page through that session, or take it over first by "
-        f"running `leaf server start {page_dir}` in an agent session"
+        f"running `leaf page claim {page_dir}` in an agent session"
     )
 
 

@@ -1,8 +1,11 @@
-/* Compiled from widget-services.ts by build/typescript.mjs; edit that file. */ /* What a widget written as an Effect UI component asks of Leaf, as Command services
-   (`Command.Service`): a component issues one with `$.run(X.make(args))`, and the
-   element `defineWidget` defines provides the live implementation (`host/leaf-services.js`)
-   so the call reaches the Leaf that hosts that element. A test or a story provides a
-   fake instead (`X.toLayer(fn)`), with no page.
+/* Compiled from widget-services.ts by build/typescript.mjs; edit that file. */ /* What a widget written as an Effect UI component asks of or reads from Leaf, as
+   Command services (`Command.Service`) and read-only shared Atoms (`UiAtom.Shared`).
+   A component issues a Command service with `$.run(X.make(args))`, and reads a shared
+   Atom through `reads` (or a derived `Atom` / `UiAtom.family`). The element
+   `defineWidget` defines provides the live implementations (`host/leaf-services.js`,
+   `base/effect-runtime.js`) so calls and reads reach the Leaf that hosts that element.
+   A test or a story provides fakes instead (`X.toLayer(fn)`, `.shared(X, value)`), with
+   no page.
 
    This module and the services it re-exports load in any document (portable-api.js),
    so a portable widget draws on a page without Leaf: `host/leaf-services.js` says what
@@ -84,7 +87,16 @@
    - `SaveFile` writes `text` to that file only while it is still at `revision`. A
      refusal in the server's words, which wrote nothing, is a success,
      `{refused, current}`, and a failure means the save may have reached the file
-     (file-api.js, `saveFile`). */
+     (file-api.js, `saveFile`).
+
+   Shared read-only Effect UI Atoms (`UiAtom.Shared`), backed by the document's
+   `AtomRegistry` (base/effect-runtime.js), which widgets list in `reads` or
+   compose with `Atom.make` / `UiAtom.family`:
+
+   - `PageSearch` carries the document's live page search state
+     (`{open, query, finding, active, matches}`, with one `StaticRange` per match
+     in reading order, 1:1 with `active`; matches crossing a shadow boundary are
+     cross-tree `StaticRange`s; state/page-search.js). */
 export {
   Announce,
   FetchFromConnection,
@@ -106,3 +118,4 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
+export { PageSearch,                      } from "./state/page-search.js";

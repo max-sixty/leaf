@@ -46,7 +46,12 @@ import { agentName, documentChanged } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextReading } from "./page-keys/status-context.js";
 
-import {                                threadByKey } from "./panel-routes.js";
+import {
+
+
+
+  threadByKey,
+} from "./panel-routes.js";
 
 import { queueTitle } from "./queue-title.js";
 
@@ -66,7 +71,6 @@ import {
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
-
 
 
 
@@ -241,6 +245,8 @@ const walkedStop = () => {
 
 
 
+
+
 export function createQueueController({
   controls,
   stage,
@@ -249,7 +255,9 @@ export function createQueueController({
   withdraw,
   arrivesAt,
   onMe,
-  unfolded,
+  getQueueTab,
+  selectQueueTab,
+  getUnfolded,
   toggleFoldGroup,
   getTop,
   getOpening,
@@ -291,7 +299,6 @@ export function createQueueController({
   // carries, stay out of it: a view opened over On Me seats again what still waits on
   // the user (`seatOnMe`), so going back to On keeps those in their seats, one answered
   // in that view included.
-  let queueTab           = "you";
   let seated                          = null;
   const carrying = new Map                           ();
   const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
@@ -311,8 +318,7 @@ export function createQueueController({
 
   // Turning to another list seats its items afresh, in a view that fits it.
   const chooseQueueTab = (tab          )          => {
-    if (tab === queueTab) return false;
-    queueTab = tab;
+    if (!selectQueueTab(tab)) return false;
     seated = null;
     const opening = getOpening();
     opening.openItem = null;
@@ -358,7 +364,7 @@ export function createQueueController({
     return {
       you: reading.on_user,
       agent: reading.on_agent,
-      done: reading.done.filter((item) => item.owner === QUEUE_TABS[queueTab]),
+      done: reading.done.filter((item) => item.owner === QUEUE_TABS[getQueueTab()]),
     };
   };
 
@@ -651,7 +657,7 @@ export function createQueueController({
     const stop = queueStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : onMe.place(item);
-    const walked = leads && queueTab === "you" && walkedStop() === stop.key;
+    const walked = leads && getQueueTab() === "you" && walkedStop() === stop.key;
     const seatHeight = opening.seatHeights.get(key) ?? null;
     let end                        = { kind: "none" };
     let previewAt                = null;
@@ -787,7 +793,7 @@ export function createQueueController({
     );
     const waitsOnUser = (item                ) =>
       lists.you.some((current) => current === item);
-    const doneOpen = unfolded.has("done:you");
+    const doneOpen = getUnfolded().has("done:you");
     forgetOpened(doneOpen ? finished : []);
     const groups                    = onMe
       .groups(items, grouping, held)
@@ -857,7 +863,7 @@ export function createQueueController({
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));
     const done = lists.done.filter((item) => !named.has(item.id));
-    const doneOpen = unfolded.has("done:agent");
+    const doneOpen = getUnfolded().has("done:agent");
     forgetOpened([...agent, ...(doneOpen ? done : [])]);
     const groups                    = [
       { key: "in-hand", title: "In hand", items: held(agent), folds: false },
@@ -934,11 +940,11 @@ export function createQueueController({
 
   function queueProps()                 {
     const lists = queueLists();
-    return queueTab === "agent" ? workProps(lists) : onMeProps(lists);
+    return getQueueTab() === "agent" ? workProps(lists) : onMeProps(lists);
   }
 
   function queueControlsAux()                            {
-    if (queueTab === "you") {
+    if (getQueueTab() === "you") {
       const grouping = onMe.grouping();
       return {
         kind: "chooser",
@@ -965,7 +971,7 @@ export function createQueueController({
   }
 
   function selectArrangement(value        ) {
-    if (queueTab === "you") {
+    if (getQueueTab() === "you") {
       const option = ON_ME_GROUPINGS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
@@ -1019,7 +1025,7 @@ export function createQueueController({
     if (after?.view !== "queue") seated = null;
     // On Me, put away under a view opened over it, seats again what still waits on the
     // user (`seatOnMe`); left for another list, it seats afresh when it opens again.
-    if (before?.view === "queue" && trail.at(-2) === before && queueTab === "you")
+    if (before?.view === "queue" && trail.at(-2) === before && getQueueTab() === "you")
       seatOnMe(queueLists());
   }
 
@@ -1064,7 +1070,6 @@ export function createQueueController({
   }
 
   return {
-    getQueueTab: () => queueTab,
     chooseQueueTab,
     openOnList,
     queueLists,

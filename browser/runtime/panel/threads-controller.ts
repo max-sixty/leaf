@@ -59,8 +59,9 @@ export interface ThreadsControllerOptions {
   getQuery: () => string;
   getOpening: () => Opening;
   showingThreads: () => boolean;
-  unfolded: Set<string>;
+  getUnfolded: () => ReadonlySet<string>;
   toggleFoldGroup: (key: string) => void;
+  unfoldGroup: (key: string) => void;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   refit: () => void;
   paint: () => Promise<void>;
@@ -74,8 +75,9 @@ export function createThreadsController({
   getQuery,
   getOpening,
   showingThreads,
-  unfolded,
+  getUnfolded,
   toggleFoldGroup,
+  unfoldGroup,
   resumeDraft,
   refit,
   paint,
@@ -285,9 +287,9 @@ export function createThreadsController({
     if (
       !drafts.length &&
       joined.every(({ now }) => now === "resolved") &&
-      !unfolded.has("resolved")
+      !getUnfolded().has("resolved")
     ) {
-      unfolded.add("resolved");
+      unfoldGroup("resolved");
       refit();
     }
     clearDrawn();
@@ -375,7 +377,7 @@ export function createThreadsController({
     const open = rows
       .filter(({ section }) => section !== "resolved")
       .map(({ thread }) => threadRow(thread));
-    const resolvedOpen = unfolded.has("resolved");
+    const resolvedOpen = getUnfolded().has("resolved");
     const resolvedRows = rows.filter(({ section }) => section === "resolved");
     const resolved = resolvedOpen
       ? resolvedRows.map(({ thread }) => threadRow(thread))

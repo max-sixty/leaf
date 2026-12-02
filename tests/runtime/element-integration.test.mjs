@@ -1001,8 +1001,14 @@ test("a reader following a widget's requests to draw again still hears them once
   try {
     element.remove();
     await settled();
+    const away = heard;
+    stateAgain(element)();
     document.body.append(element);
     await settled();
+    assert.ok(
+      heard > away,
+      "a request made while away reaches the reader as it returns",
+    );
     const before = heard;
     stateAgain(element)();
     assert.equal(heard, before + 1, "the reader reads again as the request is made");
@@ -1037,5 +1043,48 @@ test("an explicit lf-connect after a widget's id changed tells it its verbs are 
     assert.equal(element.state.pick.available, false);
   } finally {
     element.remove();
+  }
+});
+
+test("a widget a parent's set renames and reconnects keeps the state its reconnection set", async () => {
+  const tag = `lf-plain-nested-${++tags}`;
+  const parent = document.createElement(tag);
+  parent.id = `parent-${tags}`;
+  const child = parent.appendChild(document.createElement(tag));
+  child.id = `child-${tags}`;
+  for (const element of [parent, child]) element.setAttribute("pick", "a");
+  captureWidgets(tag, PICK, parent);
+  const renamed = `renamed-${tags}`;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      // The parent's draw of the new reading renames its child, which says `lf-connect`
+      // again, while the child's own pass for that reading is still owed.
+      set state(next) {
+        this._state = next;
+        if (this !== parent || next.pick.value !== "b" || child.id === renamed) return;
+        child.id = renamed;
+        child.dispatchEvent(connectEvent());
+      }
+      get state() {
+        return this._state;
+      }
+    },
+  );
+  try {
+    await settled();
+    for (const element of [parent, child]) element.setAttribute("pick", "b");
+    applicationState.captureDocument({
+      ...readApplication().document,
+      authored: stageAuthoredStates(document.body),
+    });
+    await settled();
+    assert.equal(
+      child.state.pick.available,
+      false,
+      "the renamed child stays unavailable",
+    );
+  } finally {
+    parent.remove();
   }
 });

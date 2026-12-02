@@ -84,11 +84,12 @@
    Where one publication moves several readings, their `state`s are set in the page's
    rendered order, a parent before what it holds, whichever class was defined first: a
    parent's draw may move a member to where that member's own draw then finds it. A
-   draw an element starts by itself is promised no order. A pass is never interrupted
-   by another: what its own setters move, such as a gesture a `state` setter sends or
-   an output an input's setter changes, is drawn in a pass of its own once this one
-   returns, still before the stack that moved it returns, so the later pass's sets are
-   the ones that stand.
+   draw an element starts by itself is promised no order. What a pass's own setters
+   move, such as a gesture a `state` setter sends or an output an input's setter
+   changes, is drawn in a pass of its own once this one returns, still before the stack
+   that moved it returns, so the later pass's sets are the ones that stand. A
+   connection's first pass, and the pass an `lf-connect` asks for, are drawn at once
+   wherever they start, and each replaces any pass the element still owes.
 
    A setter that throws is the element's failure. The pass reports it and still makes
    its other sets, and the set that threw is owed again in the next pass. The fail-soft
@@ -225,16 +226,22 @@ const againBy: WeakMap<Element, { ask: () => void; follow: () => void }> =
 // once every element has claimed, and runs the passes in rendered order, still before
 // the publication returns. Effect offers no hook for the end of a batch, so this one
 // subscriber, which keeps `owed`'s node, is how a pass waits for its turn. The passes
-// run in one batch, as a draw does, so what their setters move draws after them.
+// run in one batch, as a draw does, so what their setters move draws after them. An
+// element's later draw takes its pass out of `owing`, so a pass an earlier one's
+// setter superseded, such as by an `lf-connect` the setter had the element say, never
+// runs after it.
 const owing: Map<Element, () => void> = new Map();
 const owed = Atom.make(0);
 documentRuntime.registry.subscribe(owed, () => {
   if (!owing.size) return;
-  const passes = byRenderedOrder([...owing], ([element]) => element);
-  owing.clear();
+  const owners = byRenderedOrder([...owing.keys()], (element) => element);
   Atom.batch(() =>
     untrackedRead(() => {
-      for (const [, pass] of passes) pass();
+      for (const element of owners) {
+        const pass = owing.get(element);
+        owing.delete(element);
+        pass?.();
+      }
     }),
   );
 });
@@ -355,10 +362,10 @@ function host(element: Element) {
   // follows it, such as an Effect UI root a move keeps, may have read it in an earlier
   // connection. Its registry node lasts only while something reads it: the element's
   // first leave releases the hold `createStateAtom` takes (`dispose`), and from then on
-  // the element's draw holds the node while the element stands. No request is made
-  // while the element is away, so none needs keeping: an element out of the page is
-  // set as it returns, since a set made while away can ask again from inside the set
-  // without end.
+  // the element's draw holds the node while the element stands. A request made while
+  // the element is away moves nothing, since a set made while away can ask again from
+  // inside the set without end. Each arrival moves the counter instead, so a reader that
+  // outlived the move reads again as the element returns, as its draw does.
   const askedAgain = controller ? createStateAtom(0) : null;
   if (askedAgain)
     againBy.set(element, {
@@ -481,6 +488,7 @@ function host(element: Element) {
   const draw = (current: Connection, frame: DrawFrame, reconnecting = false) =>
     Atom.batch(() => {
       if (connection !== current) return;
+      owing.delete(element);
       if (reconnecting) current.needsState = true;
       claim(current);
       const { reading, awaiting, inputs } = frame;
@@ -527,6 +535,7 @@ function host(element: Element) {
           ? attachWidgetPresentation(descriptor.id, "render")
           : attachApplicationPresentation(name);
         const leaveData = data.connect(name);
+        askedAgain?.set(askedAgain.peek() + 1);
         const drawAtom = Atom.make(frameOf);
         let stop: (() => void) | null = null;
         const current: Connection = {

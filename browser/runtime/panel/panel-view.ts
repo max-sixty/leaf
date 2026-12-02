@@ -2,7 +2,7 @@
    mounted on `<leaf-floating-panel>` (readings/effect-root.ts, `mountChrome`) that draws
    the whole shell — card, opened head/stage/controls, row, peek and corner fold mark —
    and renders every panel view (`errorsListView`, `versionsListView`, `pagesListView`,
-   `menuView`, `threadsListView`, `queueView`) and Threads' `newsNoticeView` inline as
+   `menuView`, `threadsListView`, `queueView`) and Threads' held-news notice inline as
    plain view functions.
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
@@ -12,6 +12,12 @@
    rows (`PanelRowAnyRef`, `walkTarget`, `landOn`), Versions column stepping, menu-search
    focus handoffs and comment-field Escape. The panel draws one native search field for every scope.
    Native comment editors retain their caret, words and undo history in an `Adopt` seat. */
+import {
+  settlementView,
+  nextUnreadView,
+  headNewsView,
+  DrawnThreadHead,
+} from "../records/thread/thread-head.js";
 import {
   Command,
   Component,
@@ -43,7 +49,6 @@ import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
-import { newsNoticeView } from "../records/thread/held-news.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import { PageSearch } from "../state/page-search.js";
@@ -99,6 +104,7 @@ const OnPageControl = Schema.Struct({
 });
 
 const PanelHeadProps = Schema.Struct({
+  threadHead: Schema.NullOr(DrawnThreadHead),
   threadId: Schema.NullOr(Schema.String),
   backLabel: Schema.NullOr(Schema.String),
   title: Schema.String,
@@ -269,6 +275,7 @@ const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
+  PressedNextUnread: { thread: Schema.String },
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -767,16 +774,28 @@ const headView = (
           ? h.span
               .key("facts")
               .class("lf-fp-facts")
-              .children(h.span.key(head.threadKey).class("lf-fp-news-outlet"))
+              .children(
+                head.threadHead?.news
+                  ? headNewsView(h, head.threadHead.news).key(head.threadKey)
+                  : null,
+              )
           : null,
       ),
     showAux
       ? h.div
           .key("aux")
-          .class("lf-fp-aux")
+          .class(
+            head.threadKey === null ? "lf-fp-aux" : "lf-fp-aux lf-fp-thread-controls",
+          )
           .children(
             head.threadKey !== null
-              ? h.span.key(`unread:${head.threadKey}`).class("lf-fp-unread-outlet")
+              ? (nextUnreadView(
+                  h,
+                  head.threadHead?.unread ?? null,
+                  emit(
+                    FloatingPanelEvents.PressedNextUnread({ thread: head.threadKey }),
+                  ),
+                )?.key(`unread:${head.threadKey}`) ?? null)
               : null,
             head.threadKey !== null && onPage !== null
               ? actionPress(
@@ -808,8 +827,10 @@ const headView = (
                   .on("mousedown", () => undefined, keepsFocus)
                   .on("click", emit(FloatingPanelEvents.ToggledExpand()))
               : null,
-            head.threadKey !== null
-              ? h.span.key(`controls:${head.threadKey}`).class("lf-fp-thread-controls")
+            head.threadHead?.settlement
+              ? settlementView(h, head.threadHead.settlement).key(
+                  `settlement:${head.threadKey}`,
+                )
               : null,
             head.showClose ? viewCloseButton(h, head.closeUnoffered) : null,
           )
@@ -1133,16 +1154,7 @@ export const FloatingPanelView = Html.component({
                         ? h.span
                             .key("joined")
                             .class("lf-fp-joined")
-                            .children(
-                              h.span.class("lf-fp-news-outlet").children(
-                                newsNoticeView(h, {
-                                  news: joinedNotice,
-                                  primary: false,
-                                  reflows: false,
-                                  header: null,
-                                }).key("joined-news"),
-                              ),
-                            )
+                            .children(headNewsView(h, joinedNotice))
                         : null,
                     ),
                   menuSearching

@@ -9,6 +9,7 @@
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
+import { share } from "../base/snapshot.js";
 import { draftOf } from "../annotations/composing/input.js";
 
 import { coarsePointer } from "../base/pointer.js";
@@ -45,6 +46,7 @@ import {
 
 } from "../records/thread/selectors.js";
 import { readThreads } from "../records/thread/state.js";
+import { drawThreadHead } from "../records/thread/thread-head.js";
 
 import {
   chooseThreadsInPanel,
@@ -161,30 +163,6 @@ export function createPanelThreadController({
   // `restoreCurrentLocation`).
   let landing                       = null;
 
-  // The thread's held news is a fact about the thread, so it reads whole on the view's
-  // head line, after the thread's name and before its presses, and pressing it shows
-  // what was held. The name gives it the room it takes, so news arriving moves no press
-  // and nothing in the messages (floating-panel.css, `.lf-fp-facts`). The user chose a
-  // notice among the thread's presses over the notice at the end of the
-  // first message's head, cut to 5rem there ("2 new rep…"), and over the news joining
-  // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
-  // While the thread holds news, its Resolve and the field's words say the thread as
-  // its view draws it, held news included, as a card's do, so the three change together
-  // when the user shows the news. Rejected: Resolve and the field saying the thread
-  // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
-  // holding the agent's Resolve.
-  // Each thread's head line draws places of its own for them (`headView`), so the
-  // notice of the thread the user leaves goes with them rather than standing in the
-  // next one's until the reader draws that.
-  const headOutlets = () => {
-    const news = head.querySelector             (".lf-fp-facts > .lf-fp-news-outlet");
-    const controls = head.querySelector             (
-      ".lf-fp-aux > .lf-fp-thread-controls",
-    );
-    const unread = head.querySelector             (".lf-fp-aux > .lf-fp-unread-outlet");
-    return news && controls && unread ? { news, controls, unread } : null;
-  };
-
   const openView = ()                     =>
     stage.querySelector             (".lf-fp-view[data-lf-thread-view]");
 
@@ -267,13 +245,6 @@ export function createPanelThreadController({
     const drawing = getOpening();
     return () => {
       if (getOpening() !== drawing || outlet !== viewContents()?.outlet) return;
-      const opening = getOpening();
-      const wasResolved = Boolean(
-        opening.resolved ?? threadOf(getTrail().at(-1))?.resolved,
-      );
-      const nextResolved = Boolean(thread.resolved);
-      opening.resolved = nextResolved;
-      if (wasResolved !== nextResolved) void paint();
       if (intent && landing === intent && thread.key === intent.key) {
         landing = null;
         if (intent.end) scrollToEnd(view);
@@ -310,6 +281,18 @@ export function createPanelThreadController({
     }
   }
 
+  // The thread's held news is a fact about the thread, so it reads whole on the view's
+  // head line, after the thread's name and before its presses, and pressing it shows
+  // what was held. The name gives it the room it takes, so news arriving moves no press
+  // and nothing in the messages (floating-panel.css, `.lf-fp-facts`). The user chose a
+  // notice among the thread's presses over the notice at the end of the
+  // first message's head, cut to 5rem there ("2 new rep…"), and over the news joining
+  // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
+  // While the thread holds news, its Resolve and the field's words say the thread as
+  // its view draws it, held news included, as a card's do, so the three change together
+  // when the user shows the news. Rejected: Resolve and the field saying the thread
+  // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
+  // holding the agent's Resolve.
   function nominateThread(
     route                    ,
     collection                   ,
@@ -328,9 +311,15 @@ export function createPanelThreadController({
     )
       return;
     const { view, outlet } = contents;
-    const heads = headOutlets();
+    const opening = getOpening();
     parts.thread(thread.key, outlet, {
-      ...(heads ? { head: heads } : {}),
+      [drawThreadHead]: (next) => {
+        if (getOpening() !== opening) return;
+        const reading = share(opening.threadHead, next);
+        if (reading === opening.threadHead) return;
+        opening.threadHead = reading;
+        void paint();
+      },
       reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
       // The view stands over the row, away from the words the thread is about, so it
       // quotes them over its messages.
@@ -374,7 +363,7 @@ export function createPanelThreadController({
   }
 
   // A thread's reply and Resolve stand outside its view, in the field and on the view's
-  // head line, where the thread draws them (`nominateThread`), so the view declares them
+  // head line, so the view declares them
   // as its thread's own (records/thread/selectors.js,
   // `threadPart`): while it is the thread open, the reply box in the field where the
   // thread takes a reply, and Resolve; and the view itself as the thread whole. The

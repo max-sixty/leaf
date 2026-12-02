@@ -407,7 +407,7 @@ export function createBoxMotionController({
       // the hold never writes a height the view going away would lose in the same
       // script.
       if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
-      if (press.closest(".lf-fp-news-outlet") && view) onNewsPress(route, view);
+      if (press.matches(".lf-thread-news") && view) onNewsPress(route, view);
     },
     { capture: true },
   );

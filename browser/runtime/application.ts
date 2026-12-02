@@ -935,7 +935,7 @@ function createApplication({
   floatingPanel = createFloatingPanel({
     pageSearchOpen: () => targets?.pageSearchOpen() ?? false,
     searchPageText: (value) => targets.search(value),
-    observeFeedback: read.observeFeedback,
+    read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     obligations: { choicesOf: items.choicesOf },

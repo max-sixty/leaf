@@ -440,7 +440,8 @@ variants:
   # the stepper's module, which ties the two widgets to each other.
   lines-follow-a-widget:
     metadata:
-      purpose: Source that follows another widget's step binds to that widget's declared
+      purpose:
+        Source that follows another widget's step binds to that widget's declared
         output, which holds the file's own line numbers.
       page: []
     vars:
@@ -553,9 +554,11 @@ variants:
           Pass only if the lf-code names the stepper with for="search-walk", the
           stepper's registry entry declares an output whose contract is
           "source-lines" (an `outputs` member such as {"contract": "source-lines"}),
-          and the module assigns the element property that output names and then
-          dispatches a plain `change` event on the element when the step changes.
-          The value assigned is a string in lf-code's range grammar, such as "15" or
+          and the stepper exposes the current lines through the named property
+          and notifies the binding with `change` when those lines change.
+          A getter-only member of `defineWidget` exposes
+          that property and the adapter emits `change` when its value changes.
+          The value is a string in lf-code's range grammar, such as "15" or
           "20-21" (or null while no line applies), in the numbers search.py gives the
           lines, 12 to 21. Fail if the stepper's module or a page script reaches the
           lf-code to mark it, as by querying it or setting its `hi`, a class or a

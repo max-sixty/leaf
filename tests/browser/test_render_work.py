@@ -50,7 +50,7 @@ def test_public_work_roles_preserve_scope_remit_and_reports(browser, serve):
     initial = reading(page, "outer")
     assert initial["leaves"] == ["leaf", "other"]
     assert initial["stopped"] == ["other"]
-    expect(page.locator("#other > .work-state")).to_have_text("blocked")
+    expect(page.locator("#other .work-state")).to_have_text("blocked")
     expect(page.locator("#other > .lf-quiet")).to_have_count(0)
     assert initial["workers"] == [
         {"id": "worker", "state": "working", "remit": "area", "assignment": "leaf"}

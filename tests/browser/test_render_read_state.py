@@ -626,7 +626,7 @@ def test_replies_held_in_a_page_seat_show_when_the_user_turns_to_them(
     elif end == "tabbed":
         # The task's Comment control stands below the thread, so Shift+Tab from it
         # arrives in the thread's reply row, which the replies draw above.
-        page.locator("#jobs > .lf-test-comment").focus()
+        page.locator("#jobs .lf-test-comment").focus()
         row = thread.locator(
             ":scope > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply"
         )

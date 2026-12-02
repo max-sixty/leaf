@@ -149,6 +149,7 @@ import {
 } from "../../base/pointer.js";
 import { anchorLabel, draftLine, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
+import { seatHold } from "../../records/thread/surfaces.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { composerCtx, draftsReading } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -318,7 +319,7 @@ export function createResponseSurface({
   // Whether the bar stands inline in an outlet or floats, said as the one attribute the
   // stylesheets read. Floating, the selected presentation decides whether it shows
   // (`data-lf-placement`, `data-lf-withheld`); core writes no visibility of its own.
-  // The label of the hold the outlet the bar stands in offers (its `lfHold`,
+  // The label of the hold the outlet the bar stands in offers (`seatHold`,
   // records/thread/surfaces.js), a signal since the field draws its second send from it. A
   // comment holds the widget it is about and nothing in it, so the hold is offered only
   // on the widget's own target.
@@ -327,7 +328,7 @@ export function createResponseSurface({
     seatOf({ anchor: fabAnchor.value, about: pendingAbout }) ? fabHold.value : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
-    fabHold.value = fabInlineOutlet?.lfHold ?? null;
+    fabHold.value = seatHold(fabInlineOutlet);
   };
 
   // An outlet's geometry is judged only as the editor moves into it, as a floating

@@ -105,7 +105,7 @@ whose paint Leaf's marks follow, so a part that holds others, as a board's colum
 holds its cards, wears its marks on its own frame rather than around each card. An
 SVG part, or the `surface` it names, wears its marks on its frame where it has one: the
 first shape among its children, where that shape shows, isn't a line, and holds the whole
-part. `reveal(id)` shows a part when someone follows its thread, even if it is
+part. Its `lfParts.reveal(id)` shows a part when someone follows its thread, even if it is
 visible already, so cancel work that would hide it. Leaf looks the part up as soon as
 `reveal` returns, and only where it finds none calls `lfRevealDatum(id)`
 (`module-reading.md`, "Following a reference") and waits for the promise that returns.
@@ -215,238 +215,160 @@ and after the quote, which tell two copies of the same words apart.
 `agentName()` returns the page's current agent name, or "the agent" when none is
 supplied. Use it when a package attributes agent activity.
 
-A component acts on a Thread by issuing one of Leaf's thread services, as it issues
-any Command. `thread` names the Thread by its `key` or `id`:
+A component acts on a Thread by issuing one of `/runtime/threads.js`'s Commands, as it
+issues any Command. `thread` names the Thread by its `key` or `id`:
 
 - `OpenThread` with `{thread, part}` puts the user on the Thread (`part: "thread"`) or
-  in its reply box (`part: "reply"`). Leaf opens it where its margin mark would: inline,
-  or in the page's primary reader ("Owning the primary conversation presentation"),
-  which is the Leaf panel unless a package registers one.
-- `StartThread` with `{text, anchor}` starts a Thread, where `anchor` says what it is
-  about, as above, and is left out for the whole page. Leaf leaves the user on the new
-  Thread, with the page where it stands, as a send from Leaf's own comment box does.
-- `ReplyInThread` with `{thread, text, attempt}` replies in the Thread, and reopens it
-  if it stands resolved.
-- `ResolveThread` with `{thread, resolved}` resolves the Thread, or reopens it where
-  `resolved` is false.
-- `ReactToMessage` with `{thread, message, emoji, on}` puts the reaction `emoji` on the
-  message whose `key` is `message`, or takes it off where `on` is false.
+  in its reply box (`part: "reply"`), or with `{thread, message}` on a specific message
+  turn. Leaf opens it where its margin mark would: inline, or in the page's primary
+  reader ("Owning the primary conversation presentation"), which is the Leaf panel
+  unless a package mounts one.
+- `ComposeThread` with `{datum?}` opens Leaf's comment box on the widget itself or on
+  the unique projected `datum` under the widget, declining when offline, unaddressed, or
+  absent.
+- `ThreadAction` takes `{action}`, one of five discriminated mutations:
+  - `{kind: "start", text, datum?, anchor?}` starts a Thread, resolving full provenance
+    when `datum` is given, using `anchor` when supplied, or anchoring to the whole page.
+  - `{kind: "reply", thread, text, attempt?}` replies in the Thread, and reopens it if
+    resolved.
+  - `{kind: "edit", thread, message, text, base, attempt?}` rewrites a message against
+    its captured `content_version` (`base`).
+  - `{kind: "resolve", thread, resolved}` resolves the Thread, or reopens it when
+    `resolved` is false.
+  - `{kind: "react", thread, message, emoji, on}` sets or withdraws the reaction `emoji`
+    on `message`.
 
-A widget's own Resolve or Reopen, and its reactions:
+A headless widget's own Resolve/Reopen and reactions (see
+`examples/developer/feature-gallery.page/widgets/lf-thread-inbox.js` for a full worked
+example using all five `ThreadAction` verbs):
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { ReactToMessage, ResolveThread } from "/runtime/effect-widget.js";
+import { ThreadAction } from "/runtime/threads.js";
 
 update: {
   Settled: ($, { thread, resolved }) =>
-    $.run(ResolveThread.make({ thread, resolved }).pipe(Command.asNoop)),
+    $.run(
+      ThreadAction.make({ action: { kind: "resolve", thread, resolved } }).pipe(
+        Command.asNoop,
+      ),
+    ),
   Reacted: ($, { thread, message, emoji, on }) =>
-    $.run(ReactToMessage.make({ thread, message, emoji, on }).pipe(Command.asNoop)),
+    $.run(
+      ThreadAction.make({
+        action: { kind: "react", thread, message, emoji, on },
+      }).pipe(Command.asNoop),
+    ),
 },
 ```
 
-Leaf shows each result at once. Each service but `OpenThread` succeeds with
-`admitted`, `refused` or `unrecorded`, as `RecordAction` does; `unrecorded` means Leaf
-sent nothing, as for a start or a reply without text, a Thread that already stands as
-asked, or a page without Leaf. `resolved` and `on` take the state the control offers,
-not a toggle, so a control drawn from a stale reading can't undo another change.
+Leaf shows each result at once. `ThreadAction` succeeds with `"admitted"`, `"refused"`,
+or `"unrecorded"`, as `RecordAction` does; `"unrecorded"` means Leaf sent nothing, as
+for a start or reply without text, a Thread that already stands as asked, or a page
+without Leaf. `resolved` and `on` take the desired state, not a toggle, so a control
+drawn from a stale reading cannot undo another change.
 
-A package's own reply box keeps its draft as `module-input.md`, "Text entry and
-drafts", describes, and its send issues `ReplyInThread` with the `attempt` the draft's
-`send` hands its `deliver`, so a refusal returns the words to their draft, as
-`lf-options`' box for adding an option does with `RecordAction`.
+A package's own reply box keeps its draft as `module-input.md`, "Text entry and drafts",
+describes, and its send issues `ThreadAction({action: {kind: "reply", thread, text, attempt}})`
+with the `attempt` the draft's `send` hands its `deliver`, so a refusal returns the words
+to their draft.
 
 ### Owning the primary conversation presentation
 
 A package that provides the page's main conversation reader, such as a shelf of
-conversations or a feed of turns, registers
-`registerThreadPresentation(owner, {render, reveal})` in `whileConnected`; a page has at
-most one. Leaf then opens threads there instead of in its floating panel, and widgets
-inside the messages it draws live there.
+conversations or a feed of turns, mounts `PrimaryReader` on its container and
+`ThreadPart` on each empty keyed outlet it draws
+(`examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js`); a page
+has at most one primary reader. Leaf then opens threads there instead of in its floating
+panel, and widgets inside the messages it draws live there.
 
-`render(shownCollection, parts)` names outlets inside the widget: a whole conversation
-with `parts.thread(thread.key, outlet)`, or its parts with
-`parts.message(thread.key, message.key, outlet)` for each of its `turns` and
-`parts.reply(thread.key, outlet)`. A component's view draws the outlets in its next
-flush, so its `render` hands the collection to `update` and returns a promise, which
-Leaf waits for. The Mount on the outlets names them from the draw that matches that
-collection and then settles the promise, so it goes on hearing draws while the promise
-is pending. Where `parts.signal` aborts, as when a newer collection replaces this one,
-Leaf stops waiting, and the Mount names nothing more for it
-(`examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js`).
-Leaf fills the outlets and keeps the rendering, reactions, read tracking and reply
-draft; the package keeps layout, order, selection, scroll and disclosure. The user's message editor opens in place of the message,
-with its frame extending slightly beyond the message's edges, so a scroller holding message
-parts keeps about 12px of padding beside them (the worked example's `.reader`).
+`PrimaryReader` is a streaming Mount taking `{ready, release?}` and emitting tagged
+events (mapped into component messages with `Mount.map`):
 
-The optional third argument to `parts.thread` controls how the conversation is
-placed and drawn.
+```js
+h.section.onMount(
+  PrimaryReader({ ready: model.token, release: model.layout }).pipe(
+    Mount.map((event) =>
+      event._tag === "Open"
+        ? Message.Opened({
+            token: event.token,
+            thread: event.thread,
+            part: event.part,
+            message: event.message,
+          })
+        : Message.ThreadsArrived({
+            token: event.token,
+            phase: event.phase,
+            threads: event.threads,
+          }),
+    ),
+  ),
+);
+```
 
-- `reply: {outlet, options}` names where the reply box stands, at the thread's end
-  without `outlet`, with the options `parts.reply` takes, except that `hint` is called
-  with `{resolved, attention}`: the thread as it is drawn, held news included, so the
-  box's words agree with Resolve and the notice. `attention` is whose `turn` the thread
-  is (`"user"` or `"agent"`) and its `state`, with the `word` Threads says it in, or
-  null where it waits on nothing, as once it is resolved.
-- `quote: true` quotes the words the thread is about over its messages, for a widget
-  that stands apart from them. Without it, the thread quotes them only once the page
-  no longer shows them as quoted, as after a revision rewrote them.
-- `scroller: (transcript) => box` names the box that scrolls the thread's messages,
-  which may be the thread's own `transcript`. An answer the user waits for that arrives
-  past its foot then says New reply there.
-- `landing(resolved)` is called as the user presses Resolve or Reopen, with whether
-  the thread stood resolved before the press. It returns a step Leaf runs once the
-  settlement shows, which returns whether it moved the user, or `null` to leave the
-  user to the thread: Reopen then puts the caret in the reply box, wherever it stands.
-  With a landing, taking the settlement back opens the thread in this widget again.
-- `drawn()` runs once the thread's DOM is placed, before asynchronous widget
-  preparation finishes, so layout and scroll can follow the words before the next
-  frame. A render abandoned before drawing calls nothing. The handle's `update()` still
-  waits for the widgets' preparation.
+- `Threads` events carry `{_tag: "Threads", token, phase, threads}` whenever the held
+  thread collection changes (holding back changes that would move what the user sees);
+  `readThreads()` stays current for counts.
+- `Open` events carry `{_tag: "Open", token, thread, part, message}` when Leaf asks the
+  reader to reveal a thread or turn.
+- `ready` echoes the latest committed `token` once the component's view has drawn the
+  corresponding `ThreadPart` outlets; Leaf waits for `ready` to match before placing
+  DOM and committing view transitions.
+- `release` is an optional counter; incrementing it releases held news for a deliberate
+  change of view.
 
-Each place, as an outlet, stands inside the widget, and may stand in its shadow tree.
-A whole thread, as a reply part does, takes the reply being written in it that no
-other view holds, so the user goes on writing there.
-
-`parts.reply` takes `{hint, accessibleName, sent}`. A send leaves the user on the
-thread, and `sent()` then runs in place of Leaf's landing of the new turn. The reply box
-stands in a resolved thread too, and a reply there reopens it. The collection
-holds back changes that would move what the user sees. A whole conversation shows
-its notice beside the first message's head. Among individual message parts, the notice
-stands at the end of the first part's head. `readThreads()` stays current for counts. A
-feed of single turns supplies Resolve and Reopen through `ResolveThread`.
-
-Call the handle's `update()` after a local layout change, or `update({release: true})`
-to show held news for a deliberate change of view. It settles once that presentation
-pass ends, so work that needs a whole thread placed passes `drawn()` to `parts.thread`
-instead, and a Mount that names the outlets never awaits it, since the update waits
-for that Mount's next draw. If `render` throws or names an outlet
-or a place outside the widget, that update rejects, the threads go back to Leaf's floating panel,
-and `primary` reads false until the next `update()` takes them back.
-
-`reveal(key, request)` shows the requested part in the package's layout (optionally
-returning a promise that settles once the layout is ready), or synchronously returns
-`false` to leave the part to the thread's place on the page, such as its margin card.
-Where nothing there shows it, Leaf asks again with `request.last` set, and a second
-`false` leaves the thread unopened. When the page shows the thread, in a margin card or a widget's seat, Leaf calls `reveal`
-with `request.page` set. A reader holding a dismissible view of a thread puts it away so
-one thread stands open, and returns `false`; Leaf ignores what it returns. `request` also carries `part`, `message`, `focus`, `signal` and
-`current()`; Leaf handles focus, scrolling and arrival.
+Each empty keyed outlet mounts `ThreadPart({thread, kind: "thread" | "message" | "reply", message?})`.
+Leaf fills the outlets and keeps rendering, reactions, read tracking, and reply drafts;
+the package keeps layout, order, selection, scroll, and disclosure. Whole-thread
+(`kind: "thread"`) and fragment (`kind: "message"` / `"reply"`) claims are mutually
+exclusive for one thread. A feed of single turns supplies Resolve and Reopen through
+`ThreadAction({action: {kind: "resolve", ...}})`. The user's message editor opens in
+place of the message with its frame extending slightly beyond the message's edges, so a
+scroller holding message parts keeps about 12px of padding beside them.
 
 ### Widget-local Thread placement
 
-A widget whose element has a `threadOutlets` method, which a component declares
-(`module-widgets.md`), shows threads inside itself: beside
-its own projected data, as `lf-diff` does beside lines, or about the widget as a whole,
-as a task in `examples/command-hub.page/` does at its foot. The method is the
-declaration, and the registry says nothing. Leaf calls
-`threadOutlets(targets, {signal, collection, onCommit})` whenever placement changes,
-with the threads anchored exactly to the widget or to its data, and the open comment
-box. Return, in the same order, an outlet for each target or `null`, or a promise of
-that array; an asynchronous `threadOutlets` checks `signal` before changing the DOM. A
-target is `{anchor, placement, thread}`, where `thread` is the Thread, or `null` for the
-comment box. A target on a datum names it in `anchor.datum`, with its element at
-`placement.datumElement`; a passage running across several data names the last there and
-the first in `anchor.from`. A target with no `anchor.datum` is the widget itself: a
-thread anchored to its element and nothing inside it. A thread on a passage or a visual
-part of the widget is never a target, and stays in the margin.
-
-The view draws each outlet as an element it gives no children, and the Mount that
-declares the method answers with the outlets, as a task's one outlet answers every
-target:
+A widget seats threads inside itself—beside its own projected data, as `lf-diff` does
+beside lines (`packages/diff/widgets/lf-diff.ts`), or about the widget as a whole, as a
+task row does at its foot (`examples/command-hub.page/widgets/lf-atlas-task.js`)—by
+mounting `ThreadSeat` on an empty outlet element it draws:
 
 ```js
-const Seat = Mount.make("Seat", {}, (/** @type {HTMLElement} */ outlet) =>
-  Effect.sync(() => {
-    declare(outlet, { threadOutlets: (targets) => targets.map(() => outlet) });
-    return Component.noop;
-  }),
-);
-// In the view: h.div.class("threads").onMount(Seat())
+import { ThreadSeat } from "/runtime/threads.js";
+
+// Seat threads about the widget itself (with an optional second-send hold label):
+h.div.class("threads").onMount(ThreadSeat({ hold: "Send & pause" }));
+
+// Seat threads about one projected datum:
+h.div.class("line-threads").onMount(ThreadSeat({ datum: line.key }));
 ```
 
-Return `null` for data that is filtered out, collapsed or not loaded, and its thread
-stays in the margin; a widget that seats only its data returns `null` for itself too.
-After a change that only shows or hides data, as a fold or a filter does, say an
-`lf-layout` event on the widget (`module-widgets.md`, "`lf-layout`"), and Leaf
-calls `threadOutlets` again. A change that also resizes the
-widget still needs the event: after a resize alone, Leaf measures the widget again and
-does not call `threadOutlets`.
+No registry key declares seats. Omit `datum` to seat threads about the widget itself;
+pass `datum` to seat threads about that projected datum (including exact quotes inside
+that datum). Mount at most one `ThreadSeat` per datum and only while that outlet is
+shown. A thread on a passage outside a datum or on a visual part of the widget stays in
+the margin, as does any thread whose datum currently has no mounted `ThreadSeat`
+(filtered out, collapsed, or not yet rendered).
 
-Leaf asks for the method on each placement pass, and registers or retires the widget
-when `declare` says `lf-layout`, so outlets that arrive with a later draw are used.
+A thread names its widget by `id`, so a widget that seats threads needs an `id` on each
+instance and should require it in its schema: Leaf reports an instance without one as a
+failure of that widget and registers no seat for it.
 
-A thread names its widget by `id`, so a widget that shows threads needs an `id` on
-each instance and should require it in its schema: Leaf reports an instance without
-one as a failure of that widget and registers no surface for it.
+The widget creates, lays out, and removes its seat elements, and Leaf fills them, drawing
+each thread as a card with its own frame that fills the seat and stands on `--lf-ground`.
+`--lf-thread-card-min` is the narrowest a card stands beside the page. Leaf folds a
+seat's resolved threads into a disclosure of class `lf-resolved-threads` (with summary
+class `lf-resolved-summary`). Unmounting a `ThreadSeat` or tearing down the widget's
+root rescues any seated comment box or reply editor synchronously before the node leaves
+the document.
 
-The widget creates, lays out and removes its outlets, and Leaf fills them, drawing each
-thread as a card with its own frame that fills the outlet and stands on the ground the
-widget declares where it paints one (`--lf-ground`). So an outlet's box is the cards'
-shape, and the outlet draws no frame of its own. A card fills its outlet at any width.
-`--lf-thread-card-min` is the narrowest a card stands beside the page, and an outlet
-that insets its cards reads it to leave them that room. Leaf folds an outlet's resolved
-threads into a disclosure of class `lf-resolved-threads`, and the widget may size the
-disclosure's summary, of class `lf-resolved-summary`, as it sizes its own rows. An
-outlet you stop returning may still hold the comment box the user is typing in, so
-remove outlets only in `onCommit`, which runs once this pass's placement takes effect,
-and keep returned ones in the document while redrawing around them. A widget that must
-remove a node holding outlets at another time, such as when its data goes, first calls
-`threadSurface(element).release(node)`, and the comment box
-leaves the widget's outlets under `node` with the user still writing in it. If
-`threadOutlets` throws, Leaf returns the widget's threads to the margin until the next
-pass.
+To open Leaf's comment box on the widget or on one of its projected datums, check
+`readThreads(host).commentable` in `options.inputs` and issue `ComposeThread.make({})` or
+`ComposeThread.make({ datum })` from `update`. When the box seats on a whole-widget
+`ThreadSeat` that sets `hold`, the box offers a second send under that label beside Send;
+its comment carries `holds`, holding the widget while that thread stays open (`hold`
+applies to whole-widget comments, not datum comments).
 
-`threadSurface(element).open` is the reactive opener for the comment box on the widget
-or one of its data items, or `null` while no surface is registered, as in an export,
-which holds no thread and can send none. A component reads it in `options.inputs`, which
-follows its registration, and offers comment controls only while it exists. A Command
-of the component's own calls it with the datum, or with the widget itself, to open the
-box in the outlet `threadOutlets` returns for it. Leaf keeps the draft and the sending.
-Registration can follow the widget's first drawing, and departure retires the opener
-until the widget returns.
-
-The comment box standing in an outlet the widget returns for itself can offer a second
-send. Set the outlet's `lfHold` to its words, such as `"Send & pause"` (`declare` sets
-it where the widget's own element is the outlet, and the view's `.prop("lfHold", …)` on
-an outlet it draws), and the box
-shows a button under those words beside Send, which Tab reaches after Send. Its comment
-carries `holds`, naming the widget, so the widget is held while that thread is open,
-and resolving the thread releases it.
-
-`threadSurface` also loads through `portable-api.js`. Without a registered Leaf
-surface, there is nothing to release, and `open` is `null`.
-
-### Page annotation presentation
-
-On a page whose `body` has `data-annotations="page"`, one element may supply the outlets
-for the page's threads with `placePageThreads(owner, render)`. Its `render` takes the
-same arguments and returns the same array as `threadOutlets`, for passages and visual
-parts as well as data; a widget's own outlet still wins. Outlets stay inside the
-element, and if `render` fails, presentation fails.
-
-The targets are the open comment box and the threads whose subject Leaf finds on the
-page, resolved ones among them. A thread Leaf has nowhere to place, such as a comment on
-the whole page, is not a target, and neither is one whose subject Leaf can't find on
-the page. A target's `anchor` says what it is about, as a Thread's does ("Reading and
-acting on Threads from a widget"), and its `placement` says where it stands.
-`placement.place` is the element it stands by, such as the block that holds a passage.
-Only a target on a passage has `placement.ranges`, an array of live `Range`s in reading
-order, one over its words in each text node they run through, to measure where the
-words are drawn.
-
-The registration throws on other pages, and returns a handle with `read()`, `update()`,
-`unregister()`, `open(node)` and `reveal(key)`; register it in `whileConnected`.
-`read()` returns what `readThreads()` returns. `update()` asks for `render` again and
-returns nothing to await, so do what must follow a placement in the `onCommit` its
-`render` is handed, which runs once Leaf has filled the outlets. `open(node)` opens the
-comment box on the visual part or datum that holds `node`, or else on the nearest
-element with an `id`, `node` itself included, and throws where there is none.
-`reveal(key)` takes the user to that Thread, in the outlet that holds it or else in
-Leaf's panel.
-
-Keep outlets keyed by thread, and hold size changes back with `HeldReading`
-(`module-scroll-and-motion.md`, "Holding the reader's place"). An owner that scrolls
-inside its own box registers it as a reading region. Whatever the owner doesn't show
-stays in Threads and the On lists of Leaf's panel.
+On a page whose `body` has `data-annotations="page"`, Leaf suppresses its default
+overlay margin while keeping Threads, obligations, widget seats, and primary readers
+active.

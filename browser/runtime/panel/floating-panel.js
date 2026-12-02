@@ -408,8 +408,7 @@ export function createFloatingPanel({
   // and focus it. Of the posture, `data-lf-offers` decides whether the field or a
   // seated comment box stands in the row (floating-panel.css), so a command that put
   // the caret in the page's field before returning would find the field hidden there;
-  // none does today.
-  let rowPress = false;
+  // none does today. Whether a press is running is the panel's state (`rowPress`).
   let heldExit                        = null;
   let heldBadges                   = {
     unseen: false,
@@ -603,13 +602,13 @@ export function createFloatingPanel({
         query: initial ? "" : store.peek().query,
         mode,
         modePreview,
-        exit: rowPress ? heldExit : nextExit,
+        exit: store.peek().rowPress ? heldExit : nextExit,
         leaf: {
           name: leafName,
           tone: statusModel.tone || "",
           expanded: folded ? null : !initial && onViewStands(),
         },
-        badges: rowPress ? heldBadges : nextBadges,
+        badges: store.peek().rowPress ? heldBadges : nextBadges,
         peek,
         callbacks: panelCallbacks,
       },
@@ -667,6 +666,7 @@ export function createFloatingPanel({
   // view's handler.
   const panelView = mountChrome(FloatingPanelView, host, {
     onEmit: heardPanel,
+    latest: () => afterDraws(),
   });
   void panelView.draw(panelProps(true).props);
   const shell = (name        ) => {
@@ -1295,14 +1295,13 @@ export function createFloatingPanel({
   // page where it was.
   function putAwayThen(run               ) {
     const inside = currentLocationIn(host);
-    rowPress = true;
+    store.dispatch({ _tag: "PressRow", pressing: true });
     try {
       close();
       if (inside) focusDestination(leaf, "return");
       run();
     } finally {
-      rowPress = false;
-      paint();
+      store.dispatch({ _tag: "PressRow", pressing: false });
     }
   }
 
@@ -1567,6 +1566,10 @@ export function createFloatingPanel({
     getMenuLines: () => store.peek().menuLines,
     holdMenuLines: (summary, explain) => {
       store.dispatch({ _tag: "HoldMenuLines", summary, explain });
+    },
+    copyRefused: () => store.peek().copyRefused,
+    refuseCopy: () => {
+      store.dispatch({ _tag: "RefuseCopy" });
     },
     getStatus: status,
     observeFeedback,
@@ -1843,11 +1846,11 @@ export function createFloatingPanel({
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
   // once this has finished rather than inside it. Every live paint runs synchronously
   // inside one Preact signal effect, so a change to what it read, the panel's state
-  // (`store`) or another state atom or signal, repaints on the next microtask, while
-  // `committed` chains post-commit sequencing onto `panelView.committed()`.
+  // (`store`) or another state atom or signal, repaints on the next microtask. The work
+  // that reads the committed tree runs once the latest draw has committed (`latest`,
+  // `afterDraws`), and a paint's promise resolves after it.
   let mounted = false;
   let scheduled                       = null;
-  let committed                = Promise.resolve();
   let stopWatching                      = null;
   let releaseRender                      = null;
   let painting = false;
@@ -1867,7 +1870,7 @@ export function createFloatingPanel({
     release();
   };
   function whenCommitted() {
-    return scheduled ?? committed;
+    return scheduled ?? panelView.committed();
   }
   function schedulePaint() {
     if (scheduled || !mounted) return;
@@ -1899,10 +1902,11 @@ export function createFloatingPanel({
         releasePanelRendering();
         throw error;
       }
-      return committed;
+      return whenCommitted();
     }
     holdPanelRendering();
     let first = true;
+    let drawn                = Promise.resolve();
     stopWatching?.();
     try {
       stopWatching = effect(() => {
@@ -1912,7 +1916,7 @@ export function createFloatingPanel({
         }
         first = false;
         try {
-          paintPanel();
+          drawn = paintPanel();
         } finally {
           store.read();
         }
@@ -1921,37 +1925,22 @@ export function createFloatingPanel({
       releasePanelRendering();
       throw error;
     }
-    const myDraws = draws;
-    const next                = panelView.committed().then(
-      () => {
-        if (draws !== myDraws) return committed !== next ? committed : undefined;
-        try {
-          afterCommit();
-        } finally {
-          if (draws === myDraws && !scheduled) releasePanelRendering();
-        }
-        return draws !== myDraws && committed !== next ? committed : undefined;
-      },
-      (error) => {
-        if (draws === myDraws && !scheduled) releasePanelRendering();
-        throw error;
-      },
-    );
-    committed = next;
-    return next;
+    return drawn;
   }
-  function paintPanel() {
+  function paintPanel()                {
     draws += 1;
     painting = true;
+    let drawn               ;
     try {
-      paintNow();
+      drawn = paintNow();
     } finally {
       painting = false;
     }
     if (again) {
       again = false;
-      paintPanel();
+      return paintPanel();
     }
+    return drawn;
   }
   function paintNow() {
     const top = getTrail().at(-1) ?? null;
@@ -1982,7 +1971,7 @@ export function createFloatingPanel({
     if (input) syncInput(input);
     // The row's posture, which a row's press holds (`rowPress`).
     const posture = (name        , value               ) => {
-      if (!rowPress) keeps(host, name, value);
+      if (!store.peek().rowPress) keeps(host, name, value);
     };
     const words = Boolean(draftOf(input));
     drafted = words;
@@ -2008,8 +1997,8 @@ export function createFloatingPanel({
     answered = beat;
 
     const { props, menuSeats, queueReading } = panelProps();
-    void panelView.draw(props);
-    if (!rowPress) {
+    const drawn = panelView.draw(props);
+    if (!store.peek().rowPress) {
       heldExit = props.exit;
       heldBadges = props.badges;
     }
@@ -2020,6 +2009,24 @@ export function createFloatingPanel({
     if (queueReading) noteQueueState(queueReading);
     noteDrawnRows();
     if (gestures) gestureLeaf(gestures);
+    return drawn;
+  }
+  // Once the latest draw has committed, and before any newer one. A paint already due,
+  // as the state a press changed after its draw asks for, is the newer draw: it draws
+  // now, so this work, and each earlier draw's promise, waits for its commit
+  // (`keepAcross`). A draw this work starts, as fitting the queue's cards does, keeps
+  // the rendering held until it commits.
+  function afterDraws() {
+    if (scheduled) {
+      void paint();
+      return;
+    }
+    const before = draws;
+    try {
+      afterCommit();
+    } finally {
+      if (draws === before && !scheduled) releasePanelRendering();
+    }
   }
   function afterCommit() {
     // Geometry, native focus and reading regions consume the committed tree.

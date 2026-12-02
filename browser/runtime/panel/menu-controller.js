@@ -69,6 +69,8 @@ import {
 
 
 
+
+
 // Each row of Versions is named by the version it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
@@ -84,6 +86,8 @@ export function createMenuController({
   getOpening,
   getMenuLines,
   holdMenuLines,
+  copyRefused,
+  refuseCopy,
   getStatus,
   observeFeedback,
   unseenErrors,
@@ -100,15 +104,14 @@ export function createMenuController({
 }                       ) {
   // The menu offers a copy shortcut only where a copy can work
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
-  // which the menu drops its copy shortcuts.
-  let copyRefused = false;
+  // which the menu drops its copy shortcuts (`copyRefused`).
 
   // A row the menu or a group lists: neither held elsewhere nor a stance's way out, at
   // the row's end.
   const listed = (entry                  )          =>
     !entry.exit &&
     !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!copyRefused && canCopy()));
+    (!entry.copies || (!copyRefused() && canCopy()));
 
   // A page control as a menuView row (`panel/menu-view.ts`): a copy shortcut becomes a
   // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
@@ -347,7 +350,7 @@ export function createMenuController({
         putAwayThen(() => {});
         return;
       case "CopyRefused":
-        copyRefused = true;
+        refuseCopy();
         putAwayThen(() => {
           const inspection = pageControls().find((row) => row.key === "inspection");
           if (!inspection?.press)

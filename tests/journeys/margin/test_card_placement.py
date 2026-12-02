@@ -292,14 +292,9 @@ def sweep_findings(read):
             and box["right"] <= win["right"] + 1
         ):
             found.append((IN_WINDOW, box))
-        # Beside the row its top stands a head line and a gap above the row's line, so it
-        # passes an edge that much before the line does, and the cut grows from nothing
-        # there. Over or under the row, a block's top cuts it only once the row's line
-        # comes within a gap of that top.
-        lead = read["gap"] + (read["head"] if read["side"] in ("left", "right") else 0)
-        if read["cut"]["top"] > lead + 0.5 or any(
-            read["cut"][edge] for edge in ("right", "bottom", "left")
-        ):
+        # While the row shows whole inside its bounded block, no edge of the block cuts
+        # the card.
+        if any(read["cut"][edge] for edge in ("top", "right", "bottom", "left")):
             found.append((UNCUT, read["cut"]))
     # The boxes around the row that clip it, each cutting the card once the row's line
     # has crossed its edge.

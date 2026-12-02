@@ -30,7 +30,6 @@ from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
 from leaf.base.schema import (
     ASSETS,
-    BROWSER_DIRS,
     BUNDLED_PACKAGES,
     DEFAULT_PACKAGE,
     HTML_NAME,
@@ -39,7 +38,7 @@ from leaf.base.schema import (
     JAVASCRIPT_SUFFIXES,
     KERNEL,
     KERNEL_FILES,
-    LAYER_TOP_FILES,
+    LAYER_DIRS,
     PACKAGE_DIRS,
     PACKAGE_FILES,
     RUNTIME_DIRS,
@@ -707,8 +706,9 @@ def checked_layer_inputs(inputs: list[Path]) -> list[Path]:
 
 
 def kernel_runtime_paths() -> set[str]:
-    """Private kernel paths packages cannot replace: the source modules and the
-    compiled kernel's, so one boundary holds whichever a page runs."""
+    """The kernel's runtime modules, which a package imports only where they are
+    public: the source modules and the compiled kernel's, so one boundary holds
+    whichever a page runs."""
     return {
         path.relative_to(root / "runtime").as_posix()
         for root in (ASSETS, KERNEL)
@@ -1128,29 +1128,16 @@ def _composition(
     incoming_registry(roots)
     vocabulary = vocabulary_of()
 
-    protected = kernel_runtime_paths()
-    private_modules = {"/leaf.js", *(f"/runtime/{name}" for name in protected)} - set(
-        PUBLIC_MODULES
-    )
+    private_modules = {
+        "/leaf.js",
+        *(f"/runtime/{name}" for name in kernel_runtime_paths()),
+    } - set(PUBLIC_MODULES)
     # Every module path an import in the layer names.
     imported = set()
     for root in roots:
         if root.resolve() == ASSETS.resolve():
             continue
-        replacements = [
-            f"runtime/{path.relative_to(root / 'runtime').as_posix()}"
-            for path in (root / "runtime").rglob("*.js")
-            if path.relative_to(root / "runtime").as_posix() in protected
-        ]
-        if (root / "leaf.js").exists():
-            replacements.append("leaf.js")
-        if replacements:
-            raise Refused(
-                f"package {root} replaces private kernel modules: "
-                + ", ".join(sorted(replacements))
-                + "; use /runtime/widget-api.js and package-owned modules"
-            )
-        for sub in BROWSER_DIRS:
+        for sub in LAYER_DIRS:
             for module in (root / sub).rglob("*"):
                 if not module.is_file() or module.suffix not in JAVASCRIPT_SUFFIXES:
                     continue
@@ -1193,27 +1180,21 @@ def _composition(
             ],
             sub,
         )
-        for sub in BROWSER_DIRS
+        for sub in LAYER_DIRS
     }
+    kernel = roots[0]
     top_files = composed_sheets(roots) | {
         "portable.css": portable_sheet(
             roots, sorted(filter(is_element_name, vocabulary.registry))
-        )
+        ),
+        # Leaf's mark, which the runtime paints with the page's status
+        # (`runtime/panel/page-status.js`).
+        "icon.svg": (kernel / "icon.svg").read_bytes(),
     }
-    for name in LAYER_TOP_FILES:
-        if name == "registry.json" or name in top_files:
-            continue
-        source = next(
-            (source / name for source in reversed(roots) if (source / name).is_file()),
-            None,
-        )
-        if source is None:
-            raise Refused(f"the incoming layer has no {name}")
-        top_files[name] = source.read_bytes()
     directory_files = {
         sub: {
             name: source.read_bytes() for name, source in directory_sources[sub].items()
         }
-        for sub in BROWSER_DIRS
+        for sub in LAYER_DIRS
     }
     return LayerComposition(vocabulary, top_files, directory_files)

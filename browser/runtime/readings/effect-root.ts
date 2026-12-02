@@ -18,7 +18,7 @@
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
    services the component's type still asks for, a widget's Leaf services
-   (widget-services.ts) for one, and the Scope the root stands until it closes. The root
+   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
    draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
    UI's flush, a microtask later and before the browser's next frame. The shared
    per-document context provides:
@@ -60,7 +60,7 @@
    Mount that writes as its args arrive has written what the draw gave it, since the
    flush hands a Mount its args and starts a new one synchronously, as a thread's
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
-   writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
+   writes a microtask later, as `Contribute` does (effect-widget.ts), may not have. */
 import {
   AtomRegistry,
   BrowserHost,

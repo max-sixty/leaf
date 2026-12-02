@@ -4,20 +4,20 @@ Read with [module-authoring.md](module-authoring.md).
 
 ## Margin contributions
 
-A widget puts its actions and statuses in the page's margin with `Margin`, from
-`/runtime/effect-widget.js`, a Mount on a node its view draws:
-`h.div.onMount(Margin({ contribution }))`. Leaf draws the contribution's entries beside
+A widget puts its actions and statuses in the page's margin as the `margin` of
+`Contribute`, from `/runtime/effect-widget.js`, a Mount on a node its view draws:
+`h.div.onMount(Contribute({ margin }))`. Leaf draws the contribution's entries beside
 the widget's element, in its margin cluster and in Page Map, where the margin's keyboard
 routes and `t` reach them, and inserts nothing into the page's content. The view builds
-`contribution` from its Model on each draw, and Leaf draws the entries again whenever it
+`margin` from its Model on each draw, and Leaf draws the entries again whenever it
 differs. Pressing an entry sends its `message` to the component, whose `update` does the
-work, as a click's message does. A widget states one contribution, and a node takes one
-Mount, so where `Keys` stands on a node, `Margin` stands on another. For example, in
+work, as a click's message does. A widget states one contribution, and the
+`Contribute` that states it may give the widget's keys too. For example, in
 `lf-notes`, whose Model holds `editing`, whose `disabled` prop says whether Save can
 act, and whose `update` handles each message:
 
 ```js
-import { Margin } from "/runtime/effect-widget.js";
+import { Contribute } from "/runtime/effect-widget.js";
 
 const notesEntries = (model, disabled) =>
   model.editing
@@ -42,8 +42,8 @@ const notesEntries = (model, disabled) =>
 view: (h, model) =>
   h.div
     .onMount(
-      Margin({
-        contribution: {
+      Contribute({
+        margin: {
           subject: "Notes",
           entries: notesEntries(model, h.props.disabled),
         },
@@ -52,13 +52,13 @@ view: (h, model) =>
     .children(/* the notes */),
 ```
 
-`contribution` is data, never controls: the entries available in the widget's current
+`margin` is data, never controls: the entries available in the widget's current
 state, each a plain object. Each entry needs a `key`, a `label`, and one of a `glyph`
 (text), an `action` (one of Leaf's actions, whose symbol it shows; `module-reading.md`,
 "Icons") or an `icon` (a Leaf icon, for an entry that shows what it holds rather than
 what it does). `behavior`, `tone`, `rank` and `state` default to an ordinary primary
 action, and each but a status names the `message` its press sends. A key the widget
-binds to an entry's effect, such as Save's, is a row of `Keys` that sends the entry's
+binds to an entry's effect, such as Save's, is a row of `Contribute`'s `keys` that sends the entry's
 message (`module-input.md`, "Commands and keyboard routes"), so the key and a press
 reach the effect through one message. The entry shows neither the key nor the row's
 `when`, so the view gives it the `disabled` that the row's `when` reads.
@@ -236,7 +236,7 @@ A widget's own Resolve or Reopen, and its reactions:
 
 ```js
 import { Command } from "/vendor/effect-ui.js";
-import { ReactToMessage, ResolveThread } from "/runtime/widget-services.js";
+import { ReactToMessage, ResolveThread } from "/runtime/effect-widget.js";
 
 update: {
   Settled: ($, { thread, resolved }) =>

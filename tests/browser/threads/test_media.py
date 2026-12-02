@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
-from render_cases_layout import solid_png
+from render_cases_layout import SHOT_SRC, SHOTS, solid_png
 from render_harness import (
     LONG_PAGE,
     example_media,
@@ -109,6 +109,67 @@ def test_original_image_link_has_a_standalone_target(browser, serve):
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#image")).to_be_focused()
+
+
+def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
+    """A second image can finish while the image it replaced is still decoding."""
+    links = "".join(
+        f'<a id="{name}" href="{src}"><img src="{src}" width="180" height="90" alt="{name}"></a>'
+        for name, src in SHOT_SRC.items()
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Images", f"<h1>Images</h1>{links}"),
+            media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+        ),
+    )
+    page.evaluate(
+        """src => {
+          const decode = HTMLImageElement.prototype.decode;
+          HTMLImageElement.prototype.decode = function () {
+            const decoded = decode.call(this);
+            if (!this.closest('.lf-media-viewer-probe') || new URL(this.src).pathname !== src)
+              return decoded;
+            return decoded.then(() => {
+              const pending = Promise.withResolvers();
+              window.finishOldDecode = pending.resolve;
+              return pending.promise;
+            });
+          };
+        }""",
+        SHOT_SRC["before"],
+    )
+    first = page.locator("#before")
+    second = page.locator("#after")
+    second_url = second.evaluate("link => link.href")
+    viewer = page.get_by_role("dialog", name="Image preview")
+    image = viewer.locator("img.pswp__img")
+    close = viewer.get_by_role("button", name="Close image preview")
+    preparations_settled = (
+        "document.querySelector('script[data-lf-entry]')"
+        ".lfRenderingState().preparationsSettled"
+    )
+
+    first.click()
+    page.wait_for_function("Boolean(window.finishOldDecode)")
+    expect(image).to_have_count(0)
+    assert not page.evaluate(preparations_settled)
+
+    # Replace this opening through the second link while the same dialog is open.
+    second.evaluate("link => link.click()")
+    expect(image).to_have_attribute("src", second_url)
+    rendered(page, facts=("updatesSettled",))
+    assert page.evaluate(preparations_settled), (
+        "the replaced decode still holds rendering"
+    )
+    page.evaluate("window.finishOldDecode()")
+    rendered(page)
+    expect(image).to_have_attribute("src", second_url)
+    expect(image).to_be_visible()
+    expect(close).to_be_focused()
+    close.click()
+    expect(second).to_be_focused()
 
 
 def test_a_capture_in_a_table_is_named_by_its_heads(browser, serve):

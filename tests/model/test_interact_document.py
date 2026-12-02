@@ -1276,7 +1276,7 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     registry = page_dir / "page" / "registry.json"
     registry.parent.mkdir(exist_ok=True)
     invalid = {
-        "run-plan": {
+        "lf-run-plan": {
             "space": "own",
         }
     }
@@ -1290,14 +1290,15 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
 
     declaration = {
         "description": "Initial plan",
-        "example": '<div class="run-plan">Plan</div>',
+        "example": "<lf-run-plan>Plan</lf-run-plan>",
     }
-    registry.write_text(json.dumps({"run-plan": declaration}))
+    registry.write_text(json.dumps({"lf-run-plan": declaration}))
     accepted = state_json(page_dir)
     assert accepted["source"]["error"] is None
     assert accepted["active"] is not None
     revision = accepted["active"]["revision"]
-    assert read_revision(page_dir, revision).registry["run-plan"] == declaration
+    accepted_entry = read_revision(page_dir, revision).registry["lf-run-plan"]
+    assert accepted_entry["description"] == "Initial plan"
 
     registry.write_text(json.dumps(invalid))
     rejected = state_json(page_dir)
@@ -1308,14 +1309,14 @@ def test_page_state_keeps_accepted_registry_while_source_is_invalid(page_dir):
     assert check(page_dir).exit_code != 0
 
     repaired = {**declaration, "description": "Revised plan"}
-    registry.write_text(json.dumps({"run-plan": repaired}))
+    registry.write_text(json.dumps({"lf-run-plan": repaired}))
     recovered = state_json(page_dir)
     assert recovered["source"]["error"] is None
     assert recovered["active"]["revision"] > revision
-    assert (
-        read_revision(page_dir, recovered["active"]["revision"]).registry["run-plan"]
-        == repaired
-    )
+    recovered_entry = read_revision(page_dir, recovered["active"]["revision"]).registry[
+        "lf-run-plan"
+    ]
+    assert recovered_entry["description"] == "Revised plan"
 
 
 def test_page_state_names_each_bound_source_and_its_failures(page_dir):

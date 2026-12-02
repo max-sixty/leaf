@@ -6,13 +6,11 @@ import hashlib
 import json
 
 import jmespath
-import turbohtml
 from jmespath.exceptions import JMESPathError
 from jsonschema.exceptions import SchemaError
 
 from leaf.base.findings import Finding
 from leaf.base.schema import (
-    IDIOM_SCHEMA,
     LAYER_FACTS,
     OPTIONAL_LAYER_FACTS,
 )
@@ -21,6 +19,7 @@ from leaf.source.registry.contract import (
     element_declarations,
     gathering,
     is_element_name,
+    leaf_idioms,
     recorded,
     registry_error,
     registry_finding,
@@ -111,23 +110,29 @@ def check_layer_facts(registry: dict, path) -> None:
 def validate_layer_declarations(registry: dict, path) -> None:
     """What `LAYER_FACTS` cannot say, in a vocabulary whose facts hold it
     (`check_layer_facts`): each name one fact gives another, each `when` and contract
-    `schema` a JSON Schema, each `resources` entry JMESPath, and the idioms. Each
-    event kind's clauses, idiom, the languages and each data contract is checked
-    independently, and the refusal names the first problem in each
+    `schema` a JSON Schema, each `resources` entry JMESPath, and each key that names
+    no element one of Leaf's idioms as Leaf declares it (`contract.leaf_idioms`). Each
+    event kind's clauses, selector key, the languages and each data contract is
+    checked independently, and the refusal names the first problem in each
     (`contract.gathering`)."""
     events = registry["$events"]
-    probe = turbohtml.parse("<p></p>").find("p")
+    idioms = leaf_idioms()
     with gathering() as unit:
         for key in ("handling", "answering"):
             for kind, clauses in events[key].items():
                 with unit():
                     _validate_event_clauses(key, kind, clauses, path)
-        # Validate every selector, because it remains an authored vocabulary identity.
         for selector, entry in registry.items():
             if selector.startswith("$") or is_element_name(selector):
                 continue
             with unit():
-                _validate_idiom(probe, selector, entry, path)
+                if idioms.get(selector) != entry:
+                    raise registry_error(
+                        "layer-idiom",
+                        path,
+                        selector=selector,
+                        restates=selector in idioms,
+                    )
         with unit():
             _validate_languages(registry["$languages"], path)
         for contract, declaration in registry["$data"]["contracts"].items():
@@ -171,19 +176,6 @@ def _validate_event_clauses(key: str, kind: str, clauses, path) -> None:
             raise registry_error(
                 "invalid-when", path, key=key, kind=kind, **schema_reading(error)
             ) from error
-
-
-def _validate_idiom(probe, selector: str, entry: dict, path) -> None:
-    try:
-        probe.matches(selector)
-    except turbohtml.SelectorSyntaxError as error:
-        raise registry_error(
-            "idiom-selector", path, selector=selector, error=str(error)
-        ) from None
-    if errors := sorted(json_validator(IDIOM_SCHEMA).iter_errors(entry), key=str):
-        raise registry_error(
-            "idiom-schema", path, selector=selector, **schema_reading(errors[0])
-        )
 
 
 def _validate_languages(languages: dict, path) -> None:

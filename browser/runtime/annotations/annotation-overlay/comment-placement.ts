@@ -39,7 +39,7 @@
    Both stand in one boundary (`commentBoundary`), the room the rules' `room-*` rows
    give: the part of the window the page shows, within the region whose flow holds the
    pointed row, else the target, where that region holds a card, else within the page
-   shell. That region is the box that scrolls the row (`scrollerFor`), unless the row
+   shell. That region is the box that scrolls the row (`enclosingScroller`), unless the row
    is in a bounded block; then it is the box that scrolls the block (margin-layout.js,
    `flowOf`), which also decides where the row's margin row stands, so the card and the
    row follow one rule. The boundary's `cut` holds the region's edges and each edge of
@@ -191,8 +191,7 @@ import {
 } from "../../dom/scrolling.js";
 import { inputs } from "../../base/inputs.js";
 
-import { scrollerFor } from "../../readings/reading-regions.js";
-import { scrollersOf } from "../../readings/scroll-containers.js";
+import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { pointBand } from "../../readings/pointed-place.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingGeometry, positioningScale } from "./floating.js";
@@ -222,7 +221,7 @@ type Room = DOMRectReadOnly & {
 };
 type Boundary = Room & {
   across: (columns: Columns | null) => Room;
-  cut: (beside: boolean) => Box | null;
+  cut: Box | null;
   scroller: Element;
   key: BoundaryKey;
 };
@@ -382,7 +381,7 @@ export function commentAttachment({
     column: first ? (direction === "rtl" ? first.right : first.left) : null,
     direction,
     margin: marginSpot(target, point, passage?.range),
-    scroller: scrollerFor(element),
+    scroller: enclosingScroller(context),
   };
 }
 
@@ -418,11 +417,7 @@ const AXES: readonly ("x" | "y")[] = ["x", "y"];
 // boundary names the box that scrolls that room (`scroller`), which makes room for a
 // surface, and the edges that cut the card (`cut`), or null where none do: the
 // region's, and each edge of a bounded block around the row that the attachment `at`
-// (the row's line and column) has crossed, for a card on the side `cut` is asked of.
-// Beside the row, its top cuts once the card's own top, a head line and a gap above
-// the line (`place-beside`), has passed it, so the cut grows from nothing. Over or
-// under the row, where nothing of the card stands level with the row, it cuts once the
-// line comes within a gap of it. Crossing an edge cuts
+// (the row's line and column) has crossed. Crossing an edge cuts
 // the card and never moves it: bounding the room there pushed a card hanging past a
 // log's foot up over its row once the row's line passed the foot. Its
 // `key` is what holds the side (`choose`): the window's edges, or the region's whole box
@@ -484,26 +479,23 @@ export function commentBoundary({
   const shownBlocks = at
     ? blocks.flatMap((block) => shownRect(block, new Map()) ?? [])
     : [];
-  const cut = (beside: boolean) => {
-    const edges = inRegion
-      ? {
-          left: inRegion.bounds.left,
-          top: inRegion.bounds.top,
-          right: inRegion.bounds.right,
-          bottom: inRegion.bounds.bottom,
-        }
-      : { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-    if (at) {
-      const top = at.y - COMMENT_GAP - (beside ? cardLine() : 0);
-      for (const shown of shownBlocks) {
-        if (top < shown.top) edges.top = Math.max(edges.top, shown.top);
-        if (at.y > shown.bottom) edges.bottom = Math.min(edges.bottom, shown.bottom);
-        if (at.x < shown.left) edges.left = Math.max(edges.left, shown.left);
-        if (at.x > shown.right) edges.right = Math.min(edges.right, shown.right);
+  const edges = inRegion
+    ? {
+        left: inRegion.bounds.left,
+        top: inRegion.bounds.top,
+        right: inRegion.bounds.right,
+        bottom: inRegion.bounds.bottom,
       }
+    : { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+  if (at) {
+    for (const shown of shownBlocks) {
+      if (at.y < shown.top) edges.top = Math.max(edges.top, shown.top);
+      if (at.y > shown.bottom) edges.bottom = Math.min(edges.bottom, shown.bottom);
+      if (at.x < shown.left) edges.left = Math.max(edges.left, shown.left);
+      if (at.x > shown.right) edges.right = Math.min(edges.right, shown.right);
     }
-    return inRegion || Object.values(edges).some(Number.isFinite) ? edges : null;
-  };
+  }
+  const cut = inRegion || Object.values(edges).some(Number.isFinite) ? edges : null;
   const shell = inRegion ? inRegion.room : room({ right: shellRight() });
   const whole = inRegion ? flow.getBoundingClientRect() : shell;
   const layout = layoutWindow();
@@ -520,9 +512,9 @@ export function commentBoundary({
 // How many moves Leaf has started in the boxes whose scroll carries `element`, out
 // to the boundary's `scroller`: a walk can land its subject by scrolling a box inside
 // the boundary, as a long document's lines are.
-function startsUnder(element: Element, scroller: Element) {
+function startsUnder(node: Node, scroller: Element) {
   let count = 0;
-  for (const box of scrollersOf(element)) {
+  for (const box of scrollersOf(node)) {
     count += scrollStarts(box);
     if (box === scroller) return count;
   }
@@ -1223,6 +1215,7 @@ export function commentPlacement() {
       column = null,
       scroller,
       element,
+      context = element,
       coarse,
     }: {
       clear: Extent | null;
@@ -1233,6 +1226,7 @@ export function commentPlacement() {
       column?: number | null | undefined;
       scroller: Element;
       element: Element;
+      context?: Node | null | undefined;
       coarse: boolean;
     }) {
       // No visible attachment puts the editor in the window. The authored subject
@@ -1281,7 +1275,7 @@ export function commentPlacement() {
         forget();
       } else if (!input && opened) {
         // The scroll the surface asked for (`scrolled`) is no landing of the input's.
-        opened.starts = startsUnder(element, scroller);
+        opened.starts = startsUnder(context ?? element, scroller);
       }
       input = key;
       // A choice is fresh where it picks the side. The surface is opening until it
@@ -1295,7 +1289,7 @@ export function commentPlacement() {
       if (
         opened &&
         opened.input === inputs.count &&
-        startsUnder(element, scroller) > opened.starts
+        startsUnder(context ?? element, scroller) > opened.starts
       ) {
         opened = null;
         reopened = true;
@@ -1315,7 +1309,10 @@ export function commentPlacement() {
             coarse,
           });
       if (fresh && !unanchored)
-        opened = { input: inputs.count, starts: startsUnder(element, scroller) };
+        opened = {
+          input: inputs.count,
+          starts: startsUnder(context ?? element, scroller),
+        };
       return {
         side,
         fresh,

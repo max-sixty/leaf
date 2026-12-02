@@ -26,7 +26,6 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
         layer_model.checked_layer_inputs(layer_model.layer_inputs())
     )
     assert "leaf.js" not in composition.top_files
-    assert composition.directory_files["runtime"] == {}
     assert "signals-core.js" not in composition.directory_files["vendor"]
 
     runtime = runtime_selection.read_runtime()
@@ -142,7 +141,6 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
     for directory in (
         "styles",
         "widgets",
-        "runtime",
         "vendor",
         "scripts",
         "instructions",
@@ -155,7 +153,7 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
     widget.write_text("export const value = 1;\n")
     registry = package / "registry.json"
     registry.write_text("{}\n")
-    helper = package / "runtime/helper.js"
+    helper = package / "widgets/helper.js"
     helper.write_text("export const value = 1;\n")
     asset = package / "vendor/data.json"
     asset.write_text("{}\n")
@@ -183,7 +181,7 @@ def test_runtime_identity_follows_package_browser_contributions(tmp_path, monkey
         restyled = changed
 
 
-@pytest.mark.parametrize("directory", ["runtime", "widgets", "vendor"])
+@pytest.mark.parametrize("directory", ["widgets", "vendor"])
 @pytest.mark.parametrize("suffix", [".js", ".mjs"])
 def test_package_private_imports_are_refused(directory, suffix, tmp_path):
     """Every package browser directory shares the public kernel boundary."""

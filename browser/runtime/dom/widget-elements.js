@@ -131,7 +131,7 @@ export function reveal(el                , mayReveal               ) {
 // putting it down moves core's ⌘Z row — a row no widget declares. The hands are a
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). A widget's own rows that change with the grab are the widget's to
-// state, as `Keys` does on the draw that changes them.
+// state, as `Contribute` does on the draw that changes them.
 const hands                     = signal(new Set());
 
 export const dragHeld = () => hands.value.size > 0;

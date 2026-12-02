@@ -12,7 +12,7 @@
    Row walking, On tab turning, Versions column switching, menu-search keys, and
    comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
-import type { Arrival } from "../dom/arrival-plan.js";
+import { landingNode, type Arrival } from "../dom/arrival-plan.js";
 import {
   currentLocationIn,
   focusDestination,
@@ -429,9 +429,10 @@ export function createPanelKeyboardController({
   };
   const onMeHolds = (node: Element | null) => doors.queue.shows() && onMeLists(node);
   function clearFor(
-    { where, focus }: Pick<Arrival, "where" | "focus">,
+    { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,
   ) {
+    const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
     if (focus !== false && onMeHolds(focus ? focusElement(focus) : placeHolder(where)))
       return;

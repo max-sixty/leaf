@@ -9,15 +9,26 @@ import type { UserIntent } from "./user-intent.js";
 import type { FocusDestination } from "./focus-targets.js";
 import type { Caret } from "../base/held-place.js";
 export type Destination = Element | Range;
+// A keyed landing keeps the widget that the URL names alongside the actual part it draws.
+type FragmentPlace = { element: Element; place: Element | null };
+export type LandingTarget = Destination | FragmentPlace;
+const isAddress = (target: LandingTarget): target is FragmentPlace =>
+  !(target instanceof Element || target instanceof Range);
+export const landingNode = (target: LandingTarget) =>
+  isAddress(target) ? (target.place ?? target.element) : target;
+export const partOwner = (target: LandingTarget) =>
+  isAddress(target) && target.place && target.place !== target.element
+    ? target.element
+    : null;
 export type ScrollPlacement = {
-  at: Destination;
+  at: LandingTarget;
   align?: Destination;
   block?: ScrollLogicalPosition | "fragment";
   behavior?: ScrollBehavior;
   when?: () => boolean;
 };
 export type Arrival = {
-  where: Destination;
+  where: LandingTarget;
   focus?: FocusDestination | null | false;
   caret?: Caret | null;
   selection?: { range: Range; backward: boolean } | null;
@@ -26,8 +37,8 @@ export type Arrival = {
 };
 export type NavigationStep = {
   plan: (
-    where: Destination | null | undefined,
-    options?: { there?: (readable: (where: Destination) => boolean) => boolean },
+    where: LandingTarget | null | undefined,
+    options?: { there?: (readable: (where: LandingTarget) => boolean) => boolean },
   ) => boolean;
   commit: () => void;
 };

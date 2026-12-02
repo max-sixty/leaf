@@ -1842,7 +1842,6 @@ const Connect = Mount.makeStream(
   {
     args: {
       host: ElementNode,
-      singleFile: Schema.Boolean,
       files: Schema.Array(ConnectFile),
     },
   },
@@ -1901,10 +1900,6 @@ const Connect = Mount.makeStream(
           const found = fileOf(key);
           if (!found) return null;
           const { coordinate, entry } = found;
-          // The host may itself be a reading pane. Landing on its box places it
-          // on the page; showing a whole file also starts that pane at the file.
-          if (coordinate.file && current.singleFile && host.scrollTop)
-            host.scrollTo({ top: 0, behavior: "instant" });
           const fold = fileNode(entry.path)?.querySelector                    (
             ":scope > .lf-diff-fold",
           );
@@ -1938,11 +1933,6 @@ const Connect = Mount.makeStream(
           lfDataDatum: dataDatum,
           lfElementsFor: (key        ) => {
             const found = fileOf(key);
-            // A selected file fills a one-file view. Its host carries the page's
-            // scroll margin. Other files keep their own address, even while hidden,
-            // so following their fragment still reveals them.
-            if (found?.coordinate.file && !found.entry.filtered && current.singleFile)
-              return [host];
             const node = found?.coordinate.file
               ? fileNode(found.entry.path)
               : dataDatum(key);
@@ -2904,7 +2894,6 @@ function view(h   , props           , model           ) {
     .onMount(
       Connect({
         host: props.host,
-        singleFile: props.singleFile,
         files: derived.entries.map((entry) => ({
           path: entry.path,
           record: entry.record,

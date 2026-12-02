@@ -155,7 +155,7 @@ import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
-import { alreadyShown } from "../readings/landing-scroll.js";
+import { targetShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import {
   capturePlace,
@@ -208,7 +208,7 @@ import type { FocusKey } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
-import type { Destination, NavigationStep } from "../dom/arrival-plan.js";
+import type { LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 import type { PageReading, Segment } from "../readings/passages.js";
 
 type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
@@ -689,7 +689,7 @@ function prepareEntry() {
 export function prepareNavigationStep(url?: URL): NavigationStep {
   // Travel lands a destination at its start or centre, alike for one taller than its
   // room, so it is already there where that landing would move nothing.
-  const travelShown = (where: Destination) => alreadyShown(where, { block: "start" });
+  const travelShown = (where: LandingTarget) => targetShown(where, { block: "start" });
   const write = prepareEntry();
   const left = focused();
   let moving: boolean | undefined;

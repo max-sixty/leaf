@@ -13,7 +13,7 @@
 
 
 const isAddress = (target               )                          =>
-  !(target instanceof Element || target instanceof Range);
+  !("getBoundingClientRect" in target);
 export const landingNode = (target               ) =>
   isAddress(target) ? (target.place ?? target.element) : target;
 export const partOwner = (target               ) =>

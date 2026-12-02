@@ -13,7 +13,7 @@ export type Destination = Element | Range;
 type FragmentPlace = { element: Element; place: Element | null };
 export type LandingTarget = Destination | FragmentPlace;
 const isAddress = (target: LandingTarget): target is FragmentPlace =>
-  !(target instanceof Element || target instanceof Range);
+  !("getBoundingClientRect" in target);
 export const landingNode = (target: LandingTarget) =>
   isAddress(target) ? (target.place ?? target.element) : target;
 export const partOwner = (target: LandingTarget) =>

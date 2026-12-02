@@ -15,7 +15,6 @@ import {
   whenWidgetsPresented,
   presentDocument,
   applicationPresenter,
-  PRESENTATION_DOM,
   readPart,
 } from "./state/semantic-state.js";
 import { announce } from "./transport/notifications.js";
@@ -594,7 +593,6 @@ function createApplication({
   const mountAnnotations = () => {
     const presentation = applicationPresenter({
       region: "annotations",
-      after: PRESENTATION_DOM.obligations,
       reading: () => annotationInputs(),
       paint: () => {
         forget();

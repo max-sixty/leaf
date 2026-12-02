@@ -76,3 +76,23 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       { other },
     );
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("an editor that may not write leaves the tab the drafts it kept", () =>
+  Effect.gen(function* () {
+    const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
+    const draft = { base, text: "Unsaved words\n", sent: null };
+    const props = {
+      host,
+      bindings: [binding],
+      labels: { [binding]: base.label },
+      writable: false,
+      kept: { drafts: { [binding]: draft } },
+    };
+    const story = yield* Story.make(FileEditor, props);
+    // It draws the file as it stands, and gives the draft as the tab holds it, so no
+    // update takes the words from the tab.
+    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
+    story.resolve(ReadFile, base);
+    assert.equal(story.model.open.text, base.text);
+    assert.deepEqual(draftsOf(story.model, props), { [binding]: draft });
+  }).pipe(Effect.scoped, Effect.runSync));

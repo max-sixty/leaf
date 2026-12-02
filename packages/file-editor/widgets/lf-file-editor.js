@@ -291,16 +291,22 @@ function withFile(model       , file          )        {
     : { ...model, closed: { ...model.closed, [file.binding]: file } };
 }
 
+// The drafts the tab kept, by binding, as it holds them. The editor takes up those
+// of the files it names where it may write them, and the Model answers for those
+// from then on; every other one stays the tab's.
+const keptRecord = ({ kept }       )                          =>
+  typeof kept?.drafts === "object" && kept.drafts !== null ? { ...kept.drafts } : {};
+const takesUp = ({ bindings, writable }       , binding        ) =>
+  writable && bindings.includes(binding);
+
 // What the tab keeps (`members`): the words of each file that are not yet the
 // file's own, by binding, so a reload gives them back. Leaf keeps the record an entry
 // to a key, so a keystroke writes the open file's draft alone, whatever the other
-// files hold. A draft the tab kept for a file the editor doesn't name now stays the
-// tab's, so the words come back if the file does.
-export const draftsOf = ({ open, closed }       , { bindings, kept }       ) => ({
+// files hold. A draft the editor didn't take up is given as the tab holds it, so the
+// words come back when the file does, or when the editor may write it again.
+export const draftsOf = ({ open, closed }       , props       ) => ({
   ...Object.fromEntries(
-    Object.entries(
-      typeof kept?.drafts === "object" && kept.drafts !== null ? kept.drafts : {},
-    ).filter(([binding]) => !bindings.includes(binding)),
+    Object.entries(keptRecord(props)).filter(([binding]) => !takesUp(props, binding)),
   ),
   ...Object.fromEntries(
     [open, ...Object.values(closed)].flatMap((file) =>
@@ -311,20 +317,18 @@ export const draftsOf = ({ open, closed }       , { bindings, kept }       ) => 
   ),
 });
 
-// The drafts the tab kept for the files the editor may write, by binding.
-const keptDrafts = ({ bindings, writable, kept }       ) => {
-  const drafts = kept?.drafts;
-  return Object.fromEntries(
-    writable && drafts !== null && typeof drafts === "object"
-      ? bindings.flatMap((binding) =>
-          Option.match(decodeDraft((drafts                           )[binding]), {
+// The drafts the editor takes up, by binding.
+const keptDrafts = (props       ) =>
+  Object.fromEntries(
+    Object.entries(keptRecord(props)).flatMap(([binding, kept]) =>
+      takesUp(props, binding)
+        ? Option.match(decodeDraft(kept), {
             onNone: () => [],
             onSome: (draft) => [[binding, draft]         ],
-          }),
-        )
-      : [],
+          })
+        : [],
+    ),
   );
-};
 
 const announce = (words        ) => Announce.make({ words }).pipe(Command.asNoop);
 

@@ -1105,13 +1105,16 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
 
 # The stale-keys sweep. Every control a pointer presses or typing fills, in the top
 # document and its open shadow roots; live samples run their own runtime in an opaque
-# frame and take no part.
+# frame and take no part. A row of Versions other than the one showing opens that
+# version as another document, once the panel is put away, so it would end the
+# document under test partway through a later reading; the sweep leaves it out.
 _SWEPT = (
     "button, [role=button], [role=tab], [role=radio], "
     "[role=checkbox], input[type=checkbox], input[type=radio], "
     "summary, :is(textarea, input[type=search], input[type=text], "
     "input:not([type])):not(:disabled, [readonly])"
 )
+_LEAVES_DOCUMENT = ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"
 _FILLS = ("review", "", "a b c", "zzzz")
 _SWEEP_STEPS = 40
 _DESCRIBE = """element => {
@@ -1124,9 +1127,9 @@ _DESCRIBE = """element => {
 # Choose, scroll and measure in one browser task: neither a node handle nor an
 # ordinal in a changing control list identifies a later pointer destination.
 _SWEEP_POINT = (
-    """(elements, fraction) => {
-  const visible = elements.filter(element =>
-    element.checkVisibility({visibilityProperty: true}));
+    """(elements, [fraction, leaves]) => {
+  const visible = elements.filter(element => !element.matches(leaves)
+    && element.checkVisibility({visibilityProperty: true}));
   if (!visible.length) throw new Error('the sweep has no visible controls');
   const element = visible[Math.floor(fraction * visible.length)];
   element.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
@@ -1247,7 +1250,9 @@ def test_presses_and_fills_leave_no_element_naming_stale_keys(browser, serve, ex
     page = open_page(browser, serve(example), init_script=_FULLSCREEN_REQUESTS)
     stale = [{"step": "arrival", **finding} for finding in _stale_keys(page)]
     for step in range(_SWEEP_STEPS):
-        x, y, target = page.locator(_SWEPT).evaluate_all(_SWEEP_POINT, rng.random())
+        x, y, target = page.locator(_SWEPT).evaluate_all(
+            _SWEEP_POINT, [rng.random(), _LEAVES_DOCUMENT]
+        )
         page.mouse.click(x, y)
         did = f"press at ({x:.0f}, {y:.0f}), aimed at {target}"
         # Type through actual focus, including inside an open shadow root. A press

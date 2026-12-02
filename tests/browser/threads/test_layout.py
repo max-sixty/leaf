@@ -143,6 +143,14 @@ def named_in_place(page, serve, request, root):
 
     expect(heading.locator(".lf-thread-name-untitled")).to_be_visible()
     rendered(page)
+    # A message just sent rises into place on a transition that `rendered` doesn't wait
+    # for, so the first read waits for the card's motion to end; read mid-rise, the
+    # words stand below where they settle.
+    page.wait_for_function(
+        """() => !document.querySelector('.lf-margin-preview')
+          .getAnimations({subtree: true})
+          .some((move) => Number.isFinite(move.effect?.getComputedTiming().endTime))"""
+    )
     before = where()
     claim_for_codex(serve.page_dir, request)
     told(page)

@@ -182,13 +182,21 @@ const NO_THREADS: readonly Thread[] = Object.freeze([]);
 const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
 // Every placed thread filed once under each ancestor of its resolved element with a
-// single page-wide `places` map (O(items) map entries), keyed on the thread collection,
-// placement version, and authored page structure (`kept`).
+// single page-wide `places` map (O(items) map entries), plus a `bySection` index by
+// `anchor.section` so scoped widgets check their own threads in O(widget threads) rather
+// than scanning the whole page (`kept`).
 const filedThreads = kept(() => {
   pageReadingVersion();
   const places = new Map<string, Element>();
   const placed: Thread[] = [];
+  const bySection = new Map<string, Thread[]>();
   for (const thread of readPageThreads().threads) {
+    const section = thread.anchor?.section;
+    if (section) {
+      const list = bySection.get(section);
+      if (list) list.push(thread);
+      else bySection.set(section, [thread]);
+    }
     const place = resolveThreadPlace(thread);
     if (!place) continue;
     places.set(thread.id, place);
@@ -196,8 +204,14 @@ const filedThreads = kept(() => {
   }
   const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
   for (const list of byRegion.values()) Object.freeze(list);
-  return { byRegion, places };
+  for (const list of bySection.values()) Object.freeze(list);
+  return { byRegion, bySection, places };
 });
+
+/** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
+ *  diff gap or inside a message surface), indexed once per thread/layout revision. */
+export const threadsInSection = (section: string): readonly Thread[] =>
+  section ? (filedThreads().bySection.get(section) ?? NO_THREADS) : NO_THREADS;
 
 export function readThreads(): ReturnType<typeof readPageThreads>;
 export function readThreads(region: Node): RegionThreads;

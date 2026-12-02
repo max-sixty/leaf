@@ -795,7 +795,7 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
         {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
     )
     todo = tasks_model.cmd_create(page_dir, "page", "Run follow-up")
-    tasks_model.cmd_start(page_dir, todo["id"], "Working on follow-up")
+    tasks_model.cmd_status(page_dir, todo["id"], "running", "Working on follow-up")
     sessions_model.close_session_turn(sid)
 
     done = threading.Event()
@@ -860,8 +860,8 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     now[0] = wake["retry_at"]
     assert wake_model.wake_pending_page(page_dir) is True
     assert len(retried) == 1
-    assert retried[0][3:5] == ["--title", "Leaf: stalled to-do"]
-    assert "stalled to-do" in retried[0][6]
+    assert retried[0][3:5] == ["--title", "Leaf: active to-do"]
+    assert "active to-do" in retried[0][6]
     assert "has new input" not in retried[0][6]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
@@ -900,7 +900,7 @@ def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(
         {"hookEventName": "PreInvocation", "conversationId": sid, "invocationNum": 0},
     )
     todo = tasks_model.cmd_create(page_dir, "page", "Background check")
-    tasks_model.cmd_start(page_dir, todo["id"], "Subagent checking PR")
+    tasks_model.cmd_status(page_dir, todo["id"], "running", "Subagent checking PR")
 
     record = sessions_model.session_record(sid)
     assert record is not None
@@ -928,4 +928,4 @@ def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(
     wake_model.wake_interrupted(
         page_dir, {"live_turn": dict(live_state), "listening": False}
     )
-    assert nudges == [(page_dir, "stalled")]
+    assert nudges == [(page_dir, "due")]

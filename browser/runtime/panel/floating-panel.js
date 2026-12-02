@@ -192,8 +192,9 @@
  * list refits, and sends smoothly on `--lf-motion-ease`, while leaving `height: auto` at
  * rest so typing grows and shrinks the field in one frame. Sent messages enter via
  * `@starting-style` on the same clock. */
-
+import { Atom,           } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
+import { atomFromSignal } from "../base/signal-atom.js";
 import { mountChrome } from "../readings/effect-root.js";
 import {
   FloatingPanelView,
@@ -251,7 +252,7 @@ import { leavesRows } from "../host/live-leaves.js";
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
-import { readThreads } from "../records/thread/state.js";
+import { readThreads, threadNamed, threadState } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -385,6 +386,12 @@ export function createFloatingPanel({
   const store = createPanelStore(host.ownerDocument);
   const trail = store.trail;
   const getQueueTab = () => store.read().queueTab;
+  const threadStateAtom = atomFromSignal(threadState);
+  const shownThreadAtom                           = Atom.make((get) => {
+    const key = get(store.trailAtom).at(-1)?.thread;
+    if (!key) return null;
+    return threadNamed(key, get(threadStateAtom))?.id ?? null;
+  });
   // While a row's press runs its command (`putAwayThen`), the row's posture keeps what
   // it shows, and the press draws it once it has finished. The posture is what stands
   // around the field's occupant and follows it, which no command reads or focuses:
@@ -2137,7 +2144,7 @@ export function createFloatingPanel({
     // keeps (records/history.js). The lists it names are those whose route is the view's name
     // alone, as Threads, On, Versions and All pages are; one a route qualifies, as a
     // menu group or Errors, stays shut.
-    shownThread: () => threadOf(trail.value.at(-1))?.id ?? null,
+    shownThreadAtom,
     // Whether an element is one of the controls a stance puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the

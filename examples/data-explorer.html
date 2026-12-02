@@ -427,7 +427,7 @@
                       h.tr.children(
                         h.th.children("Service"),
                         h.th.children("Region"),
-                        h.th.class("lf-numeric").children("Risk"),
+                        h.th.attr("align", "right").children("Risk"),
                         h.th.children("Owner"),
                       ),
                     ),
@@ -438,7 +438,7 @@
                           .children(
                             h.td.children(release.service),
                             h.td.children(release.region),
-                            h.td.class("lf-numeric").children(String(release.risk)),
+                            h.td.attr("align", "right").children(String(release.risk)),
                             h.td.children(release.owner),
                           ),
                       ),

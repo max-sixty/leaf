@@ -1397,7 +1397,7 @@ const namesSettlement = (record: MutationRecord) => {
   if (record.attributeName !== "id" || !isElement(target)) return false;
   const named = [target.id, record.oldValue];
   return [settlements(), readingHolders].some((settled) =>
-    named.some((id) => id !== null && settled?.has(id)),
+    named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
 };
 // Whether an attribute record moves a marker the walk reads at its target, wherever the
@@ -1632,18 +1632,21 @@ function forgetPartsBeneath(nodes: ReadonlySet<Node>) {
     if (isStretch(node)) forgetStretch(node);
   };
   nodes.forEach(forgetRoot);
-  const reached = overOneOf(nodes, (at) => {
-    const host = shadowHost(at);
-    return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
-  });
+  // Those of `set` the walk down from no other of them reaches.
+  const highest = (set: ReadonlySet<Node>) => {
+    const reached = overOneOf(set, (at) => {
+      const host = shadowHost(at);
+      return host ? (declaredRoot(host) === at ? host : null) : at.parentNode;
+    });
+    return [...set].filter((node) => !reached(node));
+  };
   const tops = new Set<Node>();
-  for (let at of nodes) {
-    if (reached(at)) continue;
+  for (let at of highest(nodes)) {
     for (let host; (host = shadowHost(at.getRootNode())) && holdsSlot(at);)
       forgetRoot((at = host));
     tops.add(at);
   }
-  for (const top of tops) {
+  for (const top of highest(tops)) {
     if (!isElement(top) && !isShadowRoot(top)) continue;
     if (isElement(top) && !top.firstElementChild && !declaredRoot(top)) continue;
     // `treesUnder` asks each element under `top`, in its tree and each declared tree
@@ -1712,7 +1715,8 @@ function carried(record: MutationRecord, beneath: Set<Node>) {
     if (isElement(node)) beneath.add(node);
 }
 const holdsSlot = (node: Node) =>
-  isElement(node) && (node.localName === "slot" || node.querySelector("slot") !== null);
+  isHTML(node, "slot") ||
+  ((isElement(node) || isShadowRoot(node)) && node.querySelector("slot") !== null);
 // Each element that has held a slot of a shadow tree the watcher hears since it heard the
 // slot arrive (`markSlots`), whatever tree or document that was in then, which may be
 // emptied by the time a record of its leaving is read: a slot shows what no other slot

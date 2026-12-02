@@ -455,6 +455,7 @@ const drawnPage = () => {
     '<div id="dwrap2">' +
     datum("dd2", '<p id="dd2p">Leaving words</p>') +
     "</div>" +
+    '<lf-staged id="promo"></lf-staged>' +
     '<p id="outro">Outro</p></main>' +
     '<div data-lf-runtime><div class="lf-msg-body" id="message"></div></div>';
   const host = document.querySelector("#host");
@@ -493,6 +494,14 @@ const drawnPage = () => {
     "caphost",
     datum("cd", '<slot name="words"></slot>') + '<slot name="other"></slot>',
   );
+  stage(
+    "promo",
+    '<div id="pwrap" data-lf-projection="w"><slot name="source"></slot></div><hr id="phr">',
+  );
+  by("promo").innerHTML = datum(
+    "plight",
+    '<span id="plights">Shown by a slot</span>',
+  ).replace("<div ", '<div slot="source" ');
   by("caphost").innerHTML =
     '<figcaption id="cap1" slot="words">First caption</figcaption>' +
     '<figcaption id="cap2" slot="other">Next caption</figcaption>';
@@ -708,6 +717,17 @@ const drawnChanges = () => [
       by("dd2").removeAttribute("data-lf-datum");
       by("message").append(by("dwrap2"));
       by("dd2p").firstChild.data = "Edited in a message";
+    },
+  ],
+  [
+    "a slot's wrapper made a datum as another child of its tree takes a slot name, then the words it shows edited",
+    () => {
+      const root = /** @type {ShadowRoot} */ (by("promo").shadowRoot);
+      /** @type {HTMLElement} */ (root.getElementById("pwrap")).dataset.lfDatum =
+        "pwrap";
+      /** @type {HTMLElement} */ (root.getElementById("phr")).slot = "unused";
+      readEverything();
+      by("plights").firstChild.data = "Edited where a slot shows it";
     },
   ],
   [

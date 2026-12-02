@@ -2,7 +2,7 @@
  * filter's word while a `g` sequence holds one, a walk's position ("1 of 3 threads")
  * after a list walk, and what the stance the user is in says, its `says` or else its
  * title ("Draw"; dom/keyboard/dispatch.js, `innermostStance`).
- * The floating panel reads this signal for its empty field, where the Go-to words, or
+ * The floating panel reads this state atom for its empty field, where the Go-to words, or
  * a walk's position for its step's moment, take the status's place, and which takes
  * no words while a stance stands (panel/field-readings.js, `still`); its row names the
  * stance beside the stance's ✕ by `stanceWords`, read when it paints. Painted in the repaint
@@ -10,7 +10,7 @@
  * register. A walk's reading
  * also names the stop it stands on (`target`, its owner's key), so a list that shows
  * the walk's items, as On Me does, can mark the one the walk is at. */
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { setNoticeContext } from "../../transport/notifications.js";
 import { walkPosition } from "../../records/walk-position.js";
 import { word,            } from "../../dom/keyboard/bindings.js";
@@ -20,11 +20,6 @@ import { innermostStance } from "../../dom/keyboard/dispatch.js";
 
 
 const EMPTY                = Object.freeze({ goTo: null, walk: null, stance: null });
-const context = signal               (EMPTY);
-export const statusContextReading = () => context.value;
-/** What a stance says of itself: its `says`, or else its title. */
-export const stanceWords = (scope                          ) =>
-  (scope ? word(scope.says ?? scope.title) : null) ?? null;
 
 const same = (a               , b               ) =>
   a.goTo === b.goTo &&
@@ -32,6 +27,12 @@ const same = (a               , b               ) =>
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target;
+
+const context = createStateAtom               (EMPTY, { equals: same });
+export const statusContextReading = context.read;
+/** What a stance says of itself: its `says`, or else its title. */
+export const stanceWords = (scope                          ) =>
+  (scope ? word(scope.says ?? scope.title) : null) ?? null;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
 export function paintStatusContext(goToStatus                     ) {
@@ -43,5 +44,5 @@ export function paintStatusContext(goToStatus                     ) {
     stance: stanceWords(innermostStance()?.scope),
   });
   setNoticeContext(Boolean(goTo));
-  if (!same(next, context.peek())) context.value = next;
+  context.set(next);
 }

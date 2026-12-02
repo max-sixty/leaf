@@ -50,14 +50,13 @@
    notice shows. */
 import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, signal, untracked } from "/vendor/signals-core.js";
+import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
-
 
 
 
@@ -127,7 +126,7 @@ const stepping = createStateAtom(false);
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation
+const noticePresentation = createStateAtom
 
 
 
@@ -135,7 +134,7 @@ const noticePresentation
 
 
 
-  = signal(
+ (
   Object.freeze({
     message: "",
     visible: false,
@@ -145,7 +144,7 @@ const noticePresentation
   }),
 );
 
-export const noticeReading = () => noticePresentation.value;
+export const noticeReading = noticePresentation.read;
 
 
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
@@ -183,7 +182,7 @@ const presentNotice = (
   about                = null,
   news          = false,
 ) => {
-  noticePresentation.value = Object.freeze({ message, visible, press, about, news });
+  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
 };
 
 function premisesHold(

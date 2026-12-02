@@ -43,6 +43,7 @@ import {
   refuseBareText,
   says,
   segmentsIn,
+  settledAway,
   trackQuotes,
 } from "/runtime/readings/passages.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
@@ -99,6 +100,37 @@ test("an edge outside prose shows a space, but none before closing or after open
     "Leave it; the send keeps Foo's place (beta). recommended Apply Ship it. " +
       'recommended "Update" for mixed input',
   );
+});
+
+test("whether a box settled away is answered without reading the children of a box no settlement names", () => {
+  // Resolving an anchor asks it of each addressable box the climb passes, the page's
+  // column of sections among them.
+  const column = document.createElement("article");
+  column.id = "column";
+  column.innerHTML = Array.from(
+    { length: 8 },
+    (_, k) => `<section id="s${k}"><p>Section ${k}.</p></section>`,
+  ).join("");
+  document.body.append(column);
+  let reads = 0;
+  for (const name of ["childNodes", "children"]) {
+    let proto = column;
+    let read;
+    while (!(read = Object.getOwnPropertyDescriptor(proto, name)))
+      proto = Object.getPrototypeOf(proto);
+    Object.defineProperty(column, name, {
+      get() {
+        reads++;
+        return read.get.call(this);
+      },
+    });
+  }
+  try {
+    assert.equal(settledAway(column), false);
+    assert.equal(reads, 0);
+  } finally {
+    column.remove();
+  }
 });
 
 test("a text node answers from the element holding it", () => {

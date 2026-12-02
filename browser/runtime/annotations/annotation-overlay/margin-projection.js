@@ -74,6 +74,7 @@ import { afterScript } from "../../base/rendering.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import {
+  flushMarginLayout,
   layoutMarginRows,
   marginColumn,
   mountMarginLayer,
@@ -2072,7 +2073,7 @@ export function createMarginProjection({
     },
     targetFor,
     paint: renderNow,
-    flushLayout: layoutMarginRows,
+    flushLayout: flushMarginLayout,
     scheduleThreadPreviewPosition: card.schedulePosition,
     marginTargetAt,
     marginEntryContextContains,

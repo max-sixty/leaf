@@ -169,7 +169,7 @@ const HoldFeed = HoldReading(
     current: ({ value }) => value,
     regions: (mount) => [...mount.querySelectorAll(".feed-list")],
     moves: (shown, current, args) => {
-      if (!current) return false;
+      if (!shown || !current) return false;
       const incoming = filtered(current, args);
       const prefix = filtered(shown, args).slice(0, args.limit);
       return !prefix.every((item, index) => item.id === incoming[index]?.id);

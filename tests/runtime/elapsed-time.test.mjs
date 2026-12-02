@@ -157,7 +157,7 @@ test(
   },
 );
 
-test("Clock updates on server calibration as well as ticks", async (t) => {
+test("Clock updates on server calibration as well as ticks, ignores atClock pins, and isolates calibration errors", async (t) => {
   const base = Date.parse("2026-11-16T00:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   const seen = [];
@@ -165,6 +165,11 @@ test("Clock updates on server calibration as well as ticks", async (t) => {
     immediate: true,
   });
   try {
+    // Reading Clock.atom inside atClock must not pin the shared atom to preview time.
+    const duringPin = atClock(123, () => documentRuntime.registry.get(Clock.atom));
+    assert.notEqual(duringPin, 123);
+    assert.notEqual(documentRuntime.registry.get(Clock.atom), 123);
+
     observeServerNow("2026-11-16T00:05:00Z");
     assert.equal(seen.at(-1), base + 5 * MINUTE);
     t.mock.timers.tick(MINUTE);
@@ -172,6 +177,25 @@ test("Clock updates on server calibration as well as ticks", async (t) => {
       throw new Error(message);
     });
     assert.equal(seen.at(-1), base + 6 * MINUTE);
+
+    // A failing subscriber on calibration is isolated through reportError.
+    const reported = [];
+    const bad = documentRuntime.registry.subscribe(Clock.atom, () => {
+      throw new Error("clock selector broke");
+    });
+    try {
+      observeServerNow("2026-11-16T00:10:00Z", (error, context) =>
+        reported.push([
+          error instanceof Error ? error.message : String(error),
+          context,
+        ]),
+      );
+      assert.deepEqual(reported, [
+        ["clock selector broke", "clock calibration failed"],
+      ]);
+    } finally {
+      bad();
+    }
   } finally {
     stop();
     observeServerNow(new Date(Date.now()).toISOString());

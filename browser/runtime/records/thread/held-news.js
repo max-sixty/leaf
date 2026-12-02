@@ -825,7 +825,18 @@ export function showHeldReadings(owner         ) {
 
 
 
+
+
+
+
+
 const defaultMoves =    (shown   , current   ) => shown !== current;
+// Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
+// remain valid accepted baselines (e.g. an empty worktree placeholder).
+const UNSET = Symbol("unset");
+// Microtask hops covering Effect UI's flush, `afterCommit`, and stream delivery while
+// expiring strictly before any queued macrotask (such as an SSE or fetch response).
+const RELEASE_MICROTASK_HOPS = 4;
 
 /** Holds a region's reading while growth would move what the reader sees.
  *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
@@ -842,33 +853,40 @@ const defaultMoves =    (shown   , current   ) => shown !== current;
  *  with that state and would otherwise show its first reading whole. As the first
  *  answer applies the reading calls `changed()` once, so its owner reads again and
  *  its first reading of that data becomes the baseline even where the source held
- *  still. Once ready, `hold` returns `current` after release, if the baseline is null
- *  or `moves(shown, current)` is false, if reading is interrupted, or if growth would
+ *  still. Once ready, `hold` returns `current` after release, if there is no baseline
+ *  yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
  *  region. When growth would no longer move what the reader sees, the watch calls
  *  `show()` to release and request a redraw through `changed()`.
  *
- *  `ShowHeld` (`showHeldReadings`) releases a reading for the current gesture turn: an
- *  unchanged reread does not consume the release before the gesture's optimistic update
- *  arrives, and a gesture that changes nothing lets the release expire at the end of the
- *  turn so a later unrelated remote edit stays held.
+ *  `ShowHeld` (`showHeldReadings`) releases a reading for the current gesture's
+ *  microtask turn: both an already-held reading and an optimistic update published in
+ *  that same turn are admitted, and the release expires within the microtask checkpoint
+ *  strictly before any queued macrotask (such as an unrelated remote edit) runs.
  *
  *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
  *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
- *  at the first answer, any pending release expiry and the connection subscription, and
+ *  at the first answer, any pending release window and the connection subscription, and
  *  removes the `ShowHeld` registration. */
 export class HeldReading    {
   #region;
   #changed;
            dispose;
-  #shown           = null;
+  #shown                   = UNSET;
   #released = false;
-  #releaseTimer                                       = null;
+  #releaseToken = 0;
   #watch                                                                  = null;
 
-  constructor(owner         , region                          , changed            ) {
+  constructor(
+    owner         ,
+    region                          ,
+    changed            ,
+    initial                        ,
+  ) {
     this.#region = region;
     this.#changed = changed;
+    if (initial) this.#shown = initial.value;
     let held = heldBy.get(owner);
     if (!held) heldBy.set(owner, (held = new Set()));
     held.add(this);
@@ -891,12 +909,17 @@ export class HeldReading    {
         signal: woken.signal,
       });
     this.dispose = () => {
-      this.#clearRelease();
+      this.#releaseToken += 1;
+      this.#released = false;
       woken.abort();
       this.#stop();
       unwatch();
       held.delete(this);
     };
+  }
+
+  baseline()                  {
+    return this.#shown === UNSET ? { set: false } : { set: true, value: this.#shown };
   }
 
   decide(reading   , options                 = {})                  {
@@ -906,11 +929,14 @@ export class HeldReading    {
     // stands whole, unless the caller already owns a drawn reading, for instance in a
     // Model, which it compares from the moment the state is ready.
     if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
-      if (!hasShown) this.#shown = null;
+      if (!hasShown) this.#shown = UNSET;
       this.#stop();
       return { shown: reading, pending: false };
     }
-    if (hasShown) return this.#read(reading, options.shown ?? null, moves);
+    if (hasShown) {
+      const shown = options.shown === null ? UNSET : (options.shown     );
+      return this.#read(reading, shown, moves);
+    }
     const result = this.#read(reading, this.#shown, moves);
     this.#shown = result.shown;
     return result;
@@ -924,18 +950,15 @@ export class HeldReading    {
 
   #read(
     reading   ,
-    shown          ,
+    shown                  ,
     moves                                   ,
   )                  {
-    // Nothing would move: accept the exact reading without consuming a gesture release
-    // armed for an update arriving later in the same turn.
-    if (shown === null || !moves(shown, reading)) {
+    if (shown === UNSET || !moves(shown, reading)) {
       this.#stop();
       return { shown: reading, pending: false };
     }
     const nodes = this.#region();
     if (this.#released || !growthMovesReading(nodes)) {
-      this.#clearRelease();
       this.#stop();
       return { shown: reading, pending: false };
     }
@@ -950,24 +973,18 @@ export class HeldReading    {
     return { shown, pending: true };
   }
 
-  #clearRelease() {
-    this.#released = false;
-    if (this.#releaseTimer !== null) {
-      clearTimeout(this.#releaseTimer);
-      this.#releaseTimer = null;
-    }
-  }
-
-  // The next moving reading in this gesture turn draws whatever it moves: the user
-  // asked, or nobody can see. Expires at the end of the turn if nothing moved so a
-  // no-op press leaves later remote edits protected.
+  // Every reading in this gesture's microtask turn draws whatever it moves: the user
+  // asked, or nobody can see. Expires within the microtask checkpoint so any later
+  // macrotask (including one already queued before the gesture) stays protected.
   release() {
+    const token = ++this.#releaseToken;
     this.#released = true;
-    if (this.#releaseTimer !== null) clearTimeout(this.#releaseTimer);
-    this.#releaseTimer = setTimeout(() => {
-      this.#releaseTimer = null;
-      this.#released = false;
-    }, 0);
+    const expire = (hops        ) => {
+      if (this.#releaseToken !== token) return;
+      if (hops > 0) queueMicrotask(() => expire(hops - 1));
+      else this.#released = false;
+    };
+    queueMicrotask(() => expire(RELEASE_MICROTASK_HOPS));
   }
 
   show = () => {
@@ -985,10 +1002,12 @@ export function createHeldReading   (
   owner         ,
   region                          ,
   changed            ,
+  initial                        ,
 )                       {
-  const reading = new HeldReading   (owner, region, changed);
+  const reading = new HeldReading   (owner, region, changed, initial);
   return {
     hold: (value, options) => reading.decide(value, options),
+    baseline: () => reading.baseline(),
     dispose: reading.dispose,
   };
 }

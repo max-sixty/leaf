@@ -752,7 +752,11 @@ test("a held reading takes its baseline from the first answer's data, read once 
   applicationState.setPhase(phase);
 });
 
-test("ShowHeld survives an unchanged reread in the same turn and expires if nothing moves", async () => {
+const flushMicrotasks = async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+};
+
+test("ShowHeld admits a held update and optimistic update in the same turn, and expires before any queued macrotask", async () => {
   const { HeldReading, showHeldReadings } =
     await import("/runtime/records/thread/held-news.js");
   const { markStateApplied } = await import("/runtime/readings/presentation.js");
@@ -770,22 +774,68 @@ test("ShowHeld survives an unchanged reread in the same turn and expires if noth
   );
   try {
     assert.deepEqual(held.decide("initial"), { shown: "initial", pending: false });
-    // Pre-armed ShowHeld followed by an unchanged reread still admits the gesture's edit.
+    // Remote edit is held behind "initial".
+    assert.deepEqual(held.decide("remote-held"), { shown: "initial", pending: true });
+    // Gesture triggers ShowHeld: both the already-held edit and the same-turn optimistic
+    // edit are admitted before the microtask checkpoint ends.
     showHeldReadings(region);
-    assert.deepEqual(held.decide("initial"), { shown: "initial", pending: false });
+    assert.deepEqual(held.decide("remote-held"), {
+      shown: "remote-held",
+      pending: false,
+    });
     assert.deepEqual(held.decide("optimistic"), {
       shown: "optimistic",
       pending: false,
     });
-    // Once consumed, a subsequent edit stays held.
+    await flushMicrotasks();
+    // Next turn: unrelated remote edit is held again.
     assert.deepEqual(held.decide("remote-1"), { shown: "optimistic", pending: true });
-    // Reveal remote-1, then press ShowHeld with no change: after the turn ends, a later
-    // unrelated remote edit stays held.
+    // A macrotask queued *before* a no-op ShowHeld must still see the release expired.
+    let queuedDecision;
+    const queued = new Promise((resolve) => {
+      setTimeout(() => {
+        queuedDecision = held.decide("remote-queued");
+        resolve();
+      }, 0);
+    });
     showHeldReadings(region);
     assert.deepEqual(held.decide("remote-1"), { shown: "remote-1", pending: false });
+    // Another no-op ShowHeld before the queued macrotask runs:
     showHeldReadings(region);
-    await afterTask();
-    assert.deepEqual(held.decide("remote-2"), { shown: "remote-1", pending: true });
+    await queued;
+    assert.deepEqual(queuedDecision, { shown: "remote-1", pending: true });
+  } finally {
+    held.dispose();
+    region.remove();
+    applicationState.setPhase(phase);
+  }
+});
+
+test("an implicit HeldReading treats null as a real accepted baseline", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  applicationState.setPhase("ready");
+  markStateApplied({ reading: "ready", taken: 1, activity: {} });
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  const held = new HeldReading(
+    region,
+    () => [region],
+    () => {},
+  );
+  try {
+    // Accepting null establishes null as the baseline (e.g. an empty worktree placeholder).
+    assert.deepEqual(held.decide(null), { shown: null, pending: false });
+    // First non-null snapshot is held while visible rather than expanding under the reader.
+    assert.deepEqual(held.decide({ branch: "main" }), { shown: null, pending: true });
+    // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
+    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
+      shown: { branch: "main" },
+      pending: false,
+    });
   } finally {
     held.dispose();
     region.remove();

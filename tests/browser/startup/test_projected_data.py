@@ -1193,8 +1193,8 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
 
 
 def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve):
-    """A widget's held reading waits for its growth to go unseen across an in-document
-    move and reveals once hidden, without redrawing on return."""
+    """A widget's held reading waits for its growth to go unseen across both an
+    in-document move and a genuine disconnect/reconnect, then reveals once hidden."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     result = page.evaluate(
         """async () => {
@@ -1238,18 +1238,30 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
           owner.value = 'second';
           await settle();
           const waiting = owner.querySelector('.probe-region').textContent;
-          // Move within the document (keeps the widget root alive).
+          // In-document move keeps root alive and keeps reading held.
           document.body.append(owner);
           await settle();
+          const afterMove = owner.querySelector('.probe-region').textContent;
+          // Genuine disconnect and reconnect preserves the held reading until unseen.
+          owner.remove();
+          await settle();
+          document.body.prepend(owner);
+          await settle();
+          const afterReconnect = owner.querySelector('.probe-region').textContent;
           owner.querySelector('.probe-region').hidden = true;
           for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
           await settle();
           const shown = owner.querySelector('.probe-region').textContent;
           owner.remove();
-          return {waiting, shown};
+          return {waiting, afterMove, afterReconnect, shown};
         }"""
     )
-    assert result == {"waiting": "first", "shown": "second"}
+    assert result == {
+        "waiting": "first",
+        "afterMove": "first",
+        "afterReconnect": "first",
+        "shown": "second",
+    }
 
 
 def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):

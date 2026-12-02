@@ -1000,6 +1000,9 @@ export function HoldReading                                         (
 
   const { current, shown: readShown, regions, moves } = options;
   const hasShown = readShown !== undefined;
+  // Preserve each owner's last accepted implicit baseline across disconnect/reconnect
+  // teardown so returning an element keeps its held reading until unseen or released.
+  const rememberedBy = new WeakMap                                ();
   return Mount.makeStream(
     `HoldReading:${++nextHoldReading}`,
     { args },
@@ -1034,9 +1037,17 @@ export function HoldReading                                         (
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
                 () => Queue.offerUnsafe(wakes, undefined),
+                hasShown ? undefined : rememberedBy.get(owner),
               ),
             ),
-            (held) => Effect.sync(held.dispose),
+            (held) =>
+              Effect.sync(() => {
+                if (!hasShown) {
+                  const accepted = held.baseline();
+                  if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+                }
+                held.dispose();
+              }),
           );
           let hasLast = false;
           let lastShown               ;
@@ -1053,6 +1064,10 @@ export function HoldReading                                         (
                   moves(shownValue, currentValue, next),
               }),
             });
+            if (!hasShown) {
+              const accepted = handle.baseline();
+              if (accepted.set) rememberedBy.set(owner, { value: accepted.value });
+            }
             if (
               hasLast &&
               Object.is(decision.shown, lastShown) &&
@@ -1069,7 +1084,10 @@ export function HoldReading                                         (
           yield* Stream.runForEach(
             Stream.zipLatestWith(
               committed,
-              Stream.fromQueue(wakes).pipe(Stream.prepend([undefined])),
+              Stream.fromQueue(wakes).pipe(
+                Stream.mapEffect(() => afterCommit),
+                Stream.prepend([undefined]),
+              ),
               (next) => next,
             ),
             (next) => Effect.sync(() => evaluate(next)),

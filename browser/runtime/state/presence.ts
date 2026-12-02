@@ -18,16 +18,19 @@ export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned: number | null = null;
-const serverNow = () => pinned ?? Date.now() + clockSkew;
+const wallNow = () => Date.now() + clockSkew;
+const serverNow = () => pinned ?? wallNow();
 // The calibrated server time now, as a reading made now answers for it.
 export const clockNow = () => serverNow();
 
-// Read-only shared Atom of calibrated epoch milliseconds. Off Leaf no timer ticks and
-// no server calibrates it, so it samples local time on first read and stays still.
+// Read-only shared Atom of calibrated epoch milliseconds. Always samples unpinned
+// calibrated wall time so a synchronous preview read inside `atClock` never poisons
+// the cached atom value. Off Leaf no timer ticks and no server calibrates it, so it
+// samples local time on first read and stays still.
 const clockAtom: Atom.Atom<number> = Atom.make((get) => {
   get(pulse.atom);
   get(calibration.atom);
-  return serverNow();
+  return wallNow();
 });
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
@@ -75,7 +78,10 @@ export async function tickClock(
   }
 }
 
-export const observeServerNow = (now: string | null | undefined) => {
+export const observeServerNow = (
+  now: string | null | undefined,
+  reportError?: (reason: unknown, context: string) => unknown,
+) => {
   if (!now) return;
   const parsed = Date.parse(now);
   if (Number.isNaN(parsed)) return;
@@ -84,7 +90,12 @@ export const observeServerNow = (now: string | null | undefined) => {
   calibrated = true;
   if (first || next !== clockSkew) {
     clockSkew = next;
-    calibration.set(calibration.peek() + 1);
+    try {
+      calibration.set(calibration.peek() + 1);
+    } catch (error) {
+      if (reportError) reportError(error, "clock calibration failed");
+      else throw error;
+    }
   }
 };
 // How long ago a server timestamp was, rounded to its nearest unit, in the one wording

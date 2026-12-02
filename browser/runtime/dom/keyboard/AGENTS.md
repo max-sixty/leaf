@@ -56,7 +56,7 @@ command is unavailable the press reaches no other Leaf command. A focused text f
 select or option (`takesLetters`) keeps characters, composition, Enter, caret movement
 and deletion, and a native control keeps its activation press, ahead of the widget
 scopes around it and the page scopes `STACK` places after `ELEMENTS` (`dispatch.js`).
-So a binding that gives one of its editing keys an action of the control's own, such as
+So a binding that gives one of the control's editing keys an action of its own, such as
 Enter submitting a search, stands in a scope on the control itself, and a surface that
 takes the whole keyboard declares its navigation in its page scope placed before
 `ELEMENTS`, as the command reference's ↑ ↓ Enter answer in its search and over its

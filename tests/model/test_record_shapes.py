@@ -15,6 +15,7 @@ from interact_support import (
     record_claim,
     serving,
     vendored_at_another_protocol,
+    wait_for,
 )
 from model_folds import leaf_page
 
@@ -346,8 +347,11 @@ def test_server_start_renews_an_older_page_with_another_service_shape_running(
 
     def release_when_stopped():
         try:
-            while not done.is_set() and other_service.exists():
-                done.wait(0.01)
+            wait_for(
+                lambda: done.is_set() or not other_service.exists(),
+                bool,
+                failure="other-shape service record was not removed",
+            )
         finally:
             leases_model.release_lease(lease)
 

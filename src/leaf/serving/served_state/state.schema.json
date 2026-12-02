@@ -81,7 +81,7 @@
           "anyOf": [{ "$ref": "#/$defs/Revision" }, { "type": "null" }]
         },
         "source_error": {
-          "description": "Why activating the page's authored source failed, or null.",
+          "description": "Why activating the page's authored source failed once handed over (`activity.source_handed_over`), or null while valid or before a live claimant hands the save over.",
           "type": ["string", "null"]
         },
         "data": {

@@ -211,28 +211,6 @@ export type PrimaryEvent =
       readonly threads: PrimaryCollection["threads"];
     };
 
-// Wait past the microtask that delivers a queued Mount stream message and the microtask
-// that runs Effect UI's flush (mounting/updating/detaching any `ThreadPart` children).
-const waitForMicrotaskCommit = (signal?: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", finish);
-      resolve();
-    };
-    signal?.addEventListener("abort", finish, { once: true });
-    queueMicrotask(() => {
-      if (settled) return;
-      queueMicrotask(finish);
-    });
-  });
-
 const sameCollection = (previous: PrimaryCollection | null, next: PrimaryCollection) =>
   previous !== null &&
   previous.phase === next.phase &&
@@ -243,19 +221,19 @@ const PrimaryReaderMount = Mount.makeStream(
   "PrimaryReader",
   {
     args: {
+      ready: Schema.Number,
       release: Schema.optional(Schema.Number),
-      ready: Schema.optional(Schema.Number),
     },
   },
   (
     node: Element,
     args: {
+      readonly ready: number;
       readonly release?: number | undefined;
-      readonly ready?: number | undefined;
     },
     changes: Stream.Stream<{
+      readonly ready: number;
       readonly release?: number | undefined;
-      readonly ready?: number | undefined;
     }>,
   ): Stream.Stream<PrimaryEvent, never, Scope.Scope> =>
     Stream.callback((queue) =>
@@ -272,8 +250,7 @@ const PrimaryReaderMount = Mount.makeStream(
         let pendingRelease = false;
         let emittedCollection: PrimaryCollection | null = null;
         let lastRelease = args.release;
-        const usesReady = args.ready !== undefined;
-        let latestReady = args.ready ?? 0;
+        let latestReady = args.ready;
         let nextToken = 0;
         const commitWaiters = new Set<{ token: number; resolve: () => void }>();
 
@@ -294,7 +271,6 @@ const PrimaryReaderMount = Mount.makeStream(
         };
 
         const awaitCommit = (token: number, signal?: AbortSignal): Promise<void> => {
-          if (!usesReady) return waitForMicrotaskCommit(signal);
           if (signal?.aborted) return Promise.resolve();
           if (latestReady >= token)
             return new Promise((resolve) => queueMicrotask(resolve));
@@ -465,7 +441,7 @@ const PrimaryReaderMount = Mount.makeStream(
 
         yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
           Effect.sync(() => {
-            if (ready !== undefined && ready > latestReady) {
+            if (ready > latestReady) {
               latestReady = ready;
               settleReadyWaiters();
             }

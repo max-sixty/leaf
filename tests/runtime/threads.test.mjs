@@ -308,27 +308,32 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
   const Comp = Html.component({
     name: "ReaderHost",
     model: Schema.Struct({
+      ready: Schema.Number,
       release: Schema.Number,
       selected: Schema.NullOr(Schema.String),
       threads: Schema.Array(Schema.String),
     }),
     message: Msg,
   }).make({
-    init: () => ({ release: 0, selected: null, threads: [] }),
+    init: () => ({ ready: 0, release: 0, selected: null, threads: [] }),
     update: {
       GotEvent: ($, { event }) =>
         event._tag === "Open"
-          ? $.evolve({ selected: event.thread })
+          ? $.evolve({
+              selected: event.thread,
+              ready: Math.max($.model.ready, event.token),
+            })
           : $.evolve({
               threads: event.threads.map((t) => t.key),
               selected: $.model.selected ?? event.threads[0]?.key ?? null,
+              ready: Math.max($.model.ready, event.token),
             }),
       BumpRelease: ($) => $.evolve({ release: $.model.release + 1 }),
     },
     view: (h, model) =>
       h.section
         .onMount(
-          PrimaryReader({ release: model.release }).pipe(
+          PrimaryReader({ ready: model.ready, release: model.release }).pipe(
             Mount.map((event) => Msg.GotEvent({ event })),
           ),
         )
@@ -449,7 +454,7 @@ test("ThreadSeat, PrimaryReader, and ThreadPart require no services and work in 
           h.section
             .key("reader")
             .onMount(
-              PrimaryReader({}).pipe(
+              PrimaryReader({ ready: 0 }).pipe(
                 Mount.map((event) =>
                   event._tag === "Open"
                     ? Msg.Opened({ thread: event.thread })
@@ -466,8 +471,9 @@ test("ThreadSeat, PrimaryReader, and ThreadPart require no services and work in 
     scene
       .expectMount(ThreadSeat({ datum: "d1" }))
       .expectMount(ThreadPart({ kind: "thread", thread: "t1" }))
-      .mounted(PrimaryReader({}), {
+      .mounted(PrimaryReader({ ready: 0 }), {
         _tag: "Open",
+        token: 1,
         thread: "t1",
         part: "reply",
         message: null,

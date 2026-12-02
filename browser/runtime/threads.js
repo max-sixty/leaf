@@ -211,28 +211,6 @@ export const ThreadPart = Mount.make(
 
 
 
-// Wait past the microtask that delivers a queued Mount stream message and the microtask
-// that runs Effect UI's flush (mounting/updating/detaching any `ThreadPart` children).
-const waitForMicrotaskCommit = (signal              )                =>
-  new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener("abort", finish);
-      resolve();
-    };
-    signal?.addEventListener("abort", finish, { once: true });
-    queueMicrotask(() => {
-      if (settled) return;
-      queueMicrotask(finish);
-    });
-  });
-
 const sameCollection = (previous                          , next                   ) =>
   previous !== null &&
   previous.phase === next.phase &&
@@ -243,8 +221,8 @@ const PrimaryReaderMount = Mount.makeStream(
   "PrimaryReader",
   {
     args: {
+      ready: Schema.Number,
       release: Schema.optional(Schema.Number),
-      ready: Schema.optional(Schema.Number),
     },
   },
   (
@@ -272,8 +250,7 @@ const PrimaryReaderMount = Mount.makeStream(
         let pendingRelease = false;
         let emittedCollection                           = null;
         let lastRelease = args.release;
-        const usesReady = args.ready !== undefined;
-        let latestReady = args.ready ?? 0;
+        let latestReady = args.ready;
         let nextToken = 0;
         const commitWaiters = new Set                                        ();
 
@@ -294,7 +271,6 @@ const PrimaryReaderMount = Mount.makeStream(
         };
 
         const awaitCommit = (token        , signal              )                => {
-          if (!usesReady) return waitForMicrotaskCommit(signal);
           if (signal?.aborted) return Promise.resolve();
           if (latestReady >= token)
             return new Promise((resolve) => queueMicrotask(resolve));
@@ -465,7 +441,7 @@ const PrimaryReaderMount = Mount.makeStream(
 
         yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
           Effect.sync(() => {
-            if (ready !== undefined && ready > latestReady) {
+            if (ready > latestReady) {
               latestReady = ready;
               settleReadyWaiters();
             }

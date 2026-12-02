@@ -217,7 +217,7 @@ EOF
         launcher: fakeLauncher,
         env: { ...process.env, XDG_STATE_HOME: xdg },
         cacheMs: 2000,
-        quietCacheMs: 60_000,
+        quietCacheMs: 10_000,
         now: () => clock,
       };
       const invocations = () =>
@@ -233,7 +233,7 @@ EOF
       assert.equal(s2.pages[0].title, "Second");
 
       // While rows/ and claims/ stay quiet, polls reuse the snapshot up to quietCacheMs.
-      clock = 30_000;
+      clock = 6_000;
       await readSessionPages("conv-1", opts);
       assert.equal(invocations(), 1);
 
@@ -248,7 +248,7 @@ EOF
 
       // Once quietCacheMs expires with no file writes, the liveness sweep refreshes;
       // a failure is never cached.
-      clock = 100_000;
+      clock = 20_000;
       writeFileSync(failFlag, "1");
       await assert.rejects(() => readSessionPages("conv-1", opts));
       assert.equal(invocations(), 3);

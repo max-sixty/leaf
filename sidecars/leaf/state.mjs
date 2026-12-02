@@ -21,9 +21,10 @@ const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
 // interval while `fs.watch` on `rows/` and `claims/` sees no filesystem writes
-// (catching crashed servers whose `server.lock` released without touching rows).
+// (catching every server that stopped, cleanly or not: no server removes its own
+// row, so a stop writes nothing under `rows/` or `claims/`).
 const LIST_CACHE_MS = 2000;
-const QUIET_CACHE_MS = 60_000;
+const QUIET_CACHE_MS = 10_000;
 const _listCache = new Map();
 const _stateWatchers = new Map();
 
@@ -188,7 +189,10 @@ function watchStateHome(env) {
     const dir = join(home, name);
     if (record.watchers.has(dir)) continue;
     try {
-      const watcher = watch(dir, () => {
+      const watcher = watch(dir, (_eventType, filename) => {
+        // macOS FSEvents can deliver a delayed event for the directory's own
+        // creation (`filename === name`) right after attaching.
+        if (filename === name) return;
         record.version += 1;
       });
       watcher.unref?.();

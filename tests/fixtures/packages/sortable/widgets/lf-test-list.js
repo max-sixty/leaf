@@ -3,7 +3,6 @@
 // destination, and state sets place the entries in the recorded order.
 import { rankAt } from "/runtime/lib/rank.js";
 import { move } from "/runtime/widget-api.js";
-import { once } from "/runtime/lib/once.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 const ENTRY = "lf-test-entry";
@@ -22,7 +21,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         this.addEventListener("pointerdown", (event) => this.#press(event));
         this.lfCommands = {
           title: "In a list",

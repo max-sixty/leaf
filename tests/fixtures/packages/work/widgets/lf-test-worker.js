@@ -8,7 +8,6 @@ import {
   whileConnected,
 } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
 customElements.define(
@@ -30,7 +29,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         this.line = document.createElement("div");
         keeps(this.line, "data-lf-gen", "1");
         this.#stateSpan = document.createElement("span");

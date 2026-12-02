@@ -341,7 +341,7 @@
         max-width: 360px;
       }
       /* A Layout's class name reads as one word, so it holds its line. */
-      #layouts-table td:first-child code {
+      #layouts-table :is(th, td):first-child code {
         white-space: nowrap;
       }
       /* Marks particular to these drawings, on the same tokens as Leaf's
@@ -757,56 +757,62 @@ flowchart TD
               block’s children and can be used within any of them. The table and
               drawings below show the same classes in the same order.
             </p>
-            <table id="layouts-table">
+            <table id="layouts-table" class="site-compact">
               <thead>
                 <tr>
-                  <th>Class</th>
-                  <th>Arrangement</th>
+                  <th scope="col">Class</th>
+                  <th scope="col">Width / scroll</th>
+                  <th scope="col">Best for</th>
                 </tr>
               </thead>
               <tbody>
                 <tr id="layouts-column">
-                  <td>
+                  <th scope="row">
                     <code>layout-column</code>
-                    <small class="layout-scope">Page layout</small>
-                  </td>
+                    <small class="layout-scope">Page</small>
+                  </th>
                   <td>
-                    Text in a centred 720px column; figures, boards and tables may
-                    extend past it. Suits plans, reviews and explanations, including
-                    this page.
+                    Centered 720px column
+                    <lf-gloss class="note-cue"
+                      >Breakouts<span popover
+                        >Figures, boards, and tables can extend into margins with
+                        <code>data-width</code>.</span
+                      ></lf-gloss
+                    >
                   </td>
+                  <td>Plans, reviews, and explanations (including this page)</td>
                 </tr>
                 <tr id="layouts-sidebar">
-                  <td>
+                  <th scope="row">
                     <code>layout-sidebar</code>
-                    <small class="layout-scope">Page layout</small>
-                  </td>
-                  <td>
-                    A body beside a narrower side column, with the header across both,
-                    as wide as the window up to 1600px. A board and its status, a
-                    release dashboard, or a review with its verdict beside the diff.
-                  </td>
+                    <small class="layout-scope">Page</small>
+                  </th>
+                  <td>Body + side column, up to 1600px</td>
+                  <td>Dashboards, boards with status, reviews beside a diff</td>
                 </tr>
                 <tr id="layouts-workspace">
-                  <td>
+                  <th scope="row">
                     <code>layout-workspace</code>
-                    <small class="layout-scope">Page layout</small>
-                  </td>
+                    <small class="layout-scope">Page</small>
+                  </th>
                   <td>
-                    Task regions kept together: a queue beside its selected item, or
-                    controls beside a preview. In a large window, the workspace fills
-                    the height and its panes scroll separately.
+                    Full viewport height; panes scroll independently
+                    <lf-gloss class="note-cue"
+                      >Small window<span popover
+                        >Fills viewport at ≥ 720×480px; below that, panes expand and the
+                        page scrolls.</span
+                      ></lf-gloss
+                    >
                   </td>
+                  <td>Queues beside detail panes, playgrounds beside previews</td>
                 </tr>
                 <tr id="layouts-tiles">
-                  <td>
+                  <th scope="row">
                     <code>layout-tiles</code>
-                    <small class="layout-scope">Block layout</small>
-                  </td>
-                  <td>
-                    Equal cells, as many to a row as fit. A row of metrics or status
-                    tiles.
-                  </td>
+                    <small class="layout-scope">Block</small>
+                  </th>
+                  <td>Equal-width auto-wrapping cells (≥ 9rem)</td>
+                  <td>Metric strips and status tiles inside any layout</td>
                 </tr>
               </tbody>
             </table>
@@ -1193,46 +1199,51 @@ flowchart TD
           <section id="column">
             <h2>The reading column</h2>
             <p id="column-measure">
-              On a <code>layout-column</code> page, headings, paragraphs, lists, and
-              code occupy a centred column up to 720px wide. On a sidebar page too, the
-              theme limits paragraphs, list items, and headings to that reading width. A
-              workspace applies neither the reading width nor the limits below: every
-              block fills its pane.
+              On column and sidebar pages, prose wraps at 720px while wider blocks can
+              extend into the margins without moving the text around them.
             </p>
-            <p id="column-widths-lede">
-              A diagram, board, or wide table can extend into the margins beyond the
-              reading column. The text above and below it keeps its width and position.
-              These width settings control the block:
-            </p>
-            <ul id="column-widths">
-              <li id="width-column">
-                <code>column</code> is the text measure. In a wider region, such as a
-                sidebar page's body, a <code>column</code> block starts at the same left
-                edge as the text.
-              </li>
-              <li id="width-wide">
-                <code>wide</code> starts at the edge the text starts from (the left, in
-                a left-to-right page) and extends toward its end, up to about 910px,
-                enough for 100 columns of code. Wide blocks share this width so they
-                align with one another.
-              </li>
-              <li id="width-available">
-                <code>available</code> uses the window's width after subtracting the
-                outer page margins and space for Leaf's margin controls.
-              </li>
-            </ul>
-            <p id="column-widths-declared">
-              The <a href="#keys">registry</a>, which declares each element's behavior,
-              also gives it a default width. For example, <code>lf-options</code> uses
-              <code>column</code>, <code>lf-diff</code> uses <code>wide</code>, and
-              <code>lf-board</code> uses <code>available</code>. A
-              <code>data-width</code> attribute asks for <code>wide</code> or
-              <code>available</code> on any block, overriding the default. If the
-              margins have unequal space, an <code>available</code> block extends
-              farther into the wider margin. A table given one of these widths uses its
-              columns' natural width, up to that limit, rather than stretching across
-              the extra space.
-            </p>
+            <table id="column-widths-table" class="site-compact">
+              <thead>
+                <tr>
+                  <th scope="col">Width</th>
+                  <th scope="col">Span</th>
+                  <th scope="col">Default examples</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr id="width-column">
+                  <th scope="row"><code>column</code></th>
+                  <td>720px text measure, aligned to the prose start edge</td>
+                  <td><code>lf-options</code>, prose, code</td>
+                </tr>
+                <tr id="width-wide">
+                  <th scope="row"><code>wide</code></th>
+                  <td>
+                    Up to ~910px from the prose start edge
+                    <lf-gloss class="note-cue"
+                      >Why 910px<span popover
+                        >Sized for 100 columns of code in a diff gutter; all wide blocks
+                        share one right edge.</span
+                      ></lf-gloss
+                    >
+                  </td>
+                  <td><code>lf-diff</code>, wide diagrams</td>
+                </tr>
+                <tr id="width-available">
+                  <th scope="row"><code>available</code></th>
+                  <td>
+                    Window width minus outer margins and Leaf’s rail
+                    <lf-gloss class="note-cue"
+                      >Asymmetric<span popover
+                        >If the left and right margins differ, extends farther into the
+                        wider margin.</span
+                      ></lf-gloss
+                    >
+                  </td>
+                  <td><code>lf-board</code></td>
+                </tr>
+              </tbody>
+            </table>
 
             <figure class="fig small" id="vocabulary-attribute">
               <svg
@@ -1266,44 +1277,55 @@ flowchart TD
               </figcaption>
             </figure>
 
-            <p id="column-bound">
-              A log, feed, or long listing with <code>data-bound</code> scrolls within a
-              limited height: <code>start</code> opens at its first line, and
-              <code>end</code> follows its newest entry. Its growing content therefore
-              does not make the whole page longer.
-            </p>
+            <details id="column-overrides-details">
+              <summary>
+                Width overrides, tables, and <code>data-bound</code> scrolling
+              </summary>
+              <p id="column-widths-declared">
+                Each element’s <a href="#keys">registry</a> declaration sets its default
+                width; adding <code>data-width="wide"</code> or
+                <code>data-width="available"</code> overrides it on any block (a table
+                uses its columns’ natural width up to that cap rather than stretching).
+                Workspaces ignore column limits so every block fills its pane.
+              </p>
+              <p id="column-bound">
+                <code>data-bound</code> caps a log, feed, or long listing to a scrolling
+                height: <code>start</code> opens at the first line and
+                <code>end</code>
+                follows the newest entry.
+              </p>
+            </details>
 
             <h3 id="margins-heading">Margins</h3>
-            <p id="margins-lede">
-              A sufficiently wide window places these controls and notes beside the
-              reading column:
-            </p>
             <ul id="margins">
               <li id="margin-rail">
-                <strong>The rail</strong>, on the right, where Leaf places a marker
-                beside each commented or decided passage. It needs a window about 960px
-                wide, or about 1010px on a touch screen. A sidebar page shows it from
-                about 1920px, or from 640px with <code>data-rail="right"</code> on
-                <code>body</code>. A workspace has no rail; a comment there shows as a
-                pin on its block.
+                <strong>The rail</strong> (right margin): holds comment and decision
+                markers where the window fits them; otherwise markers become inline
+                pins.
               </li>
               <li id="margin-sidebar">
-                <strong>A sidebar</strong>, an <code>aside</code> beside the body in
-                <code>layout-sidebar</code>. Its authored <code>layout-track</code>
-                holds contents, a legend or reference facts, and stays in view while the
-                body scrolls when both fit beside each other.
+                <strong>A sidebar</strong> (<code>aside</code> in
+                <code>layout-sidebar</code>): sticky <code>layout-track</code> for
+                contents, legends, or reference facts; stacks in source order on narrow
+                windows.
               </li>
               <li id="margin-sidenotes">
-                <strong>Sidenotes</strong>, which the page floats into the right margin
-                with its own CSS. The rail's markers don't avoid them, so a page of
-                sidenotes gives the margin to them with <code>data-rail="none"</code> on
-                <code>body</code>.
+                <strong>Sidenotes</strong>: page-floated right-margin notes; add
+                <code>data-rail="none"</code> on <code>body</code> so rail markers do
+                not collide with them.
               </li>
             </ul>
-            <p id="margins-narrow">
-              The browser places these compositions as soon as the HTML arrives. In a
-              narrow window, the sidebar stacks in source order.
-            </p>
+            <details id="margins-breakpoints-details">
+              <summary>
+                Rail viewport breakpoints and <code>data-rail</code> attributes
+              </summary>
+              <p id="margins-narrow">
+                The rail appears around 960px wide on column pages (~1010px on touch)
+                and around 1920px on sidebar pages—or from 640px with
+                <code>data-rail="right"</code> on <code>body</code>. Workspaces have no
+                rail and always use pins.
+              </p>
+            </details>
           </section>
           <section id="sidebar-page">
             <h2>Sidebar pages</h2>
@@ -1341,23 +1363,9 @@ flowchart TD
           <section id="workspace">
             <h2>Workspace</h2>
             <p id="workspace-what">
-              <code>layout-workspace</code> fits the page to the window above Leaf's
-              panel. A single-row <code>header</code> holds the title and status tags.
-              The body takes the remaining height and contains an <code>lf-pane</code>,
-              a widget that arranges its own panes, or a grid of panes defined by the
-              page's CSS. Each pane scrolls its content beneath its own
-              <code>header</code>. A pane's footer stays visible, keeping its actions
-              within reach.
-            </p>
-            <p id="workspace-queue">
-              An <code>lf-tabs list="side"</code> in the workspace body displays a list
-              of tabs as a queue, such as tickets or findings. The selected item's
-              content appears beside that list.
-            </p>
-            <p id="workspace-small">
-              The workspace fills the window's height when the window is at least 720px
-              wide and 480px tall. In a smaller window, panes expand to fit their
-              content and the whole page scrolls.
+              <code>layout-workspace</code> fits the page to the window above Leaf’s
+              panel, pairing a single-row <code>header</code> with independently
+              scrolling <code>lf-pane</code> regions whose footers stay within reach.
             </p>
 
             <div class="panels two" id="workspace-figure">
@@ -1611,9 +1619,17 @@ flowchart TD
               </figure>
             </div>
 
-            <pre
-              id="workspace-markup"
-            ><code>&lt;main class="layout-workspace density-working"&gt;
+            <details id="workspace-details">
+              <summary>Workspace markup, side-list queues, and working density</summary>
+              <p id="workspace-queue">
+                Use <code>lf-tabs list="side"</code> in the workspace body for a queue
+                (tickets, findings) beside its selected item, and add
+                <code>density-working</code> anywhere you want tighter working type and
+                spacing.
+              </p>
+              <pre
+                id="workspace-markup"
+              ><code>&lt;main class="layout-workspace density-working"&gt;
   &lt;header&gt;&lt;h1&gt;Payments alerts&lt;/h1&gt;&lt;/header&gt;
   &lt;div id="regions"&gt;
     &lt;lf-pane label="Queue"&gt;…&lt;/lf-pane&gt;
@@ -1625,12 +1641,7 @@ flowchart TD
   #regions { display: grid; grid-template-columns: 1fr 2fr; }
   @media (width &lt; 720px) { #regions { grid-template-columns: 1fr; } }
 &lt;/style&gt;</code></pre>
-            <p id="workspace-density">
-              <code>density-working</code> reduces type size and spacing for a compact
-              working surface. It is independent of the Layout: a workspace can use
-              ordinary reading sizes, and a pane or table on another page can use
-              working density.
-            </p>
+            </details>
             <p id="workspace-examples">
               Examples:
               <a href="/examples/notification-playground/">Notification playground</a>,
@@ -1905,11 +1916,11 @@ flowchart TD
 </pre>
               </lf-diagram>
               <figcaption id="package-shared-contract">
-                The page connects these widgets with <code>for="release-patch"</code>.
-                The producer and consumer agree on the <code>file-list</code> value’s
-                shape. The file tree can also read a stored source with that contract. A
-                published output is a browser-local derivation, not a decision in the
-                page’s log.
+                The page connects these widgets with
+                <code>for="release-patch"</code>. The producer and consumer agree on the
+                <code>file-list</code> value’s shape. The file tree can also read a
+                stored source with that contract. A published output is a browser-local
+                derivation, not a decision in the page’s log.
               </figcaption>
             </figure>
             <details id="package-contract-details">
@@ -2006,30 +2017,26 @@ packages/callout/
               covers installed and bundled packages, contribution directories,
               composition order, and replacement rules.
             </p>
-            <p>
-              To start with behavior instead, name the first element while creating the
-              package:
-            </p>
-            <pre
-              id="widget-init-command"
-            ><code class="language-bash">$ leaf package init packages/risk-notes --widget lf-risk-note</code></pre>
-            <p>
-              Leaf writes a working starter, a yes-or-no choice that records the user's
-              press: its element declaration, its browser module and its styles. It
-              checks the complete candidate before changing the package, and each part
-              is there to be changed into the widget you need. The module defines an
-              Effect UI component and passes it to <code>defineWidget</code>. The
-              component asks Leaf for what only Leaf can do by issuing a Command of
-              Leaf's services, as the starter records a press with
-              <code>RecordAction</code>. A widget that adds keys draws them with
-              <code>Keys</code>, each a row that names a control to press or a message
-              to send the component. The same live rows feed keyboard dispatch, help,
-              accessibility shortcuts, and, for a row marked
-              <code>decision: true</code>, the controls shown inline for an obligation.
-              <a href="/how-it-works/#example-widget">How it works</a> walks through a
-              widget of that form line by line. The tutorial below stays with the
-              smaller CSS-only form so each contract remains visible.
-            </p>
+            <details id="widget-starter">
+              <summary>
+                Starting with an interactive widget instead (<code>--widget</code>)
+              </summary>
+              <p>
+                To start with behavior instead of a CSS-only element, pass
+                <code>--widget</code>:
+              </p>
+              <pre
+                id="widget-init-command"
+              ><code class="language-bash">$ leaf package init packages/risk-notes --widget lf-risk-note</code></pre>
+              <p>
+                Leaf scaffolds a working yes-or-no choice (declaration, Effect UI
+                component passed to <code>defineWidget</code>, and styles) using
+                <code>RecordAction</code> and <code>Keys</code> for shortcuts and inline
+                obligation controls.
+                <a href="/how-it-works/#example-widget">How it works</a> walks through
+                that form line by line.
+              </p>
+            </details>
           </section>
           <section id="theme">
             <h2>Style the element</h2>
@@ -2156,9 +2163,10 @@ $ leaf page check PAGE --render</code></pre>
               </ul>
             </nav>
           </details>
+          <lf-dial id="css-dial"></lf-dial>
           <section id="styles-contract">
             <h2>CSS contracts</h2>
-            <p id="styles-contract-lede">
+            <p id="styles-contract-lede" class="gist">
               Widget packages style their own elements; theme packages supply
               presentation across the page. Stylesheet roles set where rules reach, and
               the cascade sets which rule wins.
@@ -2226,7 +2234,7 @@ $ leaf page check PAGE --render</code></pre>
               <code>base</code> or <code>reset</code>, outrank everything Leaf draws, so
               a page restyles a widget there.
             </p>
-            <figure id="cascade-figure" data-width="wide">
+            <figure id="cascade-figure" class="gist" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll" style="overflow-x: auto">
                 <svg
                   class="lf-drawing"
@@ -2342,22 +2350,23 @@ $ leaf page check PAGE --render</code></pre>
                 class. <code>!important</code> reverses the order.
               </figcaption>
             </figure>
-            <p id="styles-base-slot">
-              A framework's base layer holds its reset beside the element rules its
-              author writes, as Tailwind 4's <code>base</code> holds preflight. The
-              author's rules must beat the theme, and the reset must leave Leaf's
-              widgets their margins and borders, so Leaf places
-              <code>base</code> between its theme and its own elements. A layer ranks as
-              a whole, so the reset also beats the theme's look on the page's own
-              markup: a list loses its bullets and a code block its frame. A page that
-              wants the theme's look under Tailwind imports preflight into
-              <code>reset</code> instead:
-            </p>
-            <pre
-              id="styles-tailwind-reset"
-            ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
+            <details id="styles-tailwind">
+              <summary>
+                Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
+              </summary>
+              <p id="styles-base-slot">
+                Leaf places <code>base</code> between its theme and its own elements so
+                author rules beat the theme without stripping widget frames. Because
+                Tailwind 4’s preflight sits inside <code>base</code> and resets lists
+                and code frames, import preflight into <code>reset</code> instead to
+                keep Leaf’s theme look:
+              </p>
+              <pre
+                id="styles-tailwind-reset"
+              ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(reset);
 @import "tailwindcss/utilities.css" layer(utilities);</code></pre>
+            </details>
             <p id="styles-tiers-order">
               A page selects its theme and its other packages once, with
               <code>leaf page init --package NAME</code>, which records them in the page
@@ -2372,7 +2381,7 @@ $ leaf page check PAGE --render</code></pre>
               <code>base</code> where Leaf put it and ranks its other layers above
               Leaf's.
             </p>
-            <figure id="head-figure" data-width="wide">
+            <figure id="head-figure" class="gist" data-width="wide">
               <div class="lf-scroll" id="head-scroll" style="overflow-x: auto">
                 <svg
                   class="lf-drawing"
@@ -2520,16 +2529,18 @@ flowchart TD
                     <td>
                       In the document: the reading look for text Leaf draws, such as a
                       thread's messages, then Leaf's faces for its own elements and
-                      controls, then packages' <code>widget-shadow.css</code> and
-                      <code>defaults.css</code>. In a shadow tree: defaults the widget
-                      adopts inside <code>@layer lf-base { … }</code>.
+                      controls, then packages'
+                      <code>widget-shadow.css</code> and <code>defaults.css</code>. In a
+                      shadow tree: defaults the widget adopts inside
+                      <code>@layer lf-base { … }</code>.
                     </td>
                   </tr>
                   <tr>
                     <td><code>lf-theme</code></td>
                     <td>
                       Leaf's tokens and page shell, the reading look for the page's own
-                      markup and controls, and each package's <code>theme.css</code>.
+                      markup and controls, and each package's
+                      <code>theme.css</code>.
                     </td>
                   </tr>
                 </tbody>
@@ -2547,8 +2558,9 @@ flowchart TD
               choice's box, and the default package styles its Options widget inside.
               Leaf adds no boundary between them, so the review package keeps its rules
               off the choice's interior by naming its own structure: a child combinator
-              such as <code>lf-release-review &gt; p</code>, or its own classes. Shared
-              theme inputs, such as color and type, flow through both.
+              such as
+              <code>lf-release-review &gt; p</code>, or its own classes. Shared theme
+              inputs, such as color and type, flow through both.
             </p>
             <figure id="styles-scope" class="diagram-figure">
               <lf-diagram id="styles-nested-boundary" data-height="484">
@@ -2571,8 +2583,9 @@ flowchart TD
                 <strong>Each package names what it styles.</strong>
                 The review package's rules reach the nested host and stop short of its
                 interior because they name the review's own children and classes; a bare
-                descendant rule such as <code>lf-release-review p</code> would reach
-                inside. The theme's colors and type reach both widgets.
+                descendant rule such as
+                <code>lf-release-review p</code> would reach inside. The theme's colors
+                and type reach both widgets.
               </figcaption>
             </figure>
             <p id="styles-scope-limit">
@@ -2634,9 +2647,10 @@ flowchart TD
           ><section id="bundled">
             <h2>Choose a bundled package</h2>
             <p>
-              The <a href="/examples/feature-gallery/">core product gallery</a> shows
-              Leaf’s default widgets and controls in the reading theme. The other pages
-              below each demonstrate an optional package; the Code review package
+              The
+              <a href="/examples/feature-gallery/">core product gallery</a>
+              shows Leaf’s default widgets and controls in the reading theme. The other
+              pages below each demonstrate an optional package; the Code review package
               provides authoring instructions.
             </p>
             <div class="package-catalog">
@@ -2778,7 +2792,8 @@ flowchart TD
             </div>
             <p>
               Playground also powers the
-              <a href="/examples/data-explorer/">structured data explorer</a> and the
+              <a href="/examples/data-explorer/">structured data explorer</a>
+              and the
               <a href="/examples/code-comparison/">built-output A/B comparison</a>.
               Those pages keep their task-specific state, schema, and behavior while
               reusing the same package mechanics.
@@ -2846,8 +2861,8 @@ flowchart TD
               to a key's summary, and a longer contract opens in place.
             </p>
             <p id="keys-source">
-              This reference is generated from the registry's <code>$keys</code>, the
-              same entry an agent can query in a page's merged
+              This reference is generated from the registry's
+              <code>$keys</code>, the same entry an agent can query in a page's merged
               <code>registry.json</code>. The
               <a
                 href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/packages.md"

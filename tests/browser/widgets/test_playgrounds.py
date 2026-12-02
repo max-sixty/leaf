@@ -1484,10 +1484,9 @@ PAGE_ACTIONS_PAGE = leaf_page(
 </lf-playground></lf-group>
 <script type="module">
 import {whileInterfaceConnected} from "/runtime/widget-api.js";
-import {once} from "/runtime/lib/once.js";
 customElements.define("tile-tool", class extends HTMLElement {
   connectedCallback() {
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const button = (text) => {
       const node = document.createElement("button");
       node.type = "button";

@@ -3,7 +3,7 @@
 import { controlNavigationKeys, takesLetters } from "../focus-targets.js";
 import { parsed } from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
-import { ROLE_BUTTON_OFFER } from "../../lib/role-button-press.js";
+import { ROLE_BUTTON_OFFER } from "../../lib/controls.js";
 import { PRESS } from "../../lib/keys.js";
 
 export function EVERYTHING() {
@@ -73,7 +73,7 @@ export function nativeClaimAt(control: Element | null) {
 // contextual alias on it yields, as it yields to native editing. Modified presses stay
 // with the scopes: they are the browser's or Leaf's shortcuts, not activation. A span
 // Leaf offers as a button presses as a button does, by the default action
-// role-button-press.js gives it, so it is native activation here too.
+// lib/controls.js gives it, so it is native activation here too.
 export const LINK = "a[href], area[href]";
 const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
   [LINK, ["Enter"]],

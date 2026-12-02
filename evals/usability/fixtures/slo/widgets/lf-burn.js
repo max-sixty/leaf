@@ -1,12 +1,11 @@
-import { once } from "/runtime/lib/once.js";
-
 // The `unfamiliar-package` case's widget: a meter and a label drawn from the
 // element's attributes.
 customElements.define(
   "lf-burn",
   class extends HTMLElement {
     connectedCallback() {
-      if (!once(this)) return;
+      if (this._init) return;
+      this._init = true;
       const consumed = Number(this.getAttribute("consumed"));
       const meter = document.createElement("meter");
       meter.value = consumed;

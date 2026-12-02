@@ -122,7 +122,7 @@ export function mountKeyboard({
   // give it: the focused element's handling comes first, then Leaf's command there, then
   // a page-wide shortcut. A key aimed inside an authored document, the page's `body` or
   // a message's body (`authoredScope`), whose default is already prevented by then is
-  // its author's, as role-button-press.js reads a press, so a widget that answers a
+  // its author's, as lib/controls.js reads a role-button press, so a widget that answers a
   // letter itself and prevents it keeps it from Leaf's page command, in the page or in a
   // message the panel shows. The event's path, fixed as it was dispatched, says where
   // the key was aimed even where that answer redrew or removed the element. Read again

@@ -38,6 +38,11 @@ type PageControlEntry = ReturnType<typeof pageControls>[number];
 type VersionRowEntry = ReturnType<typeof versionsReading>["rows"][number];
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
+export interface MenuReading {
+  readonly props: MenuViewProps;
+  readonly seats: readonly MenuRowItem[] | null;
+}
+
 export interface MenuStatusModel {
   summaryParts: readonly StatusWord[];
   adds: string;
@@ -164,7 +169,7 @@ export function createMenuController({
 
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
-  function menuProps(): MenuViewProps {
+  function menuProps(): MenuReading {
     const words = getQuery().trim();
     const all = pageControls();
     if (words) {
@@ -228,10 +233,13 @@ export function createMenuController({
         })),
       ];
       return {
-        status: null,
-        rows: found,
-        searchQuery: words,
-        observeFeedback,
+        props: {
+          status: null,
+          rows: found,
+          searchQuery: words,
+          observeFeedback,
+        },
+        seats: null,
       };
     }
     // The panel's own views lead, in the order the user reaches for them; the rest of
@@ -277,17 +285,21 @@ export function createMenuController({
       ...(fold ? [menuControlRow(fold)] : []),
     ];
     const now = new Map(offered.map((row) => [row.key, row]));
-    const seats = getOpening().menuSeats ?? offered;
+    const held = getOpening().menuSeats;
+    const seats = held ?? offered;
     return {
-      status: {
-        summary: summaryParts,
-        explain: adds ? addsParts : [],
-        heldLines: getMenuLines(),
-        ready: Boolean(statusReading()),
+      props: {
+        status: {
+          summary: summaryParts,
+          explain: adds ? addsParts : [],
+          heldLines: getMenuLines(),
+          ready: Boolean(statusReading()),
+        },
+        rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
+        searchQuery: null,
+        observeFeedback,
       },
-      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
-      searchQuery: null,
-      observeFeedback,
+      seats: held ? null : offered,
     };
   }
 

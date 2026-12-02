@@ -58,7 +58,8 @@ parts (`module-annotations.md`, "Visual parts").
 
 ## Source files and media
 
-Show a text file or quoted passage the user can comment on as a text document. When a
+Show a text file or quoted passage the user can comment on as a text document,
+previewing Markdown so it reads rendered with its source a tab away. When a
 claim or decision on the page turns on an edit to code, prose or configuration, show
 its exact patch and explain the effect beside it. Choose the comparison that covers
 the work being discussed; `wt step diff`, when available, often covers a branch. The

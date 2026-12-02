@@ -650,12 +650,19 @@ export function createSelectionComposer({
         const outside =
           syncComposer.value() !== record.text ||
           JSON.stringify(record.drawing ?? null) !== JSON.stringify(pendingDrawing);
+        // What the page's threads draw of the composer (`ThreadDraft`,
+        // records/thread/anchor-placement.js): where it stands, what it is about and its
+        // drawing, which another tab's words alone leave as they were. Settling closes
+        // the box above, which presents them itself.
+        const drawn = () =>
+          JSON.stringify([pendingAnchor, pendingAbout, pendingDrawing]);
+        const was = drawn();
         const retargeted = adoptComposerDraft(record);
         if (retargeted && composerOpen) showFab(pendingAnchor);
         // Another tab's change is the draft this box takes up, not a step it can take back.
         if (outside) syncComposer.arrive();
         syncSuggestMode();
-        refreshThread();
+        if (drawn() !== was) refreshThread();
       },
       { input: fabInput, box: () => syncComposer.composition().frame },
     );

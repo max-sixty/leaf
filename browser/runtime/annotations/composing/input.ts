@@ -809,9 +809,10 @@ export function wireInput(
     shelfSeen = { drawing: drawing?.read() ?? null, media: [...attachedMedia] };
   };
   // The one way a draft enters from outside: the complete value, words and image Markdown
-  // together, as the store holds it. Writing .value moves a focused caret to its end, so a
-  // value the box already holds is left where it is — which is what lets another tab's
-  // notification, a reopened composer, and a mirrored panel box all say it unconditionally.
+  // together, as the store holds it. A value the box already holds is left as it is, its
+  // history included, which is what lets another tab's notification, a reopened
+  // composer, and a mirrored panel box all say it unconditionally; another keeps the
+  // caret where it stands in the words around what changed (text-field.js, `value`).
   sync.load = (value: string) => {
     if (draftValue() !== value) hydrate(value);
     if (!value) ownWords = false;

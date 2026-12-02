@@ -828,7 +828,7 @@
           "additionalProperties": false
         },
         "history": {
-          "description": "The newest rows, newest first, sent only to a page holding a widget that declares `history`.",
+          "description": "The newest rows, newest first (`history.history`).",
           "type": "array",
           "items": { "$ref": "#/$defs/HistoryRow" }
         },
@@ -872,7 +872,14 @@
           "additionalProperties": { "type": "string" }
         }
       },
-      "required": ["basis", "views", "plan", "thread_memberships", "version_notes"],
+      "required": [
+        "basis",
+        "history",
+        "views",
+        "plan",
+        "thread_memberships",
+        "version_notes"
+      ],
       "additionalProperties": false
     },
     "View": {

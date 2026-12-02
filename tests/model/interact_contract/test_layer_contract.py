@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+import turbohtml
 from click.testing import CliRunner
 from interact_support import (
     ROOT,
@@ -53,42 +54,39 @@ from leaf_dev.page_fixtures import package_selection_args
 from model.interact_contract import vocabulary
 
 
-@pytest.mark.parametrize(
-    ("changes", "keyword", "path"),
-    [
-        ({"description": " \n\t"}, "pattern", ["description"]),
-        ({"example": " \n\t"}, "pattern", ["example"]),
-        ({"example": False}, "type", ["example"]),
-        ({"example": None}, "required", []),
-        ({"instructions": ""}, "pattern", ["instructions"]),
-        ({"work": True}, "additionalProperties", []),
-    ],
-)
-def test_idioms_have_nonblank_authoring_fields_and_no_widget_behavior(
-    changes, keyword, path
-):
+def test_an_idiom_says_only_how_an_author_writes_its_markup():
+    """Each of Leaf's selector idioms (`contract.leaf_idioms`) parses as a selector
+    and holds a description, an example and optional instructions, none blank: no
+    widget behavior and no marks, which only a tag declares."""
+    probe = turbohtml.parse("<p></p>").find("p")
+    assert probe is not None
+    idioms = registry_contract.leaf_idioms()
+    assert ".lf-lede" in idioms
+    for selector, entry in idioms.items():
+        probe.matches(selector)
+        assert {"description", "example"} <= entry.keys(), selector
+        assert entry.keys() <= {"description", "example", "instructions"}, selector
+        assert all(isinstance(text, str) and text.strip() for text in entry.values()), (
+            selector
+        )
+
+
+@pytest.mark.parametrize("selector", [".hazard", ".lf-lede"])
+def test_a_vocabulary_holds_only_the_idioms_leaf_declares(selector):
+    """Only Leaf declares a selector idiom, so a vocabulary that adds one, or gives
+    one of Leaf's other words, is refused."""
     registry = shipped_core_registry()
-    entry = {
-        "description": "An opening.",
-        "example": '<p class="lf-lede">Opening</p>',
+    registry_validation.validate_layer_declarations(registry, "registry.json")
+    registry[selector] = {
+        "description": "A tinted aside for operational hazards.",
+        "example": f'<aside class="{selector[1:]}">Deploys freeze Friday.</aside>',
     }
-    registry[".lf-lede"] = entry
-    registry_validation.validate_layer_declarations(registry, "registry.json")
-    entry["instructions"] = "Use above a heading."
-    registry_validation.validate_layer_declarations(registry, "registry.json")
-    for key, value in changes.items():
-        if value is None:
-            del entry[key]
-        else:
-            entry[key] = value
     refused = registry_refusal(
         lambda: registry_validation.validate_layer_declarations(
             registry, "registry.json"
         )
     )
-    assert found(
-        [refused], "idiom-schema", selector=".lf-lede", keyword=keyword, path=path
-    )
+    assert found([refused], "layer-idiom", selector=selector)
 
 
 def test_layer_facts_read_names_whole_and_an_absent_records_as_null():

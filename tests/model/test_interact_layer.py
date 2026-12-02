@@ -2426,7 +2426,7 @@ def test_fresh_page_state_points_only_to_readable_authorities(tmp_path, monkeypa
 def test_init_composes_nested_browser_modules(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     package = tmp_path / "package"
-    module = package / "runtime" / "nested-package" / "fold" / "model.js"
+    module = package / "widgets" / "nested-package" / "fold" / "model.js"
     module.parent.mkdir(parents=True)
     module.write_text("export const model = 'package';\n")
     page = tmp_path / "page"
@@ -2437,10 +2437,10 @@ def test_init_composes_nested_browser_modules(tmp_path, monkeypatch):
     )
 
     assert initialized.exit_code == 0, initialized.output
-    assert layer_files(page)["/runtime/nested-package/fold/model.js"] == (
+    assert layer_files(page)["/widgets/nested-package/fold/model.js"] == (
         b"export const model = 'package';\n"
     )
-    assert schema_model.SERVED_PATH.fullmatch("/runtime/nested-package/fold/model.js")
+    assert schema_model.SERVED_PATH.fullmatch("/widgets/nested-package/fold/model.js")
     assert not schema_model.SERVED_PATH.fullmatch("/vendor/../../events.jsonl")
     assert not schema_model.SERVED_PATH.fullmatch("/vendor/../leaf.js")
 
@@ -2964,30 +2964,16 @@ def test_init_merges_registry_layers_by_complete_entry(tmp_path, monkeypatch):
     assert "lf-options" in registry and "$events" in registry
 
 
-def test_init_merges_idioms_by_complete_entry_and_facts_by_member(
-    tmp_path, monkeypatch
-):
-    """Selecting a layer preserves unrelated vocabulary and facts, while a
-    restated idiom replaces its complete entry just as an element does."""
+def test_init_merges_facts_by_member(tmp_path, monkeypatch):
+    """Selecting a layer preserves the vocabulary and the members of a fact map it
+    doesn't restate."""
     project = tmp_path / "proj"
     layer = project / ".leaf"
     layer.mkdir(parents=True)
-    hazard = {
-        "description": "A tinted aside for operational hazards.",
-        "example": '<aside class="hazard">Deploys freeze Friday.</aside>',
-    }
-    sidenote = {
-        "description": "project sidenote",
-        "example": '<aside class="sidenote">…</aside>',
-    }
     (layer / "registry.json").write_text(
         json.dumps(
-            {
-                ".hazard": hazard,
-                "aside.sidenote": sidenote,
-                # Adding one extension preserves the other keys of this fact map.
-                "$languages": {"paths": {"svelte": "javascript"}},
-            }
+            # Adding one extension preserves the other keys of this fact map.
+            {"$languages": {"paths": {"svelte": "javascript"}}}
         )
     )
     monkeypatch.chdir(project)
@@ -2998,8 +2984,6 @@ def test_init_merges_idioms_by_complete_entry_and_facts_by_member(
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.load_registry(page)
     shipped = json.loads((schema_model.ASSETS / "registry.json").read_text())
-    assert registry[".hazard"] == hazard
-    assert registry["aside.sidenote"] == sidenote
     assert set(shipped) <= set(registry)
     assert registry["$languages"]["paths"]["svelte"] == "javascript"
     assert set(shipped["$languages"]["paths"]) <= set(registry["$languages"]["paths"])
@@ -3908,7 +3892,7 @@ def test_package_init_widget_writes_a_candidate_whose_example_package_check_name
 
 @pytest.mark.parametrize(
     ("relative", "directory"),
-    [("vendor", False), ("icon.svg", True)],
+    [("vendor", False), ("theme.css", True)],
 )
 def test_package_init_validates_the_complete_package(
     tmp_path, monkeypatch, relative, directory
@@ -3977,7 +3961,7 @@ def test_package_refuses_sources_aliased_to_page_owned_state(
     initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
     assert initialized.exit_code == 0, initialized.output
     target = page / page_name
-    if source_name in schema_model.BROWSER_DIRS:
+    if source_name in schema_model.LAYER_DIRS:
         target.mkdir(exist_ok=True)
     before = {
         path.relative_to(page): path.read_bytes()
@@ -4751,36 +4735,11 @@ def instruction_page(tmp_path: Path, monkeypatch):
                 "records": {"contract": "instruction-records", "source": "source"}
             },
             "instructions": "Choose the owner's inputs before composing it.",
-            "example": '<lf-instruction-owner id="owner"><p class="instruction-caption">Inputs</p><lf-instruction-member id="input" kind="first"></lf-instruction-member><lf-instruction-example id="example"></lf-instruction-example></lf-instruction-owner>',
+            "example": '<lf-instruction-owner id="owner"><p>Inputs</p><lf-instruction-member id="input" kind="first"></lf-instruction-member><lf-instruction-example id="example"></lf-instruction-example></lf-instruction-owner>',
         }
     )
     owner["attributes"]["properties"]["source"] = {"type": "string"}
     registry["lf-instruction-owner"] = owner
-    registry[".instruction-summary"] = {
-        "description": "A summary of the selected inputs.",
-        "instructions": "Keep the summary beside its inputs.",
-        "example": '<tr class="instruction-summary"><td class="instruction-number"><lf-instruction-owner id="owner"></lf-instruction-owner></td></tr>',
-    }
-    registry[".instruction-number"] = {
-        "description": "A numeric table cell.",
-        "instructions": "Align numeric inputs in their table cell.",
-        "example": '<td class="instruction-number">12</td>',
-    }
-    registry[".instruction-caption"] = {
-        "description": "A caption for the inputs.",
-        "instructions": "Name what the inputs collect.",
-        "example": '<p class="instruction-caption">Inputs</p>',
-    }
-    registry[".instruction-unused"] = {
-        "description": "An unrelated note.",
-        "instructions": "Unused idiom instructions.",
-        "example": '<p class="instruction-unused">A different note.</p>',
-    }
-    registry["body"] = {
-        "description": "The document body.",
-        "instructions": "Unused body instructions.",
-        "example": "<body><p>A complete document.</p></body>",
-    }
     member = element_declaration("lf-instruction-member")
     member.update(
         {
@@ -4856,13 +4815,10 @@ def test_selected_instructions_cover_dependencies_without_loading_unused_vocabul
     assert "Vocabulary" not in shared["author"]
     assert "Data contract" not in shared["author"]
 
-    selected = page_instructions(instruction_page, entries=(".instruction-summary",))
+    selected = page_instructions(instruction_page, entries=("lf-instruction-owner",))
     assert set(selected) == {"author", "coordinator", "producer"}
     author = selected["author"]
     assert "Shared composition instructions." in author
-    assert "Keep the summary beside its inputs." in author
-    assert "Align numeric inputs in their table cell." in author
-    assert "Name what the inputs collect." in author
     assert "Bind a named records source." in author
     assert "Choose the owner's inputs" in author
     assert "Declare each member's kind." in author
@@ -4912,7 +4868,7 @@ def test_cli_selection_returns_the_composed_audience_map(instruction_page):
             "instructions",
             str(instruction_page),
             "--use",
-            ".instruction-summary",
+            "lf-instruction-owner",
             "--contract",
             "instruction-records",
         ],
@@ -4920,7 +4876,7 @@ def test_cli_selection_returns_the_composed_audience_map(instruction_page):
     assert reading.exit_code == 0, reading.output
     assert json.loads(reading.output) == page_instructions(
         instruction_page,
-        entries=(".instruction-summary",),
+        entries=("lf-instruction-owner",),
         contracts=("instruction-records",),
     )
     producer = runner.invoke(

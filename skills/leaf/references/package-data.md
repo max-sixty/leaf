@@ -176,8 +176,8 @@ decisions while keeping per-member sets; marking a member removes that member fr
 decisions. If `when` stops holding, answered obligations stay answered and incomplete ones
 are withdrawn.
 
-`awaits.retired` names an attribute that closes an obligation while keeping the widget
-visible (`when` must require it absent). Hold the widget in an element whose tag declares
+A flag `when` requires absent, such as `lf-options`' `settled`, lets a revision close an
+obligation while keeping the widget visible. Hold the widget in an element whose tag declares
 `reading-role: group` (such as `lf-group`) for its On Me question and region
 (`authoring-on-me.md`, "On the page"); the innermost group needs no prompt of its own.
 

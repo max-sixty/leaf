@@ -301,8 +301,8 @@ finished leaves; a goal or worker finds its own row there by that `element`. Atl
 
 ### Page history and reports
 
-A widget that shows the page's history declares `history` and reads
-`readHistory()`: `{phase, events}`, the server's rows, newest first, each carrying its
+A widget that shows the page's history reads `readHistory()`: `{phase, events}`, the
+server's newest 50 rows, newest first, each carrying its
 thread, whether it was undone, the agent's name as `agent`, and a gesture's words. A
 widget restoring something the tab kept (`keptInTab`) compares it with the history once `phase` is
 `ready`.

@@ -437,7 +437,7 @@ cli.cli.main(args=sys.argv[1:], standalone_mode=False)
         widget = f"lf-parallel-{index}"
         with packages_model.package_write_lock(package):
             other = (
-                package / "runtime" / "nested"
+                package / "vendor" / "nested"
                 if index == 0
                 else tmp_path / f"other-{index}"
             )
@@ -766,8 +766,8 @@ def test_package_init_widget_merges_an_existing_package(tmp_path, monkeypatch):
     instructions = package / "instructions" / "author.md"
     instructions.parent.mkdir()
     instructions.write_text("Keep this package instructions.\n")
-    helper = package / "runtime" / "existing-helper.js"
-    helper.parent.mkdir()
+    helper = package / "widgets" / "existing-helper.js"
+    helper.parent.mkdir(exist_ok=True)
     helper.write_text("export const existing = true;\n")
     theme = (package / "defaults.css").read_bytes()
 

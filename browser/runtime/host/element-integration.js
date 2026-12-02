@@ -75,9 +75,12 @@
    draw an element starts by itself is promised no order. What a pass's own setters
    move, such as a gesture a `state` setter sends or an output an input's setter
    changes, is drawn in a pass of its own once this one returns, still before the stack
-   that moved it returns, so the later pass's sets are the ones that stand. A
-   connection's first pass, and the pass an `lf-connect` asks for, are drawn at once
-   wherever they start, and each replaces any pass the element still owes.
+   that moved it returns, so the later pass's sets are the ones that stand, and each
+   bound input is set to what it reads at its turn, not to what the pass read as it
+   began. A connection's first pass, and the pass an `lf-connect` asks for, are drawn
+   at once wherever they start. Each draw retires the element's earlier draws, under
+   way or queued, as the element's leaving does, and a retired draw makes no further
+   set.
 
    A setter that throws is the element's failure. The pass reports it and still makes
    its other sets, and the set that threw is owed again in the next pass. The fail-soft
@@ -114,7 +117,7 @@ import {
   widgetMounted,
 } from "./widget-controller.js";
 import { widgetState } from "../state/widget-reading.js";
-import { ElementData,                } from "./element-data.js";
+import { ElementData } from "./element-data.js";
 import { heldMoved } from "./data.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import {
@@ -165,22 +168,16 @@ const againBy                                                            =
 // once every element has claimed, and runs the passes in rendered order, still before
 // the publication returns. Effect offers no hook for the end of a batch, so this one
 // subscriber, which keeps `owed`'s node, is how a pass waits for its turn. The passes
-// run in one batch, as a draw does, so what their setters move draws after them. An
-// element's later draw takes its pass out of `owing`, so a pass an earlier one's
-// setter superseded, such as by an `lf-connect` the setter had the element say, never
-// runs after it.
+// run in one batch, as a draw does, so what their setters move draws after them.
 const owing                           = new Map();
 const owed = Atom.make(0);
 documentRuntime.registry.subscribe(owed, () => {
   if (!owing.size) return;
-  const owners = byRenderedOrder([...owing.keys()], (element) => element);
+  const passes = byRenderedOrder([...owing], ([element]) => element);
+  owing.clear();
   Atom.batch(() =>
     untrackedRead(() => {
-      for (const element of owners) {
-        const pass = owing.get(element);
-        owing.delete(element);
-        pass?.();
-      }
+      for (const [, pass] of passes) pass();
     }),
   );
 });
@@ -212,9 +209,8 @@ function host(element         ) {
 
 
 
-
   // Per-connection resources owned from `watchOwner`'s `connect` to its `disconnect`.
-  // Queued `owing` passes and async callbacks compare `connection` by identity so
+  // A draw's sets (`owns`) and async callbacks compare `connection` by identity so
   // work from a retired connection cannot act after departure or on a later arrival.
 
 
@@ -278,15 +274,15 @@ function host(element         ) {
       failures.push(error);
     }
   };
-  // The data body and each bound input, read by `drawAtom` and delivered here.
-  const setInputs = (inputs                             , failures           ) => {
+  // The data body and each bound input, followed by `drawAtom` and delivered here.
+  const setInputs = (failures           , owns               ) => {
     // What a setter reads is the element's own to follow, never the pass's.
     if (!written)
       attempt(failures, () => {
         untrackedRead(() => data.initialize());
         written = true;
       });
-    if (inputs) attempt(failures, () => data.deliver(inputs));
+    attempt(failures, () => data.deliver(owns));
   };
   // The counter wakes the element's draw (`stateAgain`) and report readers
   // (`followStateAgain`). It is one for the element's lifetime, since a reader that
@@ -316,23 +312,28 @@ function host(element         ) {
       : current.needsState && asked.has(element) && !records;
   // `state` comes first, so a recorded property's setter reads the state it belongs to,
   // and each set has its own attempt, so one that throws keeps no other from the
-  // element. A pass any of them threw in is owed again whole.
+  // element. A pass any of them threw in is owed again whole. A set that retires the
+  // draw (`owns`) ends the pass.
   const setState = (
     current            ,
     reading                      ,
     failures           ,
+    owns               ,
   ) => {
     const state = reading ? widgetState(reading) : NO_VERBS;
     const before = failures.length;
     current.needsState = false;
     attempt(failures, () => Object.assign(element, { state }));
-    for (const { verb, property } of properties)
+    for (const { verb, property } of properties) {
+      if (!owns()) return;
       attempt(failures, () => {
         const value = valueOf(reading, verb);
         if (shown && valueOf(shown, verb) === value) return;
         if (text(Reflect.get(element, property)) !== value)
           setProperty(property, value);
       });
+    }
+    if (!owns()) return;
     if (failures.length > before) {
       current.needsState = true;
       return;
@@ -400,8 +401,9 @@ function host(element         ) {
     current.ticket = null;
     return drawing;
   };
-  // What a pass draws, read through `get`: the widget's reading, whether the element
-  // must wait for one or for the page's data, and each bound input. The reading's
+  // What a pass draws, read through `get`: the widget's reading and whether the element
+  // must wait for one or for the page's data. It follows each bound input too, which
+  // the pass reads again as it sets it (element-data.js, `deliver`). The reading's
   // check that the element still stands under its captured id reads the DOM, which no
   // atom follows, so a draw that no moved atom started reads its frame afresh.
   const frameOf = (get          )            => {
@@ -410,31 +412,40 @@ function host(element         ) {
     const awaiting =
       (reading !== null && !verbs.every((verb) => verb in reading.state)) ||
       data.awaitsDelivery(get);
-    return { reading, awaiting, inputs: awaiting ? null : data.read(get) };
+    if (!awaiting) data.follow(get);
+    return { reading, awaiting };
   };
+  // The number of the element's latest draw. A draw owns the element's sets from its
+  // start until it settles, while its connection stands and no later draw has begun;
+  // after each set it asks (`owns`), and once it no longer owns them it makes no
+  // further set. So a setter that has the element leave, or say `lf-connect` and be
+  // drawn at once, retires the draw that called it, and a queued pass a later draw
+  // overtook never runs.
+  let draws = 0;
   // A pass runs in one batch, so what its own setters move notifies the element's
   // subscriber, and so draws the next pass, only once this pass returns.
   const draw = (current            , frame           , reconnecting = false) =>
     Atom.batch(() => {
       if (connection !== current) return;
-      owing.delete(element);
+      const drawn = ++draws;
+      const owns = () => connection === current && draws === drawn;
       if (reconnecting) current.needsState = true;
       claim(current);
-      const { reading, awaiting, inputs } = frame;
+      const { reading, awaiting } = frame;
       // A revision's replacement lacks its verbs until its document is adopted.
       if (awaiting) {
         take(current)?.resolve(drawingOf(element));
         return;
       }
       const failures            = [];
-      setInputs(inputs, failures);
-      if (connection !== current) return;
+      setInputs(failures, owns);
+      if (!owns()) return;
       const finish = () => {
-        if (connection !== current) return;
+        if (!owns()) return;
         const first = current.firstPass;
         current.firstPass = false;
-        if (owesState(current, reading)) setState(current, reading, failures);
-        if (connection !== current) return;
+        if (owesState(current, reading)) setState(current, reading, failures, owns);
+        if (!owns()) return;
         settle(current, take(current), failures);
         if (!first || !descriptor) return;
         const read = () =>
@@ -497,7 +508,6 @@ function host(element         ) {
     disconnect() {
       const previous = connection;
       connection = null;
-      owing.delete(element);
       previous?.leave();
     },
   });

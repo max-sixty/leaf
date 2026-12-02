@@ -1,14 +1,15 @@
 /* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { computed, signal } from "/vendor/signals-core.js";
-import { tick } from "./version-signal.js";
+import { computed } from "/vendor/signals-core.js";
+import {                createStateAtom } from "../base/state-atom.js";
 
 
 
 let clockSkew = 0;
-// A native dependency for the shared clock's temporal readings.
-const pulse = signal(0);
+// A reactive dependency for the shared clock's temporal readings.
+const pulse = createStateAtom(0);
+export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned                = null;
@@ -40,7 +41,7 @@ export const saidNow = () => new Date(serverNow()).toISOString();
 // milliseconds used by the comparison.
 export const clockValue =    (read                    ) =>
   computed(() => {
-    pulse.value;
+    pulse.read();
     return read(serverNow());
   }).value;
 
@@ -48,7 +49,7 @@ export async function tickClock(
   reportError                                               ,
 ) {
   try {
-    tick(pulse);
+    pulse.set(pulse.peek() + 1);
   } catch (error) {
     reportError(error, "clock paint failed");
   }
@@ -62,13 +63,24 @@ export const observeServerNow = (now                           ) => {
 // `lf-age` draws (age.js), and `shortAgo` where a seat has room for the figure alone, so
 // two seats never give one moment two different ages. A timestamp that names no moment
 // has no age.
+const formatAge = (ts                           , now        , compact         ) => {
+  const then = Date.parse(ts ?? "");
+  return Number.isNaN(then) ? "" : ageWords(elapsed(then, now), compact);
+};
+export const agoAt = (ts                           , now         = serverNow()) =>
+  formatAge(ts, now, false);
 const age = (ts                           , compact         ) =>
-  clockValue((now) => {
-    const then = Date.parse(ts ?? "");
-    return Number.isNaN(then) ? "" : ageWords(elapsed(then, now), compact);
-  });
+  clockValue((now) => formatAge(ts, now, compact));
 export const ago = (ts                           ) => age(ts, false);
 export const shortAgo = (ts                           ) => age(ts, true);
+export const agoWith = (get          , ts                           ) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), false);
+};
+export const shortAgoWith = (get          , ts                           ) => {
+  get(clockPulseAtom);
+  return formatAge(ts, serverNow(), true);
+};
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
 const elapsed = (then        , now        )                                   => {

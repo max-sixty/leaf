@@ -52,7 +52,8 @@ from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
 import { effect } from '/vendor/signals-core.js';
-import { nameOf, readThreads, whileConnected } from '/runtime/widget-api.js';
+import { readThreads } from '/runtime/threads.js';
+import { nameOf, whileConnected } from '/runtime/widget-api.js';
 import { keepsText } from '/runtime/lib/keeps.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-thread-reader', class extends HTMLElement {
@@ -88,8 +89,8 @@ THREAD_READER_DECLARATION = {
 THREAD_FILTER = r"""
 import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
 import { defineWidget } from '/runtime/effect-widget.js';
-import { nameOf, readThreads } from '/runtime/widget-api.js';
-import { OpenThread } from '/runtime/widget-services.js';
+import { OpenThread, readThreads } from '/runtime/threads.js';
+import { nameOf } from '/runtime/widget-api.js';
 const Message = UiSchema.TaggedEnum({
   Filtered: { query: Schema.String },
   Opened: { thread: Schema.String },
@@ -121,7 +122,7 @@ const ThreadFilter = Html.component({
         .value(model.query)
         .on('input', ({ value }) => Message.Filtered({ query: value })),
       h.ul.children(
-        ...shown.map(thread =>
+        shown.map(thread =>
           h.li.key(thread.key).children(
             h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
           ),
@@ -1166,10 +1167,10 @@ def arrived(page, thread_id):
     """Wait until the page's thread reading holds `thread_id`, and return it. A page
     whose presentation is held can't be `told`, which waits for it."""
     page.evaluate(
-        "async () => { window.__lfThreadsApi = await window.__lfWidgetApi(); }"
+        "async () => { window.__lfThreadsModule = await window.__lfThreadsApi(); }"
     )
     page.wait_for_function(
-        "id => window.__lfThreadsApi.readThreads().threads.some((t) => t.id === id)",
+        "id => window.__lfThreadsModule.readThreads().threads.some((t) => t.id === id)",
         arg=thread_id,
     )
     return thread_id
@@ -1178,8 +1179,7 @@ def arrived(page, thread_id):
 THREAD_ACTIONS = r"""
 import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
 import { defineWidget } from '/runtime/effect-widget.js';
-import { readThreads } from '/runtime/widget-api.js';
-import { ReactToMessage, ReplyInThread, ResolveThread } from '/runtime/widget-services.js';
+import { ThreadAction, readThreads } from '/runtime/threads.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { strictRef } from '/runtime/lib/effect-helpers.js';
 const HostNode = strictRef((value) => value instanceof HTMLElement);
@@ -1214,12 +1214,24 @@ const ThreadActions = Html.component({
     Typed: ($, { text }) => $.evolve({ text }),
     Clicked: ($, { action }) => {
       const command = action === 'Reply'
-        ? ReplyInThread.make({ thread: $.props.threadKey, text: $.model.text })
+        ? ThreadAction.make({ action: { kind: 'reply', thread: $.props.threadKey, text: $.model.text } })
         : action === 'React'
-          ? ReactToMessage.make({
-              thread: $.props.threadKey, message: $.props.agentKey, emoji: '👍', on: !$.props.reacted,
+          ? ThreadAction.make({
+              action: {
+                kind: 'react',
+                thread: $.props.threadKey,
+                message: $.props.agentKey,
+                emoji: '👍',
+                on: !$.props.reacted,
+              },
             })
-          : ResolveThread.make({ thread: $.props.threadKey, resolved: action === 'Resolve' });
+          : ThreadAction.make({
+              action: {
+                kind: 'resolve',
+                thread: $.props.threadKey,
+                resolved: action === 'Resolve',
+              },
+            });
       return $.run(
         ClearDelivery.make({ host: $.props.host }).pipe(Command.map(() => Component.noop)),
         command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
@@ -1318,23 +1330,52 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
 ):
     """A message-only primary materializes the widget's turn, though it draws another."""
     module = """
-    import {registerThreadPresentation} from '/runtime/widget-api.js';
-    customElements.define('lf-message-reader', class extends HTMLElement {
-      connectedCallback() {
-        this.outlet = document.createElement('section');
-        this.append(this.outlet);
-        this.presentation = registerThreadPresentation(this, {
-          render: (collection, parts) => {
-            const thread = collection.threads[0];
-            if (!thread) return;
-            const message = thread.turns.find(message =>
-              message.key === (this.message ?? thread.root.key));
-            parts.message(thread.key, message.key, this.outlet);
-          },
-          reveal: (key, request) => { this.message = request.message; },
-        });
-      }
-      disconnectedCallback() { this.presentation.unregister(); }
+    import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
+    import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+    import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
+    const Message = UiSchema.TaggedEnum({
+      Threads: { token: Schema.Number, threads: Schema.Unknown },
+      Open: { token: Schema.Number, message: Schema.NullOr(Schema.String) },
+    });
+    const MessageReader = Html.component({
+      name: 'MessageReader',
+      props: Schema.Struct({ ...widgetProps }),
+      model: Schema.Struct({
+        token: Schema.Number,
+        threads: Schema.Unknown,
+        message: Schema.NullOr(Schema.String),
+      }),
+      message: Message,
+    }).make({
+      init: () => ({ token: 0, threads: [], message: null }),
+      update: {
+        Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
+        Open: ($, { token, message }) => ({ ...$.model, token, message }),
+      },
+      view: (h, model) => {
+        const thread = model.threads[0];
+        const chosen = thread?.turns.find(turn => turn.key === (model.message ?? thread.root.key));
+        return h.div
+          .onMount(
+            PrimaryReader({ ready: model.token }).pipe(
+              Mount.map((event) =>
+                event._tag === 'Open'
+                  ? Message.Open({ token: event.token, message: event.message })
+                  : Message.Threads({ token: event.token, threads: event.threads }),
+              ),
+            ),
+          )
+          .children(
+            thread && chosen
+              ? h.section
+                  .key('outlet')
+                  .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: chosen.key }))
+              : h.section.key('outlet'),
+          );
+      },
+    });
+    defineWidget('lf-message-reader', MessageReader, {
+      members: { message: { get: (model) => model.message } },
     });
     """
     url = serve(
@@ -1371,7 +1412,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     reader = page.locator("#reader")
     expect(reader.locator('.lf-msg[data-lf-event="root"]')).to_be_visible()
     expect(reader.locator("#channel")).to_have_count(0)
-    issue(page, "OpenObligation", {"id": "widget:channel"})
+    issue(page, "Navigate", {"to": {"obligation": "widget:channel"}})
     page.wait_for_function(
         "() => document.querySelector('#reader').message === 'key-middle'"
     )
@@ -1483,7 +1524,7 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     asked = page.evaluate(
         "() => api.readObligations().user.find(item => item.source.kind === 'widget').id"
     )
-    issue(page, "OpenObligation", {"id": asked})
+    issue(page, "Navigate", {"to": {"obligation": asked}})
     expect(workspace.locator("lf-option#email")).to_be_visible()
     assert page.evaluate(
         "document.querySelector('#workspace').contains(document.querySelector('#email'))"
@@ -1717,10 +1758,9 @@ def test_package_thread_widgets_keep_local_filters_and_independent_subscriptions
 def test_package_thread_actions_share_core_admission_and_current_availability(
     browser, serve
 ):
-    """A package's controls reply, resolve, reopen and react through Leaf's services
-    (`ReplyInThread`, `ResolveThread`, `ReactToMessage`), which take the core reply,
-    settlement, reaction and undo paths and send nothing where the thread already
-    stands as asked."""
+    """A package's controls reply, resolve, reopen and react through Leaf's `ThreadAction`
+    service, which takes the core reply, settlement, reaction and undo paths and sends
+    nothing where the thread already stands as asked."""
     url = serve(
         leaf_page(
             "Thread actions",
@@ -1758,19 +1798,24 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
     )
     # Words to send are owed to reply, and an open thread has nothing to reopen.
-    empty = {"thread": "thread-action-root", "text": ""}
-    assert issue(page, "ReplyInThread", empty) == "unrecorded"
-    reopen = {"thread": "thread-action-root", "resolved": False}
-    assert issue(page, "ResolveThread", reopen) == "unrecorded"
+    empty = {"action": {"kind": "reply", "thread": "thread-action-root", "text": ""}}
+    assert issue(page, "ThreadAction", empty) == "unrecorded"
+    reopen = {
+        "action": {"kind": "resolve", "thread": "thread-action-root", "resolved": False}
+    }
+    assert issue(page, "ThreadAction", reopen) == "unrecorded"
     # A reply box's draft names its words' attempt, which the reply carries.
     with sending(page, "a package reply with its draft's attempt"):
         replied = issue(
             page,
-            "ReplyInThread",
+            "ThreadAction",
             {
-                "thread": "thread-action-root",
-                "text": "Drafted",
-                "attempt": "drafted-reply-attempt",
+                "action": {
+                    "kind": "reply",
+                    "thread": "thread-action-root",
+                    "text": "Drafted",
+                    "attempt": "drafted-reply-attempt",
+                }
             },
         )
     assert replied == "admitted"
@@ -1814,12 +1859,15 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     assert (
         issue(
             page,
-            "ReactToMessage",
+            "ThreadAction",
             {
-                "thread": "thread-action-root",
-                "message": agent,
-                "emoji": "👍",
-                "on": True,
+                "action": {
+                    "kind": "react",
+                    "thread": "thread-action-root",
+                    "message": agent,
+                    "emoji": "👍",
+                    "on": True,
+                }
             },
         )
         == "unrecorded"
@@ -1849,6 +1897,281 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
+    # `/runtime/threads.js`: `readThreads()` keeps stable object identity across repeated
+    # reads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
+    # refusing a stale `base` after an intervening edit and preserving the newer words.
+    same_identity = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads() === readThreads();
+    }""")
+    assert same_identity is True
+    # Empty region `places` are isolated across distinct regions, and an open composer's
+    # `composing.anchor` is frozen so a caller cannot mutate the live composer target.
+    page.evaluate("""async () => {
+      const { mounted } = await window.__lfCheckApi();
+      mounted().composeThread(document.querySelector('#actions'));
+    }""")
+    expect(page.locator(".lf-fab-input")).to_be_focused()
+    isolation = page.evaluate("""async () => {
+      'use strict';
+      const { readThreads } = await window.__lfThreadsApi();
+      const first = document.createElement('div');
+      const second = document.createElement('div');
+      const r1 = readThreads(first);
+      const r2 = readThreads(second);
+      r1.places.set('leaked', first);
+      const composing = readThreads().composing;
+      const anchorFrozen = composing ? Object.isFrozen(composing.anchor) : false;
+      const beforeSection = composing?.anchor?.section ?? null;
+      let threw = false;
+      if (composing) {
+        try { composing.anchor.section = 'mutated'; } catch { threw = true; }
+      }
+      const afterSection = readThreads().composing?.anchor?.section ?? null;
+      return {
+        isolated: r2.places.size === 0,
+        anchorFrozen,
+        threw,
+        unchanged: beforeSection === 'actions' && afterSection === 'actions',
+      };
+    }""")
+    assert isolation == {
+        "isolated": True,
+        "anchorFrozen": True,
+        "threw": True,
+        "unchanged": True,
+    }
+    page.keyboard.press("Escape")
+    base_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.content_version;
+    }""")
+    assert base_version is not None
+    with sending(page, "a fresh edit through ThreadAction"):
+        fresh_edit = issue(
+            page,
+            "ThreadAction",
+            {
+                "action": {
+                    "kind": "edit",
+                    "thread": "thread-action-root",
+                    "message": "thread-action-root",
+                    "text": "Updated approach.",
+                    "base": base_version,
+                }
+            },
+        )
+    assert fresh_edit == "admitted"
+    round_trip(page)
+    stale_edit = issue(
+        page,
+        "ThreadAction",
+        {
+            "action": {
+                "kind": "edit",
+                "thread": "thread-action-root",
+                "message": "thread-action-root",
+                "text": "Stale overwrite.",
+                "base": base_version,
+            }
+        },
+    )
+    assert stale_edit == "refused"
+    consume_browser_errors(page, http_error_console(400))
+    current_text = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.body.text.trim();
+    }""")
+    assert current_text == "Updated approach."
+
+
+def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
+    browser, serve
+):
+    """The shipped headless `lf-thread-inbox` widget renders threads without registering
+    a PrimaryReader or ThreadSeat and exercises start, reply, edit (including stale-base
+    conflict refusal), resolve/reopen, react, and message-targeted OpenThread."""
+    from render_harness import ROOT
+
+    companion = ROOT / "examples/developer/feature-gallery.page"
+    registry = {
+        "lf-thread-inbox": json.loads((companion / "registry.json").read_text())[
+            "lf-thread-inbox"
+        ]
+    }
+    url = serve(
+        leaf_page(
+            "Headless inbox",
+            '<h1>Headless inbox</h1><lf-thread-inbox id="inbox"></lf-thread-inbox>',
+        ),
+        layer_registry=registry,
+        layer_widgets={
+            "lf-thread-inbox.js": (companion / "widgets/lf-thread-inbox.js").read_text()
+        },
+    )
+    for event in [
+        {
+            "id": "inbox-root",
+            "attempt": "inbox-root-key",
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Should we ship the **cache** [change](https://example.com)?\n\nBenchmarks attached.",
+        },
+        {
+            "id": "inbox-agent",
+            "attempt": "inbox-agent-key",
+            "kind": "reply",
+            "author": "agent",
+            "revision": 1,
+            "parent": "inbox-root",
+            "text": "Benchmarks are flat.",
+        },
+    ]:
+        append_carried_log_record(serve.page_dir, event)
+
+    page = open_page(browser, url)
+    inbox = page.locator("#inbox")
+    expect(inbox.locator(".turn")).to_have_count(2)
+
+    # 1. Keyboard Edit focuses the multiline textarea seeded with raw Markdown;
+    # immediate Save without changes closes cleanly, returns focus to Edit, and
+    # leaves Markdown untouched with no network write or conflict.
+    root_turn = inbox.locator('.turn[data-turn="inbox-root-key"]')
+    edit_button = root_turn.get_by_role("button", name="Edit")
+    edit_button.focus()
+    page.keyboard.press("Enter")
+    edit_input = root_turn.get_by_role("textbox", name="Edit message")
+    expect(edit_input).to_be_focused()
+    expect(edit_input).to_have_value(
+        "Should we ship the **cache** [change](https://example.com)?\n\nBenchmarks attached."
+    )
+    root_turn.get_by_role("button", name="Save").click()
+    expect(edit_button).to_be_focused()
+    expect(root_turn.get_by_role("alert")).to_have_count(0)
+
+    # Now make a real edit (admitted), verifying pending words draw before the server answers.
+    edit_button.click()
+    edit_input = root_turn.get_by_role("textbox", name="Edit message")
+    edit_input.fill("Ship the cache change today?")
+    held_edit = []
+    page.route("**/api/event", lambda route: held_edit.append(route))
+    root_turn.get_by_role("button", name="Save").click()
+    holding(page, held_edit, 1, "the headless edit")
+    expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
+    held_edit[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    expect(root_turn.locator(".turn-body")).to_have_text("Ship the cache change today?")
+
+    # Open edit capturing current base, let an intervening edit land, then attempt stale save.
+    root_turn.get_by_role("button", name="Edit").click()
+    base_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+    }""")
+    with sending(page, "an intervening edit from another tab"):
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {
+                    "action": {
+                        "kind": "edit",
+                        "thread": "inbox-root",
+                        "message": "inbox-root-key",
+                        "text": "Newer words from another tab.",
+                        "base": base_version,
+                    }
+                },
+            )
+            == "admitted"
+        )
+    round_trip(page)
+    root_turn.get_by_role("textbox", name="Edit message").fill("Stale overwrite")
+    root_turn.get_by_role("button", name="Save").click()
+    expect(root_turn.get_by_role("alert")).to_contain_text("message changed")
+    consume_browser_errors(page, http_error_console(400))
+    expect(root_turn.locator(".turn-body")).to_have_text(
+        "Newer words from another tab."
+    )
+
+    # 2. Passive edit while hovering a control in .turns holds still until Show updates.
+    agent_turn = inbox.locator('.turn[data-turn="inbox-agent-key"]')
+    jump_btn = agent_turn.get_by_role("button", name="Jump")
+    jump_btn.hover()
+    before_box = jump_btn.bounding_box()
+    current_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads().threads.find(t => t.id === 'inbox-root').root.content_version;
+    }""")
+    with sending(page, "a long passive edit while hovering a lower turn"):
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {
+                    "action": {
+                        "kind": "edit",
+                        "thread": "inbox-root",
+                        "message": "inbox-root-key",
+                        "text": "Line 1\n\nLine 2\n\nLine 3\n\nLine 4",
+                        "base": current_version,
+                    }
+                },
+            )
+            == "admitted"
+        )
+    round_trip(page)
+    after_box = jump_btn.bounding_box()
+    assert before_box is not None and after_box is not None
+    assert abs(after_box["y"] - before_box["y"]) < 1
+    show_updates = inbox.get_by_role("button", name="Show updates")
+    expect(show_updates).to_be_visible()
+    show_updates.click()
+    expect(root_turn.locator(".turn-body")).to_contain_text("Line 4")
+
+    # 3. Reply draws immediately while in flight, then react, resolve, and reopen.
+    inbox.get_by_role("textbox", name="Reply to thread").fill("Sounds good, shipping.")
+    held_reply = []
+    page.route("**/api/event", lambda route: held_reply.append(route))
+    inbox.get_by_role("button", name="Reply").click()
+    holding(page, held_reply, 1, "the headless reply")
+    expect(inbox.locator(".turn")).to_have_count(3)
+    held_reply[0].continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    expect(inbox.locator(".turn")).to_have_count(3)
+
+    react_btn = agent_turn.get_by_role("button", name="React 👍")
+    with sending(page, "a headless reaction"):
+        react_btn.click()
+    expect(react_btn).to_have_attribute("aria-pressed", "true")
+
+    with sending(page, "a headless resolve"):
+        inbox.get_by_role("button", name="Resolve").click()
+    expect(inbox.get_by_role("button", name="Reopen")).to_be_visible()
+    with sending(page, "a headless reopen"):
+        inbox.get_by_role("button", name="Reopen").click()
+    expect(inbox.get_by_role("button", name="Resolve")).to_be_visible()
+
+    # 4. Start a brand new thread headlessly.
+    inbox.get_by_role("textbox", name="New inbox thread").fill("Second topic")
+    with sending(page, "a headless start"):
+        inbox.get_by_role("button", name="Start").click()
+    expect(inbox.locator(".list li")).to_have_count(2)
+
+    # 5. Jump to a specific message turn via OpenThread({ thread, message }) and assert
+    # focus lands on that exact message (dropping `message` would land on the thread/reply).
+    agent_turn.get_by_role("button", name="Jump").click()
+    expect(
+        page.locator(
+            f'{PANEL_THREAD}[data-lf-thread="inbox-root"] .lf-msg[data-lf-event="inbox-agent"]'
+        )
+    ).to_be_focused()
+
 
 def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     browser, serve
@@ -1868,7 +2191,10 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         "content": "empty",
         "shadow": True,
     }
-    module = (companion / "widgets/lf-conversation-workspace.js").read_text()
+    module = (
+        'import { Effect } from "/vendor/effect-ui.js";\n'
+        + (companion / "widgets/lf-conversation-workspace.js").read_text()
+    )
     module = module.replace(
         "          reader,",
         "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",
@@ -1919,7 +2245,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     expect(email).to_be_visible()
     page.evaluate(
         """async () => {
-        window.api = await window.__lfWidgetApi();
+        window.threadsApi = await window.__lfThreadsApi();
         window.nestedOption = document.querySelector('#email');
         window.nestedReader = () => document.querySelector('#workspace').shadowRoot
           .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
@@ -1934,7 +2260,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         "node => node === nestedOption && node.closest('#workspace') !== null"
     )
     round_trip(page)
-    assert page.evaluate("api.readThreads().threads[0].unread") == [
+    assert page.evaluate("threadsApi.readThreads().threads[0].unread") == [
         {"message": "nested-question", "version": "nested-question"}
     ]
     assert not [

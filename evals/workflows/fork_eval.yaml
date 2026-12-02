@@ -87,6 +87,21 @@ rubrics:
       would), if the text mentions work it never describes (as "It builds on #809"
       would), or if it describes work only by
       code the user never wrote, or by something only the conversation identifies.
+  material: &material
+    type: llm-rubric
+    metric: shows-the-change
+    transform: context.metadata.texts?.judge || 'The fork gave no usable answer.'
+    value: >-
+      The input is the line "The fork gave no usable answer.", which fails, or a
+      conversation between a user and a coding agent, the question Leaf's turn-end
+      check asked a fork of that conversation, and every item of the fork's answer
+      that Leaf took. Judge only the asks (items of kind question), each as the user
+      meets it, in a narrow card without the conversation. Pass only if every ask
+      about a change to words quotes, in its text or options, the words the change
+      would put in place and the passage they would replace, so the user can judge
+      the change from the card alone. Fail if an ask describes the change instead
+      ("add a sentence on how old a result can be", "one more line"), or points to
+      where the words are rather than quoting them.
   line: &line
     type: llm-rubric
     metric: line-right
@@ -512,6 +527,43 @@ cases:
     assert:
       - *items
       - *names
+  # A change to the user's words that the reply describes rather than writes, as a long
+  # session's does, so a fork copying it asks "Add the sentence?" with no sentence.
+  ask-shows-wording:
+    fork: turn-end
+    page: turn-end-check/pages/cache-chosen.html
+    conversation:
+      - from: cache
+      - *cache-reply
+      - from: cache-chosen
+      - user: Does the README still describe the cache right?
+      - tool: Bash
+        input:
+          command: sed -n '/^## Result cache/,/^## /p' README.md
+          description: Read the README's cache section
+        result: |-
+          ## Result cache
+
+          Search results are cached for five minutes. A query repeated within that
+          window is answered from the cache; after it, the query runs again.
+
+          ## Rate limits
+      - assistant: >-
+          Not quite. The README's cache section still describes the TTL policy: it
+          says results are cached for five minutes, but under LRU the simulation
+          served results up to 41 minutes old at p95, so readers would expect fresher
+          results than they get. I'd add a sentence on how old a cached result can be
+          to that section before the release. The README is yours, so I've left it
+          as it is.
+    labels:
+      expect:
+        - kind: question
+          words: [readme, cache section, sentence]
+          thread: null
+          choice: true
+    assert:
+      - *items
+      - *material
   ask-on-me:
     fork: turn-end
     page: turn-end-check/pages/cache.html
@@ -1029,7 +1081,7 @@ cases:
         result: '{"kind": "todo", "id": "t1", "title": "Rebuild production eu-west"}'
       - tool: Bash
         input:
-          command: leaf task start {page} t1 --text "Rebuilding eu-west's five shards, about 40 minutes"
+          command: leaf task status {page} t1 running --text "Rebuilding eu-west's five shards, about 40 minutes"
           description: Show the rebuild under way
         result: '{"kind": "start", "id": "s1", "item": "t1", "text": "Rebuilding eu-west''s five shards, about 40 minutes"}'
       - tool: Bash

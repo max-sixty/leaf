@@ -43,11 +43,11 @@
    the code that raised it, however the page has moved on since (panel/errors-list.js,
    `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
-import { signal, untracked } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, untrackedRead } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { recordInteraction } from "./interaction-log.js";
 import { announce, gesture } from "./notifications.js";
-
 
 
 
@@ -69,19 +69,29 @@ let raised = 0;
 // Errors raised in one task are announced together: the live region keeps only the
 // last of several words written to it at once (notifications.js, `announce`).
 let unsaid           = [];
-const errors                                 = signal(Object.freeze([]));
+const errors = createStateAtom                        (Object.freeze([]));
 
 const publish = (next                        ) => {
-  errors.value = Object.freeze(next.slice(0, KEPT));
+  errors.set(Object.freeze(next.slice(0, KEPT)));
 };
 
 /** The standing errors, newest first. */
-export const errorsReading = () => errors.value;
+export const errorsAtom = errors.atom;
+export const errorsReading = errors.read;
+
+const errorOverIn = (
+  list                        ,
+  subject                            ,
+) => list.find((error) => error.subject === subject && !error.passed) ?? null;
 
 /** The newest error about a text field the user has not come back to, which covers its
  * words. */
 export const errorOver = (subject                            ) =>
-  errorsReading().find((error) => error.subject === subject && !error.passed) ?? null;
+  errorOverIn(errorsReading(), subject);
+
+/** Effect atom for the newest standing error covering a text field. */
+export const errorOverAtom = (subject                            ) =>
+  Atom.make((get) => errorOverIn(get(errors.atom), subject));
 
 /** Tell the user something failed. `subject` is the text field it concerns, if any;
  * `announce: false` leaves the words to a producer that already says them aloud;
@@ -122,7 +132,7 @@ function raise(
       subject,
       press,
       at: Date.now(),
-      revision: untracked(() => runtime.currentRevision ?? null),
+      revision: untrackedRead(() => runtime.currentRevision ?? null),
       stack,
       passed: false,
       seen: false,

@@ -1,6 +1,5 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { RecordAction } from "/runtime/widget-services.js";
+import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
 const CHOICES = [
@@ -31,7 +30,7 @@ const Verdict = Html.component({
   view: (h) => {
     const decide = h.props.state?.decide;
     return h.div.class("choices").children(
-      ...CHOICES.map(([value, label]) =>
+      CHOICES.map(([value, label]) =>
         h.button
           .attrs(pressAttributes("answer"))
           .attr("data-lf-part", `choice:${value}`)

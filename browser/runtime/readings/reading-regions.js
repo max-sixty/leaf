@@ -59,9 +59,10 @@
    card decides there whether its transcript shows its scrollbar (thread-preview.js).
 
    A region can show one subject of several in turn, as a trace's saved tree shows one
-   checkpoint's elements at a time. Its owner replaces the body's contents through
-   `showReadingSubject(body, subject, render)`, which tells watchers the subject is
-   `leaving` and then `showing`, so a continuity owner keeps the reader's place in each
+   checkpoint's elements at a time. Its owner calls `showReadingSubject(body, subject)`
+   before it replaces the body's contents, which tells watchers the subject shown is
+   `leaving`, and calls the step it returns once the new contents stand, which tells
+   them the new one is `showing`, so a continuity owner keeps the reader's place in each
    subject and returns them to it.
 
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
@@ -105,6 +106,9 @@ import { deepFocus } from "../dom/focus-targets.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { onLanding } from "../dom/focus-layers.js";
 import { pressing } from "../dom/press.js";
+
+
+
 
 
 
@@ -226,6 +230,7 @@ export function registerReadingRegion({
     scroller: null,
     width: null,
     away: false,
+    move: null,
   };
   const stopReaching = reachReadingScroller(body, onReach);
   regions.set(id, region);
@@ -293,24 +298,25 @@ export function syncLayoutRegion() {
       });
 }
 
-// Replace a region's contents with another subject's (see the header). A box that is no
-// region's body has no place to keep, so the render runs alone.
-export function showReadingSubject   (
-  body         ,
-  subject               ,
-  render         ,
-)    {
+// Move a region to another subject (see the header): the subject it shows is leaving
+// now, and the returned step says the new one is showing, once its contents stand. A
+// box that is no region's body, or a region already on `subject`, has no place to
+// move, so its step does nothing. Only the region's latest move says its showing, once
+// and while the region stands: an earlier step would return the reader to a place in
+// contents that no longer show.
+export function showReadingSubject(body         , subject               ) {
   readMarks();
   const region = byBody.get(body)?.find(current);
-  if (!region || region.subject === subject) {
-    if (region) region.subject = subject;
-    return render();
-  }
+  if (!region || region.subject === subject) return () => {};
   notify({ phase: "leaving", region: regionRecord(region) });
   region.subject = subject;
-  const rendered = render();
-  notify({ phase: "showing", region: regionRecord(region) });
-  return rendered;
+  const move = (region.move = {});
+  return () => {
+    readMarks();
+    if (region.move !== move || !current(region)) return;
+    region.move = null;
+    notify({ phase: "showing", region: regionRecord(region) });
+  };
 }
 
 export const readingRegion = (id                           ) => {

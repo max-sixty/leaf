@@ -18,7 +18,7 @@
    their own host and document services), and gives back its root, a `Renderer.Root`
    typed by the component's Model, message and props. The caller runs it with the
    services the component's type still asks for, a widget's Leaf services
-   (widget-services.ts) for one, and the Scope the root stands until it closes. The root
+   (effect-widget.ts, "Services") for one, and the Scope the root stands until it closes. The root
    draws its first view as the Effect runs, and a later `setProps` or `send` in Effect
    UI's flush, a microtask later and before the browser's next frame. The shared
    per-document context provides:
@@ -60,7 +60,7 @@
    Mount that writes as its args arrive has written what the draw gave it, since the
    flush hands a Mount its args and starts a new one synchronously, as a thread's
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
-   writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
+   writes a microtask later, as `Contribute` does (effect-widget.ts), may not have. */
 import {
   AtomRegistry,
   BrowserHost,
@@ -79,7 +79,8 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { focusDestination } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { SameNode } from "../lib/effect-helpers.js";
@@ -197,10 +198,17 @@ export function keepAcross(
   return {
     drawn()                {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
+      // A user on `scope` itself, as on a text field whose placeholder a view draws
+      // inside it, who is still on the node they were on once it has drawn, is where
+      // the hold would leave them, and its restore would lay the page out again to ask
+      // whether `scope` is still drawn. Where the draw hides `scope` through a
+      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
+      // their focus a frame later.
+      const stays = restore && focused() === scope ? deepFocus() : null;
       const drawn                = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        restore?.(...standIns);
+        if (!stays || deepFocus() !== stays) restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();
@@ -231,11 +239,11 @@ let chromeMounts = 0;
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later
- *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), `onCommit`
- *  runs after focus restoration once the latest draw commits (and if it starts another
- *  draw, the promise waits for it too), and its promise resolves once that work has
- *  finished. `send` gives the root a message, its
- *  draw kept the same way, and `committed` resolves once the latest draw has committed.
+ *  draw the user keeps their place in `container` (`keepAcross`, with `keep`), and its
+ *  promise resolves once that draw has committed and focus has settled. `send` gives the
+ *  root a message, its draw kept the same way, and `committed` resolves once the latest
+ *  draw has committed. `latest` is the owner's work after its draws, which runs once
+ *  the latest of them has committed (`keepAcross`).
  *  `close` frees `container` at once, and the owner calls it before it drops
  *  `container`, since Effect UI keeps every container whose root is open, with all it
  *  holds, for the page's life. `onEmit` hears the root's events. A throw in it is the owner's defect,
@@ -259,8 +267,8 @@ export function mountChrome                           (
   {
     onFailure,
     keep,
+    latest,
     onEmit,
-    onCommit,
   }
 
 
@@ -268,7 +276,7 @@ export function mountChrome                           (
     = {},
 )                         {
   const scope = Scope.makeUnsafe();
-  const keeper = keepAcross(container, keep, onCommit);
+  const keeper = keepAcross(container, keep, latest);
   let root                                          = null;
   return {
     draw(props       )                {

@@ -30,15 +30,16 @@ LAYER_OWNED_EVENTS = frozenset({"handling", "answering"})
 # The facts both runtimes read from the kernel registry, each whole and none from a
 # layer (`registry.kernel`): Python and the browser (`runtime/state/kernel-facts.js`) both
 # read the running Leaf's own copy, so a layer's change would reach neither.
-KERNEL_FACTS = frozenset({"$passages", "$names", "$marks", "$authored"})
+KERNEL_FACTS = frozenset(
+    {"$passages", "$names", "$marks", "$authored", "$native-members"}
+)
 
 
 def merge_layer_declarations(merged: dict, declarations: dict) -> None:
     """Fold one layer's top-level registry declarations into the merge.
 
-    Every authored vocabulary entry replaces the earlier one whole, whether an
-    element schema or a selector idiom: a half-old, half-new entry is no layer's
-    declaration. A $ declaration holds shared layer facts, so its members merge.
+    Every element declaration replaces the earlier one whole: a half-old, half-new
+    declaration is no layer's. A $ declaration holds shared layer facts, so its members merge.
     A member that is itself a map merges by its own keys:
     $languages.paths is indexed by extension, and a layer adding `.svelte` must not
     silently drop every shipped extension with it. Scalar and list members replace

@@ -81,6 +81,28 @@ import {
 
 
 
+// Containers currently holding a rescued Leaf editor while it moves between seats or
+// awaits placement (composer bar during `restoreFab`, or the reply park in `replies.ts`).
+// A widget's `holdFocus(..., { alike: false })` yields only to these explicit handoffs,
+// never to an arbitrary hidden or inert container outside its scope.
+const transferring = new WeakMap                 ();
+export function markTransferring(container         )             {
+  transferring.set(container, (transferring.get(container) ?? 0) + 1);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const next = (transferring.get(container) ?? 1) - 1;
+    if (next <= 0) transferring.delete(container);
+    else transferring.set(container, next);
+  };
+}
+const isTransferring = (node         ) => {
+  for (let at                 = node; at; at = renderedParent(at))
+    if ((transferring.get(at) ?? 0) > 0) return true;
+  return false;
+};
+
 // The node hidden or removed by a change that left the user with no current location.
 const dropped = () => {
   const at = deepFocus();
@@ -115,11 +137,19 @@ export function holdFocus(
   const restore = holdOn(node, { itself: !alike });
   // A widget's hold leaves focus that isn't lost where the user has it, before any
   // search of the items. The place last heard of can be one they have since left, as
-  // for a frame they went on into.
+  // for a frame they went on into. A focused editor rescued out of `scope` into a
+  // container marked for an active editor transfer (`markTransferring`) is owned by
+  // that transfer, not lost by `scope`.
+  const rescuedOut = () =>
+    deepFocus() === node &&
+    node.isConnected &&
+    !renderedUnder(node, scope) &&
+    isTransferring(node);
   const guarded = (each              )               =>
     alike
       ? each
-      : (...standIns) => (focusLost() ? each(...standIns) : deepFocus() === node);
+      : (...standIns) =>
+          rescuedOut() || !focusLost() ? deepFocus() === node : each(...standIns);
   if (!key) return guarded(restore);
   const isItem = (each         ) => each.matches(`[${key}]`) && owns(each);
   let item                 = node;

@@ -15,7 +15,7 @@ import {
   whileConnected,
   wireInput,
 } from "/runtime/widget-api.js";
-import { RecordAction } from "/runtime/widget-services.js";
+import { RecordAction } from "/runtime/effect-widget.js";
 
 import { offer } from "/runtime/lib/controls.js";
 import {

@@ -108,7 +108,7 @@
  *
  * Keys. The grip's rows are the board's, since they follow the gesture the board holds:
  * `ShowBoard` gives each card its rows with its face, and the card's view states them on
- * its grip with `Keys`, where a key scope of one control's own belongs. Whether each
+ * its grip with `Contribute`, where a key scope of one control's own belongs. Whether each
  * row is available is the board's drawing at each draw, as booleans, so a draw that
  * moves one states the grip's keys again. Each row's press is a function made once for
  * the card that sends the board a message, since a row's `message` would reach the
@@ -142,8 +142,13 @@ import {
   scrollerFor,
   scrollIntoView,
 } from "/runtime/widget-api.js";
-import { defineWidget, widgetProps,               } from "/runtime/effect-widget.js";
-import { Announce, RecordAction } from "/runtime/widget-services.js";
+import {
+  defineWidget,
+  widgetProps,
+
+  Announce,
+  RecordAction,
+} from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -152,6 +157,8 @@ import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { ANNOUNCE, HOLD } from "/runtime/lib/widget-events.js";
 import { CardFace, cardHolding, gripOf, ownerOf } from "./lf-card.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
 const Choice = Schema.Struct({
@@ -184,7 +191,7 @@ const CardInput = Schema.Struct({
 
 const BoardProps = Schema.Struct({
   ...widgetProps,
-  host: Schema.optional(Schema.instanceOf(HTMLElement)),
+  host: Schema.optional(strictRef(isHTML)),
   exhibit: Schema.Boolean,
   columns: Schema.Array(Column),
   cards: Schema.Array(CardInput),
@@ -304,7 +311,7 @@ export const AskOwner = Command.make(
   "AskOwner",
   {
     args: {
-      host: Schema.instanceOf(HTMLElement),
+      host: strictRef(isHTML),
       card: Schema.String,
       value: Schema.String,
       says: Schema.String,
@@ -336,7 +343,7 @@ export const AnnounceGrab = Command.make(
   "AnnounceGrab",
   {
     args: {
-      host: Schema.instanceOf(HTMLElement),
+      host: strictRef(isHTML),
       card: Schema.String,
       words: Schema.String,
     },
@@ -927,7 +934,7 @@ function arrange(
 
 
 // The grip's rows for one card, with their presses made once, so rows a draw gives the
-// same availability are the same keys to `Keys`.
+// same availability are the same keys to `Contribute`.
 function rowsFor(host             , card             , shows         , send      ) {
   const id = card.id;
   // Columns run the way the page's words do, so left is the previous column only in

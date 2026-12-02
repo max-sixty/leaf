@@ -4,15 +4,15 @@
    A stateless Effect UI view (`menuView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry:
    - `status`: the page's status summary and explanation lines for the root menu, with
-     `heldLines` when the opening has locked line counts (`holdMenu`); null on search
-     results and group subviews.
+     `heldLines` once `HoldMenuLines` has locked the line counts of the first real status
+     for this opening; null on search results and group subviews.
    - `rows`: the ordered, keyed menu rows (`errors`, `group`, `control`, `copy`,
      `thread`, `version`, `rule`), already seated by `floating-panel.js` for the root
      menu so rows that leave while the menu stands stay disabled in place.
    - `searchQuery`: non-null when showing menu search results, which shows the empty
      match line when `rows` is empty, followed by the rule and "Search commands for …".
    - `observeFeedback`: exposure observer for agent status sentences (`ObserveFeedback`). */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -37,6 +37,7 @@ const MenuStatusProps = Schema.Struct({
   summary: Schema.Array(StatusWord),
   explain: Schema.Array(StatusWord),
   heldLines: Schema.NullOr(MenuLines),
+  ready: Schema.optional(Schema.Boolean),
 });
 
 export const MenuRowItem = Schema.Union([
@@ -121,8 +122,34 @@ export const MenuViewEvents = UiSchema.TaggedEnum({
   PressedThread: { key: Schema.String },
   PressedVersion: VersionShow,
   PressedFindCommands: { query: Schema.String },
+  HeldLines: { summary: Schema.Number, explain: Schema.Number },
 });
 
+
+const measureMenuLines = (state             , part                       ) => {
+  const line = state.querySelector(`.lf-fp-${part}`);
+  if (!line) return 0;
+  const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight);
+  return lineHeight > 0
+    ? Math.round(line.getBoundingClientRect().height / lineHeight)
+    : 0;
+};
+
+// The menu grows upward from the row, so a status re-wrapping the head would carry
+// every row above up or down under the reader. Mounted once the first real status
+// arrives for this opening (`ready && heldLines === null`) to measure each head part's
+// lines and report them so the opening locks `--lines` for the rest of its stay.
+const HoldMenuLines = Mount.make(
+  "FloatingPanel.holdMenuLines",
+  {},
+  (state             ) =>
+    Effect.sync(() =>
+      MenuViewEvents.HeldLines({
+        summary: measureMenuLines(state, "summary"),
+        explain: measureMenuLines(state, "explain"),
+      }),
+    ),
+);
 
 const statePart =      (
   h             ,
@@ -135,7 +162,7 @@ const statePart =      (
   if (!show) return null;
   const base = h.span.key(name).class(`lf-fp-${name}`);
   return (held ? base.style({ "--lines": String(held[name]) }) : base).children(
-    ...statusNodes(h, words, observe),
+    statusNodes(h, words, observe),
   );
 };
 
@@ -257,16 +284,33 @@ export const menuView =      (
 ) =>
   h.div.class("lf-fp-menu").children(
     status
-      ? h.div
-          .key("state")
-          .class("lf-fp-state")
-          .attr("data-lf-held-lines", status.heldLines !== null ? "" : undefined)
-          .children(
-            statePart(h, "summary", status.summary, status.heldLines, observeFeedback),
-            statePart(h, "explain", status.explain, status.heldLines, observeFeedback),
-          )
+      ? (() => {
+          const state = h.div
+            .key("state")
+            .class("lf-fp-state")
+            .attr("data-lf-held-lines", status.heldLines !== null ? "" : undefined)
+            .children(
+              statePart(
+                h,
+                "summary",
+                status.summary,
+                status.heldLines,
+                observeFeedback,
+              ),
+              statePart(
+                h,
+                "explain",
+                status.explain,
+                status.heldLines,
+                observeFeedback,
+              ),
+            );
+          return status.ready && status.heldLines === null
+            ? state.onMount(Mount.map(HoldMenuLines(), onEvent))
+            : state;
+        })()
       : null,
-    ...rows.map((item) => renderRow(h, item, onEvent)),
+    rows.map((item) => renderRow(h, item, onEvent)),
     searchQuery !== null && rows.length === 0
       ? h.p
           .key("empty")

@@ -17,12 +17,12 @@ import {
   rowWalk,
 } from "/runtime/widget-api.js";
 import {
-  Keys,
+  Contribute,
   defineWidget,
   widgetProps,
 
 } from "/runtime/effect-widget.js";
-import { OpenThread } from "/runtime/widget-services.js";
+import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 // The title of the keys a mark and its group answer.
@@ -158,7 +158,7 @@ const OptionFace = Html.component({
       .attr("data-lf-settled", face?.settled ? "" : undefined)
       .children(
         pressable ? KeyBadge(h).key("key") : null,
-        mark && pressable ? mark.onMount(Keys({ scope: markKeys(option) })) : mark,
+        mark && pressable ? mark.onMount(Contribute({ keys: markKeys(option) })) : mark,
         h.slot.key("slot"),
         face?.ref ? Reference(h, face.ref, option).key("ref") : null,
       );

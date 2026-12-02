@@ -74,6 +74,15 @@ which the runner keeps out of evals, or on the login's token read from Claude Co
 keychain entry, a token Anthropic's terms forbid developers to "collect, store, or
 intermediate".
 
+A turn-end answer with asks lists the completion that writes their threads, whose
+report applies the answer. The executor makes it as `$.model.complete` would
+(`complete`): a `claude -p` child in a home and cwd of its own, given the request's
+system prompt in place of Claude Code's, no tools and thinking off where the model
+allows it, on the request's model, and reports it to the arm's Leaf as the module
+does. Opus thinks anyway where it judges a reply needs it, in the eval as in the
+module. A writer that gives no reply makes the case an error, as a fork that never
+ran does.
+
 What the arm's Leaf took is what gets scored. A turn-end answer it refuses fails
 `answered`. Its asks are the records it wrote (`wrote`), as the user reads them; its
 findings are those its `turn_end_check` note lists for the page, which leaves out
@@ -334,6 +343,11 @@ def execute_scenario(
         metadata.update(score_summary(leaf, page, scenario, asked, turns))
     else:
         metadata.update(score_turn_end(leaf, page, scenario, asked, run, turns))
+        # The completion it made, the writer of its asks' threads.
+        response["cost"] = round(run["cost"] + metadata.get("completions_cost", 0), 5)
+        if "error" in metadata:
+            metadata["checks"] = dict.fromkeys(checks, False)
+            return {**response, "error": metadata.pop("error")}
     metadata["checks"] = {name: metadata["checks"].get(name, False) for name in checks}
     return response
 
@@ -733,6 +747,60 @@ def fork(asked: dict, session: str, turns: list, work: Path) -> dict:
     }
 
 
+def complete(asked: dict, work: Path) -> tuple[dict, float]:
+    """Make the completion Leaf's instruction `asked` lists, as `$.model.complete`
+    makes it on the session's client: the request's system prompt after Claude Code's
+    identity line, its prompt as the one user message, no tools or history, thinking
+    off where the model allows it, on its model. Returns the report the module would make, and its cost."""
+    request = asked["request"]
+    stream = work / f"{asked['id'].replace(':', '-')}.jsonl"
+    with tempfile.TemporaryDirectory(prefix="leaf-complete-") as directory:
+        cwd = Path(directory).resolve() / "cwd"
+        cwd.mkdir()
+        child = claude_child(
+            cwd,
+            *("--system-prompt", request["system"], "--tools", ""),
+            *("--max-turns", "1", "--disable-slash-commands"),
+            "--no-session-persistence",
+            env={"MAX_THINKING_TOKENS": "0"},
+            model=request["model"],
+            sandbox=False,
+        )
+        with stream.open("w") as out:
+            ran = subprocess.run(
+                ["nice", "-n", "10", *child["args"]],
+                cwd=child["cwd"],
+                env=child["env"],
+                input=request["prompt"],
+                stdout=out,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=900,
+                check=False,
+            )
+    trace = read_trace(stream)
+    result = trace_result(trace)
+    model = next((d["model"] for d in trace if d.get("subtype") == "init"), MODEL)
+    usage = result.get("usage") or {}
+    report = {
+        "done": asked["id"],
+        "do": asked["do"],
+        "basis": asked["basis"],
+        "usage": usage,
+        "elapsed_ms": result.get("duration_ms"),
+    }
+    if result.get("subtype") == "success" and result.get("result"):
+        report["text"] = result["result"]
+    elif result.get("subtype") == "success":
+        # As `$.model.complete` reports a reply with no text.
+        report["failed"] = "empty-reply"
+    else:
+        report["failed"] = (
+            result.get("subtype") or f"claude exited {ran.returncode}: {ran.stderr}"
+        )
+    return report, price(usage, model)
+
+
 def announced(records: list[dict], written: list[dict]) -> list[dict]:
     """The transcript `records` with the attachments a resume `written` after them,
     which describe the session's environment, moved after its first prompt, where a
@@ -827,11 +895,21 @@ def score_turn_end(
     run: dict,
     turns: list,
 ) -> dict:
-    """Hand the answer to the arm's Leaf as the module does, score what it took
-    against the case's labels, and pack every item and change for the judge."""
+    """Hand the answer to the arm's Leaf as the module does, make each completion it
+    lists and report it, score what it took against the case's labels, and pack
+    every item and change for the judge."""
     applied = leaf.fork(answered(asked, run))
     if "refused" in applied:
         return {"checks": {"answered": False}, "refused": applied["refused"]}
+    costs = []
+    for step in applied.get("do", []):
+        # The writer of the asks' threads, whose report applies the answer.
+        report, cost = complete(step, page.parent)
+        costs.append(cost)
+        if report.get("text") is None:
+            failed = f"the writer gave no answer: {report['failed']}"
+            return {"completions_cost": round(sum(costs), 5), "error": failed}
+        applied = leaf.fork(report)
     note = leaf.python(NOTE, str(page), "turn_end_check") or {}
 
     def titled(record: dict) -> str:
@@ -890,6 +968,7 @@ def score_turn_end(
         "named": matched["named"],
         "changed": changed,
         "told": applied.get("told", []),
+        "completions_cost": round(sum(costs), 5),
         "texts": {
             "judge": judge_text(
                 turns, asked["request"]["prompt"], items, matched, changed

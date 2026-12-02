@@ -19,6 +19,7 @@ from render_harness import (
 
 from leaf.source.render_checks import one_frame, rendered
 from leaf_dev.example_data import named_source
+from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -185,6 +186,110 @@ def test_a_turn_that_glides_keeps_the_place_in_every_engine(request, serve, engi
     depth(page, "Read")
     expect(page.locator("#incident-cause-1")).to_be_visible()
     assert top(page, "#incident-cause-gist") == pytest.approx(gist, abs=1)
+
+
+def incident_with_rows(*, disclosures=False):
+    source = named_source("incident-report").read_text()
+    source = re.sub(
+        r'<figure class="gist" id="incident-impact-chart">.*?</figure>',
+        "",
+        source,
+        flags=re.DOTALL,
+    )
+    rows = "".join(f"row {line}\n" for line in range(1, 81))
+    block = f'<pre id="rows">{rows}</pre>'
+    if disclosures:
+        block = f"<details><summary>Supplemental rows</summary>{block}</details>"
+        source = source.replace(
+            '<section id="incident-cause">',
+            "<details><summary>Diagnostic details</summary>"
+            '<p style="height:650px">Expanded notes</p></details>'
+            '<section id="incident-cause">',
+        ).replace("</main>", '<p style="height:2600px">Further reading</p></main>')
+    return re.sub(
+        r'(<p id="incident-cause-1">.*?</p>)',
+        lambda match: match[0] + block,
+        source,
+        flags=re.DOTALL,
+    )
+
+
+def read_rows_at(page, offset):
+    rows = page.locator("#rows")
+    rows.evaluate(
+        "(rows, offset) => scrollBy({top: rows.getBoundingClientRect().top - offset, "
+        "behavior: 'instant'})",
+        offset,
+    )
+    rendered(page)
+    return top(page, "#rows")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("motion", ["reduce", "no-preference"])
+def test_skim_holds_the_reading_when_a_margin_mark_moves_up(
+    request, serve, engine, motion
+):
+    """A question near the end moves up when Skim folds the incident's long log.
+    Its old mark must not change the reading's scroll position after the hold."""
+    page = open_page(request.getfixturevalue(engine), serve(incident_with_rows()))
+    page.emulate_media(reduced_motion=motion)
+    resized(page, 1440, 900)
+    reading = read_rows_at(page, 150)
+    page.evaluate(FRAMES_SCRIPT.read_text())
+    page.evaluate(
+        """() => {
+          const skim = [...document.querySelectorAll('lf-dial .lf-dial-depth')]
+            .find(radio => radio.textContent.startsWith('Skim'));
+          const gist = document.querySelector('#incident-cause-gist');
+          lfFrames.begin(() => {
+            if (skim.getAttribute('aria-checked') !== 'true') return null;
+            const [, y = '0px'] = getComputedStyle(gist).translate.split(' ');
+            return gist.getBoundingClientRect().top - parseFloat(y);
+          });
+        }"""
+    )
+
+    depth(page, "Skim")
+    expect(page.locator("#rows")).to_be_hidden()
+    assert top(page, "#incident-cause-gist") == pytest.approx(reading, abs=1)
+    rendered(page)
+    frames = page.evaluate(
+        "lfFrames.end().map(frame => frame.read).filter(Number.isFinite)"
+    )
+    assert frames
+    assert frames == pytest.approx([reading] * len(frames), abs=1)
+
+    mark = page.locator('[data-lf-margin-for="incident-fix-ask"] .lf-margin-marker')
+    if motion == "reduce":
+        mark.click()
+    else:
+        page.get_by_role("button", name="Show the rest").last.focus()
+        page.keyboard.press("Tab")
+        expect(mark).to_be_focused()
+        page.keyboard.press("Enter")
+    question = page.get_by_role(
+        "group", name="How should 4.3 change the cache key?", exact=True
+    )
+    expect(question).to_be_focused()
+    expect(question).to_be_in_viewport()
+
+
+def test_read_leaves_native_anchoring_to_keep_a_place_without_a_stand_in(
+    firefox_browser, serve
+):
+    """Read closes the disclosure being read and one above it. The next section
+    comes into view by native anchoring even though the folded page still scrolls."""
+    page = open_page(firefox_browser, serve(incident_with_rows(disclosures=True)))
+    resized(page, 1440, 900)
+    depth(page, "Everything")
+    expect(page.locator("#rows")).to_be_visible()
+    read_rows_at(page, -100)
+
+    depth(page, "Read")
+    expect(page.locator("#rows")).to_be_hidden()
+    rendered(page)
+    expect(page.locator("#incident-missed h2")).to_be_in_viewport()
 
 
 def centre_x(locator):

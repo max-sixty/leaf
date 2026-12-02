@@ -290,6 +290,14 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     def child(cwd, *args, env=None, **kwargs):
         home = cwd.with_name("home")
         script = program
+        # The completion writing the asks' threads answers with the fork's notes.
+        if "--system-prompt" in args:
+            threads = [
+                {"ask": number, "title": ask["title"], "text": ask["text"]}
+                for number, ask in enumerate(answer["asks"], 1)
+            ]
+            written = {**result, "result": json.dumps({"threads": threads})}
+            script = f"print({json.dumps(written)!r})"
         # The resume that reaches no API only writes the environment it announces.
         if (env or {}).get("ANTHROPIC_BASE_URL") == fork_eval.UNREACHABLE:
             session = args[args.index("--resume") + 1]
@@ -514,6 +522,8 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
+    # The stand-in head holds no TypeScript to check.
+    monkeypatch.setattr(arms, "check_typescript", lambda root: None)
     # A stored run lasts as long as its link: one whose worktree is gone goes, one
     # whose link remains stays.
     store = tmp_path / "state" / "leaf-dev" / "eval"
@@ -1060,16 +1070,19 @@ def test_arrangement_retains_linked_pages_per_phase(tmp_path, monkeypatch, brows
     shutil.rmtree(cleanup_work)
 
 
-def test_a_finished_page_reads_its_data_under_the_runs_state_home(tmp_path):
-    """A case's fixture package is installed only under the run's state home, so a
-    page that selects it composes its layer there and on no other state home."""
-    from leaf_dev import ROOT
+def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path):
+    """The authored layer uses its runtime's protocol and its installed packages."""
     from leaf_dev.authoring_eval import bound_sources
 
-    state, page = tmp_path / "state", tmp_path / "page"
+    state, page, arm = tmp_path / "state", tmp_path / "page", tmp_path / "arm"
+    arms.build_arm(None, arm)
+    kernel = arm / "browser/runtime/kernel-registry.json"
+    registry = json.loads(kernel.read_text())
+    registry["$events"]["protocol"] += 1
+    kernel.write_text(json.dumps(registry))
 
     def leaf(*args, said=None):
-        return arms.run_leaf(ROOT, state, *args, input_text=said, check=True).stdout
+        return arms.run_leaf(arm, state, *args, input_text=said, check=True).stdout
 
     leaf("package", "install", "evals/numeric-grid-shows-shape/fixtures/team-charts")
     leaf("page", "init", "--package", "team-charts", "--package", "diff", str(page))
@@ -1085,6 +1098,6 @@ def test_a_finished_page_reads_its_data_under_the_runs_state_home(tmp_path):
     manifest = leaf("package", "run", "diff", "patch_manifest.py", said=patch)
     leaf("data", "set", str(page), "patch", said=manifest)
 
-    assert "+new" in json.dumps(bound_sources(page, state)["patch"]["value"])
+    assert "+new" in json.dumps(bound_sources(arm, page, state)["patch"]["value"])
     with pytest.raises(RuntimeError, match="unknown package 'team-charts'"):
-        bound_sources(page, tmp_path / "another-state")
+        bound_sources(arm, page, tmp_path / "another-state")

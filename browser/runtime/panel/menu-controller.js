@@ -1,19 +1,26 @@
 /* Compiled from menu-controller.ts by build/typescript.mjs; edit that file. */ /* Menu, group, Versions, and Errors view controllers for the floating panel
    (`floating-panel.js`): builds declarative props for `menu-view.ts`,
    `versions-list.ts`, and `errors-list.ts`, and handles their emitted events. */
-import { pageControls } from "../base/page-controls.js";
+import { pageControls, readPageControls } from "../base/page-controls.js";
+import {                readAtom } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
+import { documentHoldsKeysAtom } from "../dom/focus-targets.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { commandSteps } from "../dom/keyboard/control-keys.js";
-import { versionPicker, versionsReading } from "../features/version-picker.js";
+import {
+  versionPicker,
+  versionsAtom,
+
+} from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
 
 import { threadName } from "../records/thread/messages.js";
-import { readThreads } from "../records/thread/state.js";
+import { threadStateAtom } from "../records/thread/state.js";
 import { canCopy } from "../transport/copy-control.js";
 import {
   dismissError,
   dismissErrors,
+  errorsAtom,
   errorsReading,
   seeErrors,
 } from "../transport/errors.js";
@@ -21,7 +28,7 @@ import {
 
 
 import { findCommands } from "./page-keys/command-reference.js";
-import { statusReading } from "./page-status.js";
+import { statusEntryAtom } from "./page-status.js";
 
 import {
   FOLD,
@@ -62,6 +69,15 @@ import {
 
 
 
+
+
+
+
+
+
+
+
+
 // Each row of Versions is named by the version it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
@@ -70,11 +86,15 @@ const versionKey = (entry                 )         =>
 
 // Keyboard conveniences also stand under Navigate where a finger needs them.
 const groupOf = (entry                  )         =>
-  entry.group === "keys" && coarsePointer.matches ? "navigate" : entry.group;
+  entry.group === "keys" && coarsePointer.matches ? "navigate" : (entry.group ?? "");
 
 export function createMenuController({
   getQuery,
   getOpening,
+  getMenuLines,
+  holdMenuLines,
+  copyRefused,
+  refuseCopy,
   getStatus,
   observeFeedback,
   unseenErrors,
@@ -87,20 +107,18 @@ export function createMenuController({
   getLeaf,
   runPress,
   getTop,
-  shownView,
   replaceErrorsRoute,
 }                       ) {
   // The menu offers a copy shortcut only where a copy can work
   // (transport/copy-control.js, `canCopy`). A clipboard may still refuse a write, after
-  // which the menu drops its copy shortcuts.
-  let copyRefused = false;
+  // which the menu drops its copy shortcuts (`copyRefused`).
 
   // A row the menu or a group lists: neither held elsewhere nor a stance's way out, at
   // the row's end.
   const listed = (entry                  )          =>
     !entry.exit &&
     !HELD_ELSEWHERE.includes(entry.key) &&
-    (!entry.copies || (!copyRefused && canCopy()));
+    (!entry.copies || (!copyRefused() && canCopy()));
 
   // A page control as a menuView row (`panel/menu-view.ts`): a copy shortcut becomes a
   // declarative `CopyMenuRow`; any other control carries its value, its advertised keys
@@ -149,19 +167,20 @@ export function createMenuController({
     return row;
   }
 
-  const groupValue = (group        )         =>
+  const groupValue = (group        , all                             )         =>
     group === "annotate"
-      ? pageControls().find((entry) => entry.key === "command:annotations.toggle")
-          ?.label === "Show annotations"
+      ? all.find((entry) => entry.key === "command:annotations.toggle")?.label ===
+        "Show annotations"
         ? "Hidden"
         : ""
       : "";
 
   // The menu: the On view's first tab, either its state over seated rows or what its
   // search finds while the field holds words (`panel/menu-view.ts`).
-  function menuProps()                {
+  function menuProps(get           = readAtom)              {
+    get(documentHoldsKeysAtom);
     const words = getQuery().trim();
-    const all = pageControls();
+    const all = readPageControls(get, { includeGroup: true });
     if (words) {
       const holds = (text         ) =>
         String(text ?? "")
@@ -180,9 +199,11 @@ export function createMenuController({
           holds(group.label) &&
           all.some((entry) => groupOf(entry) === group.name && listed(entry)),
       );
-      const errors = holds("Errors") ? errorsReading() : [];
-      const named = readThreads().threads.filter((thread) => holds(threadName(thread)));
-      const versions = versionsReading().rows.filter((entry) =>
+      const errors = holds("Errors") ? get(errorsAtom) : [];
+      const named = get(threadStateAtom).collection.threads.filter((thread) =>
+        holds(threadName(thread)),
+      );
+      const versions = get(versionsAtom).rows.filter((entry) =>
         holds(`${entry.name} ${entry.note ?? ""}`),
       );
       const found                = [
@@ -192,7 +213,7 @@ export function createMenuController({
                 kind: "errors"         ,
                 key: "errors",
                 count: errors.length,
-                unseen: unseenErrors(),
+                unseen: unseenErrors(get),
                 disabled: false,
               },
             ]
@@ -223,10 +244,13 @@ export function createMenuController({
         })),
       ];
       return {
-        status: null,
-        rows: found,
-        searchQuery: words,
-        observeFeedback,
+        props: {
+          status: null,
+          rows: found,
+          searchQuery: words,
+          observeFeedback,
+        },
+        seats: null,
       };
     }
     // The panel's own views lead, in the order the user reaches for them; the rest of
@@ -244,8 +268,8 @@ export function createMenuController({
     const groups = GROUPS.filter((group) =>
       all.some((entry) => groupOf(entry) === group.name && listed(entry)),
     );
-    const { summaryParts, adds, addsParts } = getStatus();
-    const errors = errorsReading();
+    const { summaryParts, adds, addsParts } = getStatus(get);
+    const errors = get(errorsAtom);
     const offered                = [
       ...(errors.length
         ? [
@@ -253,7 +277,7 @@ export function createMenuController({
               kind: "errors"         ,
               key: "errors",
               count: errors.length,
-              unseen: unseenErrors(),
+              unseen: unseenErrors(get),
               disabled: false,
             },
           ]
@@ -264,7 +288,7 @@ export function createMenuController({
         key: `group:${group.name}`,
         name: group.name,
         label: group.label,
-        value: groupValue(group.name),
+        value: groupValue(group.name, all),
         disabled: false,
       })),
       { kind: "rule", key: "rule" },
@@ -272,24 +296,34 @@ export function createMenuController({
       ...(fold ? [menuControlRow(fold)] : []),
     ];
     const now = new Map(offered.map((row) => [row.key, row]));
-    const opening = getOpening();
-    const seats = (opening.menuSeats ??= offered);
+    const held = getOpening().menuSeats;
+    const seats = held ?? offered;
     return {
-      status: {
-        summary: summaryParts,
-        explain: adds ? addsParts : [],
-        heldLines: opening.menuLines,
+      props: {
+        status: {
+          summary: summaryParts,
+          explain: adds ? addsParts : [],
+          heldLines: getMenuLines(),
+          ready: Boolean(get(statusEntryAtom)?.model),
+        },
+        rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
+        searchQuery: null,
+        observeFeedback,
       },
-      rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
-      searchQuery: null,
-      observeFeedback,
+      seats: held ? null : offered,
     };
   }
 
-  function groupProps(group        )                {
+  function noteMenuSeats(rows                        ) {
+    const opening = getOpening();
+    if (!opening.menuSeats) opening.menuSeats = [...rows];
+  }
+
+  function groupProps(group        , get           = readAtom)                {
+    get(documentHoldsKeysAtom);
     return {
       status: null,
-      rows: pageControls()
+      rows: readPageControls(get, { includeGroup: true })
         .filter((entry) => groupOf(entry) === group && listed(entry))
         .map(menuControlRow),
       searchQuery: null,
@@ -327,7 +361,7 @@ export function createMenuController({
         putAwayThen(() => {});
         return;
       case "CopyRefused":
-        copyRefused = true;
+        refuseCopy();
         putAwayThen(() => {
           const inspection = pageControls().find((row) => row.key === "inspection");
           if (!inspection?.press)
@@ -344,14 +378,29 @@ export function createMenuController({
       case "PressedFindCommands":
         putAwayThen(() => findCommands(event.query, getLeaf()));
         return;
+      // The menu grows upward from the row, so news that adds a row to it, or takes one
+      // away, would carry every row above up or down the window under the reader: a row a
+      // revision offers, such as the newer version, or a status re-wrapping the head. So
+      // while one opening of it stands it holds what it showed with the first status it
+      // said (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row
+      // news takes off offer stands disabled, and one news offers joins at the next
+      // opening. Each part of its head keeps its lines (`menuLines`), measured by
+      // `HoldMenuLines` (`panel/menu-view.ts`): a later status re-wraps inside them,
+      // ending in an ellipsis where it runs past them. Turning back to the menu shows
+      // everything as it is. Rejected: holding the head's height and scrolling what runs
+      // past it, which still moves the words a re-wrap carries across its edge.
+      case "HeldLines": {
+        holdMenuLines(event.summary, event.explain);
+        return;
+      }
     }
   }
 
   // Versions (panel/versions-list.ts) as the picker reads now. It opens at the version
   // it offers to compare with (features/version-picker.js, `selection.offered`), else at the
   // version shown.
-  function versionsProps()                    {
-    const { rows, picker, selection, latest } = versionsReading();
+  function versionsProps(get           = readAtom)                    {
+    const { rows, picker, selection, latest } = get(versionsAtom);
     return {
       failed: latest.failed
         ? { label: latest.label ?? "", error: latest.error ?? "" }
@@ -383,8 +432,11 @@ export function createMenuController({
   // the errors it opened with, each as it stands now, with what a copy adds after each:
   // what About this page copies to say which page, Leaf and agent session the page runs
   // as (page-about.js).
-  function errorsProps({ errors }                    )                  {
-    const live = new Set(errorsReading().map((error) => error.id));
+  function errorsProps(
+    { errors }                    ,
+    get           = readAtom,
+  )                  {
+    const live = new Set(get(errorsAtom).map((error) => error.id));
     const rows = errors.map((error) => ({
       id: error.id,
       message: error.message,
@@ -392,11 +444,11 @@ export function createMenuController({
       revision: error.revision,
       stack: error.stack,
       press: error.press ? actionName(error.press.action) : null,
-      stands: Boolean(error.press?.stands()),
+      stands: Boolean(error.press?.stands(get)),
       live: live.has(error.id),
     }));
     const details = canCopy()
-      ? pageControls()
+      ? readPageControls(get, { includeGroup: true })
           .filter((entry) => entry.copies && entry.group === "about")
           .map((entry) => entry.copies)
           .join("\n\n")
@@ -420,38 +472,9 @@ export function createMenuController({
     else dismissError(id);
   }
 
-  // The menu grows upward from the row, so news that adds a row to it, or takes one
-  // away, would carry every row above up or down the window under the reader: a row a
-  // revision offers, such as the newer version, or a status re-wrapping the head. So
-  // while one opening of it stands it holds what it showed with the first status it said
-  // (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row news
-  // takes off offer stands disabled, and one news offers joins at the next opening.
-  // Each part of its head keeps its lines (`menuLines`): a later status re-wraps inside
-  // them, ending in an ellipsis where it runs past them. Turning back to the menu shows
-  // everything as it is. Rejected: holding the head's height and scrolling what runs
-  // past it, which still moves the words a re-wrap carries across its edge.
-  function holdMenu()          {
-    const opening = getOpening();
-    if (opening.menuLines || getTop()?.view !== "menu" || !statusReading())
-      return false;
-    const state = shownView()?.querySelector(".lf-fp-state");
-    if (!state) return false;
-    const lines = (part        ) => {
-      const line = state.querySelector(`.lf-fp-${part}`);
-      return line
-        ? Math.round(
-            line.getBoundingClientRect().height /
-              Number.parseFloat(getComputedStyle(line).lineHeight),
-          )
-        : 0;
-    };
-    opening.menuLines = { summary: lines("summary"), explain: lines("explain") };
-    return true;
-  }
-
   return {
-    holdMenu,
     menuProps,
+    noteMenuSeats,
     groupProps,
     heardMenu,
     showVersion,

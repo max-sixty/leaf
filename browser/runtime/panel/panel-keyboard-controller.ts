@@ -12,7 +12,7 @@
    Row walking, On tab turning, Versions column switching, menu-search keys, and
    comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
-import type { Arrival } from "../dom/arrival-plan.js";
+import { landingNode, type Arrival } from "../dom/arrival-plan.js";
 import {
   currentLocationIn,
   focusDestination,
@@ -43,7 +43,6 @@ import {
   LEAF,
   LEAF_PRESSES,
   ON_VIEW,
-  type Opening,
   type PanelRoute,
   type PanelViews,
   threadOf,
@@ -57,13 +56,13 @@ type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
 const prefs = () => window.lfChrome;
 
-export function isLatestVersionOffered(): boolean {
-  const { latest } = versionsReading();
+export function isLatestVersionOffered(reading = versionsReading()): boolean {
+  const { latest } = reading;
   return latest.shown !== null && !latest.disabled;
 }
 
 // The version the user stands on in Versions: the row holding focus, else the one
-// Versions opened at (`versionsList`).
+// Versions opened at (versions-list.js, `versionsListView`).
 const standingVersionIn = (view: HTMLElement | null) => {
   const on = view && currentLocationIn(view) ? focused() : null;
   return (
@@ -172,7 +171,7 @@ export interface PanelKeyboardControllerOptions {
   views: PanelViews;
   viewOf: ViewLookup;
   getTrail: () => readonly PanelRoute[];
-  getOpening: () => Opening;
+  getOpenItem: () => string | null;
   getQuery: () => string;
   clearQuery: () => void;
   getQueueTab: () => "you" | "agent";
@@ -185,7 +184,6 @@ export interface PanelKeyboardControllerOptions {
   closeThreadSearch: () => void;
   leafOpensNow: () => keyof typeof LEAF_PRESSES;
   refit: () => void;
-  paint: () => Promise<void>;
 }
 
 export function createPanelKeyboardController({
@@ -196,7 +194,7 @@ export function createPanelKeyboardController({
   views,
   viewOf,
   getTrail,
-  getOpening,
+  getOpenItem,
   getQuery,
   clearQuery,
   getQueueTab,
@@ -209,7 +207,6 @@ export function createPanelKeyboardController({
   closeThreadSearch,
   leafOpensNow,
   refit,
-  paint,
 }: PanelKeyboardControllerOptions) {
   const menuSearching = () => getTrail().at(-1)?.view === "menu";
   const versionsShown = () => getTrail().at(-1)?.view === "versions";
@@ -238,7 +235,6 @@ export function createPanelKeyboardController({
             out: () => {
               clearQuery();
               refit();
-              void paint();
             },
           }
         : menuSearching()
@@ -272,7 +268,7 @@ export function createPanelKeyboardController({
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
-    const openItem = getOpening().openItem;
+    const openItem = getOpenItem();
     if (top.view === "queue" && currentLocationIn(host) && openItem)
       return { root: host, title: "fold item", out: () => foldItem(openItem) };
     return {
@@ -429,9 +425,10 @@ export function createPanelKeyboardController({
   };
   const onMeHolds = (node: Element | null) => doors.queue.shows() && onMeLists(node);
   function clearFor(
-    { where, focus }: Pick<Arrival, "where" | "focus">,
+    { where: target, focus }: Pick<Arrival, "where" | "focus">,
     landed: DOMRect | null,
   ) {
+    const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
     if (focus !== false && onMeHolds(focus ? focusElement(focus) : placeHolder(where)))
       return;

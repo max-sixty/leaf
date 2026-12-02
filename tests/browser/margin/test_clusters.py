@@ -337,9 +337,10 @@ def test_a_margin_entry_carries_a_suggestion_through_its_whole_lifecycle(
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(serve.page_dir),
             newest_move(serve.page_dir, "s-replace"),
+            "running",
             "--text",
             "applying the selected route",
         ],

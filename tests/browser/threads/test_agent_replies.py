@@ -633,7 +633,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     )
     expect(head.locator(".lf-msg-leaves")).to_have_text("On it")
 
-    tasks_model.cmd_end(serve.page_dir, promise["id"], "done", "Rebuilt in v4")
+    tasks_model.cmd_status(serve.page_dir, promise["id"], "done", "Rebuilt in v4")
     told(page)
     expect(head.locator(".lf-msg-leaves")).to_have_count(0)
 
@@ -945,7 +945,7 @@ def test_an_older_answer_keeps_newer_work_visible_without_its_progress_history(
     page = open_page(browser, url)
     workflows = page.evaluate(
         """async id => {
-          const {readThreads} = await window.__lfWidgetApi();
+          const {readThreads} = await window.__lfThreadsApi();
           return readThreads().threads.find(thread => thread.id === id).workflows;
         }""",
         root,

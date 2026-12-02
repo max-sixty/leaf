@@ -32,7 +32,7 @@ from leaf.source.layer import selected_layer, stylesheet
 from leaf.source.registry.storage import layer_packages, layer_record
 from leaf.source.structure import SourceDocument
 from leaf.source.vocabulary import load_registry
-from leaf_dev import arms, page_fixtures, serving
+from leaf_dev import arms, docs, leaf_assets, page_fixtures, serving
 from leaf_dev.commands import preview
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
@@ -97,6 +97,41 @@ def test_a_preview_source_uses_its_checkout_layer_and_media(tmp_path):
     assert str(ROOT / "uv.lock") in watched.paths
 
 
+def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatch):
+    """A base arm's copy of a source (`arms.arm_source`) builds as this checkout's own
+    sources do: a product document has its parts composed, and a fixture with no layer
+    shares the example media, each image from the asset tree the copy's checkout pins."""
+    monkeypatch.setattr(leaf_assets, "CACHE", tmp_path / "cache")
+    pinned = tmp_path / "cache" / "base-revision"
+    (pinned / "examples" / "media").mkdir(parents=True)
+    (pinned / ".complete").touch()
+    catalog_preview = pinned / "examples" / "example-comparison.jpg"
+    catalog_preview.write_bytes(b"the base's preview")
+    checkout = tmp_path / "base"
+    (checkout / leaf_assets.LOCK).parent.mkdir(parents=True)
+    (checkout / leaf_assets.LOCK).write_text(
+        json.dumps({"repository": "max-sixty/leaf-assets", "revision": "base-revision"})
+    )
+    fixture = checkout / "tests" / "fixtures" / "pages" / "fixture.html"
+    fixture.parent.mkdir(parents=True)
+    fixture.touch()
+    document = checkout / "docs" / "using.html"
+    document.parent.mkdir()
+    document.write_text(
+        '<nav class="sitenav"></nav>'
+        '<a href="/examples/comparison/"><img alt="Comparison"></a>'
+        '<table id="all-verbs"><tbody></tbody></table>'
+    )
+
+    assert page_fixtures.media_source(fixture) == pinned / "examples" / "media"
+    composed = SourceDocument(page_fixtures.authored_markup(document)).tree
+    assert composed.select("nav.sitenav a[aria-current=page]")
+    assert composed.select("table#all-verbs tr")
+    [image] = composed.select("img")
+    assert image.attrs["src"] == docs.media_url(catalog_preview)
+    assert page_fixtures.composition_inputs(document) == (docs.registries(), [])
+
+
 @pytest.mark.parametrize("name", ["how-it-works", "index", "examples"])
 def test_product_previews_prepare_the_authored_layer_and_media(
     tmp_path, monkeypatch, name
@@ -112,8 +147,6 @@ def test_product_previews_prepare_the_authored_layer_and_media(
         (page / reference.removeprefix("/")).is_file()
         for reference in served.authoring.media_refs
     )
-    registry = load_registry(page)
-    assert "nav.sitenav" in registry
     package = ROOT / "docs" / "package"
     layer_2 = layer_record(page)
     assert layer_2 is not None

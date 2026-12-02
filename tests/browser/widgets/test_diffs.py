@@ -6,6 +6,7 @@ import json
 import re
 
 import pytest
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import MARK
@@ -378,7 +379,7 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
 
 # Scrolls the box with the given id 400px down and reads how far below the top of its
 # content and scrollport the diff's file header inside it stands. Ordinary scrollers
-# pin below their padding; tab panels put the header at the scrollport's edge.
+# pin below their padding. Reading's bounded blocks and tab panels pin at the edge.
 PINNED_IN_BOX = """async (id) => {
     const box = document.getElementById(id);
     box.scrollTop = 400;
@@ -411,7 +412,7 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
                 "Scrolling boxes",
                 f'<aside><div class="layout-track" id="side">{long_diff("in-side")}</div></aside>'
                 f'<div class="layout-column"><h1>Scrolling boxes</h1><div id="box" class="lf-scroll">{long_diff("in-box")}</div>'
-                '<div id="inline" class="lf-scroll" style="max-height: 320px; overflow: auto">'
+                '<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">'
                 f"{long_diff('in-inline')}</div>"
                 '<div id="hidden" class="lf-scroll" style="max-height: 320px; overflow: hidden">'
                 f"{long_diff('in-hidden')}</div>"
@@ -446,7 +447,10 @@ def test_any_box_that_scrolls_starts_the_sticky_header_slot_again(browser, serve
     )
     for box in ("box", "inline", "hidden", "side"):
         assert read[box]["scrolled"] == 400, read
+    for box in ("box", "hidden", "side"):
         assert read[box]["gap"] == pytest.approx(0, abs=1.5), read
+    # Scrolling code must not show above its pinned name in a padded Reading block.
+    assert read["inline"]["scrollportGap"] == pytest.approx(0, abs=1.5), read
     assert read["root"] == "40px" and read["panel"] == read["root"], read
 
 
@@ -2506,12 +2510,29 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
     ).to_be_visible()
-    expect(
-        fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
-    ).to_contain_text("Note on expanded line 25")
+    seat = fresh.locator('#patch [data-lf-thread-datum=\'["app.py","both",25,25]\']')
+    expect(seat).to_contain_text("Note on expanded line 25")
     expect(
         fresh.locator('#patch [data-lf-datum=\'["app.py","both",2,2]\']')
     ).to_have_count(0)
+    # Resolving that thread remotely while the user is typing in its reply box keeps the
+    # auto-expanded line, its inline seat, and the focused reply editor intact.
+    reply = seat.locator("leaf-text").first
+    reply.click()
+    write(reply, "Still typing on line 25")
+    thread_id = seat.locator(".lf-page-thread").first.get_attribute("data-lf-thread")
+    assert thread_id
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": thread_id},
+    )
+    told(fresh)
+    expect(
+        fresh.locator('#patch [data-lf-datum=\'["app.py","both",25,25]\']')
+    ).to_be_visible()
+    expect(seat).to_be_visible()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", "Still typing on line 25")
     revealed = fresh.evaluate("""async () => {
       const d = document.querySelector('#patch');
       await d.lfRevealDatum('["app.py","both",2,2]');

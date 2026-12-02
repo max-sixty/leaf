@@ -26,7 +26,7 @@ import {
   attachApplicationPresentation,
   attachWidgetPresentation,
 } from "../state/semantic-state.js";
-import { immutable, undoCandidates } from "./widget-state.js";
+import { immutable, undoCandidates } from "../state/widget-reading.js";
 import { mounted, requireMounted } from "./mounted.js";
 import {
   descriptorStillMatches,

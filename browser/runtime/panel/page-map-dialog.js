@@ -111,7 +111,8 @@ import {
 } from "../features/contribution-controls.js";
 import { railStands } from "../readings/content-layout.js";
 import { mountChrome,                 } from "../readings/effect-root.js";
-import { effect as watch } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { agentAtom } from "../state/semantic-state.js";
 
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
@@ -227,9 +228,8 @@ const focusedStop = () => {
 
 // Each row's host attributes, scope and receipts, as the contribution owner writes
 // them on every control it presents, before the draw that made the row commits, so
-// focus that draw places finds them standing. The writers read the page's state, such
-// as the agent's name a receipt says, and the draw runs outside the tracking of the
-// paint that gave the view its rows, so each row's writers follow what they read.
+// focus that draw places finds them standing. A row with a workflow receipt subscribes
+// to `agentAtom` so its description updates when the page's agent name arrives.
 const PresentRow = Mount.make(
   "PageMap.row",
   {
@@ -248,7 +248,12 @@ const PresentRow = Mount.make(
     return Stream.runForEach(changes, ({ action, related }) =>
       Effect.sync(() => {
         stop();
-        stop = watch(() => presentRow(control, action, related));
+        presentRow(control, action, related);
+        stop = action.receipt
+          ? documentRuntime.registry.subscribe(agentAtom, () =>
+              presentContributionReceipts(control, action.receipt, action.awaitsUser),
+            )
+          : () => {};
       }),
     ).pipe(Effect.ensuring(Effect.sync(() => stop())), Effect.as(Component.noop));
   },
@@ -408,18 +413,18 @@ const rowFace = (h   , action        , heading                     ) => [
   h.span
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
-      ...(heading
+      heading
         ? threadHeadingNodes(h, heading)
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
               action.visibleLabel,
-          )),
+          ),
     ),
   action.context
     ? h.span
         .class("lf-page-map-action-context lf-row-end")
-        .children(...voicedNodes(h, action.context))
+        .children(voicedNodes(h, action.context))
     : null,
 ];
 
@@ -436,7 +441,7 @@ const itemRow = (h   , action            , heading                     ) =>
     )
     .on("click", PageMapMessage.Pressed({ key: action.key }))
     .onMount(PresentRow({ action, related: [] }))
-    .children(...rowFace(h, action, heading));
+    .children(rowFace(h, action, heading));
 
 // The ids of the controls a disclosure owns, which its `aria-controls` names.
 const relatedControlIds = (action               , actions                   ) => {
@@ -465,7 +470,7 @@ const controlRow = (h   , action               , actions                   ) => 
         .class("lf-page-map-action lf-row-plain")
         .attrs(marks)
         .onMount(present)
-        .children(...face)
+        .children(face)
     : h.button
         .key(action.key)
         .ref(RowRef.at(action.key))
@@ -473,7 +478,7 @@ const controlRow = (h   , action               , actions                   ) => 
         .attrs(marks)
         .on("click", PageMapMessage.Pressed({ key: action.key }))
         .onMount(present)
-        .children(...face);
+        .children(face);
 };
 
 // A group's rows depend on the group and the headings alone, which `deriveSheet`
@@ -483,7 +488,7 @@ const groupRows = (h   , group       , headings          ) =>
   h.div
     .class("lf-page-map-actions lf-rows")
     .children(
-      ...group.actions.map((action) =>
+      group.actions.map((action) =>
         action.kind === "item"
           ? itemRow(h, action, headings.get(action.key))
           : controlRow(h, action, group.actions),
@@ -601,7 +606,7 @@ export const PageMap = Html.component({
         .class("lf-page-map-list")
         .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
         .attr("data-lf-scroll", "")
-        .children(...groups.map((group) => groupView(h, group, headings, query))),
+        .children(groups.map((group) => groupView(h, group, headings, query))),
       h.p
         .class("lf-rows-empty")
         .attr("role", "status")

@@ -173,8 +173,8 @@ def blocking_obligations(state: dict) -> list[dict]:
 
     `leaf page close` refuses over exactly these: the acknowledged updates nothing
     else is set to answer. An update the adapter queued is answered by the later turn
-    the queue opens, where the prompt hook records it `opened` and it blocks from
-    then on."""
+    the queue opens, where the turn's `leaf delivery ack` of the queued pointer
+    records it `opened` (`codex.confirm_codex_pointer`) and it blocks from then on."""
     return [
         obligation
         for obligation in acknowledged_obligations(state)
@@ -265,9 +265,13 @@ def update_progress_seq(obligation: dict) -> int:
     return max((start["seq"] for start in obligation["started_by"]), default=0)
 
 
-def todo_progress_seq(todo: dict) -> int:
-    """The newest progress seq on `todo`: its active/lapsed start, else its opening."""
-    return max(todo["seq"], todo["line"]["seq"] if todo.get("line") else 0)
+def todo_progress_seq(todo: dict, progress_seqs: dict[str, int] | None = None) -> int:
+    """The newest progress seq on `todo`: its newest `start`/`todo_status`, else creation."""
+    return max(
+        todo["seq"],
+        todo["line"]["seq"] if todo.get("line") else 0,
+        (progress_seqs or {}).get(todo["id"], 0),
+    )
 
 
 def left_owed(state: dict, reminded: Callable[[str, int], bool]) -> list[dict]:
@@ -293,20 +297,26 @@ def left_owed(state: dict, reminded: Callable[[str, int], bool]) -> list[dict]:
     ]
 
 
-def stalled_todos(
+def due_todos(
     state: dict, reminded: Callable[[str, int], bool] | None = None
 ) -> list[dict]:
-    """The open to-dos whose `start` lease lapsed when their turn or background
-    work ended (`state == "blocked"` and `reason == "stopped"`).
+    """Open to-dos in the `active` commitment lane that are not currently running
+    (never started, or whose `start` lease lapsed to `stopped` or `quiet`), excluding
+    `later`, `on_hold`, and `terminal` (waiting on a terminal dialog).
 
-    When `reminded` is given (between-turn idle wakes), leaves out to-dos already
-    named to a prompt since their newest progress (`todo_progress_seq`)."""
+    When `reminded` is given, leaves out to-dos already named to a prompt since their
+    newest progress (`todo_progress_seq`)."""
+    progress_seqs = state.get("todo_progress")
     return [
         todo
         for todo in state["activity"]["todos"]
-        if todo["state"] == "blocked"
-        and todo["reason"] == "stopped"
-        and (reminded is None or not reminded(todo["id"], todo_progress_seq(todo)))
+        if todo["lane"] == "active"
+        and todo["state"] != "running"
+        and todo["reason"] != "terminal"
+        and (
+            reminded is None
+            or not reminded(todo["id"], todo_progress_seq(todo, progress_seqs))
+        )
     ]
 
 

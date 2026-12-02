@@ -1,13 +1,13 @@
-/* The board's update as a story (`Story`, @effect/ui/testing): what a grab, its steps,
+/* The board's update as a story (`Story`, effect/ui/testing): what a grab, its steps,
    a drop, a pointer's drag and a phone's button ask of Leaf and of the widget a card
    shows, and where the board holds the card meanwhile, with no page or Leaf behind
    them. Placing the cards, the slot under a pointer and the keys on a page are the
    browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, RecordAction } from "/runtime/widget-services.js";
+import { Announce, RecordAction } from "/runtime/effect-widget.js";
 import {
   AnnounceGrab,
   AskOwner,

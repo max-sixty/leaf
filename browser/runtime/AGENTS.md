@@ -159,21 +159,29 @@ reads (root `AGENTS.md`, "The document starts state; the log changes it"):
 | the side and line a comment box and its thread card sit by                                                     | `annotations/annotation-overlay/comment-placement.js` (`commentSide`)                                                                                                                                                                                                                                                                                                                         |
 | whether a margin row sits in the rail or as a pin, and where                                                   | `annotations/annotation-overlay/margin-layout.js`                                                                                                                                                                                                                                                                                                                                             |
 | what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                                                                                                                               |
+| live page search state (`open`, `query`, `finding`, `active`, `matches`)                                       | `state/page-search.js` (`PageSearch`), written solely by `annotations/composing/target-picker.js` into the document's shared `AtomRegistry` (`base/effect-runtime.js`)                                                                                                                                                                                                                        |
 
 Add no second cache, pending map, replay list or DOM attribute as another source for
 one of these facts. A rendering may expose state, such as `data-lf-state` for CSS and
 render checks, but no code reads it back.
 
-A renderer repaints only when a value it read through a selector has changed, or
-when code calls the renderer's `present()` after changing an input the renderer
-reads from outside the state, such as a draft. Code that changes what the page shows
-publishes the new state, then awaits `whenDocumentPresented()`; it doesn't call
-renderers or decide their order. Document-wide renderers paint in the fixed stage order
-`DOCUMENT_STAGES` in `state/semantic-state.js` declares.
-`whenDocumentPresented()` resolves once every renderer has written its DOM. It
-doesn't wait for a widget's asynchronous preparation or for a gesture that holds
-part of the page, such as a drag, to end; `whenApplicationPresented()` waits for
-those too.
+A presenter (`applicationPresenter` in `state/semantic-state.js`) follows what it
+reads, a part of the state it selected or a state atom such as the clock, and its
+comment says which changes repaint it. So each value of Leaf's own that a presenter's
+output, or a view's, depends on is read through a selector of the state or, where no
+selector covers it, held in a state atom (`createStateAtom`, `base/state-atom.js`),
+and a value derived from those is computed where it is read. No new Preact signal is
+added; an existing one stays until its readers move. The code that changes such a
+value publishes the state or sets the atom, and calls no renderer. A change to the
+page that every document region may show is presented with `presentDocument()`.
+Document-wide renderers paint in the fixed stage order `DOCUMENT_STAGES` in
+`state/semantic-state.js` declares. Code that needs the DOM a change leads to waits
+for the presentation that writes it, and decides no renderer's order: a region's
+`committed()` for what its synchronous paint writes, and `whenDocumentPresented()` for
+the document pass, which includes the work each presenter's paint awaits.
+`whenApplicationPresented()` also waits for work registered apart from the presenters,
+such as a widget's asynchronous preparation or a gesture that holds part of the page
+until it ends, as a drag does.
 
 When a revision replaces the document, a node the patch didn't rewrite keeps its state,
 and `records/carry.js` carries the value, focus, caret and scroll of an element with an authored

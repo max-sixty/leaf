@@ -12,13 +12,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { defineWidget, ShowHeld } from "/runtime/effect-widget.js";
 import { withHeldReading } from "./held-reading.js";
-import { ShowHeld } from "/runtime/widget-services.js";
 import { elementById, readWork } from "/runtime/widget-api.js";
+import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement);
 const Counts = Schema.Struct({
   progress: Schema.String,
   running: Schema.Number,
@@ -28,13 +27,13 @@ const Counts = Schema.Struct({
 });
 const Stopped = Schema.Array(Schema.Tuple([Schema.String, Schema.String]));
 const Props = Schema.Struct({
-  host: ElementNode,
+  host: SameNode,
   label: Schema.String,
   overview: Schema.NullOr(
     Schema.Struct({
-      region: ElementNode,
-      list: ElementNode,
-      button: ElementNode,
+      region: SameNode,
+      list: SameNode,
+      button: SameNode,
       counts: Counts,
       stopped: Stopped,
     }),
@@ -45,7 +44,7 @@ const Message = UiSchema.TaggedEnum({ PressedLatest: {} });
 
 export const ShowAtlasChildren = Command.make(
   "ShowAtlasChildren",
-  { args: { host: ElementNode } },
+  { args: { host: SameNode } },
   ({ host }) =>
     Effect.sync(() => {
       for (const child of host.querySelectorAll("lf-atlas-worker, lf-atlas-tree"))

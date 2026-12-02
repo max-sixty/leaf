@@ -279,7 +279,15 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         for name, command in (
             (
                 "working",
-                ["task", "start", str(serve.page_dir), "c" * 32, "--text", "Reading"],
+                [
+                    "task",
+                    "status",
+                    str(serve.page_dir),
+                    "c" * 32,
+                    "running",
+                    "--text",
+                    "Reading",
+                ],
             ),
             ("waiting", ["page", "open", str(serve.page_dir)]),
         ):

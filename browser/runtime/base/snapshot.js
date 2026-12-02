@@ -4,22 +4,25 @@
  * The application owner prepares complete, validated serializable candidates and
  * assigns their semantic epochs. Publication takes ownership of those values,
  * shares every subtree equal to the current reading's, freezes them, and replaces one
- * private signal synchronously. Producers leave Map/Set values extensible so this
- * owner can secure their mutation methods in place. This module does not derive
- * activity, reconcile receipts, or perform transport and rendering.
+ * private Effect Atom synchronously inside its `AtomRegistry`. Producers leave Map/Set
+ * values extensible so this owner can secure their mutation methods in place. This
+ * module does not derive activity, reconcile receipts, or perform transport and
+ * rendering.
  *
  * Sharing is what makes identity mean "unchanged": a subtree whose contents did not
  * move comes back as the object the last reading held. A fold hands back what it made
  * last time for a step whose inputs held still (state/kept.js), and sharing a fold's result
  * (`shareFold`) answers such a subtree from the last time it shared it, so a
- * publication costs what it changed rather than what the page holds. So a selection is a `computed` compared by
- * identity, and a reader subscribed to one part of the reading hears only that part
- * change. A selection shares its own derived value against its previous one by the
- * same rule, and one derived from another selection (`select`'s `from`) is derived
- * again only when that one moves. Native Preact computed values and effects own
- * dependency tracking. Derivations read their supplied immutable root, and subscriber
- * callbacks run untracked so notifying a consumer cannot make its reads dependencies
- * of the publisher.
+ * publication costs what it changed rather than what the page holds. Each selection is
+ * a derived Effect Atom compared by identity (`Object.is`), and a reader subscribed to
+ * one part of the reading hears only that part change. A selection shares its own
+ * derived value against its previous one by the same rule, and one derived from another
+ * selection (`select`'s `from`) is derived again only when that one moves. `read()`
+ * mirrors changes through a lazy Preact `computed` adapter while legacy Preact effects
+ * still read selections; Effect consumers read `.atom` directly in the publisher's
+ * `AtomRegistry`. Derivations read their supplied immutable root, and derivations and
+ * subscriber callbacks run untracked so notifying a consumer cannot leak Preact reads
+ * into the publisher.
  *
  * A reader of a collection still learns which of its members changed by walking the
  * whole collection and comparing each member by identity, as the annotation inventory
@@ -27,7 +30,9 @@
  * sharing already decides member by member which ones it kept, and handing readers
  * the members it didn't keep would let each reader work in proportion to the change.
  */
-import { computed, signal, untracked } from "/vendor/signals-core.js";
+import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
+import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
+
 
 
 
@@ -261,33 +266,62 @@ function compared                  (
   const before = prior                           ;
   const after = next                           ;
   const keys = Object.keys(after);
-  const children = keys.map((key) =>
-    Object.hasOwn(before, key) ? shared(before[key], after[key], kept) : after[key],
+  const priorValues = keys.map((key) =>
+    Object.hasOwn(before, key) ? before[key] : undefined,
+  );
+  const nextValues = keys.map((key) => after[key]);
+  const children = keys.map((key, index) =>
+    Object.hasOwn(before, key)
+      ? shared(priorValues[index], nextValues[index], kept)
+      : nextValues[index],
   );
   if (
     keys.length === Object.keys(before).length &&
     keys.every(
-      (key, index) => Object.hasOwn(before, key) && children[index] === before[key],
+      (key, index) =>
+        Object.hasOwn(before, key) && children[index] === priorValues[index],
     )
   )
     return prior     ;
-  if (keys.every((key, index) => children[index] === after[key])) return next;
+  if (keys.every((_, index) => children[index] === nextValues[index])) return next;
   const copy                          =
     Object.getPrototypeOf(next) === null ? /* @__PURE__ */ Object.create(null) : {};
   keys.forEach((key, index) => defineOwn(copy, key, children[index]));
   return copy     ;
 }
 
-export function createApplicationPublisher                               (initial   ) {
-  const root = signal(immutable(initial));
+export function createApplicationPublisher                               (
+  initial   ,
+  {
+    registry = AtomRegistry.make(),
+  }                                                       = {},
+) {
+  const rootAtom = Atom.make              (immutable(initial)).pipe(Atom.keepAlive);
+  // Temporary Preact version mirror so legacy `effect()` / `computed()` readers keep
+  // tracking while selections are migrated onto Effect Atoms.
+  const rootMirror = signal(0);
   return Object.freeze({
-    read: ()               => root.value,
+    atom: rootAtom                           ,
+    read: ()               => {
+      rootMirror.value;
+      return registry.get(rootAtom);
+    },
     // The root without subscribing or collecting, for the owner computing what it
     // publishes next.
-    peek: ()               => root.peek(),
+    peek: ()               => registry.get(rootAtom),
     publish(candidate   )               {
-      root.value = immutable(share(root.peek(), candidate));
-      return root.peek();
+      const prior = registry.get(rootAtom);
+      const next = immutable(share(prior, candidate));
+      if (next === prior) return prior;
+      batch(() => {
+        // Advance Preact's version clock before notifying Effect subscribers so any
+        // Preact `computed` read inside an Effect subscriber sees the new root, and so
+        // Preact effects still flush in `batch()`'s finally block if an Effect
+        // subscriber throws.
+        rootMirror.value = rootMirror.peek() + 1;
+        Atom.batch(() => registry.set(rootAtom, next));
+      });
+      return registry.get(rootAtom);
     },
     /** A selection of the root, or of `from`, another selection, which it then reads in
      * the root's place, so it is derived again only when that one moves rather than on
@@ -301,18 +335,42 @@ export function createApplicationPublisher                               (initia
       // answers it again, as one keeping its reading while its inputs hold still does,
       // has changed nothing, so its contents are not compared again.
       let derived               ;
+      let lastInput               ;
+      let hasInput = false;
+      const selectedAtom                          = Atom.make((get) => {
+        const value = from ? get(from.atom) : (get(rootAtom)     );
+        if (hasInput && Object.is(value, lastInput)) return prior;
+        const next = untracked(() => derive(value));
+        if (next !== derived) prior = immutable(share(prior, (derived = next)));
+        hasInput = true;
+        lastInput = value;
+        return prior;
+      });
       const selected = computed(() => {
-        const value = from ? from.read() : (root.value     );
+        if (from) from.read();
+        else rootMirror.value;
+        // Pull inside `Atom.batch` so a rebuild triggered during an outer `Atom.batch`
+        // commit phase (after a nested `publish()`) queues notifications instead of
+        // re-entering listeners while this Preact `computed` holds its RUNNING bit.
         return untracked(() => {
-          const next = derive(value);
-          if (next !== derived) prior = immutable(share(prior, (derived = next)));
-          return prior;
+          let value               ;
+          Atom.batch(() => {
+            value = registry.get(selectedAtom);
+          });
+          return value;
         });
       });
       const reading                                = Object.freeze({
+        atom: selectedAtom,
         read: ()               => selected.value,
         subscribe: (listener                               ) =>
-          selected.subscribe((value) => untracked(() => listener(value))),
+          untracked(() =>
+            registry.subscribe(
+              selectedAtom,
+              (value) => untracked(() => listener(value)),
+              { immediate: true },
+            ),
+          ),
       });
       return reading;
     },

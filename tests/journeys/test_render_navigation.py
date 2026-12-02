@@ -13,6 +13,7 @@ from browser.navigation import (
 )
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -1105,13 +1106,17 @@ def _a_pin_on_a_wide_figure_hides_with_the_annotations_while_the_rail_stays(page
 
 # The stale-keys sweep. Every control a pointer presses or typing fills, in the top
 # document and its open shadow roots; live samples run their own runtime in an opaque
-# frame and take no part.
+# frame and take no part. A row of Versions opens its version as another document
+# once the panel is put away, the showing one too where the page stands at a version's
+# own address, so it would end the document under test partway through a later
+# reading; the sweep leaves those rows out.
 _SWEPT = (
     "button, [role=button], [role=tab], [role=radio], "
     "[role=checkbox], input[type=checkbox], input[type=radio], "
     "summary, :is(textarea, input[type=search], input[type=text], "
     "input:not([type])):not(:disabled, [readonly])"
 )
+_LEAVES_DOCUMENT = ".lf-fp-version > .lf-fp-item"
 _FILLS = ("review", "", "a b c", "zzzz")
 _SWEEP_STEPS = 40
 _DESCRIBE = """element => {
@@ -1124,9 +1129,9 @@ _DESCRIBE = """element => {
 # Choose, scroll and measure in one browser task: neither a node handle nor an
 # ordinal in a changing control list identifies a later pointer destination.
 _SWEEP_POINT = (
-    """(elements, fraction) => {
-  const visible = elements.filter(element =>
-    element.checkVisibility({visibilityProperty: true}));
+    """(elements, [fraction, leaves]) => {
+  const visible = elements.filter(element => !element.matches(leaves)
+    && element.checkVisibility({visibilityProperty: true}));
   if (!visible.length) throw new Error('the sweep has no visible controls');
   const element = visible[Math.floor(fraction * visible.length)];
   element.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
@@ -1246,22 +1251,37 @@ def test_presses_and_fills_leave_no_element_naming_stale_keys(browser, serve, ex
     rng = random.Random(example.stem)
     page = open_page(browser, serve(example), init_script=_FULLSCREEN_REQUESTS)
     stale = [{"step": "arrival", **finding} for finding in _stale_keys(page)]
-    for step in range(_SWEEP_STEPS):
-        x, y, target = page.locator(_SWEPT).evaluate_all(_SWEEP_POINT, rng.random())
-        page.mouse.click(x, y)
-        did = f"press at ({x:.0f}, {y:.0f}), aimed at {target}"
-        # Type through actual focus, including inside an open shadow root. A press
-        # may replace the control or focus something other than the original aim.
-        if page.evaluate(_FOCUSED_INPUT):
-            value = rng.choice(_FILLS)
-            page.keyboard.press("ControlOrMeta+a")
-            page.keyboard.press("Backspace")
-            page.keyboard.insert_text(value)
-            did += f", fill {value!r}"
-        if rng.random() < 0.15:
-            page.keyboard.press("Escape")
-            did += ", then Escape"
-        stale += [{"step": step, "did": did, **s} for s in _stale_keys(page)]
+    # Each step and each address the page moves to, so a press that takes the page to
+    # another document is named when a later reading loses the one it read.
+    journal = []
+    page.on(
+        "framenavigated",
+        lambda frame: frame == page.main_frame and journal.append(f"  at {frame.url}"),
+    )
+    try:
+        for step in range(_SWEEP_STEPS):
+            x, y, target = page.locator(_SWEPT).evaluate_all(
+                _SWEEP_POINT, [rng.random(), _LEAVES_DOCUMENT]
+            )
+            page.mouse.click(x, y)
+            did = f"press at ({x:.0f}, {y:.0f}), aimed at {target}"
+            journal.append(f"step {step}: {did}")
+            # Type through actual focus, including inside an open shadow root. A
+            # press may replace the control or focus something other than the aim.
+            if page.evaluate(_FOCUSED_INPUT):
+                value = rng.choice(_FILLS)
+                page.keyboard.press("ControlOrMeta+a")
+                page.keyboard.press("Backspace")
+                page.keyboard.insert_text(value)
+                did += f", fill {value!r}"
+            if rng.random() < 0.15:
+                page.keyboard.press("Escape")
+                did += ", then Escape"
+            stale += [{"step": step, "did": did, **s} for s in _stale_keys(page)]
+    except PlaywrightError as error:
+        raise AssertionError(
+            "\n".join([str(error), *journal[-12:], f"  now at {page.url}"])
+        ) from error
     assert not stale, "\n".join(
         f"step {s['step']}"
         + (f" ({s['did']})" if "did" in s else "")

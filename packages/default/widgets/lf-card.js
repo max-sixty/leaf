@@ -10,7 +10,7 @@
 
    The grip is a symbol (controls.js) whose keys are the board's: the face carries the
    grip's rows, available as the board's drawing says, and the card's view states them
-   on the grip with `Keys`, the one node they belong to (lf-board.js, "Keys"). A press of the grip or of a destination button, which names its column
+   on the grip with `Contribute`, the one node they belong to (lf-board.js, "Keys"). A press of the grip or of a destination button, which names its column
    (`data-lf-board-target`), is the board's to hear.
 
    A card whose `shows` names another widget is a view of the pick that widget holds as
@@ -23,7 +23,7 @@
    script rewrites `shows` (`ownerOf`). A card whose binding finds no widget shows no
    choice and can't be moved. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { Keys, defineWidget } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget } from "/runtime/effect-widget.js";
 import {
   actionPress,
   offerAttributes,
@@ -144,7 +144,9 @@ export const Card = Html.component({
               .attr("aria-disabled", face.movable ? "false" : "true")
               .attr("tabindex", face.movable ? "0" : "-1")
               .prop("lfPreview", face.held ? heldPreview : gripPreview)
-              .onMount(Keys({ scope: { title: "On a card grip", rows: face.rows } }))
+              .onMount(
+                Contribute({ keys: { title: "On a card grip", rows: face.rows } }),
+              )
           : null,
         h.slot.key("words"),
         // A button for every column, hidden where the card can't go now, so a move
@@ -161,7 +163,7 @@ export const Card = Html.component({
                   .class("lf-board-destinations-label")
                   .attr("data-lf-gen", "1")
                   .children("Move to"),
-                ...face.destinations.map(({ column, label, offered }) =>
+                face.destinations.map(({ column, label, offered }) =>
                   h.button
                     .key(column)
                     .attrs(pressAttributes("word", "lf-board-destination"))

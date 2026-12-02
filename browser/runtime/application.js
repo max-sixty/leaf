@@ -45,12 +45,19 @@ import { createReadTracking } from "./records/thread/read.js";
 import { renderMarginThread } from "./records/thread/inline.js";
 import { showHeld, showHeldReadings } from "./records/thread/held-news.js";
 import {
-  placePageThreads as registerPageConsumer,
-  watchThreadSurfaces as watchSurfaces,
+  composeThread as openThreadComposer,
+  datumAnchorFor,
+  registerThreadSeat as registerSeat,
+  releaseThreadSeats,
 } from "./records/thread/surfaces.js";
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
-import { placedThread } from "./records/thread/placement.js";
+import {
+  pendingPlacement,
+  placedThread,
+  readThreads as readPlacementThreads,
+  threadsInSection,
+} from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
@@ -75,11 +82,10 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
+  composerAbout,
+  composerDraft,
   composerOpen,
   fabBar,
-  pendingAbout,
-  pendingAnchor,
-  pendingDrawing,
 } from "./annotations/composing/selection.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
@@ -108,6 +114,7 @@ import { aimTargets } from "./readings/anchor-resolution.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
+import { under } from "./lib/shadow-tree.js";
 import { paintCoreControls } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
@@ -237,7 +244,8 @@ function createApplication({
   createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
-  // A mechanical repaint — a draft, a hover, a narrowing — owes only the threads.
+  // A paint a caller waits for before it places a thread, or one for a change no state
+  // the threads read carries, such as a widget's layout, owes only the threads.
   // The presentation coordinator has already reported any paint that failed, once, for
   // the region that owns it; this observes the rejection rather than accounting for the
   // same fault a second time.
@@ -457,7 +465,7 @@ function createApplication({
     withdraw: undo.withdraw,
     open: openPageThread,
   });
-  // A widget's `StartThread`: posts the comment, then lands the user on the thread it
+  // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the user on the thread it
   // starts as a send from Leaf's own comment box does
   // (annotations/composing/selection.js): once the thread presentation draws it, with
   // the page left where it stands, and only while the user hasn't moved on.
@@ -474,14 +482,17 @@ function createApplication({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
   const compositionSurface = {
+    // An open box, not a bar that only names a target or offers reactions, so a widget
+    // reading `readThreads().composing` follows the box opening and closing.
     active: () => {
-      const anchor = composerOpen ? responseSurface.fabAnchorAt() : null;
-      return anchor ? { anchor, about: pendingAbout } : null;
+      const anchor = composerOpen() ? responseSurface.fabAnchorAt() : null;
+      return anchor ? { anchor, about: composerAbout() } : null;
     },
     node: () => fabBar,
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
     outlet: () => responseSurface.fabInlineOutlet() ?? null,
+    responseHome: () => responseSurface.fabResponseHome(),
     seat: (...args                                            ) =>
       responseSurface.seatFab(...args),
     restore: (...args                                               ) =>
@@ -652,12 +663,7 @@ function createApplication({
     anchorControls,
     drawingPaint,
     pageGeometry,
-    readDraft: () => ({
-      open: composerOpen,
-      anchor: pendingAnchor,
-      about: pendingAbout,
-      drawing: pendingDrawing,
-    }),
+    readDraft: composerDraft,
     activeActionAnchor: () => responseSurface.fabAnchorAt(),
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
@@ -749,26 +755,124 @@ function createApplication({
   const threadSurfaceCommands = {
     invalidate: invalidateDom,
     composition: compositionSurface,
-    reveal: openPageThread,
   };
-  // data-annotations=page is the one switch that hands presentation to the page: the
-  // page's thread outlets refuse a document that keeps Leaf's own margin.
-  const requirePageAnnotations = () => {
-    if (annotationMode !== "page")
-      throw new Error("Page annotation presentation requires data-annotations=page");
+  const freezeAnchor = (
+    anchor                                     ,
+  )                                      =>
+    Object.freeze(
+      Object.fromEntries(
+        Object.entries(anchor).map(([key, value]) => [
+          key,
+          Array.isArray(value)
+            ? Object.freeze([...value])
+            : value && typeof value === "object"
+              ? Object.freeze({ ...(value                           ) })
+              : value,
+        ]),
+      ),
+    )                                       ;
+  const readActiveComposition = (
+    region       ,
+  )                                                       => {
+    const active = compositionSurface.active();
+    if (!active) return null;
+    const outlet = compositionSurface.outlet();
+    const home = compositionSurface.responseHome();
+    const pending = pendingPlacement();
+    const exact = pending?.status === "exact";
+    if (region === undefined) {
+      return Object.freeze({
+        anchor: freezeAnchor(active.anchor),
+        seated: Boolean(outlet && outlet !== home),
+        exact,
+      });
+    }
+    const matchesRegion =
+      (region instanceof Element &&
+        Boolean(region.id) &&
+        active.anchor.section === region.id) ||
+      Boolean(pending?.place && under(pending.place, region));
+    if (!matchesRegion) return null;
+    return Object.freeze({
+      anchor: freezeAnchor(active.anchor),
+      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      exact,
+    });
   };
-  // The widgets whose element has `threadOutlets` (records/thread/surfaces.js), registered
-  // for as long as they stand.
-  const watchThreadSurfaces = () => watchSurfaces(threadSurfaceCommands);
-  const placePageThreads
+  const cachedPageReadings = new WeakMap
+
+
+   ();
+  const cachedRegionReadings = new WeakMap
 
 
 
 
-                                               = (owner, render) => {
-    requirePageAnnotations();
-    return registerPageConsumer(owner, render, threadSurfaceCommands);
-  };
+
+
+   ();
+
+
+
+
+  function readThreadsWithComposing(region       ) {
+    if (region === undefined) {
+      const page = readPlacementThreads();
+      const cached = cachedPageReadings.get(page);
+      if (cached) return cached;
+      const reading                                                 = Object.freeze({
+        phase: page.phase,
+        threads: page.threads,
+        get composing() {
+          return readActiveComposition(undefined);
+        },
+        get commentable() {
+          return !offlineInteractive;
+        },
+      });
+      cachedPageReadings.set(page, reading);
+      return reading;
+    }
+    const scoped = readPlacementThreads(region);
+    const cached = cachedRegionReadings.get(region);
+    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
+      return cached.reading;
+    const regionId = region instanceof Element ? region.id : "";
+    const reading                                                   = Object.freeze({
+      phase: scoped.phase,
+      threads: scoped.threads,
+      get places() {
+        return readPlacementThreads(region).places;
+      },
+      get outdated() {
+        const ids = new Set        ();
+        const sectionThreads = regionId ? threadsInSection(regionId) : [];
+        for (const thread of sectionThreads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        for (const thread of scoped.threads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        return ids;
+      },
+      get composing() {
+        return readActiveComposition(region);
+      },
+      get commentable() {
+        return !offlineInteractive && Boolean(regionId);
+      },
+    });
+    cachedRegionReadings.set(region, {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      reading,
+    });
+    return reading;
+  }
+  const composeThread = (owner         , datum         ) =>
+    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const registerThreadSeat = (
+    owner         ,
+    seat                                                                ,
+  ) => registerSeat(owner, seat, threadSurfaceCommands);
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -819,7 +923,9 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
-    observeFeedback: read.observeFeedback,
+    pageSearchOpen: () => targets?.pageSearchOpen() ?? false,
+    searchPageText: (value) => targets.search(value),
+    read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     obligations: { choicesOf: items.choicesOf },
@@ -878,7 +984,7 @@ function createApplication({
     updateFab: responseSurface.updateFab,
     readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
     armChanged: () => aim.armChanged(),
-    searchInPanel: floatingPanel.searchPage,
+    searchPanel: floatingPanel.searchPanel,
   });
   drawing = createDrawingController({
     refreshAim: aim.refreshAim,
@@ -963,6 +1069,7 @@ function createApplication({
     );
 
   setMounted({
+    offlineInteractive,
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
     nextObligation: (options) => queueWalk.nextWithin(options),
@@ -970,9 +1077,14 @@ function createApplication({
     startThread,
     postComment: threadActions.create,
     threadActions,
+    readThreads: readThreadsWithComposing,
+    composeThread,
+    datumAnchorFor,
+    registerThreadSeat,
+    releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
     invalidateDom,
-    placePageThreads,
+    flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
     wireInput,
     showHeldReadings,
@@ -992,7 +1104,6 @@ function createApplication({
     mountAnnotations,
     mountRead: read.mount,
     presentThread,
-    watchThreadSurfaces,
     startFeed: feed.startFeed,
     version,
     floatingPanel,

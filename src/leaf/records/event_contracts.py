@@ -782,13 +782,12 @@ def _plan_error(event: dict, readings) -> Finding | None:
 
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
-    `todo_wait` and `todo_end` name an open to-do; and a start names explicit agent work
+    `todo_status` and `todo_end` name an open to-do; and a start names explicit agent work
     or an owed update (`todos.todo_error`)."""
     if start := start_reading(event):
         event = start
-    elif event["kind"] not in {"todo", "todo_wait", "todo_end"}:
+    elif event["kind"] not in {"todo", "todo_status", "todo_end"}:
         return None
-    held = event["kind"] in {"todo", "start"}
 
     def seat_error(widget: str) -> Finding | None:
         if not view.revisions:
@@ -803,7 +802,7 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
             return Finding("not-an-element", values={"element": element})
         return None
 
-    owed = agent_inputs(readings.work) if held else set()
+    owed = agent_inputs(readings.work) if event["kind"] != "todo" else set()
     return todo_error(
         event,
         readings.log,

@@ -109,12 +109,13 @@ import {
 import {
   declare,
   defineWidget,
-  Keys,
+  Contribute,
   widgetProps,
   type DrawnKeys,
   type DrawnRow,
+  KeepInTab,
+  type LeafServices,
 } from "/runtime/effect-widget.js";
-import { KeepInTab, type LeafServices } from "/runtime/widget-services.js";
 import {
   alreadyShown,
   onUserInput,
@@ -132,6 +133,7 @@ import {
   radioGroup,
 } from "/runtime/lib/controls.js";
 import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -805,9 +807,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type;
 
 const Itself = strictRef((_value: unknown): _value is unknown => true);
-const Host = strictRef(
-  (value: unknown): value is HTMLElement => value instanceof HTMLElement,
-);
+const Host = strictRef(isHTML);
 const Delivery = strictRef(
   (value: unknown): value is Recording =>
     typeof value === "object" && value !== null && "archive" in value,
@@ -1992,8 +1992,6 @@ const isRecording = (value: unknown): value is Recording =>
 // tree's clock, which comes before its rows, so it hears a new checkpoint as the draw
 // patches the clock, while the rows still show the checkpoint the reader leaves: it says
 // that subject is leaving then, and the new one showing once the draw has committed.
-// `showReadingSubject` says both around a drawing it makes itself, so the Mount says the
-// first by moving the region to no subject.
 const ShowSubject = Mount.make(
   "ShowTraceTree",
   { args: { subject: Schema.NullOr(Schema.String) } },
@@ -2001,18 +1999,10 @@ const ShowSubject = Mount.make(
     Effect.gen(function* () {
       const tree = clock.closest("details");
       if (!tree) return Component.noop;
-      const show = (shown: string | null) =>
-        showReadingSubject(tree, shown, () => undefined);
-      show(subject);
-      let current = subject;
+      showReadingSubject(tree, subject)();
       yield* Stream.runForEach(Stream.drop(changes, 1), (next) => {
-        if (next.subject === current) return Effect.void;
-        current = next.subject;
-        show(null);
-        return Effect.andThen(
-          afterCommit,
-          Effect.sync(() => show(next.subject)),
-        );
+        const shown = showReadingSubject(tree, next.subject);
+        return Effect.andThen(afterCommit, Effect.sync(shown));
       });
       return Component.noop;
     }),
@@ -2279,7 +2269,7 @@ function TreeRows(
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
-    ...(index && at && tree
+    index && at && tree
       ? tree.nodes.map((node, place) => {
           const datum = nodeId(index, at.action, at.phase, node);
           return h.li
@@ -2304,7 +2294,7 @@ function TreeRows(
               h.code.class("lf-trace-node-path").children(`path ${node.path}`),
             );
         })
-      : []),
+      : [],
   );
 }
 
@@ -2331,7 +2321,7 @@ function MomentList(
     .class("lf-trace-bookmark-list lf-rows")
     .attr("hidden", all.length ? undefined : "")
     .children(
-      ...all.map((one) => {
+      all.map((one) => {
         const at =
           one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
         // The spaces between the row's parts keep its words apart in the text its
@@ -2360,7 +2350,7 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Keys<Msg>({ scope: momentKeys(one) }));
+        return quoted ? row : row.onMount(Contribute<Msg>({ keys: momentKeys(one) }));
       }),
       h.p
         .class("lf-rows-empty")
@@ -2371,7 +2361,7 @@ function MomentList(
 }
 
 // A moment row's keys, one scope for as long as the moment is the same, so a draw of
-// the list that moves the playhead's moments hands each row's `Keys` the scope it holds.
+// the list that moves the playhead's moments hands each row's `Contribute` the scope it holds.
 const momentScopes = new WeakMap<Moment, DrawnKeys<Msg>>();
 function momentKeys(one: Moment) {
   let scope = momentScopes.get(one);
@@ -2528,11 +2518,13 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
   const viewerMarks = !picture.frame && viewed && shown ? imageMarks(shown) : null;
   const treeScope =
     treePoint && index ? phaseId(index, treePoint.action, treePoint.phase) : null;
-  // Which datums the draw marks, as one key, so a draw that marks the same says nothing.
+  // Which datums the draw marks, and whether the frame's canvas or Viewer's image carries
+  // the image's, as one key, so a draw that marks the same says nothing, and a pause,
+  // which moves the image's mark from the frame to Viewer, says so.
   const marked = [
     actionDatum,
     phaseDatum,
-    (frameMarks ?? viewerMarks)?.datum,
+    frameMarks ? `${frameMarks.datum} frame` : viewerMarks?.datum,
     model.treeOpen ? treeScope : null,
   ].join("|");
 
@@ -2561,8 +2553,8 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
     const keyed =
       standing && !quoted
         ? canvas.onMount(
-            Keys<Msg>({
-              scope: {
+            Contribute<Msg>({
+              keys: {
                 title: "In a captured image",
                 rows: [
                   ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
@@ -2994,8 +2986,8 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                               ? "Loading captured image…"
                               : "No captured image is available at or before this timeline point.",
                         ),
-                      ...(shown ? [surface(shown, true)] : []),
-                      ...(picture.pending ? [surface(picture.pending, false)] : []),
+                      shown ? surface(shown, true) : null,
+                      picture.pending ? surface(picture.pending, false) : null,
                       h.span
                         .class("lf-trace-input-badge")
                         .attrs({
@@ -3077,7 +3069,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                       Message.ToggledScale({ open: newState === "open" }),
                     )
                     .children(
-                      ...(
+                      (
                         [
                           ["fit", "Fit", "Fit image", fitView],
                           [
@@ -3207,7 +3199,9 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
   // Element command scopes leave with their element; a quoted recording takes no input.
   return quoted
     ? body
-    : body.onMount(Keys<Msg>({ scope: { title: "In a Playwright recording", rows } }));
+    : body.onMount(
+        Contribute<Msg>({ keys: { title: "In a Playwright recording", rows } }),
+      );
 }
 
 // The component ---------------------------------------------------------------------

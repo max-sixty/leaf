@@ -350,10 +350,8 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
  * inside it that caps its minimum at `100cqi` is capped by the box rather than the page:
  * a board in a pane scrolls its columns inside the pane instead of running out of it. A
  * framed box contains its own exhibits, so being a container changes only what a
- * widget measures against itself. The default package
- * makes its card a container for the same reason; its sample is a table, which
- * containment skips, so it states `--lf-box-cap` for what it holds instead. The package
- * also makes a boxed tab set's panel a container; a page tab's panel is the page's own
+ * widget measures against itself. The default package makes its card a container for
+ * the same reason, and a boxed tab set's panel; a page tab's panel is the page's own
  * flow, which an exhibit breaks out through, so it is not one. A container takes no
  * width from what it holds, so a framed box placed where its width would come from its
  * content (an auto flex basis, a `fit-content` track) is only as wide as its other
@@ -393,12 +391,13 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   max-inline-size: -moz-available;
   max-inline-size: stretch;
 }
-/* The body's top inset is named because a body that scrolls on its own holds a sticking
- * box that far below its scrollport's edge, where the rows it scrolls still show above
- * the box; the workspace hands the inset back through `--lf-top` (layouts.css). A package
- * that pads a pane body another way sets `--lf-pane-top` with it. */
+/* A sticking box stops at its scroller's padding edge, so in a body that scrolls on its
+ * own it would stand the body's top inset below the scrollport's edge, with the rows it
+ * scrolls showing above it. The body's slot therefore starts the inset higher
+ * (`--lf-top-start`, base.css), where the workspace restarts `--lf-top` (layouts.css). A
+ * package that pads a pane body another way sets `--lf-top-start` beside its padding. */
 :where([data-lf-reading-role="pane"]) > :not(header, footer) {
-  --lf-pane-top: var(--lf-pane-inset);
-  padding: var(--lf-pane-top) var(--lf-pane-inset) var(--lf-pane-inset);
+  padding: var(--lf-pane-inset);
+  --lf-top-start: calc(-1 * var(--lf-pane-inset));
   --lf-block-frame: 1;
 }

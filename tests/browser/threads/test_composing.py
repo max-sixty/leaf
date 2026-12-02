@@ -96,7 +96,7 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
         url, host = seated_page(serve, "verdict")
         panel_comment(serve.page_dir, "Check the capacity.", {"section": host[1:]})
         page = open_page(browser, url)
-        card = page.locator(f"{host} > {SEAT} > .lf-page-thread")
+        card = page.locator(f"{host} {SEAT} > .lf-page-thread")
     page.emulate_media(reduced_motion="no-preference")
     box = card.locator(".lf-thread-reply leaf-text")
     box.scroll_into_view_if_needed()
@@ -120,7 +120,10 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
             route.continue_()
 
     page.route("**/api/event", hold)
-    words = "Hold the release for the capacity numbers."
+    # Words that take a second line in the reply box as typed and rewrap to one as the
+    # card redraws around them, so the reply row's own height changes inside the
+    # send's and the refusal's paints, and must not stand as room above the reply.
+    words = "Hold the release for capacity numbers."
     write(box, words)
     page.keyboard.press("Enter")
     holding(page, held, 1, "the reply")
@@ -175,7 +178,15 @@ def test_a_new_sent_message_does_not_hide_work_on_an_earlier_message(browser, se
     root = panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
     active = CliRunner().invoke(
         cli_model.cli,
-        ["task", "start", str(serve.page_dir), root, "--text", "checking capacity"],
+        [
+            "task",
+            "status",
+            str(serve.page_dir),
+            root,
+            "running",
+            "--text",
+            "checking capacity",
+        ],
     )
     assert active.exit_code == 0, active.output
     page = open_page(browser, url)
@@ -522,24 +533,41 @@ def test_a_pressed_send_leaves_the_user_where_enter_does(browser, serve, surface
 
 
 def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
-    """A thread a widget starts (`StartThread`) is sent through Leaf's own path, about
-    the passage the widget names or the whole page, and leaves the user on it as a send
-    from Leaf's own comment box does: a passage's on its card, the page's on the panel's
-    view of it. Words to send are owed to start one, so none starts nothing."""
+    """A thread a widget starts (`ThreadAction` with `kind: "start"`) is sent through
+    Leaf's own path, about the passage the widget names or the whole page, and leaves
+    the user on it as a send from Leaf's own comment box does: a passage's on its card,
+    the page's on the panel's view of it. Words to send are owed to start one, so none
+    starts nothing."""
     page = open_page(browser, serve(PANEL_PAGE))
-    assert issue(page, "StartThread", {"text": ""}) == "unrecorded"
+    assert (
+        issue(page, "ThreadAction", {"action": {"kind": "start", "text": ""}})
+        == "unrecorded"
+    )
     with sending(page, "a thread a widget starts about a passage"):
         started = issue(
             page,
-            "StartThread",
-            {"text": "Why a queue?", "anchor": {"section": "how-store"}},
+            "ThreadAction",
+            {
+                "action": {
+                    "kind": "start",
+                    "text": "Why a queue?",
+                    "anchor": {"section": "how-store"},
+                }
+            },
         )
     assert started == "admitted"
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
     expect(card.locator(".lf-msg")).to_contain_text("Why a queue?")
     with sending(page, "a thread a widget starts about the page"):
-        assert issue(page, "StartThread", {"text": "Ship it?"}) == "admitted"
+        assert (
+            issue(
+                page,
+                "ThreadAction",
+                {"action": {"kind": "start", "text": "Ship it?"}},
+            )
+            == "admitted"
+        )
     view = page.locator(PANEL_THREAD)
     expect(view).to_be_focused()
     expect(view.locator(".lf-msg")).to_contain_text("Ship it?")
@@ -587,7 +615,7 @@ def test_a_pointer_send_finishes_the_words_an_input_method_holds(browser, serve)
 def test_a_seat_send_at_the_window_foot_shows_the_thread_it_started(browser, serve):
     url, host = seated_page(serve, "task")
     page = open_page(browser, url)
-    page.locator(f"{host} > .lf-test-comment").scroll_into_view_if_needed()
+    page.locator(f"{host} .lf-test-comment").scroll_into_view_if_needed()
     _seat, box = open_seat_box(page, host)
     write(box, "First thought.")
     to_window_foot(page, box, 60)
@@ -676,7 +704,7 @@ def test_a_seat_box_grown_by_a_paste_keeps_its_send_above_the_panel(browser, ser
     chrome, CodeMirror's caret scrolling knowing nothing of it."""
     url, host = seated_page(serve, "verdict")
     page = open_page(browser, url)
-    page.locator(f"{host} > .lf-test-comment").scroll_into_view_if_needed()
+    page.locator(f"{host} .lf-test-comment").scroll_into_view_if_needed()
     seat, box = open_seat_box(page, host)
     write(box, "First line")
     to_window_foot(page, box, 60)

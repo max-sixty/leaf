@@ -24,9 +24,14 @@ KNOWN: dict[str, set[tuple[str, str]]] = {
     # author to end the line with it or reserve its room.
     "browser": {("lf-age", "keeps-first-box")},
     # A written Markdown preview first paints its source, which the module replaces
-    # with the rendering. Matching the rendering's height before upgrade needs the
-    # Markdown renderer.
-    "default": {("lf-text-document", "keeps-first-box")},
+    # with the rendering, and a shot sizes its frame from its captures' dimensions and
+    # the viewport width (`fitShotGeometry`). Matching either content-derived height
+    # before upgrade needs a second renderer; authors can reserve a shot's height with
+    # `data-height`.
+    "default": {
+        ("lf-shot", "keeps-first-box"),
+        ("lf-text-document", "keeps-first-box"),
+    },
     # Formatting replaces raw unified-diff header lines with file/hunk rows.
     # Matching that content-derived height before upgrade needs another renderer.
     "diff": {("lf-diff", "keeps-first-box")},

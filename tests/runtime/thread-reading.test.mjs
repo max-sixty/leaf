@@ -712,6 +712,46 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
   widget.remove();
 });
 
+test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const phase = readApplication().phase;
+  // An answer's phase turns ready before its data reaches the widgets.
+  applicationState.setPhase("ready");
+  const region = document.body.appendChild(document.createElement("section"));
+  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
+  let asked = 0;
+  const ask = () => (asked += 1);
+  const reading = (changed = ask) => new HeldReading(region, () => [region], changed);
+  // A widget whose wake throws is reported alone; the readings after it still hear.
+  const failing = reading(() => {
+    throw new Error("a widget's wake failed");
+  });
+  // Disposing a reading that shares another's callback leaves the other's wake.
+  const gone = reading();
+  const held = reading();
+  gone.dispose();
+  const reported = [];
+  const report = (event) => reported.push(event.error?.message);
+  window.addEventListener("error", report);
+  assert.equal(held.hold("authored"), "authored");
+  assert.equal(asked, 0);
+  markStateApplied({ reading: "first", taken: 1, activity: {} });
+  window.removeEventListener("error", report);
+  assert.deepEqual(reported, ["a widget's wake failed"]);
+  assert.equal(asked, 1);
+  assert.equal(held.hold("served"), "served");
+  assert.equal(held.hold("grown"), "served");
+  const later = reading();
+  markStateApplied({ reading: "second", taken: 2, activity: {} });
+  assert.equal(asked, 1);
+  for (const each of [failing, held, later]) each.dispose();
+  region.remove();
+  applicationState.setPhase(phase);
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])
@@ -1070,4 +1110,69 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   await authoredSettled();
   assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
   for (const { node } of [margin, reader, part]) node.remove();
+});
+
+test("pending edits and pending undos of admitted edits do not reuse stale captured body.text", () => {
+  const root = {
+    id: "m1",
+    seq: 1,
+    author: "user",
+    kind: "comment",
+    revision: 1,
+    ts: "2026-01-01T00:00:00Z",
+    text: "Edited **server** words",
+    content_version: "e1",
+    edited: { id: "e1", seq: 2, ts: "2026-01-01T00:01:00Z", was: "Original words" },
+  };
+  const served = {
+    ...servedThread([root]),
+    revisions: [
+      {
+        id: "e1",
+        seq: 2,
+        message: "m1",
+        ts: "2026-01-01T00:01:00Z",
+        was: "Original words",
+      },
+    ],
+  };
+  const doc = {
+    ...NO_DOCUMENT,
+    messageBodies: new Map([
+      ["m1", new Map([["m1", { text: "Edited server words", version: "e1" }]])],
+    ]),
+  };
+
+  // Unchanged admitted message uses the captured server body.
+  const [admitted] = readThreadRecords([served], doc, new Map(), []);
+  assert.equal(admitted.root.body.text, "Edited server words");
+
+  // Pending edit updates content_version and falls through to the pending edit's plainText.
+  const withPendingEdit = foldThreads(
+    [served],
+    [
+      {
+        kind: "edit",
+        id: "pending:a1",
+        attempt: "a1",
+        message: "m1",
+        base: "e1",
+        text: "New **pending** words",
+        plainText: "New pending words",
+        author: "user",
+        ts: "2026-01-01T00:02:00Z",
+        pending: true,
+      },
+    ],
+  );
+  const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
+  assert.equal(edited.root.body.text, "New pending words");
+
+  // Pending undo of the admitted edit restores the prior version and falls through to `was`.
+  const withPendingUndo = foldThreads(
+    [served],
+    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
+  );
+  const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
+  assert.equal(undone.root.body.text, "Original words");
 });

@@ -9,11 +9,11 @@ Widgets communicate using plain HTML primitives so independent packages interope
 on and off Leaf. One widget names another by element `id` in a declared reference attribute
 (`for` by convention; "References between widgets"):
 
-| Need                                | Mechanism                                                                                                                             | `page check` verifies                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Read another widget's current value | Output property + `change` event, bound by contract via `inputs` ("Widget outputs")                                                   | Target declares one output of that contract               |
-| Ask another widget to act           | HTML invoker command: `commandfor` + `command="--name"` ("Asking another widget to act")                                              | Authored button names an existing element                 |
-| Navigate the user to a part of it   | `NavigateToDatum` with key, or `#id:key` link ([module-reading.md, "Following a reference"](module-reading.md#following-a-reference)) | `refers` attribute names an element (links are unchecked) |
+| Need                                | Mechanism                                                                                                                          | `page check` verifies                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Read another widget's current value | Output property + `change` event, bound by contract via `inputs` ("Widget outputs")                                                | Target declares one output of that contract               |
+| Ask another widget to act           | HTML invoker command: `commandfor` + `command="--name"` ("Asking another widget to act")                                           | Authored button names an existing element                 |
+| Navigate the user to a part of it   | `Navigate` to its datum, or `#id:key` link ([module-reading.md, "Following a reference"](module-reading.md#following-a-reference)) | `refers` attribute names an element (links are unchecked) |
 
 Use navigation when the destination belongs in the URL (Back and reload return there); use
 invoker commands when the user stays put while the target mutates its own state. Document
@@ -117,7 +117,10 @@ Record kinds fix a closed payload object (all fields required):
 
 - `body`: `{value}` string replacing the widget body.
 - `attribute`: `{value}` array of distinct member ids marked by boolean attribute
-  `record.attr`.
+  `record.attr` (Leaf elements, plus native elements HTML marks with `record.attr`, such
+  as `checked` checkboxes and radios). Optional `record.property` (plus `event` if not
+  `change`) binds each member's boolean property with no module code (`module-widgets.md`,
+  "`record.property`").
 - `value` (default when `kind` is omitted, e.g. `{"attr": "verdict"}`): `{value}` matching
   the string or string-enum schema of `record.attr` in `attributes` (numbers are stored as
   digit strings). Optional `record.property` (plus `event` if not `change`) lets Leaf sync
@@ -173,8 +176,8 @@ decisions while keeping per-member sets; marking a member removes that member fr
 decisions. If `when` stops holding, answered obligations stay answered and incomplete ones
 are withdrawn.
 
-`awaits.retired` names an attribute that closes an obligation while keeping the widget
-visible (`when` must require it absent). Hold the widget in an element whose tag declares
+A flag `when` requires absent, such as `lf-options`' `settled`, lets a revision close an
+obligation while keeping the widget visible. Hold the widget in an element whose tag declares
 `reading-role: group` (such as `lf-group`) for its On Me question and region
 (`authoring-on-me.md`, "On the page"); the innermost group needs no prompt of its own.
 

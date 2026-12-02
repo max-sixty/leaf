@@ -4,9 +4,8 @@
  * status line and live region, since focus need not be on the control to have pressed
  * it. Every copy Leaf offers is this one control, so a code block and the floating
  * panel's About rows look and answer alike.
- * A control wired onto a caller's own press (`trigger`, or a button an Effect UI view
- * drew) keeps that press's face. A failed copy remains an error after the control's
- * transient face changes again. */
+ * A control wired onto a button an Effect UI view drew keeps that press's face.
+ * A failed copy remains an error after the control's transient face changes again. */
 import { offerAction } from "../lib/controls.js";
 import { actionIcon, setIcon } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
@@ -181,26 +180,13 @@ function wireCopy(
 
 
 
-
-/** A native copy button named `label` that says `success` or `error` once pressed. It
- *  wears the face of `role` (`offerAction`), drawn with `action`'s symbol; or wires copy
- *  behavior directly onto `trigger`, a button its caller built by role. */
+/** Build a native copy button for retained DOM, such as a code block or heading.
+ *  It wears the face of `role` and shows `action`'s symbol. */
 export function copyControl(
   className        ,
-  {
-    label = "",
-    success,
-    error,
-    action = "copy",
-    role = undefined,
-    trigger = null,
-  }             ,
+  { label, success, error, action = "copy", role }             ,
 )                    {
-  if (Boolean(role) === Boolean(trigger))
-    throw new TypeError("A copy control wears a role's face or wraps a trigger");
-  const button = trigger
-    ? trigger
-    : offerAction(role , className, label || undefined, { action });
+  const button = offerAction(role, className, label, { action });
   wireCopy(button, () => ({ success, error, action }));
   return button;
 }

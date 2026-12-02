@@ -83,15 +83,31 @@ export function installScrollerLookup(read               ) {
 // ended, left the card wholly above the window, with focus on a control in it.
 // A wheel spent in the card also passes to the window's scroller, not to the one
 // carrying its anchor (`scrollChainOf`).
-export function* scrollersOf(node                )                     {
-  for (let box = lookup(node); ; box = lookup(renderedParent(box))) {
-    for (let at = node; at !== box; at = renderedParent(at))
+function* scrollersFrom(
+  node                ,
+  own         ,
+)                                {
+  if (!node) return;
+  let box = own ? lookup(node) : lookup(renderedParent(node));
+  for (; ; box = lookup(renderedParent(box))) {
+    for (let at                 = node; at !== box; at = renderedParent(at))
       if (!at || fixedInWindow(at)) return;
     yield box;
     if (box === pageScroller) return;
     node = box;
   }
 }
+const startOf = (node                     )                            => {
+  if (!node) return [null, false];
+  if (node instanceof Range) return [placeHolder(node), true];
+  if (isElement(node)) return [node, false];
+  return [renderedParent(node), true];
+};
+export function* scrollersOf(node                     )                                {
+  yield* scrollersFrom(...startOf(node));
+}
+export const enclosingScroller = (node                     )          =>
+  scrollersOf(node).next().value ?? pageScroller;
 
 // Every box whose scroll moves `node`, innermost first: `scrollersOf`'s, then, where
 // that walk ends at a fixed box Leaf anchors (dom/css-anchors.js), as the thread card, the
@@ -100,34 +116,35 @@ export function* scrollersOf(node                )                     {
 // box, which a box held at a reading region's edge is anchored to. A reading of the
 // motions under way that carry the node walks these; a landing or hold on the node
 // moves only `scrollersOf`'s.
-export function* carriersOf(node                )                     {
-  for (const { boxes } of carrying(node)) yield* boxes;
+export function* carriersOf(node                     )                     {
+  for (const { boxes } of carrying(...startOf(node))) yield* boxes;
 }
 
 
-// The same walk in its parts: the boxes `scrollersOf` gives from `base`, and the fixed
+// The same walk in its parts: the boxes `scrollersFrom` gives from `base`, and the fixed
 // box Leaf anchors that ends them (`fixed`), then the same from the element holding
-// that box's anchor, which none of those boxes holds, the anchor itself left out.
-function* carrying(node                )                      {
+// that box's anchor, including its scroller when the anchor is a content start and
+// excluding an element anchor's own scroll.
+function* carrying(node                , own = false)                      {
   if (!node) return;
-  const boxes = [...scrollersOf(node)];
+  const boxes = [...scrollersFrom(node, own)];
   let fixed                 = boxes.at(-1) ?? node;
   if (fixed === pageScroller) fixed = null;
   while (fixed && !fixedInWindow(fixed)) fixed = renderedParent(fixed);
   const anchor = fixed && anchorNamed(getComputedStyle(fixed).positionAnchor);
   yield { base: node, fixed: anchor ? fixed : null, boxes };
   if (!anchor) return;
-  for (const part of carrying(anchorHolder(anchor)))
-    yield { ...part, boxes: part.boxes.filter((box) => box !== anchor) };
+  yield* carrying(anchorHolder(anchor), !isElement(anchor));
 }
 
 // The boxes a scroll passes to once each inner one is spent, as native input chains it
-// at a box whose overscroll-behavior lets it go: `scrollersOf`'s, then the page's. A
-// fixed box ends `scrollersOf`, but its scroll still chains to the page, the box its
-// containing block, the viewport, scrolls, wherever its anchor stands.
+// at a box whose overscroll-behavior lets it go: the node itself when it scrolls, then
+// each enclosing scroller out to the page. A fixed box ends the enclosing walk, but its
+// scroll still chains to the page, the box its containing block, the viewport, scrolls,
+// wherever its anchor stands.
 export function* scrollChainOf(node                )                     {
   let last = null;
-  for (last of scrollersOf(node)) yield last;
+  for (last of scrollersFrom(node, true)) yield last;
   if (last !== pageScroller) yield pageScroller;
 }
 
@@ -186,18 +203,19 @@ inputs.observe((event) => {
 // depends on its placement, which solves again after a scroll (floating.js), and this
 // reads only the scrolls.
 export const glideTravel = (node                          ) =>
-  travelFrom(
-    node instanceof Range ? placeHolder(node) : isElement(node) ? node : node.scroller,
-    node,
-  );
+  node instanceof Range
+    ? travelFrom(placeHolder(node), true)
+    : isElement(node)
+      ? travelFrom(node, false)
+      : travelFrom(node.scroller, true);
 // The distance the glides under way have still to scroll what `box` holds: its own
 // glide's, and those of the boxes carrying it (`glideTravel`).
-export const heldTravel = (box         ) => travelFrom(box, null);
+export const heldTravel = (box         ) => travelFrom(box, true);
 function travelFrom(holder                , own         ) {
-  const parts = [...carrying(holder)];
+  const parts = [...carrying(holder, own)];
   const gliding = parts
     .flatMap(({ boxes }) => boxes)
-    .filter((box) => box !== own && scrollGoal(box) !== box.scrollTop);
+    .filter((box) => scrollGoal(box) !== box.scrollTop);
   const outer = gliding.at(-1);
   if (!holder || !outer) return null;
   // Where each part's element stands in the fixed box ending the part, if any.
@@ -213,7 +231,7 @@ function travelFrom(holder                , own         ) {
     y: to.y - (from[at]?.y ?? 0),
   }));
   const [inside = { x: 0, y: 0 }] = moves;
-  if (holder === parts[0]?.boxes[0] && holder !== own) {
+  if (own && holder === parts[0]?.boxes[0]) {
     const axis = scrollAxes(holder).y;
     const by = scrollGoal(holder) - holder.scrollTop;
     inside.x -= by * axis.x;
@@ -273,11 +291,11 @@ export function seenGlided(
   if (!holder) return null;
   const { held } = travel;
   if (!held)
-    return whereGlidesLand(scrollersOf(holder), () =>
+    return whereGlidesLand(scrollersOf(node), () =>
       seenRect(node, new Map(), shifted(box, travel.x, travel.y), rest),
     );
   const stop = renderedParent(held.fixed) ?? undefined;
-  const inside = whereGlidesLand(scrollersOf(holder), () =>
+  const inside = whereGlidesLand(scrollersOf(node), () =>
     clippedPlace(node, new Map(), shifted(box, held.x, held.y), stop),
   );
   return (
@@ -327,7 +345,7 @@ export const seenAhead = (node         ) => {
 // carries no rounding of the first.
 export const edgeAt = (node                 , edge                  ) => {
   let at = node.getBoundingClientRect()[edge];
-  for (const box of scrollersOf(placeHolder(node))) at += box.scrollTop - aimedTop(box);
+  for (const box of scrollersOf(node)) at += box.scrollTop - aimedTop(box);
   return at;
 };
 
@@ -335,7 +353,7 @@ export const edgeAt = (node                 , edge                  ) => {
 // the boxes around it whatever it cannot: a bounded block not yet full grows in the
 // page instead.
 export function returnTo(node                 , edge                  , at        ) {
-  for (const box of scrollersOf(placeHolder(node))) {
+  for (const box of scrollersOf(node)) {
     const moved = edgeAt(node, edge) - at;
     if (Math.abs(moved) < 0.5) return;
     moveScrollerBy(box, moved);

@@ -22,8 +22,10 @@
 import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
-import { requireMounted, type MountedApplication } from "./host/mounted.js";
+import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";
+import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
@@ -45,7 +47,12 @@ export { growthIsSeen, landingInsets, shownWindow } from "./dom/geometry.js";
 export { alreadyShown } from "./readings/landing-scroll.js";
 // Holding what the reader reads across one change the browser's scroll anchoring
 // can't keep still, such as one hiding what it anchors.
-export { holdPlace } from "./readings/user-place.js";
+export function holdPlace(
+  column: Element,
+  standIn?: (node: Element) => Element | null | undefined,
+) {
+  return holdReadingPlace(column, standIn, mounted()?.flushMarginLayout);
+}
 // Hearing each move of the user's current location with its cause
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
@@ -57,11 +64,6 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export const placePageThreads: MountedApplication["placePageThreads"] = (...args) =>
-  requireMounted().placePageThreads(...args);
-export const registerThreadPresentation: MountedApplication["registerThreadPresentation"] =
-  (...args) => requireMounted().registerThreadPresentation(...args);
-export { readThreads } from "./records/thread/placement.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 export { HeldReading } from "./records/thread/held-news.js";
@@ -87,7 +89,18 @@ export {
   whenNear,
   whileInterfaceConnected,
 } from "./readings/presentation.js";
-export { copyControl } from "./transport/copy-control.js";
+// Attach clipboard feedback to the button a widget drew for its current value.
+export function PresentCopy({
+  value,
+  success,
+  error,
+}: {
+  value: string;
+  success: string;
+  error: string;
+}) {
+  return presentCopy({ value, success, error });
+}
 // The members a widget shows one at a time: Leaf remembers the one shown, names it in
 // the address where the widget's views are the page's, and keeps the user's place in
 // each view of the page's flow (records/views.js).

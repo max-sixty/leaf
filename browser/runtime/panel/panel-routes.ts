@@ -9,7 +9,7 @@ import type {
   NominationParts,
   PrimaryCollection,
 } from "../records/thread/primary-reader.js";
-import { threadNamed } from "../records/thread/state.js";
+import { threadNamed, threadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 import type { MenuRowItem } from "./menu-view.js";
 
@@ -58,6 +58,8 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   `command:${FOLD}`,
 ]);
 
+export type QueueTab = "you" | "agent";
+
 export type PanelRoute = (
   | { view: "thread"; thread: string }
   | { view: "group"; group: MenuGroup }
@@ -75,16 +77,43 @@ export type PanelRoute = (
 
 export type RouteFor<K extends PanelRoute["view"]> = Extract<PanelRoute, { view: K }>;
 
+// A route's key is also the `data-lf-row` of the menu's row that opens it, which going
+// back stands on, and determines whether a route transition starts a fresh `Opening`.
+export function panelRouteKey(route: PanelRoute): string {
+  if (route.view === "thread") return `thread:${route.thread}`;
+  if (route.view === "group") return `group:${route.group.name}`;
+  return route.view;
+}
+
+const ROUTE_OVER: Partial<
+  Record<PanelRoute["view"], readonly ("threads" | "queue" | "menu")[]>
+> = Object.freeze({
+  thread: ["threads", "queue", "menu"],
+  versions: ["menu"],
+  errors: ["menu"],
+  group: ["menu"],
+});
+
+export function panelRouteOver(
+  route: PanelRoute,
+): readonly ("threads" | "queue" | "menu")[] | undefined {
+  return ROUTE_OVER[route.view];
+}
+
+// The trail a route opens at from anywhere other than a list it opens over.
+export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
+  const [over] = panelRouteOver(route) ?? [];
+  return over ? [{ view: over }, route] : [route];
+}
+
 export interface PanelView<R extends PanelRoute> {
   title: (route: R) => string;
-  key?: (route: R) => string;
   quiet?: (route: R) => boolean;
   nominate?: (
     route: R,
     collection: PrimaryCollection,
     parts: NominationParts,
   ) => unknown;
-  over?: readonly ("threads" | "queue" | "menu")[];
   at?: string;
   row?: PanelRoute;
   launcher?: boolean;
@@ -98,15 +127,15 @@ export type ViewLookup = <K extends PanelRoute["view"]>(
   route: RouteFor<K>,
 ) => PanelView<RouteFor<K>>;
 
-export const threadByKey = (key: string | null | undefined) =>
-  key ? threadNamed(key) : null;
+export const threadByKey = (key: string | null | undefined, state = threadState()) =>
+  key ? threadNamed(key, state) : null;
 
 // The thread a route shows, where it shows one the reading holds.
-export const threadOf = (route: PanelRoute | null | undefined) =>
-  route?.thread ? threadByKey(route.thread) : null;
+export const threadOf = (route: PanelRoute | null | undefined, state = threadState()) =>
+  route?.thread ? threadByKey(route.thread, state) : null;
 
-export const threadTitle = (key: string) => {
-  const thread = threadByKey(key);
+export const threadTitle = (key: string, state = threadState()) => {
+  const thread = threadByKey(key, state);
   return thread ? threadName(thread) : "this thread";
 };
 
@@ -129,7 +158,6 @@ export interface PressedViewControl {
 export interface Opening {
   id: number;
   drawn: boolean;
-  resolved: boolean | null;
   // The height the open view holds, a list's or a thread's, or null where it fits what
   // it holds, and whether the caret in a rewrite holds it (`rewriting`).
   room: number | null;
@@ -144,27 +172,21 @@ export interface Opening {
   // Whether this opening of a thread has shown Show on page, whose seat then stands
   // while the view does, so a revision detaching the thread moves nothing beside it.
   onPageSeat: boolean;
-  openItem: string | null;
   seatHeights: Map<string, number>;
   menuSeats: MenuRowItem[] | null;
-  menuLines: { summary: number; explain: number } | null;
 }
 
-export function createOpeningFactory(): () => Opening {
-  let openingSeq = 0;
-  return () => ({
-    id: ++openingSeq,
+export function createOpening(id: number): Opening {
+  return {
+    id,
     drawn: false,
-    resolved: null,
     room: null,
     rewriting: false,
     pressed: null,
     drawnRows: null,
     drawnDrafts: null,
     onPageSeat: false,
-    openItem: null,
     seatHeights: new Map(),
     menuSeats: null,
-    menuLines: null,
-  });
+  };
 }

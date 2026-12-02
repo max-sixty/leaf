@@ -802,7 +802,7 @@ CODE_SURFACES = leaf_page(
     return "terrace" if weather == "rain" else "courtyard"
 </code></pre><lf-note at="1">Rain moves the party under cover.</lf-note></lf-code>
 <pre id="plain"><code class="language-python">limit = 2  # doubled</code></pre>
-<div style="color-scheme: dark"><pre id="panelled">limit = 3</pre></div>
+<div style="color-scheme: dark"><pre id="panelled"><code>limit = 3</code></pre></div>
 <lf-text-document id="doc" label="change.diff" class="language-diff"><pre>@@ -1,2 +1,2 @@
 -limit = 1
 +limit = 2
@@ -889,10 +889,10 @@ CODE_CONTRAST = """() => {
         ['diff rows', diff.querySelector('.lf-diff-file > details')],
     ].map(([name, element]) =>
         [name, luminance(paint([getComputedStyle(element).backgroundColor]))]));
-    // Each block's Copy: the plain block's, which its hover shows in chrome, out of the
-    // block, and the one on lf-code's toolbar, beside its source.
+    // Each block's Copy: the hovered document block's, which its hover shows in chrome,
+    // out of the block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
-        ['plain', document.querySelector('.lf-block-controls .lf-code-copy')],
+        ['hovered', document.querySelector('.lf-block-controls .lf-code-copy-hover')],
         ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
@@ -914,11 +914,17 @@ def test_a_theme_draws_its_code_in_the_scheme_it_names(request, serve, engine):
     takes that scheme's branch of each token inside it, so every number, sign, note,
     caption, highlighted line and status ink reads at 4.5:1 or more against its ground,
     and the syntax probe finds nothing. Unset, the code takes the scheme of what holds
-    it, a part of the page its author drew dark included. While a
+    it, a part of the page its author drew dark included. A document block's Copy stands
+    in chrome, so it takes its block's scheme as it shows: a white Copy over dark code
+    drew a light control on the dark block. While a
     theme could only restate the code tokens dark, the page's status inks, its muted
     words and the highlight's tint stayed light: a diff's changed line numbers read
     2.2:1, a note on a diff 1.1:1 and a highlighted line 1.2:1."""
     page = open_page(request.getfixturevalue(engine), serve(CODE_SURFACES))
+    page.locator("#panelled").hover()
+    rendered(page)
+    panelled = page.evaluate(CODE_CONTRAST)["copies"]["hovered"]
+    assert panelled < 0.1, f"Copy drew light over the page's dark code: {panelled}"
     page.locator("#plain").hover()
     rendered(page)
     light = page.evaluate(CODE_CONTRAST)
@@ -935,6 +941,9 @@ def test_a_theme_draws_its_code_in_the_scheme_it_names(request, serve, engine):
     page.evaluate(
         "() => document.documentElement.style.setProperty('--lf-code-scheme', 'dark')"
     )
+    # Copy takes its block's scheme as it shows, so the block is shown again.
+    page.locator("h1").first.hover()
+    page.locator("#plain").hover()
     rendered(page)
     dark = page.evaluate(CODE_CONTRAST)
     lit = {name: lum for name, lum in dark["canvases"].items() if lum >= 0.05}

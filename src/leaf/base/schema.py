@@ -46,13 +46,24 @@ WIDGET_NAME_RULE = (
 ELEMENT_ID = r"[a-z0-9][a-z0-9-]*"
 DATA_SOURCE_NAME = HTML_NAME
 DATA_CONTRACT_NAME = r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*"
-# An element property Leaf sets on a widget it drives: a recorded value's (`property`)
-# and a bound input's. It is never `state`, the widget's reading, which Leaf also sets
-# on the element (host/element-integration.js), so the two would overwrite each other.
+# An element property Leaf sets on an element it drives: a record's (`property`) and a
+# bound input's. It is never `state`, the widget's reading, which Leaf also sets on a
+# widget's element (host/element-integration.js), so the two would overwrite each
+# other.
 _SET_PROPERTY = {
     "type": "string",
     "pattern": "^[a-z][A-Za-z0-9]*$",
     "not": {"const": "state"},
+}
+# The members of a value or attribute record that bind it to the page's elements: the
+# `property` that holds the state in the browser, and the `event` that says the user
+# changed it, `change` unless named (host/element-integration.js "Recorded
+# properties"). A value record names the widget's own property, which holds the
+# value; an attribute record names each member's, which reads true while the member is
+# in the set.
+_RECORD_BINDING = {
+    "property": _SET_PROPERTY,
+    "event": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9:._-]*$"},
 }
 # The record forms one vocabulary of declared state draws on ($verbs in the
 # registry): how a unit's state reads in markup, each dispatched on by the gate,
@@ -62,8 +73,10 @@ _RECORD_ATTRIBUTE = {
     "properties": {
         "kind": {"const": "attribute"},
         "attr": {"type": "string", "pattern": f"^{HTML_NAME}$"},
+        **_RECORD_BINDING,
     },
     "required": ["kind", "attr"],
+    "dependentRequired": {"event": ["property"]},
     "additionalProperties": False,
 }
 _RECORD_POSITION = {
@@ -81,25 +94,20 @@ _RECORD_BODY = {
     "required": ["kind"],
     "additionalProperties": False,
 }
-# A value record may also name the element's `property` that holds the value in the
-# browser, and the `event` the element says a change of it with, `change` unless
-# named (`RECORD_BINDING`, host/element-integration.js "Recorded properties").
 _RECORD_VALUE = {
     "type": "object",
     "properties": {
         "kind": {"const": "value"},
         "attr": {"type": "string", "pattern": f"^{HTML_NAME}$"},
-        "property": _SET_PROPERTY,
-        "event": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9:._-]*$"},
+        **_RECORD_BINDING,
     },
     "required": ["kind", "attr"],
     "dependentRequired": {"event": ["property"]},
     "additionalProperties": False,
 }
-# The members of a record that bind it to the element in the browser. They say how
-# the page's element holds the state, not what the state is or where it reads in
-# markup, so no fold reads them (`registry.contract.recorded`).
-RECORD_BINDING = frozenset({"property", "event"})
+# The binding's members say how the page's elements hold the state, not what the state
+# is or where it reads in markup, so no fold reads them (`registry.contract.recorded`).
+RECORD_BINDING = frozenset(_RECORD_BINDING)
 
 # A `when` predicate selects instances by string attribute values or, with a
 # boolean, by an attribute's presence or absence. One condition shape serves
@@ -237,15 +245,15 @@ VERBS_SCHEMA = {
     "additionalProperties": VERB_SCHEMA,
 }
 # A widget's obligation: the attributes that make it ask (`when`), the verb whose state
-# is its typed answer (`value`), and how it ends. Whether it is answered is the
-# widget's own word, carried on its gestures (`obligations.gesture_answers`).
+# is its typed answer (`value`), and the outcome a blanket answer gives (`all`). Whether
+# it is answered is the widget's own word, carried on its gestures
+# (`obligations.gesture_answers`).
 AWAITS_SCHEMA = {
     "type": "object",
     "properties": {
         "when": AWAITING_CONDITION,
         "value": {"type": "string", "pattern": f"^{HTML_NAME}$"},
         "all": {"type": "string", "pattern": f"^{HTML_NAME}$"},
-        "retired": {"type": "string", "pattern": f"^{HTML_NAME}$"},
     },
     "required": ["value"],
     "additionalProperties": False,
@@ -322,12 +330,6 @@ def _conditional(schema: dict) -> dict:
     return {"oneOf": [schema, _WHEN_FORM]}
 
 
-# How an author writes an element: a widget's declaration holds these with its other
-# facts, and a selector idiom holds only these and its description (`IDIOM_SCHEMA`).
-_AUTHORING = {
-    "example": {"type": "string", "pattern": r"\S"},
-    "instructions": {"type": "string", "pattern": r"\S"},
-}
 # The facts a declaration may hold beside its description, attributes and content,
 # each declared because some reader can't run the widget's module to learn it; `$keys`
 # in the kernel package's registry says which.
@@ -336,7 +338,6 @@ FACTS: dict[str, dict] = {
     "awaits": AWAITS_SCHEMA,
     "retired-when": {"type": "string", "pattern": f"^{HTML_NAME}$"},
     "exhibit": _conditional({"const": True}),
-    "history": {"const": True},
     "owners": _TAGS,
     "refers": REFERENCE_SCHEMA,
     "reading-role": {"enum": ["pane", "group"]},
@@ -395,7 +396,9 @@ FACTS: dict[str, dict] = {
             "additionalProperties": False,
         },
     },
-    **_AUTHORING,
+    # How an author writes the element.
+    "example": {"type": "string", "pattern": r"\S"},
+    "instructions": {"type": "string", "pattern": r"\S"},
 }
 # An element declaration: the JSON Schema of its attributes, and its facts.
 DECLARATION_SCHEMA = {
@@ -437,18 +440,6 @@ if stray := sorted(
     if _WHEN_FORM in schema.get("oneOf", ()) and name not in kernel_registry()["$marks"]
 ):
     raise ValueError(f"only a mark ($marks) may take the {{when}} form: {stray}")
-# A selector idiom names authored HTML the theme dresses, so it says only how an
-# author writes it, and declares no widget behavior or marks
-# (`revision_delivery.mark_declared`).
-IDIOM_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "description": DECLARATION_SCHEMA["properties"]["description"],
-        **_AUTHORING,
-    },
-    "required": ["description", "example"],
-    "additionalProperties": False,
-}
 _NONEMPTY = {"type": "string", "minLength": 1}
 _UNIQUE_NAMES = {"type": "array", "items": {"type": "string"}, "uniqueItems": True}
 # A delivered event's handling or answering instructions: what every batch carries.
@@ -644,15 +635,17 @@ PACKAGE_STYLES = (
     "overrides.css",
     "chrome.css",
 )
-PACKAGE_FILES = (*PACKAGE_STYLES, "registry.json", "icon.svg")
+PACKAGE_FILES = (*PACKAGE_STYLES, "registry.json")
 # The layer's browser directories, which packages add to.
-BROWSER_DIRS = ("runtime", "widgets", "vendor")
+LAYER_DIRS = ("widgets", "vendor")
 # What the Leaf serving a page supplies beside the layer it composes: the runtime's
 # entry and ASSETS's files under these directories (`runtime_selection`).
 RUNTIME_ENTRY = "leaf.js"
 RUNTIME_DIRS = ("runtime", "vendor")
+# The browser directories of a page's namespace: the runtime's and the layer's.
+BROWSER_DIRS = ("runtime", *LAYER_DIRS)
 INSTRUCTIONS_DIR = "instructions"
-PACKAGE_DIRS = (*BROWSER_DIRS, INSTRUCTIONS_DIR)
+PACKAGE_DIRS = (*LAYER_DIRS, INSTRUCTIONS_DIR)
 # A package's own command-line tools, run by `leaf package run` from wherever the
 # package is installed or bundled. A page never copies them: they are the agent's.
 SCRIPTS_DIR = "scripts"

@@ -9,9 +9,9 @@
  * superseding an unresolved hold releases it, while a started paint still reports
  * failures. A successful fallback completes a region with its explicit failure view.
  */
-import { signal, untracked } from "/vendor/signals-core.js";
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime,                      } from "./effect-runtime.js";
+import { untrackedRead } from "./state-atom.js";
 
 
 
@@ -36,7 +36,7 @@ export function createPresentationCoordinator({
 }
 
  ) {
-  const changes = signal(0);
+  const subscribers                  = new Set();
   let wake                             = Promise.withResolvers();
   let publication                                 = null;
   let sealed = false;
@@ -46,11 +46,20 @@ export function createPresentationCoordinator({
       const record = regions.get(key);
       return record && !record.complete;
     });
+  function notify(callback            ) {
+    untrackedRead(() => {
+      try {
+        callback();
+      } catch (reason) {
+        reportFailure(reason);
+      }
+    });
+  }
   function changed() {
     const previous = wake;
     wake = Promise.withResolvers();
     previous.resolve();
-    changes.value = changes.peek() + 1;
+    for (const entry of [...subscribers]) if (subscribers.has(entry)) entry();
   }
   function begin() {
     for (const [region, record] of regions) if (!record.active) regions.delete(region);
@@ -172,16 +181,19 @@ export function createPresentationCoordinator({
     whenCurrentRegionsPresented,
     currentRegionsPresented,
     read,
-    subscribe: (callback            ) =>
-      changes.subscribe(() =>
-        untracked(() => {
-          try {
-            callback();
-          } catch (reason) {
-            reportFailure(reason);
-          }
-        }),
-      ),
+    subscribe: (callback            ) => {
+      const entry = () => notify(callback);
+      subscribers.add(entry);
+      try {
+        entry();
+      } catch (reason) {
+        subscribers.delete(entry);
+        throw reason;
+      }
+      return () => {
+        subscribers.delete(entry);
+      };
+    },
   });
 }
 
@@ -189,6 +201,11 @@ export function createPresentationCoordinator({
  * microtask checkpoint in the pipeline's fixed stage order (`stages`). Unlisted stages
  * run after declared stages in enqueue order. Registration and claim order confer
  * nothing between declared stages.
+ *
+ * A claim made while a pass paints, as when one stage's paint moves what another reads,
+ * joins the pass that follows at the next microtask. A region claimed more than once
+ * before that pass paints only its last claim, so one task never draws a region's
+ * superseded reading between two current ones.
  *
  * DOM completion is independent of semantic completion. A stage's synchronous paint
  * stretch commits before downstream stages run in the same pass, while an asynchronous
@@ -205,7 +222,9 @@ export function createPresentationCoordinator({
 
 /** `sync` claims a value's ticket now and paints it on the pass that follows.
  * `committed` settles once the stage's synchronous DOM stretch has committed, regardless
- * of held semantic completion. `disconnect` retires the renderer: it interrupts any
+ * of held semantic completion, and with it each Effect UI draw that stretch starts,
+ * whose flush is queued before `committed` settles (readings/effect-root.js,
+ * `afterDraw`); a draw the stretch asks for later is its owner's to wait on. `disconnect` retires the renderer: it interrupts any
  * active Effect fiber, releases what it holds, and leaves the region to its successor. */
 
 
@@ -238,7 +257,6 @@ export function createPresentationPipeline({
   const queued                = [];
   let running                  = [];
   let scheduled = false;
-  let flushing = false;
   let settling = false;
   let pass                                    = null;
 
@@ -258,23 +276,19 @@ export function createPresentationPipeline({
     // Bind the synchronous paint stretch so input attribution matches the claim.
     const bound = bindJob(run);
     queued.push({ order: rankOf(stage), run: bound });
-    if (scheduled || flushing) return;
+    if (scheduled) return;
     scheduled = true;
     queueMicrotask(flush);
   }
 
   function flush() {
     scheduled = false;
-    flushing = true;
+    const round = queued.splice(0).sort((a, b) => a.order - b.order);
     try {
-      while (queued.length) {
-        let next = 0;
-        for (let index = 1; index < queued.length; index++)
-          if (queued[index] .order < queued[next] .order) next = index;
-        const [entry] = queued.splice(next, 1);
+      for (const entry of round) {
         let started                                  ;
         try {
-          started = entry .run();
+          started = entry.run();
         } catch (error) {
           started = Promise.reject(error);
         }
@@ -284,7 +298,6 @@ export function createPresentationPipeline({
         }
       }
     } finally {
-      flushing = false;
       void drain();
     }
   }
@@ -335,7 +348,8 @@ export function createPresentationPipeline({
       handle ??= attach();
       const previous = dom;
       dom = Promise.withResolvers();
-      previous.resolve();
+      // A waiter on the superseded claim is answered by the DOM its replacement commits.
+      previous.resolve(dom.promise);
       const presentation = handle.present(failSoft);
       // Claim the new coordinator ticket before interrupting the superseded fiber, so
       // observers never see the region briefly complete while the replacement is owed.

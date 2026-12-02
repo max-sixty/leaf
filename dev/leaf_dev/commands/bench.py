@@ -12,9 +12,12 @@ the runtime's fixed work. Root `AGENTS.md`, "Responsiveness", sets the rule the 
 check: no cost grows faster than the page, and an input's should hardly grow at all.
 With no PAGE, the browser reads `AXES` and the server `SERVER_AXES`.
 
-Each page is served from each arm: this working tree, and with `--base` the merge base
-with main or REF, chosen as every A/B command chooses its arms (`arms.choose_arms`).
-For named examples, `--authored` takes the example and its companions from each arm.
+Each page is served from each arm: a copy of this working tree taken as the run starts,
+so an edit made after it doesn't reach the Leaf the run measures, and with `--base` the
+merge base with main or REF, chosen as every A/B command chooses its arms
+(`arms.choose_arms`). A named example is this working tree's, read as each pass builds
+its page; `--authored` has the base take the example and its companions from its own
+tree.
 `INPUTS` lists the inputs in the order a pass takes them, each the same at every size,
 and `--input` takes some of them. A page without what an input needs, such as an
 option to click, reads none of that input, and the report names it as missing.
@@ -96,6 +99,8 @@ charts their readings (`.github/workflows/ci.yaml`, `bench`).
 
 import json
 from dataclasses import asdict, replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 
@@ -208,10 +213,13 @@ def bench(
         (run / "results.json").write_text(json.dumps(results, indent=1, default=str))
 
     if browser_reads := chosen & {"cpu", "paint"}:
-        arms = choose_arms(base, run)
-        click.echo(f"{describe(arms)}, load average {load_average()}\n")
         sized = [int(n) for n in sizes.split(",")] if sizes else list(SIZES)
-        with headless_shell() if engine == "chromium" else launch(engine) as browser:
+        with (
+            TemporaryDirectory(dir=run) as built,
+            headless_shell() if engine == "chromium" else launch(engine) as browser,
+        ):
+            arms = choose_arms(base, Path(built))
+            click.echo(f"{describe(arms)}, load average {load_average()}\n")
             for name in pages or AXES:
                 records = measure_page(
                     browser, arms, name, sized, inputs, browser_reads, rounds or 1, run,

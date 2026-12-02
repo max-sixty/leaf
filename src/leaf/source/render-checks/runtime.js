@@ -1,7 +1,7 @@
 import { USER_VIEW_RESTORE_CASES, mounted, scrolling } from "/runtime/check-api.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { exceptionText } from "/runtime/lib/exception.js";
-import { readThreads } from "/runtime/widget-api.js";
+import { readThreads } from "/runtime/threads.js";
 import { at } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 

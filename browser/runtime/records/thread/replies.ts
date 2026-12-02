@@ -59,6 +59,7 @@ import {
 import { sendMessage } from "../draft-delivery.js";
 import { sendLanding } from "./reply-landing.js";
 import { drawn, readCaret, blurFocused } from "../../dom/focus-targets.js";
+import { markTransferring } from "../../dom/focus-holds.js";
 import { currentLocationIn, onCurrentLocation } from "../../dom/focus.js";
 import { onPressAway } from "../../dom/press.js";
 import { threadKey } from "../../state/thread/model.js";
@@ -66,11 +67,10 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { signal } from "/vendor/signals-core.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { tick } from "../../state/version-signal.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 import type {
@@ -160,14 +160,14 @@ const compositions = new Map<string, Session>(); // context -> native session, w
 // Which threads have a session is a reading paints follow (`replyIsEditing`): a
 // settled thread keeps its margin entry and its box while one stands, so a session's
 // start and end repaint them. Which view owns a session moves nothing here.
-const sessions = signal(0);
+const sessions = createStateAtom(0);
 function openSession(context: string, session: Session) {
   compositions.set(context, session);
-  tick(sessions);
+  sessions.set(sessions.peek() + 1);
   return session;
 }
 function closeSession(context: string) {
-  if (compositions.delete(context)) tick(sessions);
+  if (compositions.delete(context)) sessions.set(sessions.peek() + 1);
 }
 const views: Set<{ composition: Composition; binding: Binding }> = new Set();
 const available = (composition: Composition | null | undefined) =>
@@ -314,7 +314,7 @@ const pressContext = (target: EventTarget | undefined) => {
   const thread = closestAcross(node, THREAD);
   return thread ? replyDraftContext(threadPart(thread, "reply")) : null;
 };
-// A press away puts the composition away (focus.js, `onPressAway`); a drag into
+// A press away puts the composition away (dom/press.js, `onPressAway`); a drag into
 // or out of its thread leaves it standing.
 onPressAway(
   ([node]) =>
@@ -368,6 +368,7 @@ function parkRow(row: HTMLDivElement) {
   if (!park) {
     park = el("div", "lf-reply-park");
     park.hidden = true;
+    markTransferring(park);
   }
   if (!park.isConnected) move(chromeRoot, park, chromeForeground);
   move(park, row, null);
@@ -605,7 +606,7 @@ export const replyCompositionHasDraft = (node: Element | null) => {
 // Editing belongs to the reply row's session, including Send and native Tab browsing.
 // Persisted words alone never reopen an editor after settlement or reload.
 export const replyIsEditing = (key: string) => {
-  sessions.value;
+  sessions.read();
   return compositions.has(replyContext(key));
 };
 

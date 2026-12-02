@@ -40,8 +40,10 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement);
+const ElementNode = strictRef(isHTML);
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),

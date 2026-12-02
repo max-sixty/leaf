@@ -3,11 +3,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { computed, effect, signal } from "/vendor/signals-core.js";
 import {
   createDocumentRuntime,
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
+import {
+  PAGE_CONTROL_RANK,
+  readPageControls,
+  registerPageControl,
+} from "/runtime/base/page-controls.js";
+import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
+import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+import {
+  EMPTY_PAGE_SEARCH,
+  PageSearch,
+  publishPageSearch,
+} from "/runtime/state/page-search.js";
+import { tickClock } from "/runtime/state/presence.js";
+import { userChoice, userStore } from "/runtime/state/storage.js";
+import {
+  applicationPresenter,
+  applicationState,
+  documentChanged,
+  documentChangesAtom,
+  presentDocument,
+} from "/runtime/state/semantic-state.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
   const runtime = createDocumentRuntime();
@@ -130,4 +153,364 @@ test("mountChrome provides the document AtomRegistry so UiAtom.share readers fol
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(host.textContent, "42");
+});
+
+test("PageSearch is a read-only UiAtom that publishes match ranges per document without DOM equality walks", async (t) => {
+  assert.equal(Atom.isWritable(PageSearch.atom), false);
+  assert.equal("set" in PageSearch, false);
+
+  const Reader = Html.component({
+    name: "TestSearchReader",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { search: PageSearch },
+  }).make({
+    init: () => null,
+    update: ($) => $,
+    view: (h) => {
+      const { open, query, active, matches } = h.reads.search;
+      return h.span.children(
+        open ? `${query}:${active + 1}/${matches.length}` : "closed",
+      );
+    },
+  });
+
+  const host = document.createElement("div");
+  const p = document.createElement("p");
+  p.textContent = "alpha beta";
+  document.body.append(host, p);
+  const view = mountChrome(Reader, host);
+  t.after(() => {
+    publishPageSearch(EMPTY_PAGE_SEARCH);
+    view.close();
+    host.remove();
+    p.remove();
+  });
+
+  await view.draw({});
+  assert.equal(host.textContent, "closed");
+
+  const text = /** @type {Text} */ (p.firstChild);
+  const range = {
+    startContainer: text,
+    startOffset: 0,
+    endContainer: text,
+    endOffset: 5,
+    collapsed: false,
+  };
+  publishPageSearch({
+    open: true,
+    query: "alpha",
+    finding: false,
+    active: 0,
+    matches: /** @type {any} */ ([range]),
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "alpha:1/1");
+
+  // Publishing into an isolated document leaves this document's registry untouched.
+  const other = document.implementation.createHTMLDocument("other");
+  publishPageSearch(
+    {
+      open: true,
+      query: "other",
+      finding: false,
+      active: 0,
+      matches: /** @type {any} */ ([range]),
+    },
+    other,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "alpha:1/1");
+
+  publishPageSearch(EMPTY_PAGE_SEARCH);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "closed");
+});
+
+test("createStateAtom exposes a read-only Effect Atom synchronized with Preact readers", (t) => {
+  const runtime = createDocumentRuntime();
+  t.after(() => runtime.close());
+
+  const state = createStateAtom(
+    { label: "idle", count: 0 },
+    {
+      equals: (a, b) => a.label === b.label && a.count === b.count,
+      registry: runtime.registry,
+    },
+  );
+  assert.equal(Atom.isWritable(state.atom), false);
+
+  const preactComputed = computed(() => `${state.read().label}:${state.read().count}`);
+  const effectSeen = [];
+  const computedInsideEffect = [];
+  const preactSeen = [];
+  let shouldThrow = false;
+
+  const stopEffect = runtime.registry.subscribe(state.atom, (next) => {
+    effectSeen.push(next.label);
+    computedInsideEffect.push(preactComputed.value);
+    if (shouldThrow) throw new Error("subscriber failed");
+  });
+  const stopPreact = effect(() => {
+    preactSeen.push(preactComputed.value);
+  });
+  t.after(() => {
+    stopEffect();
+    stopPreact();
+  });
+
+  // Equal write notifies neither graph.
+  assert.equal(state.set({ label: "idle", count: 0 }), false);
+  assert.deepEqual(effectSeen, []);
+  assert.deepEqual(preactSeen, ["idle:0"]);
+
+  // Changed write updates Preact computed before Effect subscriber runs.
+  assert.equal(state.set({ label: "active", count: 1 }), true);
+  assert.deepEqual(effectSeen, ["active"]);
+  assert.deepEqual(computedInsideEffect, ["active:1"]);
+  assert.deepEqual(preactSeen, ["idle:0", "active:1"]);
+
+  // Throwing Effect subscriber must not strand Preact effects.
+  shouldThrow = true;
+  assert.throws(() => state.set({ label: "recovered", count: 2 }), /subscriber failed/);
+  assert.deepEqual(preactSeen, ["idle:0", "active:1", "recovered:2"]);
+  shouldThrow = false;
+
+  // Calling state.set() inside a Preact effect must not leak Preact signals read by
+  // Effect subscribers into the enclosing Preact effect's dependency set.
+  const trigger = signal(0);
+  const unrelated = signal("u0");
+  let outerRuns = 0;
+  const stopLeakWatcher = runtime.registry.subscribe(state.atom, () => {
+    void unrelated.value;
+  });
+  const stopOuter = effect(() => {
+    const n = trigger.value;
+    outerRuns += 1;
+    state.set({ label: `tick-${n}`, count: n });
+  });
+  t.after(() => {
+    stopLeakWatcher();
+    stopOuter();
+  });
+  assert.equal(outerRuns, 1);
+  unrelated.value = "u1";
+  assert.equal(outerRuns, 1);
+
+  // Closing the DocumentRuntime resets the backing atom to its initial value.
+  runtime.close();
+  assert.deepEqual(state.peek(), { label: "idle", count: 0 });
+});
+
+test("createStateAtom.dispose releases its backing node and set survives runtime.close()", async (t) => {
+  const runtime = createDocumentRuntime();
+  t.after(() => runtime.close());
+
+  const before = runtime.registry.getNodes().size;
+  const state = createStateAtom("open", { registry: runtime.registry });
+  assert.equal(state.peek(), "open");
+  assert.equal(runtime.registry.getNodes().size, before + 1);
+
+  state.set("updated");
+  assert.equal(state.peek(), "updated");
+
+  // Writes after runtime.close() (registry.reset()) must re-mount and survive idle ticks.
+  runtime.close();
+  assert.equal(state.peek(), "open");
+  state.set("after-close");
+  const probe = createStateAtom("probe", { registry: runtime.registry });
+  const probeRemoved = Promise.withResolvers();
+  runtime.registry.onNodeRemoved = () => probeRemoved.resolve();
+  probe.dispose();
+  await probeRemoved.promise;
+  assert.equal(state.peek(), "after-close");
+
+  const removed = Promise.withResolvers();
+  runtime.registry.onNodeRemoved = () => removed.resolve();
+  state.dispose();
+  await removed.promise;
+  assert.equal(runtime.registry.getNodes().size, before);
+});
+
+test("presentDocument claims presenters before Effect and Preact documentChanges subscribers run", async (t) => {
+  const order = [];
+  let active = true;
+  let versionSeen = -1;
+  const presenter = applicationPresenter({
+    region: "test:present-document-order",
+    reading: () => {
+      if (!active) return null;
+      versionSeen = documentChanged();
+      order.push("presenter-reading");
+      return versionSeen;
+    },
+    paint: () => {},
+  });
+  const stopEffect = documentRuntime.registry.subscribe(documentChangesAtom, () => {
+    order.push("effect-subscriber");
+  });
+  let firstPreact = true;
+  const stopPreact = effect(() => {
+    void documentChanged();
+    if (firstPreact) firstPreact = false;
+    else order.push("preact-subscriber");
+  });
+  t.after(() => {
+    active = false;
+    stopEffect();
+    stopPreact();
+    presenter.disconnect();
+  });
+
+  order.length = 0;
+  const before = documentRuntime.registry.get(documentChangesAtom);
+  await presentDocument();
+
+  assert.equal(versionSeen, before + 1);
+  assert.deepEqual(order, [
+    "presenter-reading",
+    "effect-subscriber",
+    "preact-subscriber",
+  ]);
+});
+
+test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
+  const originalChrome = window.lfChrome;
+  window.lfChrome = {
+    rest: "row",
+    setRest(next) {
+      this.rest = next;
+    },
+  };
+  const liveCount = createStateAtom("initial-row-value");
+  registerPageControl({
+    key: "test:dynamic-atom-row",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Dynamic atom row",
+    value: (get) => get(liveCount.atom),
+    group: "page",
+    press: () => {},
+  });
+
+  const panel = createFloatingPanel({
+    pageSearchOpen: () => false,
+    searchPageText: () => {},
+    threadActions: {},
+    registerChromeThreadPresentation: () => () => {},
+    queueActions: { open: () => Promise.resolve(false) },
+    withdraw: () => Promise.resolve(false),
+    read: {
+      firstUnread: () => Promise.resolve(false),
+      observeFeedback: () => () => {},
+    },
+    obligations: { choicesOf: () => [] },
+    arrivesAt: () => false,
+    onMe: {
+      lists: () => [],
+      step: () => false,
+      advance: () => false,
+    },
+    openThreadSubject: () => Promise.resolve(false),
+    showsOnPage: () => false,
+    resumeDraft: () => Promise.resolve(),
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  t.after(() => {
+    panel.host.remove();
+    container.remove();
+    window.lfChrome = originalChrome;
+  });
+
+  panel.mount(container);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  panel.host.querySelector(".lf-fp-leaf")?.click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /initial-row-value/);
+
+  // Updating only the row's createStateAtom must repaint the open menu automatically.
+  liveCount.set("updated-row-value");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /updated-row-value/);
+});
+
+test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onward", async (t) => {
+  applicationState.setReach({ reach: "unreachable" });
+  t.after(() => applicationState.setReach({ reach: "waiting" }));
+  let notifications = 0;
+  const stop = documentRuntime.registry.subscribe(statusEntryAtom, () => {
+    notifications += 1;
+  });
+  t.after(stop);
+
+  const initial = documentRuntime.registry.get(statusEntryAtom);
+  assert.ok(initial !== null);
+  await tickClock(() => {});
+  await tickClock(() => {});
+  assert.equal(notifications, 0);
+});
+
+test("readPageControls gates group evaluation and exitOnly filtering", () => {
+  let groupReads = 0;
+  let valueReads = 0;
+  registerPageControl({
+    key: "test:gated-control",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Gated control",
+    value: () => {
+      valueReads += 1;
+      return "v";
+    },
+    group: () => {
+      groupReads += 1;
+      return "page";
+    },
+    press: () => {},
+  });
+
+  const derivedExit = Atom.make((get) => readPageControls(get, { exitOnly: true }));
+  documentRuntime.registry.get(derivedExit);
+  assert.equal(groupReads, 0);
+  assert.equal(valueReads, 0);
+
+  const derivedNoGroup = Atom.make((get) => readPageControls(get));
+  documentRuntime.registry.get(derivedNoGroup);
+  assert.equal(groupReads, 0);
+  assert.equal(valueReads, 1);
+
+  const derivedWithGroup = Atom.make((get) =>
+    readPageControls(get, { includeGroup: true }),
+  );
+  documentRuntime.registry.get(derivedWithGroup);
+  assert.equal(groupReads, 1);
+  assert.equal(valueReads, 2);
+});
+
+test("userChoice notifies Effect subscribers via readWith on writes and storage events", (t) => {
+  const key = "lf-test-user-choice";
+  t.after(() => userStore.set(key, null));
+  const choice = userChoice(key, ["list", "summary"]);
+  const derived = Atom.make((get) => choice.readWith(get) ?? "list");
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(
+    derived,
+    (value) => seen.push(value),
+    {
+      immediate: true,
+    },
+  );
+  t.after(stop);
+  assert.deepEqual(seen, ["list"]);
+
+  choice.write("summary");
+  assert.deepEqual(seen, ["list", "summary"]);
+
+  userStore.set(key, "list");
+  window.dispatchEvent(new Event("storage"));
+  assert.deepEqual(seen, ["list", "summary", "list"]);
 });

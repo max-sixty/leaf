@@ -15,10 +15,10 @@
  *   blank lines first. On a blank line between blocks, either key takes the line where
  *   the blocks around it read the same without it (`keeps`).
  * - Inside a block, a line break goes with the markup carrying it: a hard break's
- *   backslash and the next line's markers, so Backspace after Return gives back the
- *   words as they stood, and a file's soft break with the joint that stands for it
- *   (`joints`). A hard break left with no words after it goes too, since it would
- *   show as `\`.
+ *   marker and the next line's markers, or a file's soft break with the joint that
+ *   stands for it (`joints`). If a leading escape breaks the joined words, the escape
+ *   can go with the break. A hard break left with no words after it goes too, since it
+ *   would show as `\`.
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
  *   fence's lines stay whole, so Backspace at the start of code keeps its fence.
  * - A line holding nothing past its markers, as a new item does, goes whole.
@@ -37,6 +37,7 @@ import {
   breaksAt,
   carried,
   differing,
+  endOfContinuation,
   isCode,
   item,
   lastLine,
@@ -142,6 +143,21 @@ export function createFieldDeletion(
     return from;
   }
 
+  // An escape can keep a line's first mark from opening a block or inline format.
+  // Try keeping the escape first, then taking it if the joined words need it gone.
+  function joinHardBreak(state: EditorState, from: number, next: LineParts): Edit[][] {
+    const join = { from, to: endOfContinuation(next) };
+    const at = next.words;
+    const escaped = state
+      .field(reading)
+      .placed.some(({ spelled }) =>
+        spelled?.some(
+          ([a, b, shown]) => a === at && shown && state.sliceDoc(a, b) === `\\${shown}`,
+        ),
+      );
+    return escaped ? [[join], [join, { from: at, to: at + 1 }]] : [[join]];
+  }
+
   // How many blank lines between two blocks the field draws as the gap between them
   // rather than as lines: one in a file, where the gap stands for it, and none in a
   // message, which shows each.
@@ -224,7 +240,7 @@ export function createFieldDeletion(
       // A table's and an HTML block's lines show their source at the caret, which keys
       // edit as characters.
       if (whole(block)) return false;
-      if (hard) return [[{ from: hard.from, to: parts.markers }]];
+      if (hard) return joinHardBreak(state, hard.from, parts);
       return [[jointBefore(state, line) ?? { from: line.from - 1, to: parts.markers }]];
     }
     if (at > words) return false;
@@ -290,7 +306,7 @@ export function createFieldDeletion(
       const next = lineParts(state, below);
       if (next.marks) return true;
       const breaks = hardBreakBefore(state, below);
-      if (breaks) return [[{ from: breaks.from, to: next.markers }]];
+      if (breaks) return joinHardBreak(state, breaks.from, next);
       return [[jointBefore(state, below) ?? { from: line.to, to: next.markers }]];
     }
     if (parts.marks) return true;

@@ -1,5 +1,4 @@
-/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ export { searchField } from "./control-labels.js";
-import { offerAction } from "../lib/controls.js";
+/* Compiled from widget-elements.ts by build/typescript.mjs; edit that file. */ import { offerAction } from "../lib/controls.js";
 export { generatedElement } from "../base/element-markers.js";
 /* The chrome a widget injects and the words it labels, as the runtime reads them.
 
@@ -55,8 +54,7 @@ import {
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
-import { signal } from "/vendor/signals-core.js";
-
+import { createStateAtom } from "../base/state-atom.js";
 
 
 
@@ -131,17 +129,17 @@ export function reveal(el                , mayReveal               ) {
 // putting it down moves core's ⌘Z row — a row no widget declares. The hands are a
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). A widget's own rows that change with the grab are the widget's to
-// state, as `Keys` does on the draw that changes them.
-const hands                     = signal(new Set());
+// state, as `Contribute` does on the draw that changes them.
+const hands = createStateAtom                    (new Set());
 
-export const dragHeld = () => hands.value.size > 0;
+export const dragHeld = () => hands.read().size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const move = (on         ) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
-    hands.value = held;
+    hands.set(held);
   };
   move(true);
   const ended = () => move(false);

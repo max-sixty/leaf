@@ -29,9 +29,8 @@ which answers at the page root. So a cached address never names other bytes. The
 so the revisions an agent saves as it edits a page's prose share one address, and a
 reload after one of them fetches none of the runtime again.
 
-A package may add modules beside the runtime's and replace a vendor module of the
-kernel's (`layer.compose_layer` refuses one replacing a private runtime module), so a
-layer's `/vendor/` file wins over the runtime's. Where it replaces a module compiled
+A package may add modules under `/widgets/` and `/vendor/` and replace a vendor
+module of the kernel's, so a layer's `/vendor/` file wins over the runtime's. Where it replaces a module compiled
 into the kernel, the revision runs the source modules instead, since the kernel holds
 its own copy: the kernel is chosen only while it was compiled from the modules this
 tree holds and no layer file replaces one it compiled in.
@@ -47,9 +46,9 @@ from types import MappingProxyType
 
 from leaf.base.schema import (
     ASSETS,
-    BROWSER_DIRS,
     KERNEL,
     KERNEL_FILES,
+    LAYER_DIRS,
     MEDIA_DIR,
     PACKAGE_FILES,
     RUNTIME_DIRS,
@@ -155,7 +154,7 @@ class ServingRuntime:
                     for package in sorted((PLUGIN_ROOT / "packages").glob("*"))
                     if package.is_dir()
                     for path, data in _files(
-                        package, *PACKAGE_FILES, *BROWSER_DIRS
+                        package, *PACKAGE_FILES, *LAYER_DIRS
                     ).items()
                 },
             }

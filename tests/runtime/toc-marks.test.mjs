@@ -6,7 +6,11 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readOutline } from "../../packages/default/widgets/lf-toc.js";
-import { marksWords, sectionMarks } from "../../packages/default/widgets/toc-marks.js";
+import {
+  createSectionSearchMatcher,
+  marksWords,
+  sectionMarks,
+} from "../../packages/default/widgets/toc-marks.js";
 
 // The contents of `markup` as lf-toc lists them, and each section's marks, by the words
 // of the heading leading it ("" for an untitled start), from threads about the elements
@@ -300,8 +304,69 @@ test("a section's marks read as its counts, On Me first, and none read as nothin
     marksWords({ threads: 2, onMe: 1, changes: 1 }),
     "1 waiting on me · 2 threads · 1 change",
   );
+  assert.equal(
+    marksWords({ matches: 3, threads: 0, onMe: 1, changes: 0 }),
+    "3 matches · 1 waiting on me",
+  );
+  assert.equal(marksWords({ matches: 1, threads: 0, onMe: 0, changes: 0 }), "1 match");
   assert.equal(marksWords({ threads: 0, onMe: 2, changes: 0 }), "2 waiting on me");
   assert.equal(marksWords(undefined), "");
+});
+
+test("search matches count in the section holding their start node, bare text and shadow hosts included", () => {
+  document.body.innerHTML =
+    '<aside><lf-toc id="contents"></lf-toc><p id="aside-hit">needle</p></aside>' +
+    "<main>" +
+    '<h1>Plan</h1><p id="intro">needle in intro</p>' +
+    '<section id="s1"><h2>First</h2><p id="p1">needle one and needle two</p>' +
+    '<h3>Nested</h3><p id="p2">inner</p>bare needle after nested</section>' +
+    '<section id="s2"><h2>Second</h2><div id="host"></div></section>' +
+    "</main>";
+  const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
+  const { main, sections } = readOutline(
+    host,
+    (/** @type {Element} */ heading) => heading.textContent ?? "",
+  );
+  const shadow = /** @type {HTMLElement} */ (
+    document.getElementById("host")
+  ).attachShadow({ mode: "open" });
+  const shadowP = document.createElement("p");
+  shadowP.textContent = "shadow needle";
+  shadow.append(shadowP);
+
+  const rangeOn = (/** @type {Node} */ node, start = 0, end = 6) =>
+    /** @type {StaticRange} */ ({
+      startContainer: node,
+      startOffset: start,
+      endContainer: node,
+      endOffset: end,
+      collapsed: false,
+    });
+  const s1 = /** @type {HTMLElement} */ (document.getElementById("s1"));
+  const bareText = /** @type {Text} */ (s1.lastChild);
+  const ranges = [
+    rangeOn(/** @type {Node} */ (document.getElementById("aside-hit")?.firstChild)),
+    rangeOn(/** @type {Node} */ (document.getElementById("intro")?.firstChild)),
+    rangeOn(/** @type {Node} */ (document.getElementById("p1")?.firstChild), 0, 6),
+    rangeOn(/** @type {Node} */ (document.getElementById("p1")?.firstChild), 15, 21),
+    rangeOn(bareText, 5, 11),
+    rangeOn(/** @type {Node} */ (shadowP.firstChild), 7, 13),
+  ];
+
+  const matcher = createSectionSearchMatcher(/** @type {Element} */ (main), sections);
+  assert.deepEqual(matcher.count(ranges), [1, 2, 1, 1]);
+  assert.deepEqual(
+    matcher.countFrom(ranges, matcher.count(ranges.slice(0, 3)), 3),
+    [1, 2, 1, 1],
+  );
+  assert.equal(matcher.sectionOf(ranges[0]), -1);
+  assert.equal(matcher.sectionOf(ranges[1]), 0);
+  assert.equal(matcher.sectionOf(ranges[4]), 2);
+  assert.equal(matcher.sectionOf(ranges[5]), 3);
+
+  const empty = createSectionSearchMatcher(/** @type {Element} */ (main), []);
+  assert.equal(empty.sectionOf(ranges[1]), -1);
+  assert.deepEqual(empty.count(ranges), []);
 });
 
 test("what follows a question before the next heading counts in the question's row", () => {

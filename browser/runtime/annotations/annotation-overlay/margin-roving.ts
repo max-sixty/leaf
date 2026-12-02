@@ -10,8 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { signal } from "/vendor/signals-core.js";
-import { tick } from "../../state/version-signal.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -114,7 +113,11 @@ export function createMarginRoving({
   // window already holds every row it shows. A row crossing the band's edge can change
   // the rail's way in (`syncRoving`). The observer's root is this document's window,
   // which `seenRect` cuts by, rather than the top window a framed page stands in.
+  // The walk's keys read these rows (`visibleRows`), so a report ticks the signal their
+  // reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
+  // the rows only once the observer reports, after the focus move read its keys.
   const nearRows: Set<HTMLElement> = new Set();
+  const drawnMargin = createStateAtom(0);
   const watchNear = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -122,6 +125,7 @@ export function createMarginRoving({
         if (isIntersecting) nearRows.add(row);
         else nearRows.delete(row);
       }
+      drawnMargin.set(drawnMargin.peek() + 1);
       scheduleRoving();
     },
     { root: document, rootMargin: "100% 0px" },
@@ -372,9 +376,9 @@ export function createMarginRoving({
   // The margin's keys are one scope on the projection, which holds every cluster in every
   // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
-  // reflection reads them again on every focus move (dom/keyboard/scopes.js) and as the margin
-  // renders, since which entries a cluster offers changes then (`drawnMargin`).
-  const drawnMargin = signal(0);
+  // reflection reads them again on every focus move (dom/keyboard/scopes.js), as the
+  // margin renders, since which entries a cluster offers changes then, and as rows come
+  // near the window or leave it (`drawnMargin`).
   const marginKeys = [
     {
       id: "margin.controls",
@@ -382,7 +386,7 @@ export function createMarginRoving({
       title: "move through margin entries",
       repeat: true,
       when: () => {
-        void drawnMargin.value;
+        drawnMargin.read();
         const active = focused();
         return (
           active !== null &&
@@ -404,8 +408,12 @@ export function createMarginRoving({
       scroll: false,
     }).map((row) => ({
       ...row,
-      when: () =>
-        Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0,
+      when: () => {
+        drawnMargin.read();
+        return (
+          Boolean(focused()?.matches(".lf-margin-marker")) && visibleRows().length > 0
+        );
+      },
     })),
     // Tab from the entry a card hangs from enters the card (thread-preview.js).
     ...openerKeys,
@@ -441,7 +449,7 @@ export function createMarginRoving({
   function reconcile(hasEntries: boolean) {
     if (rowsChanged || focusedRow() !== rovedRow) {
       rowsChanged = false;
-      tick(drawnMargin);
+      drawnMargin.set(drawnMargin.peek() + 1);
       scheduleRoving();
     }
     // The margin's keys have the map's existence as their capability; each row already

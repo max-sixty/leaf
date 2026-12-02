@@ -303,7 +303,11 @@ interface Window {
 }
 
 interface CustomElementConstructor {
-  answerWords?: (value: unknown, element: Element) => unknown;
+  answerWords?: (
+    value: unknown,
+    element: Element,
+    state: import("./domain.js").WidgetState,
+  ) => unknown;
   /** Whether the widget's question is answered as `state` stands (`awaits`). */
   answered?: (state: import("./domain.js").WidgetState, element: Element) => unknown;
   /** How a revision reaches the widget while it stands in the page: `"members"` has
@@ -372,19 +376,6 @@ interface DocumentEventMap {
 // Cloning an SVG node preserves its native element namespace, not custom state.
 interface SVGElement {
   cloneNode(deep?: boolean): SVGElement;
-}
-
-interface Element {
-  /** A package's declared thread surface, read after its upgrade. */
-  threadOutlets?(
-    ...args: Parameters<
-      import("../runtime/records/thread/surfaces.js").ThreadOutletSelector
-    >
-  ): ReturnType<import("../runtime/records/thread/surfaces.js").ThreadOutletSelector>;
-  /** On an outlet a widget returns for itself: the words of the second send the comment
-   * box offers there, whose comment holds the widget while its thread is open
-   * (`annotations/composing/surface.js`). */
-  lfHold?: string;
 }
 
 interface Element {

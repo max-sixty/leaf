@@ -43,8 +43,10 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { batch, effect, signal } from "/vendor/signals-core.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
@@ -79,7 +81,6 @@ import {
 import { LIVE_ROOT, PAGE_ROOT, layerRoot, runtime } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { readApplication } from "../state/semantic-state.js";
-import { tick } from "../state/version-signal.js";
 import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -115,6 +116,7 @@ import {
   revisionBase,
   stamped,
   versionPicker,
+  versionsAtom,
   versionsOffered,
 } from "./version-picker.js";
 import type { ComparisonBase } from "./version-picker.js";
@@ -141,16 +143,46 @@ export function takeInitialDocument() {
 // the pair — the picker's word and paint, each row's press, the rail down the span —
 // comes from the immutable picker model and is read back by nothing. The comparison
 // owns the marked identities; the CSS marks are only their rendering.
-const diffOn = signal(false);
-const diffBase = signal<ComparisonBase | null>(null);
-// Advanced after the marked DOM changes, so tracked readers see its new contents.
-const comparisonGeneration = signal(0);
-const diffPendingBase = signal<ComparisonBase | null>(null);
+type ComparisonState = Readonly<{
+  on: boolean;
+  base: ComparisonBase | null;
+  pendingBase: ComparisonBase | null;
+  changes: readonly Change[];
+  opened: Change | null;
+}>;
+const NO_CHANGES: readonly Change[] = Object.freeze([]);
+const comparisonState = createStateAtom<ComparisonState>(
+  Object.freeze({
+    on: false,
+    base: null,
+    pendingBase: null,
+    changes: NO_CHANGES,
+    opened: null,
+  }),
+);
+const comparisonSelectionAtom = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return Object.freeze({
+    base: state.pendingBase ?? (state.on ? state.base : null),
+    on: state.on,
+  });
+});
+export const selectedBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make(
+  (get) => get(comparisonSelectionAtom).base,
+);
+export const comparisonBaseAtom: Atom.Atom<ComparisonBase | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.base : null;
+});
+export const comparisonChangesAtom: Atom.Atom<readonly Change[]> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.changes : NO_CHANGES;
+});
+export const openedChangeAtom: Atom.Atom<Change | null> = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return state.on ? state.opened : null;
+});
 const diffMarked = new Set<Element>();
-// The marked blocks grouped into changes (`changeRuns`), in the page's rendered order.
-let diffChanges: readonly Change[] = [];
-// The change whose card stands open (margin-bars.js), one at a time.
-let cardOpen: Change | null = null;
 // The marked blocks the base held an element of the same id for, each with where that
 // element stood among the base's blocks, or null where it is not one of them.
 const diffPaired = new Map<Element, number | null>();
@@ -197,14 +229,13 @@ export function servedElements() {
 }
 
 // Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
-function commitDiff({ marked, paired, words, changes }: ReturnType<typeof diffWith>) {
+function commitDiff({ marked, paired, words }: ReturnType<typeof diffWith>) {
   for (const block of marked) {
     block.classList.add("lf-ins-block");
     diffMarked.add(block);
   }
   for (const [block, at] of paired) diffPaired.set(block, at);
   for (const [block, readings] of words) diffWordsOf.set(block, readings);
-  diffChanges = changes;
 }
 
 /** What a change did, in the reader's words: "2 paragraphs replaced by 3", "1 paragraph
@@ -222,7 +253,8 @@ export function changeSince(change: Change) {
 
 /** What a change's card reads, or null where it has nothing to show. */
 export function changeRedline(change: Change) {
-  const base = diffOn.value ? diffBase.value : null;
+  const state = comparisonState.read();
+  const base = state.on ? state.base : null;
   if (!base) return null;
   return buildChangeRedline(
     change,
@@ -235,12 +267,12 @@ export function changeRedline(change: Change) {
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
 export const changeCard = (change: Change) => {
-  comparisonGeneration.value;
-  const base = diffOn.value ? diffBase.value : null;
+  const state = comparisonState.read();
+  const base = state.on ? state.base : null;
   return base && hasChangeWords(change, diffWordsOf)
     ? {
         id: CHANGE_CARD,
-        open: cardOpen === change,
+        open: state.opened === change,
         offer: `${base.name} → ${currentVersionToken()}`,
       }
     : null;
@@ -248,8 +280,8 @@ export const changeCard = (change: Change) => {
 
 /** The change whose card stands open, or null. */
 export const openedChange = () => {
-  comparisonGeneration.value;
-  return diffOn.value ? cardOpen : null;
+  const state = comparisonState.read();
+  return state.on ? state.opened : null;
 };
 
 // The id of the one card, which the margin entry controls.
@@ -259,16 +291,17 @@ export const CHANGE_CARD = "lf-change-card";
  * to say about it. Opening one card closes any other. */
 export function toggleChangeCard(change: Change) {
   if (!changeCard(change)) return null;
-  cardOpen = cardOpen === change ? null : change;
-  tick(comparisonGeneration);
+  const current = comparisonState.peek();
+  const opened = current.opened === change ? null : change;
+  comparisonState.set(Object.freeze({ ...current, opened }));
   paintKeys();
-  return cardOpen ? "showing the change" : "change hidden";
+  return opened ? "showing the change" : "change hidden";
 }
 
 export function closeChangeCard() {
-  if (!cardOpen) return;
-  cardOpen = null;
-  tick(comparisonGeneration);
+  const current = comparisonState.peek();
+  if (!current.opened) return;
+  comparisonState.set(Object.freeze({ ...current, opened: null }));
   paintKeys();
 }
 
@@ -289,26 +322,28 @@ function setDiff(
   on: boolean,
   base: ComparisonBase | null = null,
   pendingBase: ComparisonBase | null = null,
+  changes: readonly Change[] = NO_CHANGES,
 ) {
-  batch(() => {
-    diffOn.value = on;
-    diffPendingBase.value = pendingBase;
-    if (on) diffBase.value = base;
-    if (!on) {
-      diffRequest++; // a stop outranks a comparison still on its way
-      releaseDiffHold("cancel");
-      if (pendingBase === null) leavePageMode("comparison");
-      // The card leaves with the marks it reads.
-      cardOpen = null;
-      diffWordsOf.clear();
-      diffPaired.clear();
-      for (const b of diffMarked) b.classList.remove("lf-ins-block");
-      diffMarked.clear();
-      diffChanges = [];
-    }
-    // Native effects run after both the selection and its marked DOM have settled.
-    tick(comparisonGeneration);
-  });
+  if (!on) {
+    diffRequest++; // a stop outranks a comparison still on its way
+    releaseDiffHold("cancel");
+    if (pendingBase === null) leavePageMode("comparison");
+    diffWordsOf.clear();
+    diffPaired.clear();
+    for (const b of diffMarked) b.classList.remove("lf-ins-block");
+    diffMarked.clear();
+  }
+  const current = comparisonState.peek();
+  // Publish after both the selection and its marked DOM have settled.
+  comparisonState.set(
+    Object.freeze({
+      on,
+      base: on ? base : current.base,
+      pendingBase,
+      changes: on ? changes : NO_CHANGES,
+      opened: null,
+    }),
+  );
   paintKeys();
 }
 
@@ -337,7 +372,9 @@ export async function showComparison(base: ComparisonBase) {
     loaded = await loadBase(base, wanted);
   } catch {
     if (wanted()) {
-      diffPendingBase.value = null;
+      const current = comparisonState.peek();
+      if (current.pendingBase !== null)
+        comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
       leavePageMode("comparison");
       paintKeys();
       raiseError(`Couldn't load ${base.name}`);
@@ -358,7 +395,7 @@ export async function showComparison(base: ComparisonBase) {
     currentVersionSource(),
   );
   commitDiff(diff);
-  setDiff(true, base);
+  setDiff(true, base, null, diff.changes);
   if (diffHold === hold) releaseDiffHold("settle");
   else hold("settle");
   // A notice about the comparison, which the page field's standing words say as it
@@ -367,7 +404,7 @@ export async function showComparison(base: ComparisonBase) {
   const n = diff.changes.length;
   notice(
     n ? `${counted(n, "change")} since ${base.name}` : `No changes since ${base.name}`,
-    { about: "comparison", stands: () => comparisonBase() === base },
+    { about: "comparison", stands: (get) => get(comparisonBaseAtom) === base },
   );
 }
 
@@ -396,7 +433,10 @@ export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
   if (selectedBase() === null) return;
   setDiff(false);
   if (spoken)
-    notice("Changes hidden", { about: "comparison", stands: () => !comparisonBase() });
+    notice("Changes hidden", {
+      about: "comparison",
+      stands: (get) => !get(comparisonBaseAtom),
+    });
 };
 
 // A press names one stamped version, so pressing the current one again is the way off
@@ -412,19 +452,28 @@ const pressComparison = (version: number | null) => {
 };
 
 /** The base the page's marks compare with, or null where nothing is compared. */
-export const comparisonBase = () => (diffOn.value ? diffBase.value : null);
+export const comparisonBase = () => {
+  const state = comparisonState.read();
+  return state.on ? state.base : null;
+};
 // Selection leads the documents it needs. Menu focus follows that immediate reading,
 // while the public projection above stays paired with the marks that have settled.
-export const selectedBase = () => diffPendingBase.value ?? comparisonBase();
+export const selectedBase = () => {
+  const state = comparisonState.read();
+  return state.pendingBase ?? (state.on ? state.base : null);
+};
 
-bindComparisonSelection(() => ({ base: selectedBase(), on: diffOn.value }));
+bindComparisonSelection({
+  read: () => ({ base: selectedBase(), on: comparisonState.read().on }),
+  atom: comparisonSelectionAtom,
+});
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner`, each
  * change with blocks inside it, holding only those, and each one that only took blocks
  * out whose gap stands inside it. */
 export function comparisonChanges(owner: Element | null = null): readonly Change[] {
-  comparisonGeneration.value;
-  const changes = diffOn.value ? diffChanges : [];
+  const state = comparisonState.read();
+  const changes = state.on ? state.changes : NO_CHANGES;
   if (!owner) return changes;
   const inside = (node: Element) => node !== owner && under(node, owner);
   return changes.flatMap((change) => {
@@ -832,7 +881,9 @@ export function createVersionController({
       compare: pressComparison,
       latest: goActive,
     });
-    effect(paintPicker);
+    documentRuntime.registry.subscribe(versionsAtom, (model) => paintPicker(model), {
+      immediate: true,
+    });
   }
 
   return {

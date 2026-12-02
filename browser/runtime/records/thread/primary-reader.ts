@@ -29,6 +29,7 @@ import { threadRewrites } from "./message-edit.js";
 import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
+import { drawThreadHead } from "./thread-head.js";
 import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import { kept } from "../../state/kept.js";
@@ -44,10 +45,8 @@ import type { ThreadPart } from "./destination.js";
    editors, exact-version read observation and the single authored widget instances,
    which stand here before any other drawing of their message (messages.js,
    `authoredHolders`). A thread part is the whole thread, drawn as every surface draws
-   one (thread-card.js, `ThreadView`); its nomination may say where the thread stands
-   the parts it draws apart (`ThreadOutlets`), as the floating panel's view stands its
-   notice and settlement on its head line and its reply box in the row's field, and
-   whether it draws the words it is about. Its optional `drawn()` runs once its DOM is
+   one (thread-card.js, `ThreadView`). The floating panel draws that thread's controls
+   on its own head line and places its reply box in the row's field (`ThreadOutlets`). Its optional `drawn()` runs once its DOM is
    placed and drawn, a microtask after the paint that places it, before asynchronous
    widget preparation completes, and the thread then reads
    the box its nomination says scrolls it (`ThreadView.settled`). A message part is one
@@ -116,28 +115,23 @@ type PartRequest = { key: string; outlet: Element } & (
   | { kind: "message"; message: string; options: {} }
 );
 type Nomination = PartRequest & { identity: string; thread: ThreadRecord };
-// The places a nomination names, with what stands in each: the part in its outlet, and
-// a whole thread's parts it draws apart in the places its options name
-// (thread-card.js, `ThreadOutlets`). Every place is held to what an outlet is: inside the
+// A nomination places its part and, for a whole thread, may place the reply row
+// separately (thread-card.js, `ThreadOutlets`). Each outlet must be inside the
 // owner, connected, and reached through slots where it stands in a shadow tree.
 const placesOf = (item: PartRequest): [Element, (view: RetainedPart) => Element][] => {
   const places: [Element, (view: RetainedPart) => Element][] = [
     [item.outlet, (view) => view.node],
   ];
-  if (item.kind !== "thread") return places;
-  const apart =
-    (part: keyof ThreadView["apart"]): ((view: RetainedPart) => Element) =>
-    (view) =>
-      view.kind === "thread" ? view.apart[part] : view.node;
-  const { head, reply } = item.options;
-  if (head) places.push([head.news, apart("news")], [head.controls, apart("controls")]);
-  if (head?.unread) places.push([head.unread, apart("unread")]);
-  if (reply?.outlet) places.push([reply.outlet, apart("reply")]);
+  if (item.kind === "thread" && item.options.reply?.outlet)
+    places.push([
+      item.options.reply.outlet,
+      (view) => (view.kind === "thread" ? view.replyOutlet : view.node),
+    ]);
   return places;
 };
-// What a part stands in its places: its own box, and a whole thread's boxes apart.
+// What a part stands in its places: its own box, and a whole thread's reply box.
 const boxesOf = (view: RetainedPart): Element[] =>
-  view.kind === "thread" ? [view.node, ...Object.values(view.apart)] : [view.node];
+  view.kind === "thread" ? [view.node, view.replyOutlet] : [view.node];
 // The widgets that messages draw, made again only when the page's widgets change, so a
 // draw that changes none, as a keystroke into a page widget's field, reads none of the
 // page's widgets.
@@ -589,8 +583,8 @@ export function createPrimaryReader(
       drawing.push({ item, view, reading });
     }
     for (const [parent, nodes] of children) orderChildren(parent, nodes);
-    // A box its part stands in no place now, as a thread's notice where its reader no
-    // longer names a head, leaves.
+    // A box its part stands in no place now, as a reply its reader no longer
+    // stands apart, leaves.
     for (const view of views.values())
       for (const box of boxesOf(view)) if (!placed.has(box)) unplace(box);
     // Each part draws where it now stands, so what it reads of its own layout is read
@@ -606,15 +600,15 @@ export function createPrimaryReader(
           // nothing else it passed reaches the view, as a margin card's own head line
           // would move the package's element into the thread (thread-card.js,
           // `CardOutlets`).
-          const { head, reply, quote, scroller, landing } = item.options;
+          const {
+            [drawThreadHead]: drawHead,
+            reply,
+            quote,
+            scroller,
+            landing,
+          } = item.options;
           view.setOutlets({
-            ...(head && {
-              head: {
-                news: head.news,
-                controls: head.controls,
-                ...(head.unread && { unread: head.unread }),
-              },
-            }),
+            ...(drawHead && { [drawThreadHead]: drawHead }),
             ...(reply && { reply }),
             ...(quote && { quote }),
             ...(scroller && { scroller }),

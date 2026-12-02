@@ -167,14 +167,16 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  Keys,
+  Contribute,
   Outputs,
   defineWidget,
   widgetProps,
   type DrawnKeys,
   type WidgetState,
+  KeepInTab,
+  RecordAction,
+  TakeBack,
 } from "/runtime/effect-widget.js";
-import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -652,7 +654,7 @@ export const Options = Html.component({
     return h.div
       .style({ display: "contents" })
       .attr("data-lf-form", form)
-      .onMount(Keys({ scope: groupKeys(props, identities, faces) }))
+      .onMount(Contribute({ keys: groupKeys(props, identities, faces) }))
       .children(
         settled
           ? SettledRow(h, {
@@ -900,14 +902,12 @@ defineWidget("lf-options", Options, {
     lfPatch: "members",
     // What the obligation was answered with: the picked options' names, the group's own
     // in its order and then the user's in the order they added them. An option the user
-    // added is named by the words its `add` carries, and an authored one by its markup.
-    // A pick the group can't name gives no words, so the answer reads a bare Answered
-    // rather than a wrong name: an option the user added to a group in a thread message
-    // is known only to a drawing of that message, and the copy the message keeps while
-    // none shows it has only the authored options.
-    answerWords(value: unknown, group: Element) {
+    // added is named by the words its `add` carries in `state`, and an authored one by
+    // its markup. A pick the group can't name gives no words, so the answer reads a
+    // bare Answered rather than a wrong name.
+    answerWords(value: unknown, group: Element, state: WidgetState) {
       const picked = new Set(choiceIds(value));
-      const added = additions((group as { state?: WidgetState }).state);
+      const added = additions(state);
       const authored = optionsOf(group).filter(
         (option) =>
           picked.has(option.id) && !added.some((record) => record.id === option.id),

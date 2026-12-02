@@ -40,12 +40,12 @@
    the place standing while focus stays on the stop. Leaf can't tell when the list has
    changed under a place, and a chart keeps focus while its reading moves, so such a
    place could stand wrong for as long as the user stayed. The moment bounds it. */
-import { effect, untracked } from "/vendor/signals-core.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { clampedRow } from "../dom/keyboard/bindings.js";
-import { answerStep, answeringStep, gesture } from "../transport/notifications.js";
+import { answerStep, answeringStepAtom, gesture } from "../transport/notifications.js";
 import { afterScript } from "../base/rendering.js";
 import { repaint } from "../dom/repaint.js";
 import {
@@ -206,13 +206,21 @@ addEventListener(WALK, (event) => {
   const place = { target: stop, position, total, qualifier: "" };
   const walk = { key: "said", noun, read: () => place, about: null, target: stop };
   stepTo(walk, list);
-  if (walking === walk)
+  if (walking === walk) {
+    const stopWatch = watchOwner(stop, { disconnect: endSaid });
+    const stopStep = documentRuntime.registry.subscribe(answeringStepAtom, (active) => {
+      if (!active) endSaid();
+    });
     said = {
       walk,
       stop,
       held: currentLocationIn(stop),
-      unwatch: watchOwner(stop, { disconnect: endSaid }),
+      unwatch: () => {
+        stopWatch();
+        stopStep();
+      },
     };
+  }
 });
 // Focus leaving a stop that has held it is the user leaving the place said there. A
 // widget may say its place before it moves focus to the stop, so the stop counts as
@@ -224,9 +232,6 @@ onCurrentLocation((node, cause) => {
   if (!said || cause === "drop") return;
   if (renderedUnder(node, said.stop)) said.held = true;
   else if (said.held) endSaid();
-});
-effect(() => {
-  if (!answeringStep()) untracked(endSaid);
 });
 
 // What a surface of the panel says of a walk's step, which the walk's owner declared

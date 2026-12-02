@@ -42,6 +42,7 @@ const applicationState = [
   "base/snapshot.js",
   "base/presentation.js",
   "base/effect-runtime.js",
+  "base/state-atom.js",
   "state/obligations/source.js",
   "state/pending/model.js",
   "state/projection/model.js",

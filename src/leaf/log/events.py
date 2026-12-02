@@ -932,7 +932,7 @@ def seat_root(thread: dict) -> str | None:
 
     An element anchor naming that widget and carrying nothing else, which is the
     runtime's `seatRoot` and the thread a widget is offered an outlet of its own
-    for (`threadOutlets`). Narrower than any anchor naming the widget, deliberately:
+    for (`ThreadSeat`). Narrower than any anchor naming the widget, deliberately:
     a quote anchor points into the widget's words rather than standing in the place
     it offers, and the user can see the difference — one is a note on a phrase, the
     other is the cell."""

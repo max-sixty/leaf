@@ -45,6 +45,7 @@ import {
 
 } from "../records/thread/selectors.js";
 import { readThreads } from "../records/thread/state.js";
+import { drawThreadHead,                      } from "../records/thread/thread-head.js";
 
 import {
   chooseThreadsInPanel,
@@ -60,6 +61,10 @@ import {
   threadOf,
 
 } from "./panel-routes.js";
+
+
+
+
 
 
 
@@ -123,6 +128,8 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
+  setThreadHead,
+  getNomination,
   viewOf,
   open,
   back,
@@ -156,30 +163,6 @@ export function createPanelThreadController({
   // reopened where the user had read it to (`reading`, records/thread/reply-landing.js,
   // `restoreCurrentLocation`).
   let landing                       = null;
-
-  // The thread's held news is a fact about the thread, so it reads whole on the view's
-  // head line, after the thread's name and before its presses, and pressing it shows
-  // what was held. The name gives it the room it takes, so news arriving moves no press
-  // and nothing in the messages (floating-panel.css, `.lf-fp-facts`). The user chose a
-  // notice among the thread's presses over the notice at the end of the
-  // first message's head, cut to 5rem there ("2 new rep…"), and over the news joining
-  // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
-  // While the thread holds news, its Resolve and the field's words say the thread as
-  // its view draws it, held news included, as a card's do, so the three change together
-  // when the user shows the news. Rejected: Resolve and the field saying the thread
-  // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
-  // holding the agent's Resolve.
-  // Each thread's head line draws places of its own for them (`headView`), so the
-  // notice of the thread the user leaves goes with them rather than standing in the
-  // next one's until the reader draws that.
-  const headOutlets = () => {
-    const news = head.querySelector             (".lf-fp-facts > .lf-fp-news-outlet");
-    const controls = head.querySelector             (
-      ".lf-fp-aux > .lf-fp-thread-controls",
-    );
-    const unread = head.querySelector             (".lf-fp-aux > .lf-fp-unread-outlet");
-    return news && controls && unread ? { news, controls, unread } : null;
-  };
 
   const openView = ()                     =>
     stage.querySelector             (".lf-fp-view[data-lf-thread-view]");
@@ -263,13 +246,6 @@ export function createPanelThreadController({
     const drawing = getOpening();
     return () => {
       if (getOpening() !== drawing || outlet !== viewContents()?.outlet) return;
-      const opening = getOpening();
-      const wasResolved = Boolean(
-        opening.resolved ?? threadOf(getTrail().at(-1))?.resolved,
-      );
-      const nextResolved = Boolean(thread.resolved);
-      opening.resolved = nextResolved;
-      if (wasResolved !== nextResolved) void paint();
       if (intent && landing === intent && thread.key === intent.key) {
         landing = null;
         if (intent.end) scrollToEnd(view);
@@ -294,7 +270,10 @@ export function createPanelThreadController({
   // conversation: a thread the page shows keeps the message's widgets (messages.js,
   // `HOLDS`).
   function nominateAsked(collection                   , parts                 ) {
-    const outlets = stage.querySelectorAll             (".lf-fp-asked");
+    const expected = getNomination();
+    const view = stage.querySelector             (".lf-fp-view");
+    if (!expected || !view || view.dataset.lfNomination !== expected) return;
+    const outlets = view.querySelectorAll             (".lf-fp-asked");
     for (const outlet of outlets) {
       const { lfThread: key, lfMessage: message } = outlet.dataset;
       const thread = collection.threads.find((candidate) => candidate.key === key);
@@ -303,20 +282,41 @@ export function createPanelThreadController({
     }
   }
 
+  // The thread's held news is a fact about the thread, so it reads whole on the view's
+  // head line, after the thread's name and before its presses, and pressing it shows
+  // what was held. The name gives it the room it takes, so news arriving moves no press
+  // and nothing in the messages (floating-panel.css, `.lf-fp-facts`). The user chose a
+  // notice among the thread's presses over the notice at the end of the
+  // first message's head, cut to 5rem there ("2 new rep…"), and over the news joining
+  // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
+  // While the thread holds news, its Resolve and the field's words say the thread as
+  // its view draws it, held news included, as a card's do, so the three change together
+  // when the user shows the news. Rejected: Resolve and the field saying the thread
+  // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
+  // holding the agent's Resolve.
   function nominateThread(
     route                    ,
     collection                   ,
     parts                 ,
   ) {
+    const expected = getNomination();
     const contents = viewContents();
     const thread = collection.threads.find(
       (candidate) => candidate.key === route.thread || candidate.id === route.thread,
     );
-    if (!contents || !thread) return;
+    if (
+      !expected ||
+      !contents ||
+      !thread ||
+      contents.view.dataset.lfNomination !== expected
+    )
+      return;
     const { view, outlet } = contents;
-    const heads = headOutlets();
+    const openingId = getOpening().id;
     parts.thread(thread.key, outlet, {
-      ...(heads ? { head: heads } : {}),
+      [drawThreadHead]: (next) => {
+        setThreadHead(openingId, next);
+      },
       reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
       // The view stands over the row, away from the words the thread is about, so it
       // quotes them over its messages.
@@ -328,7 +328,7 @@ export function createPanelThreadController({
       landing: (resolved) => {
         // Enter on Resolve runs the thread's command before any click, so the press
         // holds the view here as a pointer's does on the head line (`head`).
-        if (holdThread(heightOf(openView()))) void paint();
+        holdThread(heightOf(openView()), { immediate: true });
         return resolved ? null : resolveLanding(thread.key);
       },
       drawn: threadDrawn(thread, view, outlet),
@@ -347,13 +347,20 @@ export function createPanelThreadController({
     return whenCommitted()
       .then(() => presentation?.update({ release }))
       .then(() => {
-        if (holdRoom()) return paint();
+        holdRoom();
       })
       .catch(() => {});
   }
 
+  // Synchronously supersede an in-flight presentation pass when the panel leaves a
+  // nominating route, interrupting stale preparation before the next view commits.
+  function supersede() {
+    if (!presentation) return;
+    void presentation.update().catch(() => {});
+  }
+
   // A thread's reply and Resolve stand outside its view, in the field and on the view's
-  // head line, where the thread draws them (`nominateThread`), so the view declares them
+  // head line, so the view declares them
   // as its thread's own (records/thread/selectors.js,
   // `threadPart`): while it is the thread open, the reply box in the field where the
   // thread takes a reply, and Resolve; and the view itself as the thread whole. The
@@ -393,6 +400,7 @@ export function createPanelThreadController({
   // reply cover the agent's last line.
   let regionCount = 0;
   function mountView(view             ) {
+    getOpening().drawn = true;
     declareView(view);
     const stopRegion = registerReadingRegion({
       id: `floating-panel-view-${++regionCount}`,
@@ -504,6 +512,8 @@ export function createPanelThreadController({
       clearQuery();
       refit();
       open({ view: "threads" }, { reopen: true, focus: false });
+      // Threads open on no search already leave the panel's state as it was, so the
+      // room `refit` let go of is drawn here.
       void paint();
     }
     return present({ release: true }).then(() => true);
@@ -698,6 +708,7 @@ export function createPanelThreadController({
     nominateAsked,
     nominateThread,
     present,
+    supersede,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),
     arriveAt,

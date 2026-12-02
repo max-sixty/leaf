@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { effect } from "/vendor/signals-core.js";
-import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   claimed,
-  placePageThreads,
-  renderSurfaces,
-  watchThreadSurfaces,
+  composeThread,
+  prepareSurfaces,
+  registerThreadSeat,
+  releaseThreadSeats,
+  seatHold,
 } from "/runtime/records/thread/surfaces.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
-import { threadSurface } from "/runtime/records/thread/surface-handles.js";
 import { servedThread } from "../served.mjs";
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
@@ -34,11 +34,12 @@ const threadAbout = (id, section) =>
             kind: "comment",
             author: "user",
             text: "Seat me",
+            anchor: { section },
             seq: 1,
             ts: "2026-03-01T12:00:00Z",
           },
         ],
-        { anchor: { section } },
+        { anchor: { section }, seat: section },
       ),
     ],
     { registry: {}, descriptors: new Map(), messageBodies: new Map() },
@@ -53,6 +54,7 @@ const surfaceCommands = (composition = {}) => ({
     active: () => null,
     outlet: () => null,
     node: () => null,
+    open: () => {},
     seat: () => false,
     restore() {},
     ...composition,
@@ -69,62 +71,20 @@ const surfaceCommands = (composition = {}) => ({
   reveal() {},
 });
 
-test("a surface widget whose constructor threw is not waited for", async () => {
-  // A failed upgrade leaves the element undefined while its definition stands, so a
-  // watch that waited for the definition would re-offer the element on every
-  // resolution and spin forever. Waits are counted, and capped so that spin fails here
-  // rather than starving the event loop.
-  adoptRegistry({
-    "lf-broken-surface": {},
-    $modules: { "lf-broken-surface": "widgets/lf-broken-surface.js" },
-  });
-  const real = customElements.whenDefined.bind(customElements);
-  let waits = 0;
-  customElements.whenDefined = (name) =>
-    ++waits > 20 ? new Promise(() => {}) : real(name);
-  try {
-    const widget = document.createElement("lf-broken-surface");
-    document.body.append(widget);
-    try {
-      customElements.define(
-        "lf-broken-surface",
-        class extends HTMLElement {
-          constructor() {
-            super();
-            throw new Error("surface constructor failed");
-          }
-        },
-      );
-    } catch {
-      // A browser reports the failed upgrade rather than throwing from define.
-    }
-    watchThreadSurfaces({ invalidate() {}, composition: {}, reveal() {} });
-    for (let turn = 0; turn < 5; turn++)
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(widget.matches(":defined"), false);
-    assert.equal(waits, 0);
-    widget.remove();
-  } finally {
-    customElements.whenDefined = real;
-  }
-});
-
-test("a surface releases the composer from its own outlet under the node named", async () => {
-  // A widget releases a node before removing it, so the page's one composer leaves
-  // while it is still in the document. The handle answers for the outlets its own
-  // surface seated: the composer standing elsewhere, or under a node the widget is
-  // not removing, stays where it is.
-  const thread = threadAbout("released", "release-target");
+test("a mounted seat tracks its hold label and rescues the composer on release or unmount", async () => {
+  // Unmounting a `ThreadSeat` or tearing down an Effect UI root (`releaseThreadSeats`)
+  // rescues any active composer synchronously before the outlet node leaves the document.
+  // Releasing an unrelated subtree leaves the composer where it stands.
   const owner = document.createElement("section");
-  const target = document.createElement("p");
-  target.id = "release-target";
+  owner.id = "release-owner";
+  const thread = threadAbout("released", owner.id);
   const row = document.createElement("div");
   const outlet = document.createElement("div");
   const sibling = document.createElement("div");
   row.append(outlet);
   owner.append(row, sibling);
   const stranger = document.createElement("section");
-  document.body.append(target, owner, stranger);
+  document.body.append(owner, stranger);
   /** @type {Element | null} */
   let seated = null;
   let restores = 0;
@@ -132,86 +92,86 @@ test("a surface releases the composer from its own outlet under the node named",
     outlet: () => seated,
     restore: () => void restores++,
   });
-  const handle = threadSurface(owner);
-  handle.release(owner);
-  assert.equal(restores, 0, "a widget with no surface has nothing to release");
-  const surface = placePageThreads(owner, (batch) => batch.map(() => outlet), commands);
+  const seat = registerThreadSeat(
+    owner,
+    { outlet, datum: null, hold: "Send & pause" },
+    commands,
+  );
   try {
-    const seating = renderSurfaces({ phase: "ready", threads: [thread] }, commands, {
-      placedAt: (id) => (id === thread.id ? { status: "exact", place: target } : null),
-      pendingAt: () => null,
-    });
-    await seating.completion;
-    seating.commit();
+    assert.equal(seatHold(outlet), "Send & pause");
+    seat.update({ datum: null, hold: "Send & hold" });
+    assert.equal(seatHold(outlet), "Send & hold");
+    const commitSeating = prepareSurfaces(
+      { phase: "ready", threads: [thread] },
+      commands,
+      {
+        placedAt: (id) =>
+          id === thread.id
+            ? { status: "exact", kind: "element", element: owner, place: owner }
+            : null,
+        pendingAt: () => null,
+      },
+    );
+    commitSeating();
     seated = outlet;
     restores = 0;
-    handle.release(sibling);
-    assert.equal(restores, 0, "the composer stands outside the node");
-    threadSurface(stranger).release(document.body);
-    assert.equal(
-      restores,
-      0,
-      "another element's handle answers for no outlet of this one",
-    );
-    handle.release(row);
-    assert.equal(restores, 1, "the composer leaves the outlet under the node");
+    releaseThreadSeats(sibling);
+    assert.equal(restores, 0, "the composer stands outside the sibling node");
+    releaseThreadSeats(stranger);
+    assert.equal(restores, 0, "another element's subtree answers for no outlet here");
+    releaseThreadSeats(row);
+    assert.equal(restores, 1, "the composer leaves the outlet under the released row");
     seated = stranger;
-    handle.release(document.body);
-    assert.equal(restores, 1, "the composer stands in no outlet of this surface");
+    releaseThreadSeats(document.body);
+    assert.equal(restores, 1, "a composer outside this surface's outlets stays put");
+    // Unregistering while the composer sits in the outlet also restores it and clears hold.
+    seated = outlet;
+    seat.unregister();
+    assert.equal(restores, 2, "unmounting the seat restores the active composer");
+    assert.equal(seatHold(outlet), null, "unmounting clears the outlet's hold label");
   } finally {
-    surface.unregister();
+    seat.unregister();
     owner.remove();
-    target.remove();
     stranger.remove();
   }
 });
 
-test("a paint follows a surface's opener lifetime and the threads its seat claims", async () => {
-  // The margin lists a thread no seat draws (features/annotation-inventory.js), so its paint
-  // reads `claimed`. Nothing else tells it a commit seated or released a thread: the
-  // thread pass paints no region but its own, and the margin's presenter repaints
+test("a paint follows the threads a declarative seat claims and releases", async () => {
+  // The margin lists a thread no seat draws (`features/annotation-inventory.js`), so its
+  // paint reads `claimed`. Nothing else tells it a commit seated or released a thread:
+  // the thread pass paints no region but its own, and the margin's presenter repaints
   // when a reading its paint followed moves.
-  const thread = threadAbout("seated", "target");
   const owner = document.createElement("section");
   owner.id = "rail";
-  const target = document.createElement("p");
-  target.id = "target";
+  const thread = threadAbout("seated", owner.id);
   const outlet = document.createElement("div");
   owner.append(outlet);
-  document.body.append(target, owner);
+  document.body.append(owner);
   const commands = surfaceCommands();
-  const portable = threadSurface(owner);
-  const openers = [];
-  const stopOpeners = effect(() => openers.push(portable.open));
-  assert.deepEqual(openers, [null], "a host without registration offers no opener");
-  const draw = (batch) => batch.map(() => outlet);
-  let surface = placePageThreads(owner, draw, commands);
-  assert.equal(
-    openers.at(-1),
-    surface.open,
-    "late registration offers the real opener",
-  );
+  const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
   const placements = {
-    placedAt: (id) => (id === thread.id ? { status: "exact", place: target } : null),
+    placedAt: (id) =>
+      id === thread.id
+        ? { status: "exact", kind: "element", element: owner, place: owner }
+        : null,
     pendingAt: () => null,
   };
   const readings = [];
   const stop = effect(() => readings.push(claimed(thread.id)));
   try {
     assert.deepEqual(readings, [false]);
-    const seating = renderSurfaces(
+    const commitSeating = prepareSurfaces(
       { phase: "ready", threads: [thread] },
       commands,
       placements,
     );
-    await seating.completion;
     assert.deepEqual(readings, [false], "preparation claims nothing");
-    // The thread pass commits inside its own paint (records/thread/presentation.js), so a
-    // commit that followed what it moves would have the pass claim a second one.
+    // The thread pass commits inside its own paint (`records/thread/presentation.js`), so
+    // a commit that followed what it moves would have the pass claim a second one.
     let passes = 0;
     effect(() => {
       passes += 1;
-      if (passes === 1) seating.commit();
+      if (passes === 1) commitSeating();
     })();
     assert.equal(passes, 1, "the pass that commits follows nothing the commit moved");
     assert.deepEqual(
@@ -219,61 +179,97 @@ test("a paint follows a surface's opener lifetime and the threads its seat claim
       [false, true],
       "the commit that seats the thread is followed",
     );
-    const same = renderSurfaces(
-      { phase: "ready", threads: [thread] },
-      commands,
-      placements,
-    );
-    await same.completion;
-    same.commit();
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true],
       "a commit that seats the same threads moves nothing",
     );
-    const releasing = renderSurfaces(
-      { phase: "ready", threads: [] },
-      commands,
-      placements,
-    );
-    await releasing.completion;
-    releasing.commit();
+    prepareSurfaces({ phase: "ready", threads: [] }, commands, placements)();
     assert.deepEqual(
       readings,
       [false, true, false],
       "releasing the thread is followed too",
     );
-    surface.unregister();
-    assert.equal(openers.at(-1), null, "retirement removes the capability");
-    surface = placePageThreads(owner, draw, commands);
-    assert.equal(
-      openers.at(-1),
-      surface.open,
-      "registration can return on the same owner",
-    );
+    // Disconnecting the owner cleans up its registration on the next commit.
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
+    assert.deepEqual(readings, [false, true, false, true]);
     owner.remove();
-    await renderSurfaces({ phase: "ready", threads: [] }, commands, placements)
-      .completion;
-    assert.equal(
-      openers.at(-1),
-      null,
-      "disconnected cleanup also removes the capability",
-    );
-    const departed = surface;
-    assert.equal(departed.open(target), false, "a captured departed opener is retired");
-    document.body.append(owner);
-    surface = placePageThreads(owner, draw, commands);
-    departed.unregister();
-    assert.equal(
-      portable.open,
-      surface.open,
-      "old cleanup cannot retire a new registration",
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, placements)();
+    assert.deepEqual(
+      readings,
+      [false, true, false, true, false],
+      "disconnecting the owner releases its claimed threads",
     );
   } finally {
     stop();
-    stopOpeners();
-    surface.unregister();
+    seat.unregister();
     owner.remove();
-    target.remove();
+  }
+});
+
+test("composeThread opens on an addressed owner or datum and declines unaddressed ones", () => {
+  const unaddressed = document.createElement("section");
+  const owner = document.createElement("section");
+  owner.id = "addressed-owner";
+  const row = document.createElement("div");
+  row.setAttribute("data-lf-datum", "case-1");
+  row.setAttribute("data-lf-projection", owner.id);
+  owner.append(row);
+  document.body.append(unaddressed, owner);
+  /** @type {unknown[]} */
+  const opened = [];
+  const commands = surfaceCommands({
+    open: (target) => void opened.push(target),
+  });
+  try {
+    assert.equal(composeThread(unaddressed, undefined, commands), false);
+    assert.equal(composeThread(owner, "missing-datum", commands), false);
+    assert.equal(composeThread(owner, undefined, commands), true);
+    assert.equal(opened.length, 1);
+    assert.equal(composeThread(owner, "case-1", commands), true);
+    assert.equal(opened.length, 2);
+  } finally {
+    unaddressed.remove();
+    owner.remove();
+  }
+});
+
+test("when duplicate seats exist for one datum, a visible outlet is preferred over a hidden one", () => {
+  const owner = document.createElement("section");
+  owner.id = "dup-owner";
+  const thread = threadAbout("dup-thread", owner.id);
+  const hiddenOutlet = document.createElement("div");
+  const visibleOutlet = document.createElement("div");
+  // Simulate Chromium geometry: hidden outlet has 0 client rects, visible outlet has 1.
+  hiddenOutlet.getClientRects = () => /** @type {any} */ ([]);
+  visibleOutlet.getClientRects = () => /** @type {any} */ ([{ width: 200, height: 0 }]);
+  owner.append(hiddenOutlet, visibleOutlet);
+  document.body.append(owner);
+  const commands = surfaceCommands();
+  const s1 = registerThreadSeat(
+    owner,
+    { outlet: hiddenOutlet, datum: null, hold: null },
+    commands,
+  );
+  const s2 = registerThreadSeat(
+    owner,
+    { outlet: visibleOutlet, datum: null, hold: null },
+    commands,
+  );
+  try {
+    prepareSurfaces({ phase: "ready", threads: [thread] }, commands, {
+      placedAt: (id) =>
+        id === thread.id
+          ? { status: "exact", kind: "element", element: owner, place: owner }
+          : null,
+      pendingAt: () => null,
+    })();
+    assert.equal(hiddenOutlet.childElementCount, 0);
+    assert.equal(visibleOutlet.querySelectorAll(".lf-page-thread").length, 1);
+  } finally {
+    s1.unregister();
+    s2.unregister();
+    owner.remove();
   }
 });

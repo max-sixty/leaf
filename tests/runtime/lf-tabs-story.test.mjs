@@ -1,10 +1,10 @@
-/* The tab set's update as a story (`Story`, @effect/ui/testing): which panel each
+/* The tab set's update as a story (`Story`, effect/ui/testing): which panel each
    press, step and reveal opens and what it asks to be done with it, when the selection
    underline travels, and what each tab says of its panel, with no page, element or
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "@effect/ui/testing";
+import { Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import {
   OpenPanel,

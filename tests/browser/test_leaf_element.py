@@ -15,7 +15,8 @@ def test_a_host_updates_and_reconnects_a_portable_element(browser):
 </head><body><div id="host"><host-reading id="reading"></host-reading></div>
 <script type="module">
 try {{
-  const {{ shadowStage, whileConnected, threadSurface }} = await import("/runtime/portable-api.js");
+  const {{ shadowStage, whileConnected }} = await import("/runtime/portable-api.js");
+  const {{ readThreads }} = await import("/runtime/threads.js");
   const {{ keepsText }} = await import("/runtime/lib/keeps.js");
   window.reading = document.querySelector("#reading");
   shadowStage(document.querySelector("#host"), [reading]);
@@ -47,10 +48,8 @@ try {{
       this.dispatchEvent(new CustomEvent("drawn", {{detail: {{value: this.#value}}}}));
     }}
   }});
-  // The same thread handle can be kept before a host registers a surface.
-  window.surface = threadSurface(reading);
-  window.initialOpener = surface.open;
-  surface.release(reading);
+  // Reading threads off Leaf returns an empty offline reading without failing.
+  window.offlineThreads = readThreads(reading);
   window.drawings = [];
   reading.addEventListener("drawn", event => drawings.push({{
     value: event.detail.value, words: reading.querySelector("p").textContent,
@@ -82,8 +81,9 @@ try {{
         page.evaluate("document.querySelector('#host').shadowRoot.append(reading)")
         expect(page.locator("#reading p")).to_have_text("Away reading")
         assert page.evaluate("reading.setups") == 1
-        assert page.evaluate("initialOpener") is None
-        assert page.evaluate("surface.open") is None
+        assert page.evaluate("offlineThreads.phase") == "offline"
+        assert page.evaluate("offlineThreads.commentable") is False
+        assert page.evaluate("offlineThreads.composing") is None
         assert page.evaluate("reading.connections") == [
             "connected",
             "disconnected",

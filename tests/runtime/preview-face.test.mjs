@@ -4,7 +4,7 @@
    are the owner's, measured in a browser (tests/browser/controls/test_previews.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Scene } from "@effect/ui/testing";
+import { Locator, Scene } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { PreviewFace, whole } from "/runtime/annotations/preview-face.js";
 import { Adopt } from "/runtime/readings/effect-root.js";
@@ -97,7 +97,7 @@ test("each word draws as its kind says, and a node the declarer gives stands in 
     keys: [],
     detail: [
       ["Said by ", leafSays("Leaf"), [" and ", "nested"]],
-      (/** @type {import("@effect/ui/html").Html.H<never>} */ h) =>
+      (/** @type {import("effect/ui/html").Html.H<never>} */ h) =>
         h.span.attr("data-lf-turn", "user").children("Your turn"),
       node,
     ],

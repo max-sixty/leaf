@@ -7,7 +7,7 @@
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `threads-controller.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages so clock ticks remain tracked by the panel's
-   signal effect. Each draft and thread row renders through `h.lazy` with primitive
+   frame atom. Each draft and thread row renders through `h.lazy` with primitive
    fields and stable callback references so repainting one row leaves untouched rows
    unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -116,7 +116,7 @@ const DraftRowView = <Msg>(
           " ",
           h.span
             .class("lf-fp-note")
-            .children(...(gone ? voicedNodes(h, leafSays(about)) : [about])),
+            .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
         ),
       h.span.class("lf-row-end").children(kind),
     );
@@ -161,7 +161,7 @@ const ThreadRowView = <Msg>(
       ),
       h.span
         .class("lf-fp-label lf-row-main")
-        .children(...threadHeadingNodes(h, { pending, name, titled: false })),
+        .children(threadHeadingNodes(h, { pending, name, titled: false })),
       h.span
         .class("lf-row-end")
         .children(
@@ -238,7 +238,7 @@ export const threadsListView = <Msg>(
       : []),
   ];
   return h.div.class("lf-fp-list lf-rows").children(
-    ...BandedGroups(
+    BandedGroups(
       h,
       drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
       (draft) =>
@@ -264,7 +264,7 @@ export const threadsListView = <Msg>(
               ? "Nothing matches."
               : `${NO_OPEN_THREADS}. Comment below to start one.`,
           ),
-    ...BandedGroups(
+    BandedGroups(
       h,
       threadGroups,
       (row) =>

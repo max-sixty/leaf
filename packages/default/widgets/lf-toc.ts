@@ -86,7 +86,6 @@
  * row's link previews (`lfPreview`) in place of its name, which its face already says,
  * and that preview describes the link to a screen reader where focus lands on it. */
 import {
-  Atom,
   Effect,
   Equal,
   Html,
@@ -96,7 +95,6 @@ import {
   Renderer,
   Schema,
   Stream,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -109,16 +107,16 @@ import {
   titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
-import { defineWidget, PageSearch, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { closestAcross, isElement } from "/runtime/lib/shadow-tree.js";
 import {
-  createSectionSearchMatcher,
-  marksWords,
-  sectionMarks,
-  type SectionSearchMatcher,
-} from "./toc-marks.js";
+  createSearchCountsFamily,
+  EMPTY_SEARCH_COUNTS,
+  type SearchCountsState,
+} from "./search-counts.js";
+import { createSectionSearchMatcher, marksWords, sectionMarks } from "./toc-marks.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 
 type Marks = { threads: number; onMe: number; changes: number };
@@ -866,106 +864,18 @@ const OutlineSchema = Schema.declare(
     "sections" in value,
 );
 
-export type TocSearchState = {
-  readonly open: boolean;
-  readonly counts: readonly number[];
-  readonly activeSection: number;
-};
-
-export const EMPTY_TOC_SEARCH: TocSearchState = Object.freeze({
-  open: false,
-  counts: Object.freeze([]),
-  activeSection: -1,
-});
-
-const EMPTY_TOC_SEARCH_ATOM: Atom.Atom<TocSearchState> = Atom.make(
-  EMPTY_TOC_SEARCH,
-).pipe(Atom.keepAlive);
-
-const EMPTY_SEARCH_RANGES: readonly StaticRange[] = Object.freeze([]);
-
-type IndexedTocSearch = {
-  readonly matcher: SectionSearchMatcher;
-  readonly counts: readonly number[];
-  readonly counted: number;
-  readonly first: StaticRange | undefined;
-};
-
-const tocSearchAtoms = new WeakMap<TocOutline, Atom.Atom<TocSearchState>>();
-
-function tocSearchAtom(outline: TocOutline): Atom.Atom<TocSearchState> {
-  if (!outline.main || !outline.sections.length) return EMPTY_TOC_SEARCH_ATOM;
-  let atom = tocSearchAtoms.get(outline);
-  if (!atom) {
-    const scope = outline.main;
-    const { sections } = outline;
-    // Unchanged by Object.is when Tab/Shift+Tab moves `active` alone, so
-    // `indexedAtom` does not rerun while stepping through matches.
-    const matchesAtom = Atom.make((get) => {
-      const search = get(PageSearch.atom);
-      return search.open ? search.matches : EMPTY_SEARCH_RANGES;
-    });
-    // Builds the section index once per search run and counts only newly streamed
-    // matches on each 8ms slice; returns null when search closes so DOM references
-    // drop immediately.
-    const indexedAtom = Atom.make((get): IndexedTocSearch | null => {
-      const matches = get(matchesAtom);
-      if (!matches.length) return null;
-      const previous = Option.getOrUndefined(get.self<IndexedTocSearch | null>());
-      if (
-        previous &&
-        matches.length >= previous.counted &&
-        (previous.counted === 0 || matches[0] === previous.first)
-      ) {
-        if (matches.length === previous.counted) return previous;
-        return {
-          matcher: previous.matcher,
-          counts: previous.matcher.countFrom(
-            matches,
-            previous.counts,
-            previous.counted,
-          ),
-          counted: matches.length,
-          first: matches[0],
-        };
-      }
-      const matcher = createSectionSearchMatcher(scope, sections);
-      return {
-        matcher,
-        counts: matcher.count(matches),
-        counted: matches.length,
-        first: matches[0],
-      };
-    });
-    // Reuses the previous value reference via `get.self()` when stepping within
-    // one section so AtomRegistry suppresses notification before UiAtom runs.
-    atom = Atom.make((get): TocSearchState => {
-      const indexed = get(indexedAtom);
-      if (!indexed) return EMPTY_TOC_SEARCH;
-      const search = get(PageSearch.atom);
-      if (!search.open) return EMPTY_TOC_SEARCH;
-      const activeRange =
-        search.active >= 0 ? (search.matches[search.active] ?? null) : null;
-      const activeSection = activeRange ? indexed.matcher.sectionOf(activeRange) : -1;
-      const previous = Option.getOrUndefined(get.self<TocSearchState>());
-      if (
-        previous &&
-        previous.open &&
-        previous.counts === indexed.counts &&
-        previous.activeSection === activeSection
-      )
-        return previous;
-      return { open: true, counts: indexed.counts, activeSection };
-    });
-    tocSearchAtoms.set(outline, atom);
-  }
-  return atom;
-}
+export type TocSearchState = SearchCountsState;
+export const EMPTY_TOC_SEARCH: TocSearchState = EMPTY_SEARCH_COUNTS;
 
 /** Per-outline derived page search state: match count per section and which section
  *  holds the active match, kept outside `view` so `Toc` stays pure and `Tab` only
  *  re-renders `Toc` when the active match enters another section. */
-export const TocSearch = UiAtom.family(tocSearchAtom, { name: "TocSearch" });
+export const TocSearch = createSearchCountsFamily({
+  name: "TocSearch",
+  ready: (outline: TocOutline) => Boolean(outline.main && outline.sections.length),
+  build: (outline: TocOutline) =>
+    createSectionSearchMatcher(outline.main!, outline.sections),
+});
 
 const TocProps = Schema.Struct({
   main: Main,
@@ -1134,7 +1044,7 @@ function standingMarks(
     held.changes += row.marks.changes;
     if (search.open) {
       held.matches += search.counts[index] ?? 0;
-      if (search.activeSection === index) held.activeMatch = true;
+      if (search.active === index) held.activeMatch = true;
     }
   });
   return marks;

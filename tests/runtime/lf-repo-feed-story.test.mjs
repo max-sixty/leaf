@@ -50,7 +50,6 @@ const story = (run) =>
       initialDistance: "all",
       initialTopic: "all",
       ages: {},
-      presented: true,
       exhibit: false,
       threads: { 1: "discussion" },
     });

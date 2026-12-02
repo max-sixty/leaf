@@ -141,6 +141,7 @@ import { isReaction, messageKey, turns } from "../../state/thread/model.js";
 import { threadIdNamed, threadNamed, threadState } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
+import { effect, untracked } from "/vendor/signals-core.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
 import {
   onReadingInterrupted,
@@ -812,7 +813,9 @@ export function showHeldReadings(owner         ) {
  *  drawn value for this decision and leaves the remembered baseline alone.
  *
  *  During preparation, `hold` returns `current`, and the one-argument form clears
- *  the remembered baseline. Once ready, `hold` returns `current` after release, if
+ *  the remembered baseline. As the page turns ready the reading calls `changed()`, so
+ *  its owner reads again and the first ready reading becomes the baseline even where
+ *  the source held still. Once ready, `hold` returns `current` after release, if
  *  the baseline is null or strictly equals `current`, if reading is interrupted,
  *  or if growth would leave the reader's place alone. Otherwise it returns the
  *  baseline and watches the region. When growth would no longer move what the
@@ -847,9 +850,16 @@ export class HeldReading    {
         if (this.#watch) this.#watch.stop = null;
       },
     });
+    let ready = untracked(() => runtime.statePhase === "ready");
+    const unready = effect(() => {
+      const now = runtime.statePhase === "ready";
+      if (now && !ready) untracked(changed);
+      ready = now;
+    });
     this.dispose = () => {
       this.#stop();
       unwatch();
+      unready();
       held.delete(this);
     };
   }

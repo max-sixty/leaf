@@ -1993,8 +1993,6 @@ const isRecording = (value         )                     =>
 // tree's clock, which comes before its rows, so it hears a new checkpoint as the draw
 // patches the clock, while the rows still show the checkpoint the reader leaves: it says
 // that subject is leaving then, and the new one showing once the draw has committed.
-// `showReadingSubject` says both around a drawing it makes itself, so the Mount says the
-// first by moving the region to no subject.
 const ShowSubject = Mount.make(
   "ShowTraceTree",
   { args: { subject: Schema.NullOr(Schema.String) } },
@@ -2002,18 +2000,10 @@ const ShowSubject = Mount.make(
     Effect.gen(function* () {
       const tree = clock.closest("details");
       if (!tree) return Component.noop;
-      const show = (shown               ) =>
-        showReadingSubject(tree, shown, () => undefined);
-      show(subject);
-      let current = subject;
+      showReadingSubject(tree, subject)();
       yield* Stream.runForEach(Stream.drop(changes, 1), (next) => {
-        if (next.subject === current) return Effect.void;
-        current = next.subject;
-        show(null);
-        return Effect.andThen(
-          afterCommit,
-          Effect.sync(() => show(next.subject)),
-        );
+        const shown = showReadingSubject(tree, next.subject);
+        return Effect.andThen(afterCommit, Effect.sync(shown));
       });
       return Component.noop;
     }),

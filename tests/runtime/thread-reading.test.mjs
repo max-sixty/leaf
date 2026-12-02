@@ -712,6 +712,34 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
   widget.remove();
 });
 
+test("a held reading asks to be read again once as the page turns ready", async () => {
+  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
+  const { applicationState, readApplication } =
+    await import("/runtime/state/semantic-state.js");
+  const before = readApplication().phase;
+  applicationState.setPhase("waiting");
+  const widget = document.body.appendChild(document.createElement("section"));
+  let asked = 0;
+  const held = new HeldReading(
+    widget,
+    () => [widget],
+    () => (asked += 1),
+  );
+  assert.equal(held.hold("authored"), "authored");
+  applicationState.setPhase("offline");
+  assert.equal(asked, 0);
+  applicationState.setPhase("ready");
+  assert.equal(asked, 1);
+  applicationState.setPhase("ready");
+  assert.equal(asked, 1);
+  held.dispose();
+  applicationState.setPhase("waiting");
+  applicationState.setPhase("ready");
+  assert.equal(asked, 1);
+  widget.remove();
+  applicationState.setPhase(before);
+});
+
 test("prepared thread readings consume only their own held-news release", async () => {
   const { HeldNews } = await import("/runtime/records/thread/held-news.js");
   for (const earlier of [false, true])

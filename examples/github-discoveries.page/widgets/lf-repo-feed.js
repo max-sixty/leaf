@@ -3,8 +3,9 @@
  * cards keep comments and native disclosures attached by GitHub id.
  *
  * A Mount uses HeldReading against the committed list. It reports bound data and
- * resolves datum navigation once the requested card draws. The view states the live
- * stories as the `stories` output (`Outputs`). A collection Command
+ * resolves datum navigation once the requested card draws. The view states the
+ * reading its cards draw, the held one, as the `stories` output (`Outputs`), which
+ * `inputs` reads back for the cards' ages. A collection Command
  * takes one pass through GitHub with a copy of its retrieval state. Its progress
  * and result return to update, which decides what the feed draws next.
  */
@@ -105,7 +106,6 @@ const RepoFeedProps = Schema.Struct({
   initialDistance: Schema.String,
   initialTopic: Schema.String,
   ages: Schema.Record(Schema.String, Schema.String),
-  presented: Schema.Boolean,
   exhibit: Schema.Boolean,
   threads: Schema.Record(Schema.String, Schema.String),
 });
@@ -141,7 +141,6 @@ const PresentFeed = Mount.makeStream(
       value: Reading,
       live: Reading,
       shown: Reading,
-      presented: Schema.Boolean,
       ...Filters,
       limit: Schema.Number,
       visible: Schema.Array(Schema.String),
@@ -513,7 +512,7 @@ export const RepoFeed = Html.component({
         error: `${error} Live exploration needs a host-granted github connection and an active agent session for generation. The captured stories remain available.`,
       }),
   },
-  subscriptions: ({ model }) => [Outputs({ stories: model.live })],
+  subscriptions: ({ model }) => [Outputs({ stories: model.reading.shown })],
   view: (h, model) => {
     const { distance, topic, limit, live, opened, markdown, reading } = model;
     const { shown, pending } = reading;
@@ -525,7 +524,6 @@ export const RepoFeed = Html.component({
         value: live ?? h.props.value ?? null,
         live,
         shown,
-        presented: h.props.presented,
         distance,
         topic,
         limit,
@@ -931,11 +929,6 @@ function ageAt(now, at) {
 defineWidget("lf-repo-feed", RepoFeed, {
   properties: ["value"],
   inputs: (host, reread, signal) => {
-    const page = host.ownerDocument;
-    const presented = page.body.hasAttribute("data-lf-presented");
-    // HeldReading needs the first ready drawing even when the source stayed equal.
-    if (!presented)
-      page.addEventListener("lf-presentation", reread, { once: true, signal });
     const { value, stories } = host;
     // A property setter updates the view. Its draw reports when to read a new source,
     // and its `change` when the `stories` output has moved.
@@ -975,7 +968,6 @@ defineWidget("lf-repo-feed", RepoFeed, {
     return {
       host,
       id,
-      presented,
       ages: Object.fromEntries(dates.map((at, index) => [at, ages[index] ?? ""])),
       initialDistance: keptInTab(host, "distance") ?? "all",
       initialTopic: keptInTab(host, "topic") ?? "all",

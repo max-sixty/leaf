@@ -83,9 +83,9 @@ itself where it is a scrolling reading region, otherwise its enclosing scrolling
 or the page's (`document.scrollingElement`).
 
 A region that shows one subject of several at a time, as a trace's saved tree shows one
-checkpoint, replaces its body's contents inside
-`showReadingSubject(body, subject, render)`, and the user returns to their place in each
-subject.
+checkpoint, calls `const shown = showReadingSubject(body, subject)` before it replaces its
+body's contents and `shown()` once the new contents stand, as after the draw that puts
+them there commits, and the user returns to their place in each subject.
 
 ### Holding the reader's place
 

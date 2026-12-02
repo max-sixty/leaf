@@ -5,7 +5,6 @@
  * reading waits a task (`drawn`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { signal } from "/vendor/signals-core.js";
 import {
   coveredBox,
   publishInputHint,
@@ -16,6 +15,7 @@ import { raiseError } from "/runtime/transport/errors.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -40,15 +40,17 @@ function composer(t, options = {}) {
 }
 
 test("composer chrome reacts to errors and availability while preserving the editor and controls", async (t) => {
-  const busy = signal(false);
-  const { row, input, sync, button } = composer(t, { busy: () => busy.value });
+  let busy = false;
+  const { row, input, sync, button } = composer(t, { busy: () => busy });
   input.setSelectionRange(2, 6);
   const cover = row.querySelector(".lf-compose-error");
   assert.equal(button.getAttribute("aria-disabled"), "false");
-  busy.value = true;
+  busy = true;
+  sync();
   await drawn();
   assert.equal(button.getAttribute("aria-disabled"), "true");
-  busy.value = false;
+  busy = false;
+  sync();
   await drawn();
   const failure = raiseError("Please review these words", {
     subject: input,
@@ -191,12 +193,13 @@ test("a rewrite's generated save control shares its action row with retained dis
 });
 
 test("a send settling after the field leaves does not resubscribe the detached view", async (t) => {
-  const busy = signal(false);
+  t.after(() => publishInputHint(null));
+  let busy = false;
   let reads = 0;
   const { row, input, sync } = composer(t, {
     busy: () => {
       reads++;
-      return busy.value;
+      return busy;
     },
   });
   await drawn();
@@ -204,12 +207,14 @@ test("a send settling after the field leaves does not resubscribe the detached v
   syncInput(input);
   await drawn();
   const before = reads;
-  busy.value = true;
+  busy = true;
+  publishInputHint({ box: input, label: "c" });
   await drawn();
   assert.equal(reads, before);
   document.body.append(row);
   await drawn();
   assert.equal(sync.button()?.getAttribute("aria-disabled"), "true");
+  assert.equal(input.placeholder, "Comment c");
 });
 
 test("a box draws its placeholder once it says more, lets it go as the box leaves, and draws it again", async (t) => {
@@ -419,4 +424,20 @@ test("a press of the microphone, by pointer or by key, says once that dictation 
       ["text.dictate", "Enter"],
     ],
   );
+});
+
+test("ephemeral wired boxes leave no mounted registry nodes behind once removed", async (t) => {
+  // Warm module-level atoms first so the baseline measures only per-box nodes.
+  const warm = composer(t);
+  await drawn();
+  warm.row.remove();
+  await drawn();
+  const baseline = documentRuntime.registry.getNodes().size;
+  for (let i = 0; i < 5; i += 1) {
+    const { row } = composer(t);
+    await drawn();
+    row.remove();
+  }
+  await drawn();
+  assert.equal(documentRuntime.registry.getNodes().size, baseline);
 });

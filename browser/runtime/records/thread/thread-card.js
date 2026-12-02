@@ -98,7 +98,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { createStateAtom,                } from "../../base/state-atom.js";
 import { share } from "../../base/snapshot.js";
 
 import { turns, threadKey } from "../../state/thread/model.js";
@@ -661,17 +660,15 @@ export class ThreadView {
   #commands;
   #messageCommands;
   #rewrites;
-  // The model this card shows. `#latest` keeps the last presented model across
-  // `dispose()` for async refusal callbacks without recreating an atom node; `#shown`
-  // notifies reactive readers (the reply box) on updates.
+  // The model this card shows. Updates sync the reply box directly when its drawn
+  // settlement or turn changes.
   #latest                 ;
-  #shown                            ;
   get #model() {
     return this.#latest;
   }
   set #model(model) {
     this.#latest = model;
-    this.#shown.set(model);
+    this.#reply?.sync();
   }
   #transcript;
   #reply                                            = null;
@@ -725,7 +722,6 @@ export class ThreadView {
 
   constructor(commands                , model                 ) {
     this.#latest = model;
-    this.#shown = createStateAtom(model);
     this.#commands = commands;
     // A rewrite of one of the user's messages (`message-edit.js`). Opening or closing
     // it paints at once, and its editor takes or gives back the focus in the same press,
@@ -1572,10 +1568,9 @@ export class ThreadView {
       this.#outlets.reply?.options ?? {};
     // The box's empty words say the thread as this view draws it, held news included,
     // so they change with its settlement and notice, when the user shows the news, and
-    // not before. They read the drawn reading as a state atom, so the box draws them again
-    // with each reading the thread draws.
+    // not before. `set #model` syncs the box with each reading the thread draws.
     const drawn = ()              => {
-      const { resolved, resolvedBy, attention } = this.#shown.read();
+      const { resolved, resolvedBy, attention } = this.#latest;
       return { resolved, resolvedBy, attention };
     };
     return createReplyView(
@@ -1638,6 +1633,5 @@ export class ThreadView {
     this.#view = null;
     this.#reply?.dispose();
     this.#reply = null;
-    this.#shown.dispose();
   }
 }

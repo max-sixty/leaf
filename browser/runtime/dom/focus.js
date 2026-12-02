@@ -296,6 +296,7 @@ function landLabelPress() {
 // through this revision, either explicitly or by reading inside `followingFocus`, where
 // asking `focused` subscribes the reading: a move then reads again only what asked.
 const currentLocation = createStateAtom(0);
+export const focusRevisionAtom = currentLocation.atom;
 export const focusRevision = currentLocation.read;
 let following = 0;
 export function followingFocus   (read         )    {

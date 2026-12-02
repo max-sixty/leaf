@@ -229,8 +229,8 @@ export type ComposerOptions = {
 };
 // What the page's threads draw of the comment box (`composerDraft`): whether it is
 // open, where it stands, what it is about and its drawing. Each is a state atom, which
-// its readers follow: the threads' presenter, the box's own paint (`wireInput`) and the
-// keys whose rows it decides. This module alone sets them. A stored draft read again,
+// its readers follow: the threads' presenter and the keys whose rows it decides (this
+// module syncs the box itself via `syncSuggestMode`). This module alone sets them. A stored draft read again,
 // as another tab's write is, holds new objects for the same anchor and drawing, so
 // those two compare by content (`alike`), and words alone change none of them.
 const boxOpen = createStateAtom(false);

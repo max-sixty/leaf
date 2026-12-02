@@ -1260,6 +1260,7 @@ export function createFloatingPanel({
     observeThreadView,
     mount: mountBoxMotion,
   } = createBoxMotionController({
+    restBox: shell("rest-box"),
     host,
     card,
     head,

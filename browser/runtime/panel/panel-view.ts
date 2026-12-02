@@ -1261,6 +1261,7 @@ export const FloatingPanelView = Html.component({
               ),
             ),
           ),
+        h.div.key("rest-box").class("lf-fp-rest-box").attr("aria-hidden", "true"),
         h.div
           .key("peek")
           .class("lf-fp-peek")

@@ -85,6 +85,7 @@ import { leadChildren } from "../dom/dom-children.js";
 import { SameNode } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "./landing-scroll.js";
+import { effect } from "/vendor/signals-core.js";
 
 const microtasks = new Scheduler.MixedScheduler("sync");
 
@@ -307,6 +308,91 @@ export function mountChrome<Props, Model, Msg, Events>(
     close: () => {
       keeper.cancel();
       void Effect.runFork(Scope.close(scope, Exit.void));
+    },
+  };
+}
+
+/** The paints of an owner that gives its chrome views props it reads from signals, as
+ *  the composer draws its box (annotations/composing/input.ts) and the floating panel
+ *  its views (panel/floating-panel.ts). `paint` reads what the views draw, starts their
+ *  draws and gives the promise of those draws, as a `ChromeView`'s `draw` does.
+ *  `paint()` paints now; a signal the latest paint read asks for the next one, and so
+ *  does `ask()`, for what no signal carries. Every ask before the paint it asked for
+ *  runs comes to that one paint, a microtask after the first, so the changes a script
+ *  makes paint once, as they end, and a `paint()` meanwhile is that paint. A `paint()`
+ *  during a paint, as a blur its draw causes may call, runs once that one has finished
+ *  rather than inside it. Once the latest paint's draws have settled, committed or
+ *  failed, `settled` runs, never for a paint a later one overtook. A paint that throws
+ *  counts as one whose draws failed, and its promise rejects, unless a paint asked for
+ *  during it ran in its place. Each paint's promise resolves once `settled` has run
+ *  for the latest paint and no paint is asked for, a paint `settled` itself starts or
+ *  asks for included. `committed()` gives the promise of the paint asked for, else of
+ *  the latest; `pending()` says whether a paint is running, is asked for or has yet to
+ *  settle. `stop()` follows no signal until the next paint. */
+export function signalPaints(paint: () => unknown, settled?: () => void) {
+  let asked: Promise<void> | null = null;
+  let following: (() => void) | null = null;
+  let latest: Promise<void> = Promise.resolve();
+  let paints = 0;
+  let settledPaint = 0;
+  let painting = false;
+  let again = false;
+  const ask = () => {
+    if (asked) return;
+    const pending: Promise<void> = Promise.resolve().then(() =>
+      asked === pending ? run() : latest,
+    );
+    asked = pending;
+  };
+  function run(): Promise<void> {
+    if (painting) {
+      again = true;
+      return Promise.resolve().then(() => latest);
+    }
+    asked = null;
+    painting = true;
+    let drawn: unknown;
+    try {
+      following?.();
+      following = null;
+      let first = true;
+      following = effect(() => {
+        if (!first) return ask();
+        first = false;
+        drawn = paint();
+      });
+    } catch (error) {
+      drawn = Promise.reject(error);
+    } finally {
+      painting = false;
+    }
+    if (again) {
+      again = false;
+      return run();
+    }
+    const mine = ++paints;
+    const settle = () => {
+      if (mine === paints) {
+        settledPaint = mine;
+        settled?.();
+      }
+      return asked ?? (mine === paints ? undefined : latest);
+    };
+    const next: Promise<void> = Promise.resolve(drawn).then(settle, (error) => {
+      void settle();
+      throw error;
+    });
+    latest = next;
+    return next;
+  }
+  return {
+    paint: run,
+    ask,
+    committed: () => asked ?? latest,
+    pending: () => painting || asked !== null || settledPaint !== paints,
+    stop() {
+      following?.();
+      following = null;
     },
   };
 }

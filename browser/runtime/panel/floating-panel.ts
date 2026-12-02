@@ -193,9 +193,9 @@
  * rest so typing grows and shrinks the field in one frame. Sent messages enter via
  * `@starting-style` on the same clock. */
 import { Atom, type Html } from "/vendor/effect-ui.js";
-import { effect } from "/vendor/signals-core.js";
+import { untracked } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { mountChrome } from "../readings/effect-root.js";
+import { mountChrome, signalPaints } from "../readings/effect-root.js";
 import {
   FloatingPanelView,
   type FloatingPanelEvents,
@@ -1317,13 +1317,7 @@ export function createFloatingPanel({
         playPendingHeight({ includeSend: true });
     };
     if (deferred) deferHeightCount += 1;
-    let painted: Promise<void>;
-    try {
-      painted = paint();
-    } catch (error) {
-      releaseDeferred(false);
-      throw error;
-    }
+    const painted = paint();
     // The reader draws what the view arriving holds, and lets go of what the one
     // going held: a thread's messages, or the obligations On shows as messages.
     const drawn = painted.then(
@@ -1766,25 +1760,21 @@ export function createFloatingPanel({
     if (inside) focusDestination(leaf, "return");
   }
 
-  // A paint can blur what it removes, and the blur asks for a paint; that one runs
-  // once this has finished rather than inside it. Every live paint runs synchronously
-  // inside one Preact signal effect so the legacy signal readings it draws repaint on
-  // the next microtask when any signal moves, while `committed` chains post-commit
-  // sequencing onto `panelView.committed()`.
+  // The panel paints from the signals it reads (readings/effect-root.js,
+  // `signalPaints`): once in each microtask that asks, and a paint a blur in a paint
+  // asks for once that one has finished rather than inside it. Rendering holds from a
+  // paint until the latest paint's draws have committed and the panel has done the
+  // work that reads them (`afterCommit`), unless that work, or anything else, has
+  // asked for or started another paint by then, as fitting an opened card does.
   let mounted = false;
-  let scheduled: Promise<void> | null = null;
-  let committed: Promise<void> = Promise.resolve();
-  let stopWatching: (() => void) | null = null;
   let releaseRender: (() => void) | null = null;
-  let painting = false;
-  let again = false;
   let pendingHold: {
     view: HTMLElement;
     restore: ReturnType<typeof holdFocus>;
   } | null = null;
   let pendingLeaveReply = false;
   const holdPanelRendering = () => {
-    if (mounted && !releaseRender) releaseRender = holdRendering();
+    if (!releaseRender) releaseRender = holdRendering();
   };
   const releasePanelRendering = () => {
     if (!releaseRender) return;
@@ -1792,88 +1782,35 @@ export function createFloatingPanel({
     releaseRender = null;
     release();
   };
+  const paints = signalPaints(
+    () => {
+      // A thread's view draws a thread of the reading. One the reading no longer
+      // holds, as a refused send's or an undone comment's, leaves it nothing to draw, so
+      // it goes with its thread, as a card does (margin-projection.js), whoever opened
+      // it; the paint its closing asks for runs once this one has finished.
+      const top = getTrail().at(-1);
+      if (top?.thread && !threadOf(top)) return untracked(() => close());
+      holdPanelRendering();
+      draws += 1;
+      paintNow();
+      return panelView.committed();
+    },
+    () => {
+      try {
+        afterCommit();
+      } finally {
+        if (!paints.pending()) releasePanelRendering();
+      }
+    },
+  );
   function whenCommitted() {
-    return scheduled ?? committed;
+    return paints.committed();
   }
   function schedulePaint() {
-    if (scheduled || !mounted) return;
-    holdPanelRendering();
-    const pending: Promise<void> = Promise.resolve().then(() => {
-      if (scheduled !== pending) return whenCommitted();
-      scheduled = null;
-      return paint();
-    });
-    scheduled = pending;
+    if (mounted) paints.ask();
   }
   function paint(): Promise<void> {
-    if (!mounted) return whenCommitted();
-    if (painting) {
-      again = true;
-      return Promise.resolve().then(() => whenCommitted());
-    }
-    scheduled = null;
-    // A thread's view draws a thread of the reading. One the reading no longer holds,
-    // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
-    // with its thread, as a card does (margin-projection.js), whoever opened it.
-    const top = getTrail().at(-1);
-    if (top?.thread && !threadOf(top)) {
-      stopWatching?.();
-      stopWatching = null;
-      try {
-        close();
-      } catch (error) {
-        releasePanelRendering();
-        throw error;
-      }
-      return committed;
-    }
-    holdPanelRendering();
-    let first = true;
-    stopWatching?.();
-    try {
-      stopWatching = effect(() => {
-        if (!first) {
-          schedulePaint();
-          return;
-        }
-        first = false;
-        paintPanel();
-      });
-    } catch (error) {
-      releasePanelRendering();
-      throw error;
-    }
-    const myDraws = draws;
-    const next: Promise<void> = panelView.committed().then(
-      () => {
-        if (draws !== myDraws) return committed !== next ? committed : undefined;
-        try {
-          afterCommit();
-        } finally {
-          if (draws === myDraws && !scheduled) releasePanelRendering();
-        }
-        return draws !== myDraws && committed !== next ? committed : undefined;
-      },
-      (error) => {
-        if (draws === myDraws && !scheduled) releasePanelRendering();
-        throw error;
-      },
-    );
-    committed = next;
-    return next;
-  }
-  function paintPanel() {
-    draws += 1;
-    painting = true;
-    try {
-      paintNow();
-    } finally {
-      painting = false;
-    }
-    if (again) {
-      again = false;
-      paintPanel();
-    }
+    return mounted ? paints.paint() : paints.committed();
   }
   function paintNow() {
     const top = getTrail().at(-1) ?? null;
@@ -2086,8 +2023,7 @@ export function createFloatingPanel({
     else if (inside && left?.isConnected && !renderedUnder(left, host))
       heldCurrentLocation = readPlace(left);
     if (!inside && writesIn(fieldInput()) === drawnWriting) return;
-    if (painting) again = true;
-    else schedulePaint();
+    schedulePaint();
   });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).

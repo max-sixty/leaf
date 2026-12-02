@@ -115,8 +115,8 @@ import {
 
 
 
-import { signal, computed, effect, untracked } from "/vendor/signals-core.js";
-import { mountChrome } from "../../readings/effect-root.js";
+import { signal, computed, untracked } from "/vendor/signals-core.js";
+import { mountChrome, signalPaints } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import {
@@ -588,14 +588,6 @@ export function wireInput(
       dictateRow && invokePress({ id: dictateRow.id, row: dictateRow });
     else mediaActions?.removeDrawing();
   }
-  // Once the draws a paint started have committed, the keys their controls carry are
-  // painted again. A control of the box the user was on that a draw hid or took away
-  // hands them back to the words (readings/effect-root.js, `mountChrome`).
-  const afterPaint = (draws                          ) =>
-    void Promise.all(draws).then(() => {
-      paintKeysWithin(seat);
-      if (submitIn) paintKeysWithin(submitIn);
-    });
   const paint = () => {
     const hasWords = hasContent(draftValue());
     const advertising = advertisesKeys();
@@ -725,39 +717,35 @@ export function wireInput(
       draws.push(frame.send(attachedPicture(revealing.index)));
     revealing = null;
     if (submitIn) paintSeatedSend(submitIn, sendProps);
-    afterPaint(draws);
+    return Promise.all(draws);
   };
-  // The box paints once in each microtask that asks for it, so the changes a script
-  // makes paint once, as they end. The paint writes the editor's own placeholder, and
-  // its owner's readings of the words (`hint`) write the editor's attributes, so a
-  // paint for each change would write them again as a script moves them away and
-  // back (lib/keeps.js says what such a write costs). A signal the last paint read
-  // asks, and so does `refresh`, for what no signal carries, such as the draft, a
-  // send under way or a dictation's phase. The box follows signals only while it is
-  // in the document, and paints as it comes back.
+  // The box paints once in each microtask that asks for it (readings/effect-root.js,
+  // `signalPaints`), so the changes a script makes paint once, as they end. The paint
+  // writes the editor's own placeholder, and its owner's readings of the words
+  // (`hint`) write the editor's attributes, so a paint for each change would write
+  // them again as a script moves them away and back (lib/keeps.js says what such a
+  // write costs). A signal the last paint read asks, and so does `refresh`, for what
+  // no signal carries, such as the draft, a send under way or a dictation's phase. The
+  // box follows signals only while it is in the document, and paints as it comes back.
+  // Once the latest paint's draws have committed, the keys their controls carry are
+  // painted again. A control of the box the user was on that a draw hid or took away
+  // hands them back to the words (readings/effect-root.js, `mountChrome`).
   let connected = false;
-  let asked = false;
-  let following                      = null;
-  const repaint = () => {
-    asked = false;
-    // A script that asked for the box and then took it out of the document leaves
-    // the batch that says so still to run, so this runs it (dom/arrivals.js): the box
-    // follows nothing until it comes back, and its return follows again.
-    if (connected && !seat.isConnected) connectOwner(seat);
-    following?.();
-    following = null;
-    if (!connected) return;
-    let first = true;
-    following = effect(() => {
-      if (!first) return ask();
-      first = false;
-      paint();
-    });
-  };
+  const paints = signalPaints(
+    () => {
+      // A script that asked for the box and then took it out of the document leaves
+      // the batch that says so still to run, so this runs it (dom/arrivals.js): the
+      // box follows nothing until it comes back, and its return follows again.
+      if (connected && !seat.isConnected) untracked(() => connectOwner(seat));
+      return connected ? paint() : null;
+    },
+    () => {
+      paintKeysWithin(seat);
+      if (submitIn) paintKeysWithin(submitIn);
+    },
+  );
   const ask = () => {
-    if (asked || !connected) return;
-    asked = true;
-    queueMicrotask(repaint);
+    if (connected) paints.ask();
   };
   const refresh = () => {
     dictating.value = dictationPhase() !== "idle";
@@ -1127,10 +1115,10 @@ export function wireInput(
   whileConnected(seat, (signal) => {
     coarsePointer.addEventListener("change", refresh, { signal });
     connected = true;
-    repaint();
+    paints.paint();
     return () => {
       connected = false;
-      repaint();
+      paints.stop();
       // Every view the box mounted goes with it, unless the box lasts, and the
       // paint that brings it back mounts them again.
       if (!lasting) {

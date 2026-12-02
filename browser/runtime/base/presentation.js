@@ -205,7 +205,9 @@ export function createPresentationCoordinator({
 
 /** `sync` claims a value's ticket now and paints it on the pass that follows.
  * `committed` settles once the stage's synchronous DOM stretch has committed, regardless
- * of held semantic completion. `disconnect` retires the renderer: it interrupts any
+ * of held semantic completion, and with it each Effect UI draw that stretch starts,
+ * whose flush is queued before `committed` settles (readings/effect-root.js,
+ * `afterDraw`); a draw the stretch asks for later is its owner's to wait on. `disconnect` retires the renderer: it interrupts any
  * active Effect fiber, releases what it holds, and leaves the region to its successor. */
 
 

@@ -2,7 +2,9 @@
    drawn at once into the node the runtime gives it on its first draw, and in the flush
    on each later one, each view its own root whose events reach only its owner, keeping
    the user's place across each draw, put away by `close`, and, where the view fails, an
-   empty box in its place with the failure reported, so the page goes on without it. */
+   empty box in its place with the failure reported, so the page goes on without it;
+   how an owner that draws from signals paints (`signalPaints`); and that a presentation
+   region whose paint draws a view commits with that draw. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -20,7 +22,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { focusDestination, onCurrentLocation } from "/runtime/dom/focus.js";
 import { SameNode } from "/runtime/lib/effect-helpers.js";
-import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
+import {
+  createPresentationCoordinator,
+  createPresentationPipeline,
+} from "/runtime/base/presentation.js";
+import { mountChrome, mountRoot, signalPaints } from "/runtime/readings/effect-root.js";
+import { signal } from "/vendor/signals-core.js";
 
 const CountMessage = UiSchema.TaggedEnum({ Pressed: {} });
 const CountEvent = UiSchema.TaggedEnum({ Pressed: { count: Schema.Number } });
@@ -319,6 +326,113 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
   assert.deepEqual(seen, [[target, "move"]]);
 });
 
+test("signal paints run once for the asks before them, follow what they read, and settle only the latest", async () => {
+  const read = signal(0);
+  const painted = [];
+  const settled = [];
+  const draws = [];
+  const paints = signalPaints(
+    () => {
+      painted.push(read.value);
+      const draw = Promise.withResolvers();
+      draws.push(draw);
+      return draw.promise;
+    },
+    () => settled.push(read.value),
+  );
+  paints.paint();
+  assert.deepEqual(painted, [0]);
+
+  // An ask, another, and a change to what the paint read come to one paint.
+  paints.ask();
+  paints.ask();
+  read.value = 1;
+  assert.deepEqual(painted, [0]);
+  await Promise.resolve();
+  assert.deepEqual(painted, [0, 1]);
+
+  // The overtaken paint's draws settle nothing; the latest's settle once.
+  draws[0].resolve();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(settled, []);
+  draws[1].resolve();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(settled, [1]);
+
+  // Stopped, the owner follows nothing it read.
+  paints.stop();
+  read.value = 2;
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.deepEqual(painted, [0, 1]);
+});
+
+test("a paint the settled work starts or asks for is still pending, and earlier paints wait for it", async () => {
+  const draws = [];
+  const pendingAfter = [];
+  let follow = null;
+  const paints = signalPaints(
+    () => {
+      const draw = Promise.withResolvers();
+      draws.push(draw);
+      return draw.promise;
+    },
+    () => {
+      follow?.();
+      follow = null;
+      pendingAfter.push(paints.pending());
+    },
+  );
+  const tick = () => new Promise((resolve) => setTimeout(resolve));
+  for (const start of [() => paints.paint(), () => paints.ask()]) {
+    draws.length = 0;
+    pendingAfter.length = 0;
+    let done = false;
+    void paints.paint().then(() => (done = true));
+    follow = start;
+    draws[0].resolve();
+    await tick();
+    // The work after the first draw started another paint, so the first is not done.
+    assert.deepEqual(pendingAfter, [true]);
+    assert.equal(done, false);
+    assert.equal(draws.length, 2);
+    draws[1].resolve();
+    await tick();
+    assert.deepEqual(pendingAfter, [true, false]);
+    assert.equal(done, true);
+    assert.equal(paints.pending(), false);
+  }
+});
+
+test("a paint that throws fails its promise and every paint waiting on it", async () => {
+  let fail = false;
+  const inside = [];
+  let follow = null;
+  const paints = signalPaints(
+    () => {
+      inside.push(paints.pending());
+      if (fail) throw new Error("no paint");
+      return Promise.resolve();
+    },
+    () => {
+      follow?.();
+      follow = null;
+    },
+  );
+  // The work after the first paint asks for another, and a paint that throws takes
+  // that ask over before it runs: what waits on either fails rather than waiting on.
+  let waiting;
+  follow = () => {
+    paints.ask();
+    waiting = paints.committed();
+    fail = true;
+    void paints.paint().catch(() => undefined);
+  };
+  await assert.rejects(paints.paint(), /no paint/);
+  await assert.rejects(waiting, /no paint/);
+  assert.deepEqual(inside, [true, true]);
+  assert.equal(paints.pending(), false);
+});
+
 test("mountChrome marks DOM nodes in props for reference equality so redrawing never walks them", async (t) => {
   const NodeView = Html.component({
     name: "NodeView",
@@ -392,4 +506,29 @@ test("mountChrome chains a follow-up draw triggered during focus restoration", a
     [...box.querySelectorAll("button")].map((node) => node.textContent),
     ["a", "final"],
   );
+});
+
+// A region whose paint draws a view of the chrome commits with that draw: the draw's
+// flush is queued in the paint, before `committed` can settle, so what waits on the
+// region reads the view as the paint drew it (readings/effect-root.js, `afterDraw`).
+test("a region's commit follows the chrome draws its paint started", async (t) => {
+  const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
+  const publication = coordinator.begin();
+  const pipeline = createPresentationPipeline({ stages: ["margin"] });
+  const box = document.createElement("div");
+  const view = mountChrome(Count, box);
+  view.draw({ count: 0 });
+  t.after(view.close);
+  const margin = pipeline.presenter({
+    stage: "margin",
+    attach: () => coordinator.attach("margin"),
+    paint: (count) => void view.draw({ count }),
+  });
+  void margin.sync(1);
+  const waited = margin.committed().then(() => box.textContent);
+  coordinator.seal(publication);
+  assert.equal(await waited, "1");
+  void margin.sync(2);
+  await Promise.resolve();
+  assert.equal(await margin.committed().then(() => box.textContent), "2");
 });

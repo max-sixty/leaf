@@ -2,8 +2,7 @@
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
    that `state` as the application's current reading holds it (`currentWidgetState`),
    which the class's statics read beside the answer they word or judge. */
-import { Atom } from "/vendor/effect-ui.js";
-import { readAtom, untrackedRead } from "../base/state-atom.js";
+import { untrackedRead } from "../base/state-atom.js";
 import { applicationState, readApplication } from "./semantic-state.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -81,18 +80,17 @@ const selections: WeakMap<
 // captured has no reading: its folded state, or none, is all there is. It is read
 // without following the reading: a caller follows the answer it reads beside it, and
 // following every widget's state would read each caller again on every gesture.
-export const currentWidgetState = (id: string): WidgetState => {
-  const root = untrackedRead(readApplication);
-  const descriptor = root.document.descriptors.get(id);
-  if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {}) as WidgetState;
-  let selection = selections.get(descriptor);
-  if (!selection)
-    selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
-  // Pull inside `Atom.batch` so a stale selection rebuilt during an outer batch's
-  // commit phase queues notifications rather than re-entering subscribers immediately.
-  let reading!: WidgetReading;
-  Atom.batch(() => {
-    reading = readAtom(selection.atom);
+export const currentWidgetState = (id: string): WidgetState =>
+  untrackedRead(() => {
+    const root = readApplication();
+    const descriptor = root.document.descriptors.get(id);
+    if (!descriptor)
+      return (root.effective.widgets.get(id)?.state ?? {}) as WidgetState;
+    let selection = selections.get(descriptor);
+    if (!selection)
+      selections.set(
+        descriptor,
+        (selection = applicationState.selectWidget(descriptor)),
+      );
+    return widgetState(selection.read());
   });
-  return widgetState(reading);
-};

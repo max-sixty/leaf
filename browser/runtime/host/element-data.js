@@ -32,7 +32,7 @@
    primitive values share a revision, a digest of the value. A null value, or an input
    the markup leaves unbound, names words no bound value supplied, stamped without a
    source. Off a Leaf page no one listens, and the marks mean nothing. */
-import { readAtom, untrackedRead,               } from "../base/state-atom.js";
+import { untrackedRead,               } from "../base/state-atom.js";
 import {
   awaitsData,
   bindsInput,
@@ -45,12 +45,6 @@ import { failSoft } from "../lib/failure.js";
 import { registry } from "../state/registry.js";
 
 import { projectMarked } from "../records/projection/data.js";
-
-
-
-
-
-
 
 
 
@@ -116,7 +110,7 @@ export class ElementData {
       Object.assign(element, { value: dataBody(element) });
   }
 
-  awaitsDelivery(get           = readAtom) {
+  awaitsDelivery(get          ) {
     return awaitsData(this.#element, get);
   }
 
@@ -125,20 +119,14 @@ export class ElementData {
   }
 
   // Read every bound input before setting any property, so an unchanged-value gate still
-  // follows delivery and a failure in one reader neither skips later inputs nor drops
-  // subscriptions to them.
-  read(get           = readAtom)              {
-    const reads              = [];
-    for (const entry of this.#inputs) {
-      if (!entry.bound) continue;
-      try {
-        entry.read ??= dataReader(this.#element, entry.input, this.#stage);
-        reads.push({ property: entry.property, ok: true, snapshot: entry.read(get) });
-      } catch (error) {
-        reads.push({ property: entry.property, ok: false, error });
-      }
-    }
-    return reads;
+  // follows delivery. A reader's failure is its input's reading, so it skips no later
+  // input and drops no subscription.
+  read(get          )              {
+    return this.#inputs.flatMap((entry) => {
+      if (!entry.bound) return [];
+      entry.read ??= dataReader(this.#element, entry.input, this.#stage);
+      return [{ property: entry.property, ...entry.read(get) }];
+    });
   }
 
   // Apply the readings collected by `read(get)`. A reader or setter that throws leaves

@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
@@ -274,6 +275,36 @@ test("an unchanged source waits for its inflight drawing", async () => {
   assert.equal(document.body.dataset.lfDataVersion, next.version);
 });
 
+test("a delivery that leaves a source as its widget shows it still presents the data version", async () => {
+  await scene();
+  const { runtime } = await import("/runtime/state/context.js");
+  const drawn = [];
+  const widget = await feed(
+    (value) => drawn.push(value),
+    (element) => element.setAttribute("source", "absent"),
+  );
+  // Two readings accepted before a delivery: the first brings the source, the second
+  // takes it away again, so the delivery leaves the widget showing what it showed.
+  const accepted = (version, sources) => acceptData({ version, sources }, 1);
+  const { sources } = runtime.data;
+  accepted("absent-brought", {
+    ...sources,
+    absent: { contract: "rows", revision: "brought", value: [{ key: "api" }] },
+  });
+  accepted("absent-taken", sources);
+  let presented = false;
+  const delivered = notifyDataSubscribers().then(() => (presented = true));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    assert.equal(presented, true, "the delivery is presented");
+    assert.equal(document.body.dataset.lfDataVersion, "absent-taken");
+    assert.deepEqual(drawn, [null], "the widget draws nothing new");
+  } finally {
+    widget.remove();
+    await delivered;
+  }
+});
+
 test("a return redraws delivered data after interrupted or completed drawing", async () => {
   await scene();
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -409,7 +440,8 @@ test("an output's readers follow the element under their bound id, in their own 
   const [pageProducer, messageProducer] = document.querySelectorAll(producerTag);
   const pageConsumer = document.querySelector("#page");
   await settleOutput();
-  const current = dataReader(pageConsumer, "rows");
+  const reader = dataReader(pageConsumer, "rows", () => {});
+  const current = () => reader(readAtom).snapshot;
   const pageValue = { rows: ["page"] };
   holdRows(pageProducer, pageValue);
   holdRows(messageProducer, { rows: ["message"] });

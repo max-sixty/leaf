@@ -247,7 +247,10 @@ def _read_page(
                 refusals.append(
                     {
                         "command": cmd,
-                        "refusal": str(refused),
+                        "refusal": str(refused).strip().splitlines()[0]
+                        if str(refused).strip()
+                        else "",
+                        "harness": h_name,
                         "session": sid,
                         "page": str(page_dir),
                     }
@@ -360,6 +363,7 @@ def _scan_deliveries(
     since: datetime,
     until: datetime,
     preview_paths: set[str],
+    page_harnesses: dict[str, set[str]],
     included_pages: set[str] | None,
 ) -> tuple[dict, int, int]:
     capped = {
@@ -370,6 +374,7 @@ def _scan_deliveries(
     sizes: list[float] = []
     above_read = 0
     above_cap: Counter[str] = Counter()
+    checked_by_harness: Counter[str] = Counter()
     elided_threads = 0
     elided_samples: list[dict] = []
     excluded = 0
@@ -414,9 +419,12 @@ def _scan_deliveries(
 
         inline = inline_context(record)
         sizes.append(float(len(inline.encode("utf-8"))))
-        for name, cls in capped.items():
-            if not cls.fits_hook_context(inline):
-                above_cap[name] += 1
+        owners = set().union(*(page_harnesses.get(page, ()) for page in batch_pages))
+        for name in owners:
+            if cls := capped.get(name):
+                checked_by_harness[name] += 1
+                if not cls.fits_hook_context(inline):
+                    above_cap[name] += 1
         if len(jsonl_line(reader_envelope(record)).encode("utf-8")) + 1 > READ_BYTES:
             above_read += 1
 
@@ -441,8 +449,12 @@ def _scan_deliveries(
             "read_bytes_limit": READ_BYTES,
             "above_read_bytes": above_read,
             "above_harness_inline_cap": {
-                name: {"limit": cls.hook_context_bytes, "count": above_cap[name]}
-                for name, cls in sorted(capped.items())
+                name: {
+                    "limit": capped[name].hook_context_bytes,
+                    "checked": checked_by_harness[name],
+                    "count": above_cap[name],
+                }
+                for name in sorted(checked_by_harness)
             },
             "elided_threads": elided_threads,
             "elided_samples": elided_samples,
@@ -450,6 +462,41 @@ def _scan_deliveries(
         excluded,
         unreadable,
     )
+
+
+def _sample_refusals(rows: list[dict[str, str | None]], limit: int = 5) -> list[dict]:
+    """Pick up to `limit` distinct refusal lines, rotating across harnesses so one
+    alphabetically earlier harness does not hide another's refusals."""
+    by_harness: dict[str, list[dict[str, str | None]]] = defaultdict(list)
+    for row in rows:
+        by_harness[row.get("harness") or "unknown"].append(row)
+    seen: set[str] = set()
+    picked: list[dict] = []
+    queues = [list(items) for _, items in sorted(by_harness.items())]
+    while queues and len(picked) < limit:
+        remaining = []
+        for queue in queues:
+            while queue and len(picked) < limit:
+                row = queue.pop(0)
+                line = str(row.get("refusal") or "")
+                if line in seen:
+                    continue
+                seen.add(line)
+                picked.append({k: v for k, v in row.items() if k != "command"})
+                break
+            if queue:
+                remaining.append(queue)
+        queues = remaining
+    return picked
+
+
+def _sample_harness(sample: dict) -> str | None:
+    if (opened := sample["milestones"].get("opened")) and opened.get("harness"):
+        return str(opened["harness"])
+    for actor in sample["agent_sessions"].values():
+        if actor.get("harness"):
+            return str(actor["harness"])
+    return None
 
 
 def review_sessions(
@@ -513,13 +560,17 @@ def review_sessions(
             continue
         kept.append(reading)
 
-    included_pages = {item["summary"]["page"] for item in kept}
+    page_harnesses = {
+        item["summary"]["page"]: set(item["summary"]["harnesses"]) for item in kept
+    }
+    included_pages = set(page_harnesses)
     deliveries, excluded_deliveries, unreadable_deliveries = _scan_deliveries(
         root / "deliveries",
         pages_root=str(pages_dir.resolve()),
         since=since,
         until=until,
         preview_paths=preview_paths,
+        page_harnesses=page_harnesses,
         included_pages=included_pages if harness is not None else None,
     )
 
@@ -615,6 +666,43 @@ def review_sessions(
     total_runs = sum(cli_runs.values())
     total_refused = sum(cli_refused.values())
 
+    samples_by_harness: dict[str, list[dict]] = defaultdict(list)
+    for sample in all_samples:
+        if h_name := _sample_harness(sample):
+            samples_by_harness[h_name].append(sample)
+
+    clerk_top_pages = sorted(
+        (
+            {
+                "page": item["summary"]["page"],
+                "runs": item["clerk"]["runs"],
+                "input_tokens": item["clerk_tokens"]["input_tokens"],
+            }
+            for item in kept
+            if item["clerk"]["runs"]
+        ),
+        key=lambda row: (-row["input_tokens"], -row["runs"]),
+    )[:3]
+    render_top_pages = sorted(
+        (
+            {
+                "page": item["summary"]["page"],
+                "runs": len(item["render_s"]),
+                "total_s": round(sum(item["render_s"]), 1),
+                "told_agent": item["render_told"],
+            }
+            for item in kept
+            if item["render_s"]
+        ),
+        key=lambda row: -row["total_s"],
+    )[:3]
+    title_failures_by_harness: Counter[str] = Counter()
+    for item in kept:
+        if fail_count := sum(item["title_failures"].values()):
+            owners = item["summary"]["harnesses"]
+            label = owners[0] if len(owners) == 1 else "+".join(owners) or "unknown"
+            title_failures_by_harness[label] += fail_count
+
     return {
         "window": {
             "since": since.isoformat(),
@@ -663,6 +751,15 @@ def review_sessions(
                     ],
                 )
             ),
+            "by_harness": {
+                h_name: {
+                    "inputs": len(rows),
+                    "opened_s": _compact_spread(distribution(rows, "opened")),
+                    "first_reply_s": _compact_spread(distribution(rows, "first_reply")),
+                    "answered_s": _compact_spread(distribution(rows, "answered")),
+                }
+                for h_name, rows in sorted(samples_by_harness.items())
+            },
             "unanswered": unanswered,
         },
         "cli": {
@@ -676,7 +773,15 @@ def review_sessions(
                     "refused": cli_refused[cmd],
                     "duration_s": _value_spread(cli_durations_s[cmd]),
                     **(
-                        {"refusals": refusals_by_cmd[cmd][:10]}
+                        {
+                            "refused_by_harness": dict(
+                                Counter(
+                                    r.get("harness") or "unknown"
+                                    for r in refusals_by_cmd[cmd]
+                                ).most_common()
+                            ),
+                            "refusal_samples": _sample_refusals(refusals_by_cmd[cmd]),
+                        }
                         if refusals_by_cmd[cmd]
                         else {}
                     ),
@@ -691,6 +796,7 @@ def review_sessions(
                 "elapsed_s": _value_spread(
                     [v for item in kept for v in item["clerk_s"]]
                 ),
+                "top_pages": clerk_top_pages,
             },
             "fork_outcome": {
                 "outcomes": dict(
@@ -715,18 +821,23 @@ def review_sessions(
                     sum((item["summary_tokens"] for item in kept), Counter())
                 ),
             },
-            "thread_title_failed": [
-                {"error": err, "count": count}
-                for err, count in sum(
-                    (item["title_failures"] for item in kept), Counter()
-                ).most_common()
-            ],
+            "thread_title_failed": {
+                "total": sum(title_failures_by_harness.values()),
+                "by_harness": dict(title_failures_by_harness.most_common()),
+                "errors": [
+                    {"error": err, "count": count}
+                    for err, count in sum(
+                        (item["title_failures"] for item in kept), Counter()
+                    ).most_common()
+                ],
+            },
             "render_pass": {
                 "with_findings": sum(item["render_findings"] for item in kept),
                 "told_agent": sum(item["render_told"] for item in kept),
                 "duration_s": _value_spread(
                     [v for item in kept for v in item["render_s"]]
                 ),
+                "top_pages": render_top_pages,
             },
         },
         "deliveries": deliveries,

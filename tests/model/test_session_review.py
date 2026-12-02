@@ -368,13 +368,15 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
     assert report["timings"]["inputs"] == 1
     assert report["timings"]["opened_s"]["p50"] == 90.0
     assert report["timings"]["answered_s"]["p50"] == 120.0
+    assert report["timings"]["by_harness"]["claude-code"]["inputs"] == 1
 
     assert report["cli"]["total_runs"] == 2
     assert report["cli"]["total_refused"] == 1
     by_cmd = {row["command"]: row for row in report["cli"]["by_command"]}
     assert by_cmd["task start"]["refused"] == 1
+    assert by_cmd["task start"]["refused_by_harness"] == {"claude-code": 1}
     assert (
-        by_cmd["task start"]["refusals"][0]["refusal"]
+        by_cmd["task start"]["refusal_samples"][0]["refusal"]
         == "'a1b2c3d4' is not an open to-do"
     )
 
@@ -385,13 +387,22 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         "failed": 1,
     }
     assert report["automation"]["turn_end_check"]["tokens"]["input_tokens"] == 11000
+    assert (
+        report["automation"]["turn_end_check"]["top_pages"][0]["input_tokens"] == 11000
+    )
 
     expected_bytes = len(inline_context(real_delivery).encode("utf-8"))
     assert report["deliveries"]["count"] == 1
     assert report["deliveries"]["read_bytes_limit"] == READ_BYTES
     assert report["deliveries"]["bytes"]["max"] == float(expected_bytes)
     assert report["deliveries"]["above_read_bytes"] == 0
-    assert report["deliveries"]["above_harness_inline_cap"]["claude-code"]["count"] == 1
+    assert report["deliveries"]["above_harness_inline_cap"] == {
+        "claude-code": {
+            "limit": ClaudeCodeHarness.hook_context_bytes,
+            "checked": 1,
+            "count": 1,
+        }
+    }
     assert report["deliveries"]["elided_threads"] == 1
 
     assert len(report["sessions"]) == 1

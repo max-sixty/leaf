@@ -15,14 +15,17 @@ and setup**.
 
 ## Step 1: Survey Leaf's state
 
-Run Leaf's read-only session-review survey:
+Run Leaf's read-only session-review survey, as `leaf` where the harness puts its
+launcher on `PATH`, and otherwise as `../../bin/leaf` from the directory holding this
+`SKILL.md`:
 
 ```bash
 leaf session-review --days 14
 ```
 
 - Pass `--since YYYY-MM-DD` (or another `--days N`) for a specific window, and
-  `--harness <name>` to narrow to one harness.
+  `--harness <name>` to narrow to one harness. For busy windows, redirect stdout to a
+  file or pipe through `jq` so long output is not truncated.
 - The command reads only Leaf's own state home (`pages/` and `deliveries/`) and returns
   one JSON summary: per-page engagement and event counts (`pages.list`), response
   timings (`timings`), CLI counts and raw refusals by command (`cli.by_command`),
@@ -66,8 +69,10 @@ human) from genuinely `unopened` pages (zero lifetime visits or actions).
 
 Two practical notes when opening raw logs:
 
-- `observations.jsonl` is mostly high-frequency browser pointer, scroll, and resource
-  rows; filter by `.type` before reading.
+- `events.jsonl` keys records by `.kind`; `observations.jsonl` keys by `.type` (mostly
+  high-frequency browser pointer, scroll, and resource rows, so filter by `.type`, e.g.
+  `leaf_command` with `.refused`, `turn_end_check` with `.usage`, `fork_outcome`,
+  `render_pass`).
 - Harnesses expose no transcript-read API. `leaf session-review` checks each harness's
   standard local transcript store automatically; when `transcript_path` is null, look
   under any custom config dir (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,

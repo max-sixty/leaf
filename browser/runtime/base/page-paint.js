@@ -73,6 +73,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // An element holding words a passage highlight paints, which the highlights' rules
   // name (annotations/anchor-paint.js, `holdWords`; marks.css).
   markedWords: "data-lf-marked-words",
+  // An element holding words a page search highlight paints, which the search highlight
+  // rules name (annotations/composing/target-picker.js; marks.css).
+  searchWords: "data-lf-search-words",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

@@ -6,6 +6,8 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_navigation import (
     UNDO_PAGE,
+    search_match_box,
+    wait_for_search_mark,
 )
 from render_harness import (
     DESIGN_LEGEND,
@@ -153,7 +155,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     box = page.get_by_role("searchbox", name="Search page text")
     expect(box).to_be_focused()
     box.fill("mounts")
-    expect(page.locator(".lf-page-search-match")).not_to_have_count(0)
+    wait_for_search_mark(page, matches=3)
     next_match = row.get_by_role("button", name="Next match")
     expect(row.get_by_role("button", name="Previous match")).to_be_visible()
     assert row.evaluate("el => el.scrollWidth <= el.clientWidth"), (
@@ -166,7 +168,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     # then quotes. The live region says the step on a timer of its own, which can
     # fire before the rendering update that moves the mark onto the match.
     rendered(page)
-    mark = page.locator(".lf-page-search-match").first.bounding_box()
+    mark = search_match_box(page)
     page.touchscreen.tap(mark["x"] + mark["width"] / 2, mark["y"] + mark["height"] / 2)
     expect(box).to_be_hidden()
     expect(next_match).to_be_hidden()

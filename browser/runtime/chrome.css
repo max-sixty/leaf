@@ -1106,14 +1106,6 @@ html[data-lf-draw-mode] {
     line-height: var(--lf-code-line);
     white-space: pre-wrap;
   }
-  /* The match the search stands on is where the user is, so it takes their ink. */
-  .lf-page-search-match {
-    position: absolute;
-    box-sizing: border-box;
-    pointer-events: none;
-    background: color-mix(in srgb, var(--lf-ok) 17%, transparent);
-    box-shadow: inset 0 -2px color-mix(in srgb, var(--lf-ok) 72%, transparent);
-  }
   /* The box the count draws in lends it to the panel's row (target-picker.js). */
   .lf-page-search-count {
     display: contents;

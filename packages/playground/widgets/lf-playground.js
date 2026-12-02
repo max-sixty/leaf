@@ -153,7 +153,7 @@ import {
 import {
   authoredChildren,
   defineWidget,
-  Keys,
+  Contribute,
   Outlet,
   widgetProps,
 
@@ -1829,7 +1829,7 @@ export const Playground = Html.component({
           ? undefined
           : `--lf-playground-controls-height: ${model.controlsHeight}px`,
       )
-      .onMount(Keys     ({ scope: { title: "In a playground", rows } }))
+      .onMount(Contribute     ({ keys: { title: "In a playground", rows } }))
       .children(
         asides.length
           ? h.span.attr("hidden", "").onMount(Details({ host, asides }))

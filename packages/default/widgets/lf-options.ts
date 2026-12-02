@@ -167,7 +167,7 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  Keys,
+  Contribute,
   Outputs,
   defineWidget,
   widgetProps,
@@ -652,7 +652,7 @@ export const Options = Html.component({
     return h.div
       .style({ display: "contents" })
       .attr("data-lf-form", form)
-      .onMount(Keys({ scope: groupKeys(props, identities, faces) }))
+      .onMount(Contribute({ keys: groupKeys(props, identities, faces) }))
       .children(
         settled
           ? SettledRow(h, {

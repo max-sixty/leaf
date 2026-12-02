@@ -706,8 +706,9 @@ declaration states, such as its role and name. So the package interface holds on
 to write a widget, and a new widget is written that way. Leaf's own elements that draw
 no view but act on the author's nodes, as `lf-suggestion` marks its slots and offers
 margin entries, stay plain custom elements on the protocol
-`runtime/host/element-integration.ts` states, since `Margin` couldn't carry what they
-offer without growing the package interface (`widgets/lf-suggestion.js` says what).
+`runtime/host/element-integration.ts` states, since `Contribute` couldn't carry what
+they offer without growing the package interface (`widgets/lf-suggestion.js` says
+what).
 Leaf's chrome, the views the runtime draws itself, such as the floating panel and
 Threads, draws with Effect UI at the boundary of a whole surface, since each component
 keeps one renderer (below). A chrome surface has no element of its own. Its owner

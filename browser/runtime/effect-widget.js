@@ -125,10 +125,10 @@
    and `HtmlCommand.scrollIntoView` brings the node into view as Leaf's
    `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
-   Declarations. A widget's keys are a scope its view states with `Keys` (below), from
-   its Model, its margin entries are a contribution its view states with `Margin`
-   (below), whose entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"), and its outputs are values its component states with `Outputs` in
+   Declarations. A widget's keys, a scope, and its margin entries, a contribution whose
+   entries Leaf draws beside its element (module-annotations.md, "Margin
+   contributions"), are what its view states with `Contribute` (below), from its Model,
+   and its outputs are values its component states with `Outputs` in
    `subscriptions` (below), which its element's properties of those names give
    (package-data.md, "Widget outputs"). It sets each other member Leaf reads off its element, such as its thread
    outlets (`threadOutlets`), with `declare(node, declarations)` from a Mount, where
@@ -428,13 +428,13 @@ const drawerOf = (at             ) => {
   return at ? elementOf.get(at) : undefined;
 };
 
-/** A row of the keys a view draws with `Keys`: a command row as the keyboard reads one
- *  (dom/keyboard/bindings.js), whose press the view names as data, since it holds no
- *  node to close over. `message` is a message of the component's own, which a press
- *  sends to the instance whose view drew the row, as a click's message reaches it;
- *  `control` may be a selector, read as the first element at or under the node `Keys`
- *  stands on (`controlAt`); and `when` may be the boolean the Model gives. A row names
- *  one of `message`, `run` and `runKey` at most. */
+/** A row of the keys a view draws with `Contribute`: a command row as the keyboard
+ *  reads one (dom/keyboard/bindings.js), whose press the view names as data, since it
+ *  holds no node to close over. `message` is a message of the component's own, which
+ *  a press sends to the instance whose view drew the row, as a click's message
+ *  reaches it; `control` may be a selector, read as the first element at or under the node
+ *  `Contribute` stands on (`controlAt`); and `when` may be the boolean the Model gives.
+ *  A row names one of `message`, `run` and `runKey` at most. */
 
 
 
@@ -463,8 +463,8 @@ const controlAt = (node         , selector        ) => {
   };
 };
 
-// The rows Leaf reads, each bound to the node `Keys` stands on and to the instance that
-// sends its messages.
+// The rows Leaf reads, each bound to the node `Contribute` stands on and to the
+// instance that sends its messages.
 const bound = (
   keys                    ,
   node         ,
@@ -492,76 +492,13 @@ const bound = (
   }),
 });
 
-// Whether a draw wrote the same keys, as Leaf's snapshots compare (`share`): data by
-// value, so a view that draws its rows as data again states nothing, and a function or a
-// node by itself, since comparing a node by its properties would walk the document.
+// Whether a draw wrote the same keys or entries, as Leaf's snapshots compare
+// (`share`): data by value, so a view that draws them as data again states nothing,
+// and a function or a node by itself, since comparing a node by its properties would
+// walk the document.
 const sameDrawn = (a         , b         ) => share(a, b) === a;
 
-const KeysMount = Mount.makeStream(
-  "Keys",
-  { args: { scope: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) } },
-  (
-    node         ,
-    args                               ,
-    changes                                              ,
-  )                                         =>
-    Stream.callback((queue     ) =>
-      Effect.gen(function* () {
-        // The view's own node stands for the whole widget, its element included, so
-        // the keys it draws there answer wherever the user is in the widget.
-        const at = elementOf.get(node.parentNode        ) ?? node;
-        let installed                        = null;
-        const say = () =>
-          at.dispatchEvent(
-            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-          );
-        // Leaving withdraws the scope this Mount stated, and none another stated since.
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            if (!installed || at.lfCommands !== installed) return;
-            at.lfCommands = null;
-            say();
-          }),
-        );
-        const state = (scope                    ) => {
-          try {
-            installed = bound(scope, node, (message) =>
-              Queue.offerUnsafe(queue, message),
-            )                                    ;
-          } catch (error) {
-            // Refused, the scope standing stays, and the next draw is read again.
-            reportFailure(at, error);
-            return;
-          }
-          at.lfCommands = installed;
-          say();
-        };
-        // The Mount starts once its first draw has committed, so that draw's scope
-        // stands at once; a later draw's waits for its commit.
-        state(args.scope);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ scope }) =>
-          Effect.andThen(
-            afterCommit,
-            Effect.sync(() => state(scope)),
-          ),
-        );
-      }),
-    ),
-);
-
-/** The keys that apply in a node a view draws: `h.div.onMount(Keys({ scope }))`, where
- *  `scope` is the node's `lfCommands` as module-input.md, "Commands and keyboard
- *  routes", gives it, with each row a `DrawnRow`. The view builds the scope from its
- *  Model on each draw. `Keys` states it once the draw has committed, and again on each
- *  draw whose scope differs (`sameDrawn`), so rows written as data state nothing while
- *  they read the same, and a row holding a function made in the view states itself on
- *  every draw. On the view's own node it stands for the widget, its element included;
- *  on any other node, for that node. It leaves with the Mount. */
-export const Keys = KeysMount
-
-                                       ;
-
-/** A margin contribution a view draws with `Margin`: what module-annotations.md,
+/** A margin contribution a view draws with `Contribute`: what module-annotations.md,
  *  "Margin contributions", says a contribution reads, whose presses the view names as
  *  data. An entry's or a reading's `message` is a message of the component's own, which
  *  a press of it sends to the instance whose view drew it. */
@@ -577,34 +514,62 @@ export const Keys = KeysMount
 
 // Names a contribution whose widget has no id, which no other names.
 let unnamed = 0;
-// The widgets a `Margin` stands for. Leaf names a widget's contribution, so it states
-// one; a second would share the first's name.
+// The widgets whose margin contribution a `Contribute` states. Leaf names a widget's
+// contribution, so it states one; a second would share the first's name.
 const margined = new WeakSet         ();
 
-const MarginMount = Mount.makeStream(
-  "Margin",
-  {
-    args: { contribution: Schema.Any.annotate({ toEquivalence: () => sameDrawn }) },
-  },
+
+
+
+
+const Drawn = Schema.optional(Schema.Any.annotate({ toEquivalence: () => sameDrawn }));
+
+const ContributeMount = Mount.makeStream(
+  "Contribute",
+  { args: { keys: Drawn, margin: Drawn } },
   (
     node         ,
-    args                                              ,
-    changes                                                             ,
+    args             ,
+    changes                            ,
   )                                         =>
     Stream.callback((queue     ) =>
       Effect.gen(function* () {
-        const element = drawerOf(node.parentNode);
+        const send = (message         ) => Queue.offerUnsafe(queue, message);
+        // The view's own node stands for the whole widget, its element included, so
+        // the keys it draws there answer wherever the user is in the widget.
+        const at = elementOf.get(node.parentNode        ) ?? node;
+        let installed                        = null;
+        const say = () =>
+          at.dispatchEvent(
+            new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
+          );
+        // Withdraws the scope this Mount stated, and none another stated since.
+        const withdrawKeys = () => {
+          if (!installed || at.lfCommands !== installed) return;
+          at.lfCommands = installed = null;
+          say();
+        };
+        const stateKeys = (scope                                ) => {
+          if (!scope) return withdrawKeys();
+          try {
+            installed = bound(scope, node, send)                                    ;
+          } catch (error) {
+            // Refused, the scope standing stays, and the next draw is read again.
+            reportFailure(at, error);
+            return;
+          }
+          at.lfCommands = installed;
+          say();
+        };
+
         // Off Leaf no application stands, and nothing draws a margin; a widget
         // quoted in an exhibit offers nothing to act on.
+        const element = drawerOf(node.parentNode);
         const register = mounted()?.registerContribution;
-        if (!element || !register || element.matches("[data-lf-exhibit] *")) return;
-        if (margined.has(element)) {
-          reportFailure(element, new TypeError("leaf: a widget states one Margin"));
-          return;
-        }
-        margined.add(element);
-        const send = (message         ) => Queue.offerUnsafe(queue, message);
-        let drawn = args.contribution;
+        const margins =
+          !!element && !!register && !element.matches("[data-lf-exhibit] *");
+        let drawn                             = {};
+        let registration                                                  = null;
         // What Leaf reads of the contribution: the drawn one, with each press its
         // message.
         const read = ()                 => {
@@ -624,22 +589,30 @@ const MarginMount = Mount.makeStream(
             ),
           };
         };
-        let registration                                     = null;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            margined.delete(element);
-            registration?.unregister();
-          }),
-        );
-        const state = (contribution                            ) => {
+        const withdrawMargin = () => {
+          if (!registration) return;
+          margined.delete(element );
+          registration.unregister();
+          registration = null;
+        };
+        const stateMargin = (contribution                                        ) => {
+          if (!margins) return;
+          if (!contribution) return withdrawMargin();
+          if (!registration && margined.has(element )) {
+            reportFailure(
+              element ,
+              new TypeError("leaf: a widget states one margin contribution"),
+            );
+            return;
+          }
           const standing = drawn;
           drawn = contribution;
           try {
             if (registration) registration.update();
-            else
-              registration = register({
-                key: `${element.localName}#${element.id || `unnamed-${++unnamed}`}`,
-                target: element,
+            else {
+              registration = register ({
+                key: `${element .localName}#${element .id || `unnamed-${++unnamed}`}`,
+                target: element ,
                 read,
                 activate: (_, { entry }) => {
                   const message = drawn.entries?.find(
@@ -648,35 +621,62 @@ const MarginMount = Mount.makeStream(
                   if (message !== undefined) send(message);
                 },
               });
+              margined.add(element );
+            }
           } catch (error) {
             // Refused, the contribution standing stays, and the next draw is read again.
             drawn = standing;
-            reportFailure(element, error);
+            reportFailure(element , error);
           }
         };
-        // As `Keys` does, the first draw's contribution stands at once, and a later
-        // draw's once it has committed.
-        state(args.contribution);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ contribution }) =>
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            withdrawKeys();
+            withdrawMargin();
+          }),
+        );
+        let stated              = {};
+        const state = (next             ) => {
+          if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
+          if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
+          stated = next;
+        };
+        // The Mount starts once its first draw has committed, so that draw's keys and
+        // entries stand at once; a later draw's wait for its commit.
+        state(args);
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.andThen(
             afterCommit,
-            Effect.sync(() => state(contribution)),
+            Effect.sync(() => state(next)),
           ),
         );
       }),
     ),
 );
 
-/** The widget's margin entries: `h.div.onMount(Margin({ contribution }))`, where
- *  `contribution` is a `DrawnContribution` the view builds from its Model on each draw,
- *  whose entries Leaf draws beside the widget's element, in its margin cluster and in
- *  Page Map, wherever the Mount stands. `Margin` states it once the draw has committed,
- *  and again on each draw whose contribution differs (`sameDrawn`). It leaves with the
- *  Mount. A widget states one, named by its element's tag and id, so an element with
- *  that id that replaces it, as a revision's may, names the same entries. A widget
- *  quoted in an exhibit states none. A node takes one Mount, so where `Keys` stands on
- *  a node, `Margin` stands on another. */
-export const Margin = MarginMount
+/** States a widget's keys, its margin entries, or both, from a node its view draws:
+ *  `h.div.onMount(Contribute({ keys, margin }))`, each built from the Model on each
+ *  draw.
+ *
+ *  - `keys` is the scope of keys that apply in the node, its `lfCommands` as
+ *    module-input.md, "Commands and keyboard routes", gives it, with each row a
+ *    `DrawnRow`. On the view's own node it stands for the widget, its element included;
+ *    on any other node, for that node.
+ *  - `margin` is the widget's margin entries, a `DrawnContribution`, which Leaf draws
+ *    beside the widget's element, in its margin cluster and in Page Map, wherever the
+ *    Mount stands. A widget states one margin contribution, named by its element's
+ *    tag and id, so an element with that id that replaces it, as a revision's may,
+ *    names the same entries; another node's is refused while the first stands. A
+ *    widget quoted in an exhibit states none.
+ *
+ *  `Contribute` states each once the draw has committed, and again on each draw
+ *  where it differs (`sameDrawn`), so rows and entries written as data state nothing
+ *  while they read the same, and a row holding a function made in the view states
+ *  itself on every draw. A draw that leaves one out withdraws it, and both leave with
+ *  the Mount. */
+export const Contribute = ContributeMount
+
 
                                        ;
 

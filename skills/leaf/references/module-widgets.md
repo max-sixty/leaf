@@ -116,11 +116,11 @@ a shadow root.
 
 ## Declarations, views, and failures
 
-- **View and subscription declarations (`Keys`, `Margin`, `Outputs`).** State keyboard
-  scopes with `Keys` (`module-input.md`, "Commands and keyboard routes"; rows press a
-  `control` selector or send a `message` to `update`) and margin entries with `Margin`
-  (`module-annotations.md`, "Margin contributions"; actions send a `message`) on drawn
-  nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
+- **View and subscription declarations (`Contribute`, `Outputs`).** State keyboard
+  scopes (`keys`; `module-input.md`, "Commands and keyboard routes"; rows press a
+  `control` selector or send a `message` to `update`) and margin entries (`margin`;
+  `module-annotations.md`, "Margin contributions"; actions send a `message`) with
+  `Contribute` on drawn nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
   (`package-data.md`, "Widget outputs").
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
   element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
@@ -212,7 +212,7 @@ a shadow root.
   Mount's node is patched (before the rest of the view commits, and may skip superseded
   draws), so `changes` work that reads outside the Mount's node or notifies another
   reader first waits for the commit with `afterCommit` from
-  `/runtime/lib/effect-helpers.js`, as `Keys` does. Work waiting on an
+  `/runtime/lib/effect-helpers.js`, as `Contribute` does. Work waiting on an
   attribute a draw sets (like an iframe's `srcdoc` `load`) starts in `changes`; geometry
   measurements wait for the draw to commit. `readings/effect-root.ts` documents update
   Command and Mount ordering.
@@ -221,7 +221,7 @@ a shadow root.
 
 This section describes the custom-element transport protocol under `defineWidget`. A
 `defineWidget` component reaches most of it through `RecordAction`, `SendDraft`,
-`TakeBack`, `Keys`, `Margin`, `Outputs`, and `declare`; what none of those covers, such
+`TakeBack`, `Contribute`, `Outputs`, and `declare`; what none of those covers, such
 as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described here.
 
 - **Dispatching `lf-` events.** From a Mount node, find the host element with

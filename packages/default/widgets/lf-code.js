@@ -46,7 +46,7 @@ import {
   declare,
   defineWidget,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outlet,
 
 } from "/runtime/effect-widget.js";
@@ -506,8 +506,8 @@ export const Code = Html.component({
           : null,
       )
       .onMount(
-        Keys     ({
-          scope: {
+        Contribute     ({
+          keys: {
             title: "On a code block",
             rows: [
               {

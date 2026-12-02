@@ -22,7 +22,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { Component } from "/vendor/effect-ui.js";
-import { declare, defineWidget, Keys } from "/runtime/effect-widget.js";
+import { declare, defineWidget, Contribute } from "/runtime/effect-widget.js";
 import { Announce } from "/runtime/widget-services.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -631,7 +631,7 @@ export const Chart = Html.component({
     const commands = rows(info);
     return commands.length
       ? h.div
-          .onMount(Keys({ scope: { title: "On a chart", rows: commands } }))
+          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
           .children(drawing)
       : h.div.children(drawing);
   },

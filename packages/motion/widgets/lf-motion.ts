@@ -53,7 +53,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Keys, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { Contribute, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { KeepInTab } from "/runtime/widget-services.js";
 import { keptInTab } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -354,7 +354,7 @@ export const Motion = Html.component({
     return h.div
       .class("lf-motion-study")
       .attr("part", "study")
-      .onMount(Keys({ scope: motionKeys(word) }))
+      .onMount(Contribute({ keys: motionKeys(word) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-motion-controls"))

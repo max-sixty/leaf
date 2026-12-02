@@ -100,7 +100,7 @@ import {
   defineWidget,
   declare,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outputs,
 } from "/runtime/effect-widget.js";
 import {
@@ -1107,8 +1107,8 @@ function draw(h             , model       , props       ) {
         .attr("aria-label", "The file changed on disk")
         .on("toggle", ({ open }) => Msg.MenuChanged({ open }))
         .onMount(
-          Keys     ({
-            scope: {
+          Contribute     ({
+            keys: {
               title: "In the file's conflict menu",
               rows: [
                 ...ChoiceKey.literals.map((key, index) => ({

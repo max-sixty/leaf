@@ -60,7 +60,7 @@
    Mount that writes as its args arrive has written what the draw gave it, since the
    flush hands a Mount its args and starts a new one synchronously, as a thread's
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
-   writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
+   writes a microtask later, as `Contribute` does (effect-widget.ts), may not have. */
 import {
   AtomRegistry,
   BrowserHost,

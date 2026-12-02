@@ -138,7 +138,7 @@ page script", lists.
 - Put each state in its proper home (`module-state.md`, "Where a widget keeps its
   state"): recorded gestures via `RecordAction`, transient interaction in Model, per-tab
   view choices via `KeepInTab`.
-- Declare keyboard routes from the view with `Keys` (`module-input.md`, "Commands and
+- Declare keyboard routes from the view with `Contribute` (`module-input.md`, "Commands and
   keyboard routes").
 - Move focus with `HtmlCommand.focus` or `focusDestination`, never `element.focus()`
   (`module-input.md`, "Focus and layers").

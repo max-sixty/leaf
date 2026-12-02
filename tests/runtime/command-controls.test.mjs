@@ -2860,7 +2860,8 @@ test("a widget's commands stand from when it says them until it withdraws them",
 
 test("a view draws its keys: a row sends its message to the instance that drew them, or presses the control its selector names", async () => {
   const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
-  const { Keys, defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { Contribute, defineWidget, widgetProps } =
+    await import("/runtime/effect-widget.js");
   const Message = UiSchema.TaggedEnum({ Went: { step: Schema.Number } });
   // A child component draws the keys; its parent counts nothing they send.
   const Stepper = Html.component({
@@ -2875,8 +2876,8 @@ test("a view draws its keys: a row sends its message to the instance that drew t
       h.div
         .attr("tabindex", "0")
         .onMount(
-          Keys({
-            scope: {
+          Contribute({
+            keys: {
               title: "Stepping",
               rows: [
                 {
@@ -2945,8 +2946,8 @@ test("a view draws its keys: a row sends its message to the instance that drew t
   }
 });
 
-// A widget drawing `view(h, model, props)` as its root, with `Keys` where the view puts
-// them, each test's own tag, mounted on the page.
+// A widget drawing `view(h, model, props)` as its root, with `Contribute` where the view
+// puts them, each test's own tag, mounted on the page.
 let keyed = 0;
 /** @param {(h: any, model: any, props: any) => any} view @param {object} [more] */
 const keysWidget = async (view, more = {}) => {
@@ -2978,7 +2979,8 @@ const keydown = (/** @type {string} */ key) =>
 
 test("a widget's first keys stand as it connects, before anything else runs", async () => {
   const { Html, Schema } = await import("/vendor/effect-ui.js");
-  const { Keys, defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { Contribute, defineWidget, widgetProps } =
+    await import("/runtime/effect-widget.js");
   const Plain = Html.component({
     name: "Plain",
     props: Schema.Struct({ ...widgetProps }),
@@ -2989,8 +2991,8 @@ test("a widget's first keys stand as it connects, before anything else runs", as
     update: {},
     view: (h) =>
       h.div.onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Now",
             rows: [{ id: "keys.now", title: "Now", keys: ["Alt+n"] }],
           },
@@ -3008,12 +3010,12 @@ test("a widget's first keys stand as it connects, before anything else runs", as
 });
 
 test("keys a view draws on its own node answer on the widget's element too", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
+  const { Contribute } = await import("/runtime/effect-widget.js");
   const { el } = await keysWidget((h, model) =>
     h.div
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Stepping",
             rows: [
               {
@@ -3040,12 +3042,12 @@ test("keys a view draws on its own node answer on the widget's element too", asy
 });
 
 test("a row's control selector names the node that stands now, after a draw replaces it under the same keys", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
+  const { Contribute } = await import("/runtime/effect-widget.js");
   const { el } = await keysWidget((h, model) =>
     h.div
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Going",
             rows: [{ id: "keys.go", title: "Go", control: ".go" }],
           },
@@ -3073,15 +3075,15 @@ test("a row's control selector names the node that stands now, after a draw repl
   }
 });
 
-test("Keys states each draw's keys once it commits, reports a refused one and reads the next", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
+test("Contribute states each draw's keys once it commits, reports a refused one and reads the next", async () => {
+  const { Contribute } = await import("/runtime/effect-widget.js");
   /** @type {unknown[]} */
   const failures = [];
   const { el, Message } = await keysWidget((h, model) =>
     h.div
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Stepping",
             rows: [
               {
@@ -3122,7 +3124,7 @@ test("Keys states each draw's keys once it commits, reports a refused one and re
     assert.match(String(failures[0]), /names more than one of message, run and runKey/);
     /** @type {HTMLElement} */ (el.querySelector(".act")).click();
     await settle();
-    // The next draw is read: its key reads the node drawn after the Keys node.
+    // The next draw is read: its key reads the node drawn after the Contribute node.
     assert.deepEqual(live(), [["keys.later", "Alt+l"]]);
     void Message;
   } finally {
@@ -3130,8 +3132,8 @@ test("Keys states each draw's keys once it commits, reports a refused one and re
   }
 });
 
-test("Keys compares a node by itself and withdraws only the scope it stated", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
+test("Contribute compares a node by itself and withdraws only the scope it stated", async () => {
+  const { Contribute } = await import("/runtime/effect-widget.js");
   // Two detached drawings, alike in every property: each is its own target.
   const svg = "http://www.w3.org/2000/svg";
   const targets = [
@@ -3142,8 +3144,8 @@ test("Keys compares a node by itself and withdraws only the scope it stated", as
     props.target === undefined
       ? h.div
       : h.div.onMount(
-          Keys({
-            scope: {
+          Contribute({
+            keys: {
               title: "Targets",
               rows: [
                 {
@@ -3178,12 +3180,12 @@ test("Keys compares a node by itself and withdraws only the scope it stated", as
 });
 
 test("a button a row names by selector answers its first click, before any frame", async () => {
-  const { Keys } = await import("/runtime/effect-widget.js");
+  const { Contribute } = await import("/runtime/effect-widget.js");
   const { el } = await keysWidget((h, model) =>
     h.div
       .onMount(
-        Keys({
-          scope: {
+        Contribute({
+          keys: {
             title: "Pressing",
             rows: [
               {

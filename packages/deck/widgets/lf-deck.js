@@ -38,7 +38,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Keys, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, Contribute, widgetProps } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenObligation } from "/runtime/widget-services.js";
 import {
@@ -1125,8 +1125,8 @@ export const Deck = Html.component({
     return h.div
       .class("lf-deck-drawing")
       .onMount(
-        Keys                 ({
-          scope: {
+        Contribute                 ({
+          keys: {
             title: "In a deck",
             rows: [
               {

@@ -108,7 +108,7 @@
  *
  * Keys. The grip's rows are the board's, since they follow the gesture the board holds:
  * `ShowBoard` gives each card its rows with its face, and the card's view states them on
- * its grip with `Keys`, where a key scope of one control's own belongs. Whether each
+ * its grip with `Contribute`, where a key scope of one control's own belongs. Whether each
  * row is available is the board's drawing at each draw, as booleans, so a draw that
  * moves one states the grip's keys again. Each row's press is a function made once for
  * the card that sends the board a message, since a row's `message` would reach the
@@ -927,7 +927,7 @@ function arrange(
 
 
 // The grip's rows for one card, with their presses made once, so rows a draw gives the
-// same availability are the same keys to `Keys`.
+// same availability are the same keys to `Contribute`.
 function rowsFor(host             , card             , shows         , send      ) {
   const id = card.id;
   // Columns run the way the page's words do, so left is the previous column only in

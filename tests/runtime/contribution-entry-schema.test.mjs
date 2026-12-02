@@ -2,7 +2,7 @@
    enum value the runtime refuses, so its rubric spells out the accepted ones. This
    holds that prose to `CONTRIBUTION_ENTRY_SCHEMA`, so a change to the grammar fails
    here until the rubric scores answers against the same lists. The answer draws its
-   entries with `Margin`, whose entries name a `message` in place of a command's
+   entries with `Contribute`, whose entries name a `message` in place of a command's
    `scope` and `activation` (effect-widget.js, `DrawnContribution`). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

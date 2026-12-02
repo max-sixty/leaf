@@ -109,7 +109,7 @@ import {
 import {
   declare,
   defineWidget,
-  Keys,
+  Contribute,
   widgetProps,
 
 
@@ -2360,7 +2360,7 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Keys     ({ scope: momentKeys(one) }));
+        return quoted ? row : row.onMount(Contribute     ({ keys: momentKeys(one) }));
       }),
       h.p
         .class("lf-rows-empty")
@@ -2371,7 +2371,7 @@ function MomentList(
 }
 
 // A moment row's keys, one scope for as long as the moment is the same, so a draw of
-// the list that moves the playhead's moments hands each row's `Keys` the scope it holds.
+// the list that moves the playhead's moments hands each row's `Contribute` the scope it holds.
 const momentScopes = new WeakMap                        ();
 function momentKeys(one        ) {
   let scope = momentScopes.get(one);
@@ -2561,8 +2561,8 @@ function draw(h             , props       , stored       ) {
     const keyed =
       standing && !quoted
         ? canvas.onMount(
-            Keys     ({
-              scope: {
+            Contribute     ({
+              keys: {
                 title: "In a captured image",
                 rows: [
                   ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
@@ -3207,7 +3207,9 @@ function draw(h             , props       , stored       ) {
   // Element command scopes leave with their element; a quoted recording takes no input.
   return quoted
     ? body
-    : body.onMount(Keys     ({ scope: { title: "In a Playwright recording", rows } }));
+    : body.onMount(
+        Contribute     ({ keys: { title: "In a Playwright recording", rows } }),
+      );
 }
 
 // The component ---------------------------------------------------------------------

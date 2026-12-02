@@ -37,7 +37,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Keys,
+  Contribute,
   declare,
   defineWidget,
   widgetProps,
@@ -564,7 +564,7 @@ export const Timeline = Html.component({
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
-      .onMount(Keys({ scope: timelineKeys(reading, current) }))
+      .onMount(Contribute({ keys: timelineKeys(reading, current) }))
       .children(
         h.div
           .attrs(offerAttributes("div", "lf-timeline-controls"))

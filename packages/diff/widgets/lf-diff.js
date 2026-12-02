@@ -130,7 +130,7 @@ import {
   declare,
   defineWidget,
   HoldPresentation,
-  Keys,
+  Contribute,
   Outputs,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -2793,7 +2793,7 @@ function tools(h   , derived         , query        ) {
   return h.div
     .key("tools")
     .style({ display: "contents" })
-    .onMount(Keys({ scope: { title: "In a diff review", rows: [leave] } }))
+    .onMount(Contribute({ keys: { title: "In a diff review", rows: [leave] } }))
     .children(field);
 }
 
@@ -3108,7 +3108,7 @@ function view(h   , props           , model           ) {
   const compared = held !== null && held.before !== undefined;
   return h.div
     .style({ display: "contents" })
-    .onMount(Keys({ scope: keysOf(props, model, derived) }))
+    .onMount(Contribute({ keys: keysOf(props, model, derived) }))
     .children(
       drawn,
       ready || failed

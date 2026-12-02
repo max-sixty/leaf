@@ -137,8 +137,12 @@ Inside a Thread outlet (`module-annotations.md`, "Widget-local Thread placement"
 annotation presentation"), keys go to scopes inside and on the outlet, then directly to the
 page, skipping enclosing widgets. A scope only claims keys whose rows act (`run`, `runKey`,
 `message`, or clickable `control`). Unavailable rows still claim their keys so keys don't
-fall through to outer meanings, except an unavailable Escape, which falls through. Text
-fields keep editing keys ahead of widget scopes.
+fall through to outer meanings, except an unavailable Escape, which falls through. A
+focused text field, select or option (`role="option"`) keeps its characters and
+editing keys (Enter, deletion, arrows, Home/End, Page Up/Down) ahead of the scopes of
+widgets around it. So a row that must answer one of those keys there goes in a scope
+on the focused control itself; with `Contribute`, the control is an inner node of the
+view ("Commands and keyboard routes").
 
 Built-in layer rules need no declaration: type-ahead ARIA widgets (`page-behavior.md`) hold
 letters and digits; open popovers stop Escape; modal dialogs block page keys except the

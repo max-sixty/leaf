@@ -95,12 +95,11 @@ export type Resume = <A extends unknown[], R>(
 //
 // Recording sees only synchronous code. A paint that suspends wraps each synchronous
 // stretch in `resume`, as a `.then` callback or a stretch inside an Effect; reads in a
-// continuation it does not wrap are not followed. A paint's reads of values outside the
-// state, such as the time it shows (`clockValue`), are followed too,
-// and a change to one repaints the region. Anything else the paint takes from outside
-// the state, such as a draft or the page's own nodes, is not followed: whoever changes
-// it calls the returned `present()`, which paints what `reading` returns even if that
-// has not changed.
+// continuation it does not wrap are not followed. A paint's reads of signals outside the
+// state, such as the time it shows (`clockValue`), are followed too, and a change to one
+// repaints the region; nothing else the paint reads is followed. The returned
+// `present()` runs `reading` again and asks for a paint of what it returns, unless that
+// is null, even where it has not changed.
 //
 // The returned `committed()` is the region's own DOM commit. It settles at once when the
 // region owes no paint, and settles after its synchronous paint stretch when claimed.

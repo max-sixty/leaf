@@ -58,6 +58,24 @@ def reply(page, *titles: str, passage: str = "", again: str = "", choice="") -> 
     )
 
 
+def take_answer(
+    session: str, text: str, asked: dict | None, run: dict | None = None
+) -> dict:
+    """What Leaf wrote, changed and told from the fork's answer `text`, as the hooks
+    module carries it: each completion the answer asks for (`clerk.writer`) reported
+    to `clerk.written`, its thread the fork's title and notes for the ask, which
+    `reply` words as a message."""
+    applied = clerk_model.take_answer(session, text, asked, run)
+    wrote, told = [], list(applied["told"])
+    for step in applied["do"]:
+        ask = step["basis"]["ask"]
+        thread = f"{ask['title']}\n\n{ask['text']}"
+        done = clerk_model.written(session, {"basis": step["basis"], "text": thread})
+        wrote += done["wrote"]
+        told += done["told"]
+    return {**applied, "wrote": wrote, "told": told}
+
+
 def caches(group: str = "cache") -> str:
     """A choice of the two answers the agent's reply offered, the first one it
     advised, as `threads.md` ("Ask for a pick") writes one, under ids new to the
@@ -101,7 +119,7 @@ def test_the_clerk_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
             "text": "The suite retries each flaky test.",
         },
     )
-    wrote = clerk_model.take_answer(
+    wrote = take_answer(
         "s1", reply(page, "The retry limit", "A PR for this branch"), question["basis"]
     )["wrote"]
     assert [
@@ -150,7 +168,7 @@ def test_the_clerk_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, 
         f'- message:{wrote[1]["id"]}, in "A PR for this branch", closed by the agent: '
         "A PR for this branch: which would you like?" in question["prompt"]
     )
-    [asked_anew] = clerk_model.take_answer(
+    [asked_anew] = take_answer(
         "s1", reply(page, "A PR for this branch"), question["basis"]
     )["wrote"]
     assert asked_anew["title"] == "A PR for this branch"
@@ -165,9 +183,9 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     again leaves the ask a thread of its own."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
-    first = clerk_model.take_answer(
-        "s1", reply(page, "Reloading the plugin"), asked()["basis"]
-    )["wrote"][0]
+    first = take_answer("s1", reply(page, "Reloading the plugin"), asked()["basis"])[
+        "wrote"
+    ][0]
     question = f"message:{first['id']}"
     append_carried_log_record(
         claimed, {"kind": "resolve", "author": "user", "parent": first["id"]}
@@ -179,7 +197,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
         f'- {question}, in "Reloading the plugin", closed by the user: '
         "Reloading the plugin: which would you like?" in basis["prompt"]
     )
-    again = clerk_model.take_answer(
+    again = take_answer(
         "s1",
         reply(page, "Reloading the plugin in the other session", again=question),
         basis["basis"],
@@ -206,7 +224,7 @@ def test_a_question_asked_again_reopens_its_thread_under_its_id(claimed, capsys)
     )
     assert f"leaf thread resolve {page} {again[0]['id']}" in context
 
-    elsewhere = clerk_model.take_answer(
+    elsewhere = take_answer(
         "s1", reply(page, "The retry limit", again="message:nowhere"), basis["basis"]
     )["wrote"]
     assert [(r["kind"], r["title"]) for r in elsewhere] == [
@@ -227,7 +245,7 @@ def test_an_ask_about_a_passage_quotes_it_and_says_where_the_files_miss(
     answer = json.loads(reply(page, "Where the cutoff lives", "The retry budget"))
     answer["asks"][0]["passage"] = "The cutoff lives in"
     answer["asks"][1]["passage"] = "the retry budget"
-    wrote = clerk_model.take_answer("s1", json.dumps(answer), basis)["wrote"]
+    wrote = take_answer("s1", json.dumps(answer), basis)["wrote"]
     assert [record["anchor"]["quote"] for record in wrote] == [
         "The cutoff lives in",
         "the retry budget",
@@ -250,9 +268,9 @@ def test_an_ask_with_listable_answers_is_a_choice_the_user_presses(claimed, caps
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     basis = asked()["basis"]
-    [record] = clerk_model.take_answer(
-        "s1", reply(page, "LRU or TTL", choice=caches()), basis
-    )["wrote"]
+    [record] = take_answer("s1", reply(page, "LRU or TTL", choice=caches()), basis)[
+        "wrote"
+    ]
     assert (record["kind"], record["title"]) == ("comment", "LRU or TTL")
     assert "obligation" not in record
 
@@ -304,10 +322,10 @@ def test_a_choice_leaf_refuses_is_handed_to_the_agent(claimed, capsys):
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     basis = asked()["basis"]
-    clerk_model.take_answer("s1", reply(page, "LRU or TTL", choice=caches()), basis)
+    take_answer("s1", reply(page, "LRU or TTL", choice=caches()), basis)
     hook(capsys, "PostToolBatch")
     answer = reply(page, "The cache's size", choice=caches())
-    assert clerk_model.take_answer("s1", answer, basis)["wrote"] == []
+    assert take_answer("s1", answer, basis)["wrote"] == []
     context = hook(capsys, "PostToolBatch")
     assert 'Leaf would have asked the user "The cache\'s size"' in context
     assert '<lf-options id="cache">' in context
@@ -323,9 +341,7 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
     reopens the thread, rather than in words under its id."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
-    first = clerk_model.take_answer("s1", reply(page, "LRU or TTL"), asked()["basis"])[
-        "wrote"
-    ][0]
+    first = take_answer("s1", reply(page, "LRU or TTL"), asked()["basis"])["wrote"][0]
     asked_back = append_carried_log_record(
         claimed,
         {
@@ -352,7 +368,7 @@ def test_a_question_asked_again_with_listable_answers_is_a_choice_in_its_thread(
     )
     hook(capsys, "PostToolBatch")
     question = f"message:{first['id']}"
-    [again] = clerk_model.take_answer(
+    [again] = take_answer(
         "s1",
         reply(page, "LRU or TTL", again=question, choice=caches()),
         asked()["basis"],
@@ -383,7 +399,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     questions it may ask again."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
-    [first] = clerk_model.take_answer(
+    [first] = take_answer(
         "s1", reply(page, "LRU or TTL", choice=caches()), asked()["basis"]
     )["wrote"]
     asked_back = append_carried_log_record(
@@ -405,7 +421,7 @@ def test_a_choice_the_user_answered_with_a_question_stays_asked(claimed, capsys)
     answer = reply(
         page, "LRU or TTL", again=f"message:{first['id']}", choice=caches("again")
     )
-    assert clerk_model.take_answer("s1", answer, asked()["basis"])["wrote"] == []
+    assert take_answer("s1", answer, asked()["basis"])["wrote"] == []
     context = hook(capsys, "PostToolBatch")
     assert (
         f"in the thread of message:{first['id']} on {page}, but that thread waits on "
@@ -443,7 +459,7 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
     as a new question."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
-    [first] = clerk_model.take_answer(
+    [first] = take_answer(
         "s1", reply(page, "LRU or TTL", choice=caches()), asked()["basis"]
     )["wrote"]
     append_carried_log_record(
@@ -457,7 +473,7 @@ def test_a_choice_the_user_closed_is_asked_again_in_its_thread(claimed, capsys, 
         "you like?" in basis["prompt"]
     )
     choice = "" if words else caches("cache-again")
-    [again] = clerk_model.take_answer(
+    [again] = take_answer(
         "s1",
         reply(page, "LRU or TTL", again=question, choice=choice),
         basis["basis"],
@@ -486,7 +502,7 @@ def test_a_closed_choice_asked_again_with_html_leaf_refuses_is_handed_to_the_age
     thread, and the agent hears the message and why."""
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
-    [first] = clerk_model.take_answer(
+    [first] = take_answer(
         "s1", reply(page, "LRU or TTL", choice=caches()), asked()["basis"]
     )["wrote"]
     append_carried_log_record(
@@ -494,7 +510,7 @@ def test_a_closed_choice_asked_again_with_html_leaf_refuses_is_handed_to_the_age
     )
     hook(capsys, "PostToolBatch")
     answer = reply(page, "LRU or TTL", again=f"message:{first['id']}", choice=caches())
-    assert clerk_model.take_answer("s1", answer, asked()["basis"])["wrote"] == []
+    assert take_answer("s1", answer, asked()["basis"])["wrote"] == []
     assert "It refused the message, so nothing was asked" in hook(
         capsys, "PostToolBatch"
     )
@@ -527,7 +543,7 @@ def test_an_ask_again_naming_a_message_that_asks_nothing_opens_its_own_thread(
     hook(capsys, "PostToolBatch")
     basis = asked()["basis"]
     for title, choice in (("LRU or TTL", caches()), ("The cache's size", "")):
-        [record] = clerk_model.take_answer(
+        [record] = take_answer(
             "s1",
             reply(page, title, again=f"message:{answer['id']}", choice=choice),
             basis,
@@ -572,22 +588,107 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     tasks_model.cmd_start(claimed, todo["id"], "revising the plan")
     prompt = asked()["prompt"]
     assert clerk_model.REFERENCE.read_text().strip() in prompt
-    # The asks follow the guidance the agent reads, each paragraph sent whole.
+    # What it asks follows the guidance the agent reads, each paragraph sent whole.
     rule, *rest = clerk_model.guidance()
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
     assert rule.endswith("is not an obligation.")
-    assert f"## Leaf's guidance for asking and for threads\n\n{rule}\n\n" in prompt
+    assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
     assert all(paragraph in prompt for paragraph in rest)
-    # A paragraph comes with the example after it, which shows the markup it asks
-    # for, as the advised option's `recommended`; the fork can't open the reference.
-    (choice,) = (each for each in rest if each.startswith("When a message asks"))
-    assert choice.endswith("</lf-options>\nEOF\n```")
-    assert 'label="Keep the account store" recommended>' in choice
+    # How a message reads is the writer's to follow, not the fork's.
+    assert not any(
+        paragraph in prompt
+        for paragraph in clerk_model.guidance(clerk_model.WRITING)
+        if paragraph not in rest
+    )
     assert (
         "Started items, which the page shows as under way, each with its line:\n"
         f'- {todo["id"]}, the agent\'s to-do "Revise the plan": "revising the plan"'
     ) in prompt
     assert f"each title under {title_limit()} characters" in prompt
+
+
+def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
+    """The writer reads the agent's guidance for how a message reads, each paragraph
+    with the example after it, which shows the markup it asks for, as the advised
+    option's `recommended`, since the writer can't open the reference. It sees the
+    title, the fork's notes and the passage, and neither the conversation nor the
+    page, so it is told to say only what the notes say."""
+    ask = {
+        "page": "/p",
+        "title": "The cache",
+        "text": "Which cache? LRU or TTL; the agent advised LRU, at 81% hits.",
+        "passage": "Cache choice",
+        "again": "",
+        "quote": "LRU or TTL?",
+    }
+    step = clerk_model.writer(ask, {"turn": 3, "opened": "t"})
+    assert step["do"] == "complete"
+    assert step["basis"] == {"kind": "ask", "turn": 3, "opened": "t", "ask": ask}
+    system, request = step["request"]["system"], step["request"]
+    assert system.startswith(clerk_model.WRITER)
+    assert "say only what the notes say" in system
+    rules = clerk_model.guidance(clerk_model.WRITING)
+    assert all(paragraph in system for paragraph in rules)
+    (choice,) = (each for each in rules if each.startswith("When a message asks"))
+    assert choice.endswith("</lf-options>\nEOF\n```")
+    assert 'label="Keep the account store" recommended>' in choice
+    assert request["prompt"].startswith(
+        "Working title: The cache\n\nNotes from the session:\n" + ask["text"]
+    )
+    assert "The page passage it stands on: Cache choice" in request["prompt"]
+    assert "the thread's title alone on the first line" in request["prompt"]
+
+
+def test_the_writer_titles_the_thread(claimed, capsys):
+    """The writer's first line titles the thread, and the rest is its message, so
+    the thread reads as the agent's guidance has the agent title one."""
+    hook(capsys, "UserPromptSubmit")
+    [step] = clerk_model.take_answer(
+        "s1", reply(claimed.resolve(), "Merging #812"), asked()["basis"]
+    )["do"]
+    thread = "# Merging #812, the LRU result cache\n\nMerge it?"
+    [record] = clerk_model.written("s1", {"basis": step["basis"], "text": thread})[
+        "wrote"
+    ]
+    assert (record["title"], record["text"]) == (
+        "Merging #812, the LRU result cache",
+        "Merge it?",
+    )
+
+
+def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
+    """A writer that gives no message asks nothing; the agent hears the fork's notes
+    and why, as a line it owes, so it asks the user itself."""
+    page = claimed.resolve()
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    [step] = clerk_model.take_answer(
+        "s1", reply(page, "LRU or TTL"), question["basis"]
+    )["do"]
+    done = clerk_model.written("s1", {"basis": step["basis"], "failed": "api-error"})
+    assert done["wrote"] == []
+    [line] = done["told"]
+    assert 'Leaf would have asked the user "LRU or TTL"' in line
+    assert "> LRU or TTL: which would you like?" in line and "api-error" in line
+    assert cmd_page_state(claimed)["queues"]["on_user"] == []
+    assert clerk_model.waking("s1") == [line]
+
+
+def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsys):
+    """The writer reports after the fork, so a turn the user opened meanwhile drops
+    its ask, as a turn opened before the fork's answer does: that turn's agent has
+    the newer reading."""
+    page = claimed.resolve()
+    hook(capsys, "UserPromptSubmit")
+    question = asked()
+    [step] = clerk_model.take_answer(
+        "s1", reply(page, "LRU or TTL"), question["basis"]
+    )["do"]
+    hook(capsys, "UserPromptSubmit", prompt_id="p2")
+    done = clerk_model.written("s1", {"basis": step["basis"], "text": "LRU or TTL?"})
+    assert (done["wrote"], done["told"]) == ([], [])
+    [note] = read_interactions(claimed, types=("turn_end_ask",))
+    assert note["dropped"] == "another turn opened since the fork was made"
 
 
 def test_a_finding_reaches_the_agent_whatever_turn_opened_since(claimed, capsys):
@@ -612,7 +713,7 @@ def test_a_finding_reaches_the_agent_whatever_turn_opened_since(claimed, capsys)
             "edit": {"words": "Ship dark.", "replacement": "Ship behind a flag."},
         }
     ]
-    done = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
+    done = take_answer("s1", json.dumps(answer), question["basis"])
     assert done["wrote"] == [] and done["changed"] == [] and "dropped" in done
     assert len(events_model.read_events(claimed)) == before
     assert (claimed / "index.html").read_text() == source
@@ -657,7 +758,7 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
             "edit": None,
         }
     ]
-    done = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
+    done = take_answer("s1", json.dumps(answer), question["basis"])
     [owed] = [line for line in done["told"] if "merged cutoff change" in line]
     assert clerk_model.waking("s1") == [owed]
     assert len(clerk_model.queued("s1")) == 2
@@ -669,7 +770,7 @@ def test_a_finding_only_the_agent_can_act_on_wakes_the_idle_session(
     # nothing: that later turn ended on its own terms, Escape perhaps, and waits for
     # the user's next prompt.
     sessions_model.close_session_turn("s1")
-    clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
+    take_answer("s1", json.dumps(answer), question["basis"])
     assert len(clerk_model.waking("s1")) == 1
     assert nudged == [[owed]]
 
@@ -705,7 +806,7 @@ def _fixed(capsys, page_dir, words: str, replacement: str) -> dict:
     activate_source(page_dir)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    return clerk_model.take_answer(
+    return take_answer(
         "s1", _stale(page_dir.resolve(), words, replacement), question["basis"]
     )
 
@@ -744,9 +845,7 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
         "What the page says now, as the user reads it, one block per line:\n"
         "Plan\nThe cutoff lives in jobs/backfill.py:88.\n"
     ) in question["prompt"]
-    done = clerk_model.take_answer(
-        "s1", _stale(page, words, replacement), question["basis"]
-    )
+    done = take_answer("s1", _stale(page, words, replacement), question["basis"])
     assert done["changed"] == [{"page": str(page), "old": old, "new": new}]
     assert done["wrote"] == []
     assert clerk_model.waking("s1") == []
@@ -986,9 +1085,7 @@ def test_a_message_naming_missing_media_is_handed_to_the_agent(claimed, capsys):
     hook(capsys, "UserPromptSubmit")
     answer = json.loads(reply(page, "The retry limit", "The chart"))
     answer["asks"][1]["text"] = "Does ![the chart](/media/0123456789abcdef.png) read?"
-    [record] = clerk_model.take_answer("s1", json.dumps(answer), asked()["basis"])[
-        "wrote"
-    ]
+    [record] = take_answer("s1", json.dumps(answer), asked()["basis"])["wrote"]
     assert record["title"] == "The retry limit"
     context = hook(capsys, "PostToolBatch")
     assert 'Leaf would have asked the user "The chart"' in context
@@ -1002,7 +1099,7 @@ def test_the_clerk_drops_an_answer_once_another_turn_opened(claimed, capsys):
     question = asked()
     hook(capsys, "UserPromptSubmit", "p2")
     before = len(events_model.read_events(claimed))
-    dropped = clerk_model.take_answer(
+    dropped = take_answer(
         "s1", reply(claimed.resolve(), "Pick one?"), question["basis"]
     )
     assert "dropped" in dropped
@@ -1036,7 +1133,16 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "findings"
     ]
     done = clerk_model.checked("s1", {**run, "answer": json.dumps(answer)})
-    assert done["log"].startswith(f"the clerk wrote {len(done['wrote'])} record")
+    assert done["log"].startswith("the clerk asked for 1 message, changed 1 passage")
+    [step] = done["do"]
+    written = clerk_model.written(
+        "s1",
+        {
+            "basis": step["basis"],
+            "text": "Picking one\n\nPick one?",
+            "usage": {"output_tokens": 4},
+        },
+    )
     clerk_model.checked("s1", {**run, "failed": "the fork was aborted"})
     refusal = clerk_model.checked("s1", {**run, "answer": "Nothing to report."})
     assert refusal["refused"] and "the clerk wrote nothing" in refusal["log"]
@@ -1054,9 +1160,17 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
         "elapsedMs": 1200,
     }
     assert (found["asks"], found["findings"]) == (answer["asks"], answer["findings"])
-    assert found["wrote"] == [record["id"] for record in done["wrote"]]
     assert found["changed"] == [{"old": "dark.", "new": "behind a flag."}]
-    assert found["told"] == 2
+    assert found["told"] == 1
+    # The writer's message notes apart, so the fork's runs count once.
+    [ask] = read_interactions(claimed, types=("turn_end_ask",))
+    assert (ask["ask"], ask["title"], ask["text"], ask["usage"]) == (
+        "Pick one?",
+        "Picking one",
+        "Pick one?",
+        {"output_tokens": 4},
+    )
+    assert ask["wrote"] == [record["id"] for record in written["wrote"]]
     assert failed["failed"] == "the fork was aborted" and "asks" not in failed
     assert refused["answer"] == "Nothing to report." and refused["refused"]
 
@@ -1097,9 +1211,7 @@ def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     words = "Choose " + "the retry limit " * 8 + "for the suite?"
-    [record] = clerk_model.take_answer("s1", reply(page, words), asked()["basis"])[
-        "wrote"
-    ]
+    [record] = take_answer("s1", reply(page, words), asked()["basis"])["wrote"]
     title = record["title"]
     assert len(title) <= title_limit()
     assert title.endswith("…") and words.startswith(title[:-1] + " ")

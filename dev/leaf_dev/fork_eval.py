@@ -74,6 +74,12 @@ which the runner keeps out of evals, or on the login's token read from Claude Co
 keychain entry, a token Anthropic's terms forbid developers to "collect, store, or
 intermediate".
 
+A turn-end answer can list completions to make next, such as the one that writes
+each ask's message, which the executor makes as `$.model.complete` would
+(`complete`): a `claude -p` child in a home and cwd of its own, given the request's
+system prompt in place of Claude Code's, no tools and no thinking, on the request's
+model, whose report goes to the arm's Leaf as the module's does.
+
 What the arm's Leaf took is what gets scored. A turn-end answer it refuses fails
 `answered`. Its asks are the records it wrote (`wrote`), as the user reads them; its
 findings are those its `turn_end_check` note lists for the page, which leaves out
@@ -334,6 +340,8 @@ def execute_scenario(
         metadata.update(score_summary(leaf, page, scenario, asked, turns))
     else:
         metadata.update(score_turn_end(leaf, page, scenario, asked, run, turns))
+        # The completions it made, such as the writer of each ask's message.
+        response["cost"] = round(run["cost"] + metadata.get("completions_cost", 0), 5)
     metadata["checks"] = {name: metadata["checks"].get(name, False) for name in checks}
     return response
 
@@ -733,6 +741,57 @@ def fork(asked: dict, session: str, turns: list, work: Path) -> dict:
     }
 
 
+def complete(asked: dict, work: Path) -> tuple[dict, float]:
+    """Make the completion Leaf's instruction `asked` lists, as `$.model.complete`
+    makes it on the session's client: the request's system prompt after Claude Code's
+    identity line, its prompt as the one user message, no tools, history or thinking,
+    on its model. Returns the report the module would make, and its cost."""
+    request = asked["request"]
+    stream = work / f"{asked['id'].replace(':', '-')}.jsonl"
+    with tempfile.TemporaryDirectory(prefix="leaf-complete-") as directory:
+        cwd = Path(directory).resolve() / "cwd"
+        cwd.mkdir()
+        child = claude_child(
+            cwd,
+            *("--system-prompt", request["system"], "--tools", ""),
+            *("--max-turns", "1", "--disable-slash-commands"),
+            "--no-session-persistence",
+            env={"MAX_THINKING_TOKENS": "0"},
+            model=request["model"],
+            sandbox=False,
+        )
+        with stream.open("w") as out:
+            ran = subprocess.run(
+                ["nice", "-n", "10", *child["args"]],
+                cwd=child["cwd"],
+                env=child["env"],
+                input=request["prompt"],
+                stdout=out,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=900,
+                check=False,
+            )
+    trace = read_trace(stream)
+    result = trace_result(trace)
+    model = next((d["model"] for d in trace if d.get("subtype") == "init"), MODEL)
+    usage = result.get("usage") or {}
+    report = {
+        "done": asked["id"],
+        "do": asked["do"],
+        "basis": asked["basis"],
+        "usage": usage,
+        "elapsed_ms": result.get("duration_ms"),
+    }
+    if result.get("subtype") == "success":
+        report["text"] = result.get("result")
+    else:
+        report["failed"] = (
+            result.get("subtype") or f"claude exited {ran.returncode}: {ran.stderr}"
+        )
+    return report, price(usage, model)
+
+
 def announced(records: list[dict], written: list[dict]) -> list[dict]:
     """The transcript `records` with the attachments a resume `written` after them,
     which describe the session's environment, moved after its first prompt, where a
@@ -827,12 +886,20 @@ def score_turn_end(
     run: dict,
     turns: list,
 ) -> dict:
-    """Hand the answer to the arm's Leaf as the module does, score what it took
-    against the case's labels, and pack every item and change for the judge."""
+    """Hand the answer to the arm's Leaf as the module does, make each completion it
+    lists and report it, score what it took against the case's labels, and pack
+    every item and change for the judge."""
     applied = leaf.fork(answered(asked, run))
     if "refused" in applied:
         return {"checks": {"answered": False}, "refused": applied["refused"]}
     note = leaf.python(NOTE, str(page), "turn_end_check") or {}
+    wrote, told, costs = list(applied.get("wrote", [])), list(applied["told"]), []
+    for step in applied.get("do", []):
+        report, cost = complete(step, page.parent)
+        costs.append(cost)
+        taken = leaf.fork(report)
+        wrote += taken.get("wrote", [])
+        told += taken.get("told", [])
 
     def titled(record: dict) -> str:
         """The title the user reads over an ask: a follow-up's is its thread's."""
@@ -854,7 +921,7 @@ def score_turn_end(
                 # words, which an obligation declares.
                 "choice": not record.get("obligation"),
             }
-            for record in applied["wrote"]
+            for record in wrote
         ),
         *note.get("findings", []),
     ]
@@ -889,7 +956,8 @@ def score_turn_end(
         "found": {str(index): item for index, item in found.items()},
         "named": matched["named"],
         "changed": changed,
-        "told": applied.get("told", []),
+        "told": told,
+        "completions_cost": round(sum(costs), 5),
         "texts": {
             "judge": judge_text(
                 turns, asked["request"]["prompt"], items, matched, changed

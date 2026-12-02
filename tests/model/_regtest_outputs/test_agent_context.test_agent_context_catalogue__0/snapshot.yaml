@@ -82,7 +82,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2765
-    clerk_static_without_page_text: 13088
+    clerk_static_without_page_text: 7844
 
 delivery_clauses_index:
   c01:
@@ -498,17 +498,13 @@ fork_prompts:
     Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
     </leaf-summary-fork>
   clerk_static_overhead_chars:
-    turn_end_check_md: 5609
+    turn_end_check_md: 5783
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 628
       'conversation-loop.md: For an action you take once the user agrees': 857
-      'authoring-on-me.md: Make each question self-contained': 639
-      'threads.md: A message is Markdown, and HTML in it draws': 1384
-      'threads.md: When a message asks the user to choose among answers': 1630
-      'threads.md: A thread shows in a narrow card': 1283
-      'page-authoring.md: Link each pull request': 480
-    answer_form: 578
-    total_static_chars: 13088
+    answer_form: 576
+    writer_system: 6851
+    total_static_chars: 7844
   clerk_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled
@@ -517,7 +513,7 @@ fork_prompts:
       thread current")
   clerk_answer_form: |-
     Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title under 80 characters:
-    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<message>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
+    {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   clerk_page_block_sample: |-
     Page "Rollout plan" (<page>)
     On Me, what the page lists as waiting on the user:

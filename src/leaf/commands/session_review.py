@@ -40,6 +40,7 @@ _OBS_TYPES = (
     "error",
     "offline",
     "turn_end_check",
+    "turn_end_ask",
     "summary_fork",
     "thread_title_failed",
     "render_pass",
@@ -269,12 +270,18 @@ def _read_page(
                 clerk["runs"] += 1
                 if row.get("failed") or row.get("error") or row.get("refused"):
                     clerk["failed"] += 1
-                elif row.get("wrote") or row.get("changed") or row.get("told"):
+                elif (row.get("asks") and not row.get("dropped")) or (
+                    row.get("changed") or row.get("told")
+                ):
                     clerk["acted"] += 1
                 else:
                     clerk["empty"] += 1
                 if isinstance(ms := row.get("elapsedMs"), int | float):
                     clerk_s.append(float(ms) / 1000)
+                _add_tokens(clerk_tokens, row)
+            elif rtype == "turn_end_ask":
+                # The completion writing one of the check's asks, whose tokens are the
+                # check's too.
                 _add_tokens(clerk_tokens, row)
             elif rtype == "fork_outcome":
                 fork_outcomes[str(row.get("outcome") or "unknown")] += 1

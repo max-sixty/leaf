@@ -169,9 +169,20 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
                 "ts": "2026-12-01T10:02:15+00:00",
                 "type": "turn_end_check",
                 "session": sid,
-                "wrote": ["ask-1"],
+                "asks": [{"title": "Retry limit"}],
+                "findings": [],
                 "elapsedMs": 1800,
                 "usage": {"input_tokens": 6000, "output_tokens": 120},
+            },
+            {
+                "source": "cli",
+                "ts": "2026-12-01T10:02:17+00:00",
+                "type": "turn_end_ask",
+                "session": sid,
+                "ask": "Retry limit",
+                "wrote": ["ask-1"],
+                "elapsedMs": 9000,
+                "usage": {"input_tokens": 2000, "output_tokens": 400},
             },
             {
                 "source": "cli",
@@ -386,9 +397,9 @@ def test_review_sessions_summarizes_leaf_state_and_links_transcripts(
         "acted": 1,
         "failed": 1,
     }
-    assert report["automation"]["turn_end_check"]["tokens"]["input_tokens"] == 11000
+    assert report["automation"]["turn_end_check"]["tokens"]["input_tokens"] == 13000
     assert (
-        report["automation"]["turn_end_check"]["top_pages"][0]["input_tokens"] == 11000
+        report["automation"]["turn_end_check"]["top_pages"][0]["input_tokens"] == 13000
     )
 
     expected_bytes = len(inline_context(real_delivery).encode("utf-8"))

@@ -71,6 +71,12 @@ def fork(instruction: str, prompt: str, basis: dict) -> dict:
     }
 
 
+def complete(instruction: str, request: dict, basis: dict) -> dict:
+    """The instruction `instruction` to make the completion `request`, whose report
+    comes back with `basis`."""
+    return {"id": instruction, "do": "complete", "request": request, "basis": basis}
+
+
 def run_facts(payload: dict) -> dict:
     """What a page's diagnostics note of a fork's run, from the module's report of it
     (`fork`): its `usage`, its time (`elapsedMs`) and what it resent of the main

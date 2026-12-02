@@ -290,6 +290,11 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     def child(cwd, *args, env=None, **kwargs):
         home = cwd.with_name("home")
         script = program
+        # A completion writing an ask's message answers with the fork's notes.
+        if "--system-prompt" in args:
+            [ask] = answer["asks"]
+            written = {**result, "result": f"{ask['title']}\n\n{ask['text']}"}
+            script = f"print({json.dumps(written)!r})"
         # The resume that reaches no API only writes the environment it announces.
         if (env or {}).get("ANTHROPIC_BASE_URL") == fork_eval.UNREACHABLE:
             session = args[args.index("--resume") + 1]

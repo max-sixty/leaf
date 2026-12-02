@@ -13,7 +13,8 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
   and commands leave: `follower`, as the session's pages follower first reads the page
   (`leaf.commands.hooks.cmd_pages`), so a message that got no line fork shows whether one ran;
   `fork_asked`, as Leaf gave a line fork its question; `fork_outcome`, what came of it
-  (`leaf.agents.forks`); `turn_end_check`, the clerk's fork (`leaf.agents.clerk`); `leaf_command`,
+  (`leaf.agents.forks`); `turn_end_check`, the clerk's fork, and `turn_end_ask`, the
+  message it had written for each ask (`leaf.agents.clerk`); `leaf_command`,
   with the error where Leaf refused it; and `watch` (`leaf.log.interaction_log`); and the
   browser's own `event_submit` and `reply_visible`;
 - each Claude Code session the page names: its transcript, from `claude/` in the PAGE
@@ -66,6 +67,7 @@ DIAGNOSTICS = (
     "fork_asked",
     "fork_outcome",
     "turn_end_check",
+    "turn_end_ask",
     "leaf_command",
     "follower",
     "watch",
@@ -141,6 +143,20 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
                     ),
                 )
             )
+        elif kind == "turn_end_ask":
+            done = (
+                f"wrote {', '.join(row['wrote'])}"
+                if row.get("wrote")
+                else next(
+                    (
+                        f"{k}: {clip(row[k], 60)}"
+                        for k in ("dropped", "failed", "error")
+                        if row.get(k)
+                    ),
+                    "wrote nothing",
+                )
+            )
+            out.append(entry(at, "clerk", f"turn-end ask {row['ask']!r}: {done}"))
         elif kind == "leaf_command":
             out.append(
                 entry(

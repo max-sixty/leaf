@@ -51,19 +51,21 @@ What the fork is asked is prose in the shipped skill,
 `skills/leaf/references/turn-end-check.md`, which the agent can also read when one of
 the clerk's lines puzzles it; `fork_prompt` sends it verbatim with each page's facts and
 the answer's form. It asks for two things. Asks: what Leaf's rule for On Me puts there
-that the agent left to the user and no On Me item holds. The fork reads that rule, and
-the guidance for how a question reads in a thread, as the agent does (`guidance`), since
-the user chose that the fork apply Leaf's standard policy rather than a wording of its
-own, so a question such as whether a suggested follow-up goes On Me is settled once, by
-that rule. They chose the same for how a question reads, since a wording of the
-reference's own can give each question as one unbroken paragraph, so the agent's
-guidance shapes both. The reference's own `text` field says what the message shows:
-the words a change puts in place and the passage they replace, quoted, with words
-the agent proposed but hadn't written drafted as it would write them, since an ask
-that only describes a change sends the user back to ask for its words. Composing
-the agent's own paragraph on showing each option's result into `GUIDANCE`, as
-written or rewritten to lead with the rule and an example, left most forks
-describing the change; stating it on the field they fill made them quote it. Findings for the agent: anything a page still holds that no
+that the agent left to the user and no On Me item holds. The fork reads that rule as
+the agent does (`guidance`), since the user chose that the fork apply Leaf's standard
+policy rather than a wording of its own, so a question such as whether a suggested
+follow-up goes On Me is settled once, by that rule. They chose the same for how a
+question reads. A fork made late in a long session writes as that session's replies
+do, whatever guidance its prompt holds: given the agent's paragraph on showing what
+each option changes, as written or reworded, most forks still described a change
+rather than quoting it, and only a copy of the rule on the field they filled moved
+them, so that field gathered a copy of each rule the forks broke. So the fork gives
+notes for each ask (`text`): the question, the answers and what each does, any
+advice the agent gave, and what the decision rests on, quoted, with words the agent
+proposed but hadn't written drafted as it would write them. A completion that sees
+the notes and not the conversation writes the thread, its title and message, as the
+agent's guidance has the agent write one (`writer`, `WRITING`), so each rule for how
+an ask reads has one home, the reference the agent reads. Findings for the agent: anything a page still holds that no
 longer fits the work as it now stands, an On Me item already settled elsewhere, work
 promised or set running that no page shows, for which the fork sees the items the page
 shows started, and an open thread whose agent messages the user would misread
@@ -101,14 +103,16 @@ from the page's agent-facing state, which `agent_state.turn_end_facts` reads), t
 answer it must give (`ANSWER`), and what Leaf does with that answer
 (`apply_answer`). A harness only makes the fork and carries the two halves: Claude
 Code's hooks module reports each main-loop turn the model answered (`turn_ended`),
-makes the fork Leaf answers with, and reports its answer (`checked`), as it carries
+makes the fork Leaf answers with, reports its answer (`checked`), and makes the
+completion writing each ask's message and reports it (`written`), as it carries
 every instruction (`carrier.py`). Pi's extension would fork by resending its
 session, handing the answer back the same way; it doesn't yet. A local Codex task
 offers Leaf no way to fork it.
 
-The fork can't author the page, so each ask is the agent's message in a thread,
-written as the agent's guidance has it write one (`threads.md`), and Leaf posts its
-text as the agent's `leaf thread` command does, drawing the HTML in it. Where the
+The fork can't author the page, so each ask is the agent's message in a thread, whose
+title and message the writer writes as the agent's guidance has it write one
+(`threads.md`), and Leaf
+posts its text as the agent's `leaf thread` command does, drawing the HTML in it. Where the
 agent offered answers the user picks among, left them the go-ahead for an action it
 takes once they agree, such as a merge, or asked what a step only they can take
 showed them, such as whether a build installed, the message usually holds an
@@ -117,8 +121,9 @@ state, `1`–`9` answer it, and a reply in words leaves it open, passing it to t
 agent until the agent answers. Any other ask, such as what an error the user saw
 said, is the message with an obligation: On Me lists it until the user replies or
 settles it, and their reply reaches the agent as any reply does. Where Leaf refuses the
-message (`check_markup`), the fork has no next attempt, so Leaf asks nothing and hands
-the agent the message and why, as a line the agent owes, and the agent asks. An ask
+message (`check_markup`), or the writer gives none, the writer has no next attempt, so
+Leaf asks nothing and hands the agent the message or the notes and why, as a line the
+agent owes, and the agent asks. An ask
 that asks an earlier question again, such as a step the user took that didn't work
 or a choice they closed without picking, names it, and Leaf asks it in its thread
 (`thread.ask_again`), a question first asked in words under its own id, as the
@@ -205,11 +210,13 @@ the agent, so their lines wait for its next step.
 
 Each fork's outcome goes to the diagnostics of every page the session holds
 (`interaction_log`, type `turn_end_check`), as a fork reply's does (`forks.py`): what
-the fork named on that page, verbatim, what Leaf wrote, changed and told for it, or
-why it wrote no records, with the fork's tokens and time, and what it resent of the
+the fork named on that page, verbatim, what Leaf changed and told for it, or
+why it asked for no messages, with the fork's tokens and time, and what it resent of the
 main thread's conversation (`resends` in `hooks/claude-code.ts`, which says where a
 replay cuts it), whose `effort` the fork thinks at. A fork that failed, or
-gave an answer `ANSWER` refuses, is noted with its reason. Claude Code keeps no copy of a
+gave an answer `ANSWER` refuses, is noted with its reason. Each ask's message goes
+there too, apart (type `turn_end_ask`), with what Leaf wrote for it and the writer's
+tokens and time, or why it asked nothing. Claude Code keeps no copy of a
 `$.model.fork` exchange, only its token counts in the debug log, so this record is
 what a later replay or audit scores against what the agent did next.
 
@@ -253,22 +260,41 @@ from leaf.source.registry.kernel import title_limit
 REFERENCES = SKILL_FILE.parent / "references"
 # What the fork is asked, as the skill ships it.
 REFERENCE = REFERENCES / "turn-end-check.md"
-# The agent's own guidance the fork follows for its asks, each a paragraph of a
-# reference named by the words that open it: what goes On Me, which action asks for
-# permission and which is a step, what a question holds, how HTML in a message draws,
+# The agent's own guidance the fork follows to tell what it asks, each a paragraph of
+# a reference named by the words that open it: what goes On Me, and which action asks
+# for permission and which is a step.
+GUIDANCE = (
+    ("conversation-loop.md", "The user's **On Me** list holds"),
+    ("conversation-loop.md", "For an action you take once the user agrees"),
+)
+# The agent's own guidance the writer follows for an ask's message (`writer`): which
+# action asks for permission, what a question holds, how HTML in a message draws,
 # when it asks with a choice, how a message reads in a thread's narrow card, and what
-# it links. The fork opens no file, so it can't follow a pointer in one of these
+# it links. The writer opens no file, so it can't follow a pointer in one of these
 # paragraphs to another reference: what it needs to write the message is in the
 # paragraph, or in the example right after it, which it gets with the paragraph and
 # which shows the markup, such as `recommended` on the option the agent advises.
-GUIDANCE = (
-    ("conversation-loop.md", "The user's **On Me** list holds"),
+WRITING = (
     ("conversation-loop.md", "For an action you take once the user agrees"),
     ("authoring-on-me.md", "Make each question self-contained"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),
     ("page-authoring.md", "Link each pull request"),
+)
+# The model that writes each ask's message, whatever model the session runs. It
+# answers without thinking it over, which wrote as well as thinking at xhigh did.
+WRITER_MODEL = "opus"
+# What the writer is told before the agent's guidance (`WRITING`).
+WRITER = (
+    "You write one thread, its title and its message, that Leaf posts on the user's "
+    "page as the agent's own, asking the user something. The agent, working with the "
+    "user in a long session, left this ask to the user in its replies, and notes from "
+    "that session say what the user needs to decide. You see the notes, not the "
+    "conversation, so say only what the notes say: ask what they ask, offer the "
+    "answers they give, and advise only where they say the agent advised. The agent's "
+    "guidance for asking and for threads follows; write the thread as it says the "
+    "agent writes one."
 )
 
 _WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
@@ -293,7 +319,7 @@ ANSWER = {
                 "properties": {
                     "page": {"type": "string", "minLength": 1},
                     "title": _WORDS,
-                    # The message that asks it, with any choice in it (`_ask`).
+                    # The notes the writer writes its message from (`writer`).
                     "text": _WORDS,
                     # The page's words the ask concerns, or "" for the page as a whole.
                     "passage": {"type": "string"},
@@ -354,7 +380,7 @@ def answer_form() -> str:
         "Reply with only this JSON object, no code fence, with empty lists where there "
         f"is nothing, and each title under {title_limit()} characters:\n"
         '{"asks": [{"page": "<page path>", "title": "<title>", "text": '
-        '"<message>", "passage": "<the page\'s words, or empty>", "again": "<the '
+        '"<notes>", "passage": "<the page\'s words, or empty>", "again": "<the '
         'id of the question it asks again, or empty>", "quote": "<the agent\'s '
         'words>"}], "findings": [{"kind": '
         + " or ".join(f'"{kind}"' for kind in FOUND)
@@ -565,10 +591,10 @@ def _block(facts: dict) -> str:
     return "\n".join(parts)
 
 
-def guidance() -> list[str]:
-    """The agent's guidance the fork follows (`GUIDANCE`), each paragraph as the
-    agent reads it, with its example."""
-    return [reference_paragraph(*passage) for passage in GUIDANCE]
+def guidance(passages: tuple = GUIDANCE) -> list[str]:
+    """The agent's guidance in `passages`, the fork's (`GUIDANCE`) unless the
+    writer's (`WRITING`), each paragraph as the agent reads it, with its example."""
+    return [reference_paragraph(*passage) for passage in passages]
 
 
 def reference_paragraph(name: str, opening: str) -> str:
@@ -588,14 +614,44 @@ def reference_paragraph(name: str, opening: str) -> str:
 
 def fork_prompt(pages: list[dict]) -> str:
     """The one message a fork answers: the skill's account of the check
-    (`REFERENCE`), the agent's guidance for asking and for threads (`guidance`), each
-    page's facts (`page_facts`) and the answer's form (`answer_form`, `ANSWER`)."""
+    (`REFERENCE`), the agent's guidance for asking (`guidance`), each page's facts
+    (`page_facts`) and the answer's form (`answer_form`, `ANSWER`)."""
     blocks = "\n\n".join(_block(facts) for facts in pages)
     rules = "\n\n".join(guidance())
     return (
-        f"{OPENING}\n{REFERENCE.read_text().strip()}\n\n## Leaf's guidance for asking "
-        "and for threads\n\n"
-        f"{rules}\n\n## Page state\n\n{blocks}\n\n{answer_form()}\n</leaf-fork-check>"
+        f"{OPENING}\n{REFERENCE.read_text().strip()}\n\n## Leaf's guidance for "
+        f"asking\n\n{rules}\n\n## Page state\n\n{blocks}\n\n{answer_form()}\n"
+        "</leaf-fork-check>"
+    )
+
+
+def writer(ask: dict, asked: dict | None) -> dict:
+    """The completion that writes the thread asking `ask`, one of the fork's asks,
+    from its notes, as the agent's guidance has the agent write one (`WRITER`,
+    `WRITING`): its title on the first line, then its message. It sees the notes,
+    the fork's title and the passage the ask stands on, and neither the conversation
+    nor the page. Its report comes back with the ask and `asked`, the turn the fork
+    read (`written`)."""
+    import uuid
+
+    from leaf.agents.carrier import complete
+
+    on = ask["passage"].strip() or "the page as a whole"
+    prompt = (
+        f"Working title: {ask['title']}\n\nNotes from the session:\n{ask['text']}"
+        f"\n\nThe page passage it stands on: {on}\n\nReply with the thread's title "
+        f"alone on the first line, as plain text under {title_limit()} characters, "
+        "then the message's text, Markdown and HTML as `leaf thread` takes it."
+    )
+    return complete(
+        f"ask:{uuid.uuid4().hex}",
+        {
+            "model": WRITER_MODEL,
+            "system": "\n\n".join([WRITER, *guidance(WRITING)]),
+            "prompt": prompt,
+            "maxTokens": 16_000,
+        },
+        {"kind": "ask", **(asked or {}), "ask": ask},
     )
 
 
@@ -642,12 +698,14 @@ def turn_ended(session_id: str, pages: list[dict]) -> dict | None:
 
 
 def checked(session_id: str, payload: dict) -> dict:
-    """What Leaf wrote and told from the turn-end check's fork as the module reports
-    it (`hooks.cmd_fork`): its `answer`, or why there is none (`failed`), with its
-    `usage`, `elapsed_ms` and what it resent of the main thread's conversation
-    (`resent`, noted as `request`) where the harness gives them (`take_answer`), and a
-    line for the module's debug log saying what came of it. An answer `ANSWER` refuses
-    writes nothing, and says why (`refused`)."""
+    """What Leaf asked for, changed and told from the turn-end check's fork as the
+    module reports it (`hooks.cmd_fork`): its `answer`, or why there is none
+    (`failed`), with its `usage`, `elapsed_ms` and what it resent of the main thread's
+    conversation (`resent`, noted as `request`) where the harness gives them
+    (`take_answer`), and a line for the module's debug log saying what came of it. The
+    completions writing its asks' messages are the instructions it lists (`do`),
+    which the module makes next. An answer `ANSWER` refuses writes nothing, and says
+    why (`refused`)."""
     from leaf.agents.carrier import run_facts
     from leaf.base.refusals import Refused
 
@@ -662,7 +720,7 @@ def checked(session_id: str, payload: dict) -> dict:
         applied = take_answer(session_id, text, asked, run)
     except Refused as error:
         return {
-            "wrote": [],
+            "do": [],
             "changed": [],
             "told": [],
             "refused": str(error),
@@ -673,30 +731,30 @@ def checked(session_id: str, payload: dict) -> dict:
     counts = [
         f"{len(applied[part])} {noun}{'' if len(applied[part]) == 1 else 's'}"
         for part, noun in (
-            ("wrote", "record"),
+            ("do", "message"),
             ("changed", "passage"),
             ("told", "line"),
         )
     ]
     dropped = (
-        f", and wrote no records on a page where {applied['dropped']}"
+        f", and asked for none on a page where {applied['dropped']}"
         if applied.get("dropped")
         else ""
     )
     return {
         **applied,
-        "log": f"the clerk wrote {counts[0]}, changed {counts[1]} and told the agent "
-        f"{counts[2]}{dropped}",
+        "log": f"the clerk asked for {counts[0]}, changed {counts[1]} and told the "
+        f"agent {counts[2]}{dropped}",
     }
 
 
 def take_answer(
     session_id: str, text: str | None, asked: dict | None, run: dict | None = None
 ) -> dict:
-    """What Leaf wrote and told from `text`, the fork's reply to the question asked at
-    `asked`, its `basis` (`apply_answer`); `run` holds the fork's usage and time, and
-    why it failed where `text` is None. A fork that failed, or whose answer `ANSWER`
-    refuses, writes only its note in each page's diagnostics."""
+    """What Leaf asked for, changed and told from `text`, the fork's reply to the
+    question asked at `asked`, its `basis` (`apply_answer`); `run` holds the fork's
+    usage and time, and why it failed where `text` is None. A fork that failed, or
+    whose answer `ANSWER` refuses, writes only its note in each page's diagnostics."""
     from leaf.base.refusals import Refused
     from leaf.records.transaction import owned_pages
 
@@ -708,7 +766,7 @@ def take_answer(
 
     if text is None:
         note(run)
-        return {"wrote": [], "changed": [], "told": []}
+        return {"do": [], "changed": [], "told": []}
     try:
         answer = read_answer(text)
     except Refused as error:
@@ -717,14 +775,22 @@ def take_answer(
     return apply_answer(session_id, answer, asked, run)
 
 
-def _note(page_dir: Path, session_id: str, asked: dict | None, outcome: dict) -> None:
-    """Note what came of a turn-end fork in `page_dir`'s diagnostics."""
+def _note(
+    page_dir: Path,
+    session_id: str,
+    asked: dict | None,
+    outcome: dict,
+    *,
+    kind: str = "turn_end_check",
+) -> None:
+    """Note what came of a turn-end fork, or of the writer of one of its asks
+    (`turn_end_ask`), in `page_dir`'s diagnostics."""
     from leaf.log.interaction_log import note
 
     note(
         page_dir,
         {
-            "type": "turn_end_check",
+            "type": kind,
             "session": session_id,
             "turn": asked and asked["turn"],
             **outcome,
@@ -754,22 +820,22 @@ def page_text(passages) -> str:
 def apply_answer(
     session_id: str, answer: dict, asked: dict | None, run: dict | None = None
 ) -> dict:
-    """Act on `answer` for each page `session_id` holds: put its asks On Me
-    (`_ask`) and make each stale passage's fix (`_fix`) while the session's turn is
-    still the one `asked` names, and pass each other finding to the agent whatever
-    turn has opened since, queueing a line for each for the agent's next step. A
-    finding Leaf changed nothing for is work the agent owes before the user next
-    reads the page, so its line wakes an idle session (`waking`), and a session no
-    watch follows is nudged for it, once, if no turn has opened since; a record Leaf
-    wrote or a fix it made only tells.
-    Returns what it wrote, changed and told, and why it wrote no records if it
-    didn't. Each page's diagnostics note what the fork named there and what came of
-    it, with `run`."""
+    """Act on `answer` for each page `session_id` holds: ask for each ask's message
+    (`writer`), which `written` puts On Me, and make each stale passage's fix
+    (`_fix`) while the session's turn is still the one `asked` names, and pass each
+    other finding to the agent whatever turn has opened since, queueing a line for
+    each for the agent's next step. A finding Leaf changed nothing for is work the
+    agent owes before the user next reads the page, so its line wakes an idle session
+    (`waking`), and a session no watch follows is nudged for it, once, if no turn has
+    opened since; a fix Leaf made only tells.
+    Returns the completions to make (`do`), what it changed and told, and why it
+    asks for no messages if it doesn't. Each page's diagnostics note what the fork
+    named there and what came of it, with `run`."""
     from leaf.agents.wake import wake_page
     from leaf.base.leases import page_locked
     from leaf.records.transaction import PageTransaction, owned_pages
 
-    wrote: list[dict] = []
+    writing: list[dict] = []
     changed: list[dict] = []
     told: list[str] = []
     dropped = None
@@ -783,7 +849,7 @@ def apply_answer(
         if not any(mine.values()):
             _note(page_dir, session_id, asked, {**mine, **(run or {})})
             continue
-        here = {"wrote": [], "changed": [], "told": 0}
+        here = {"changed": [], "told": 0}
         # The page as a command's write takes it (`leases.contract_writer`), then the
         # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
         # so no turn opens between reading the turn and queueing what it wrote.
@@ -796,26 +862,16 @@ def apply_answer(
                 claim = page.active_claim
                 if claim is None or claim["id"] != session_id:
                     continue
-                identity = {"agent": claim["agent"], "session": claim["id"]}
                 current = basis(session_id) == asked
                 lines, owed = [], []
-                # A record refused partway leaves those before it on the page, so the
-                # agent hears of each record written, whatever stops the rest.
+                # A fix refused partway leaves those before it on the page, so the
+                # agent hears of each fix made, whatever stops the rest.
                 try:
                     if mine["asks"] and not current:
                         dropped = "another turn opened since the fork was made"
                         here["dropped"] = dropped
                     elif mine["asks"]:
-                        for record, line in _ask(
-                            page_dir, page, mine["asks"], identity
-                        ):
-                            if record is None:
-                                owed.append(line)
-                                continue
-                            wrote.append(record)
-                            here["wrote"].append(record["id"])
-                            lines.append(line)
-                    # After the asks, which stand on the words the fork read.
+                        writing.extend(writer(item, asked) for item in mine["asks"])
                     for item in mine["findings"]:
                         edit = item.get("edit")
                         fixed = (
@@ -848,11 +904,86 @@ def apply_answer(
         except FileNotFoundError:
             continue
     return {
-        "wrote": wrote,
+        "do": writing,
         "changed": changed,
         "told": told,
         **({"dropped": dropped} if dropped else {}),
     }
+
+
+def written(session_id: str, payload: dict) -> dict:
+    """Put On Me the ask whose thread the writer wrote, as the hooks module reports
+    the completion (`hooks.cmd_fork`): its `text`, the title on its first line and
+    the message after it, or why there is none (`failed`), with the ask and the turn
+    the fork read in its `basis` (`writer`). Leaf posts it as the agent's own (`_ask`)
+    only while the session's turn is still that one, as for every record the fork's
+    answer writes. A message Leaf refuses, or none, hands the agent the ask, which it
+    owes, and an idle session wakes for it. The page's diagnostics note what came of
+    it (`turn_end_ask`). Returns what it wrote and told, and a line for the module's
+    debug log."""
+    from leaf.agents.carrier import run_facts
+    from leaf.agents.wake import wake_page
+    from leaf.base.leases import page_locked
+    from leaf.records.transaction import PageTransaction
+
+    held = payload["basis"]
+    item = held["ask"]
+    asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
+    page_dir = Path(item["page"])
+    title, _, message = (payload.get("text") or "").strip().partition("\n")
+    outcome = {"ask": item["title"], **run_facts(payload)}
+    if not message.strip():
+        outcome["failed"] = payload.get("failed") or "the writer gave no message"
+    wrote: list[dict] = []
+    lines: list[str] = []
+    owed: list[str] = []
+    try:
+        with (
+            page_locked(page_dir),
+            PageTransaction(page_dir) as page,
+            flocked(session_lock_path(session_id)),
+        ):
+            claim = page.active_claim
+            if claim is None or claim["id"] != session_id:
+                return {"wrote": [], "told": [], "log": "the page's claim moved on"}
+            current = basis(session_id) == asked
+            try:
+                if not current:
+                    outcome["dropped"] = "another turn opened since the fork was made"
+                elif "failed" in outcome:
+                    owed.append(_unwritten(str(page_dir), item, outcome["failed"]))
+                else:
+                    identity = {"agent": claim["agent"], "session": claim["id"]}
+                    # The title as a line of Markdown can carry a heading's marks.
+                    title = title.strip().lstrip("#").strip().strip("*").strip()
+                    ask = {**item, "title": title or item["title"]}
+                    ask["text"] = message.strip()
+                    for record, line in _ask(page_dir, page, [ask], identity):
+                        (owed if record is None else lines).append(line)
+                        if record is not None:
+                            wrote.append(record)
+                    outcome |= {
+                        "title": ask["title"],
+                        "text": ask["text"],
+                        "wrote": [r["id"] for r in wrote],
+                    }
+            except Exception as error:
+                outcome["error"] = str(error)
+                raise
+            finally:
+                _append(session_id, lines)
+                _append(session_id, owed, wake=True)
+                _note(page_dir, session_id, asked, outcome, kind="turn_end_ask")
+            if owed and current:
+                wake_page(page)
+    except FileNotFoundError:
+        return {"wrote": [], "told": [], "log": "the ask's page is gone"}
+    told = [*lines, *owed]
+    log = (
+        f"the clerk wrote {len(wrote)} record{'' if len(wrote) == 1 else 's'} and "
+        f"told the agent {len(told)} line{'' if len(told) == 1 else 's'}"
+    )
+    return {"wrote": wrote, "told": told, "log": log}
 
 
 def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
@@ -1172,6 +1303,18 @@ def _put(page_dir, page, title, text, identity, obligation, passage) -> tuple:
         title=title,
         obligation=obligation,
         identity=identity,
+    )
+
+
+def _unwritten(path: str, ask: dict, failed: object) -> str:
+    """The line handing the agent an ask whose message the writer didn't write, which
+    the agent owes: the fork's notes for it and why, so it asks the user itself."""
+    quoted = "\n".join(f"> {line}" for line in ask["text"].splitlines())
+    return (
+        f'From your last reply, Leaf would have asked the user "{ask["title"]}" On Me '
+        f"in {path}, from these notes:\n{quoted}\nIts message wasn't written, so "
+        f"nothing was asked: {failed}\nIf it is still theirs to decide, ask it "
+        "yourself (`references/threads.md`)."
     )
 
 

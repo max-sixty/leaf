@@ -127,7 +127,12 @@ def validate_layer_declarations(registry: dict, path) -> None:
                 continue
             with unit():
                 if idioms.get(selector) != entry:
-                    raise registry_error("layer-idiom", path, selector=selector)
+                    raise registry_error(
+                        "layer-idiom",
+                        path,
+                        selector=selector,
+                        restates=selector in idioms,
+                    )
         with unit():
             _validate_languages(registry["$languages"], path)
         for contract, declaration in registry["$data"]["contracts"].items():

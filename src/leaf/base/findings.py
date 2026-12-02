@@ -1496,9 +1496,12 @@ _TEXT = {
     ),
     "layer-idiom": _declared(
         lambda v: (
-            f"{v['selector']!r} names no widget (`lf-` and lowercase words), and only"
-            " Leaf declares a selector idiom: describe a package's own classes in its"
-            " `instructions/author.md`"
+            f"{v['selector']!r} is one of Leaf's idioms, which only Leaf declares:"
+            " leave it out of this registry"
+            if v["restates"]
+            else f"{v['selector']!r} names no widget (`lf-` and lowercase words), and"
+            " only Leaf declares a selector idiom: describe a package's own classes"
+            " in its `instructions/author.md`"
         )
     ),
     "undeclared-language": _declared(

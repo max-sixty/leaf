@@ -86,7 +86,9 @@ def test_a_vocabulary_holds_only_the_idioms_leaf_declares(selector):
             registry, "registry.json"
         )
     )
-    assert found([refused], "layer-idiom", selector=selector)
+    restates = selector in registry_contract.leaf_idioms()
+    assert found([refused], "layer-idiom", selector=selector, restates=restates)
+    assert ("one of Leaf's idioms" in str(refused)) == restates
 
 
 def test_layer_facts_read_names_whole_and_an_absent_records_as_null():

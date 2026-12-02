@@ -1137,11 +1137,6 @@ def _composition(
     for root in roots:
         if root.resolve() == ASSETS.resolve():
             continue
-        if (root / "leaf.js").exists():
-            raise Refused(
-                f"package {root} replaces private kernel modules: leaf.js; "
-                "use /runtime/widget-api.js and package-owned modules"
-            )
         for sub in LAYER_DIRS:
             for module in (root / sub).rglob("*"):
                 if not module.is_file() or module.suffix not in JAVASCRIPT_SUFFIXES:

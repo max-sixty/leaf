@@ -351,6 +351,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         [
             # Its provider takes instructions; the next case's provider takes none.
             "interaction-proof-follows-the-reader",
+            "assessment-surfaces-pending-decisions",
             "todo-outlasts-the-turn",
             "configuration",
             "dashboard/reader-clean",
@@ -367,6 +368,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
         "interaction-proof-follows-the-reader",
+        "assessment-surfaces-pending-decisions",
         "todo-outlasts-the-turn",
         "configuration",
         "dashboard/reader-clean",
@@ -378,6 +380,19 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         for provider in config["providers"]
         if provider["label"].endswith("/workflow")
     )
+    # Two cases on the same provider each see their own staged inputs.
+    (column,) = (p for p in config["providers"] if p["label"] == "claude-code/head")
+    for test in config["tests"]:
+        if column["label"] in test["providers"]:
+            directory = Path(
+                column["config"]["working_dir"].replace(
+                    "{{leaf_fixture}}", test["vars"]["leaf_fixture"]
+                )
+            )
+            assert list(directory.parent.iterdir()) == [directory]
+            assert (directory / "media").is_dir() == (
+                test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
+            )
     # A prompt may reuse another task's request by naming its file.
     queue = next(
         test

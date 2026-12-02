@@ -216,16 +216,16 @@ def test_open_page_map_uses_the_canonical_margin_entry_record_and_live_state(
             update() {
               state = {...state, state: 'busy', expanded: false, popup: 'menu',
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             disable(disabled) {
               state = {...state, disabled};
-              registration.update({immediate: true});
+              registration.update();
             },
             behavior(behavior) {
               state = {...state, behavior, state: 'idle', disabled: false,
                 pressed: null};
-              registration.update({immediate: true});
+              registration.update();
             },
             recordProof() {
               const current = registration.entry('inspect');
@@ -405,7 +405,7 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
 
     page.evaluate(
         """() => Object.values(window.lfIdentityMargins)
-          .forEach(registration => registration.update({immediate: true}))"""
+          .forEach(registration => registration.update())"""
     )
     expect(first).to_have_attribute("data-identity-probe", "first")
     expect(second).to_have_attribute("data-identity-probe", "second")
@@ -534,7 +534,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             change() {
               movingTarget = 0;
               swapped = true;
-              reordered.update({immediate: true});
+              reordered.update();
             },
           };
         }"""
@@ -1450,7 +1450,7 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
             ]}),
             activate: () => {
               expanded = true;
-              registration.update({immediate: true});
+              registration.update();
             },
           });
         }"""

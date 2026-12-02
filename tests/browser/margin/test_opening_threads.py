@@ -223,13 +223,13 @@ def test_a_secondary_thread_keeps_card_ownership_through_membership_and_posture(
             registration,
             showPrimary(visible) {
               primaryVisible = visible;
-              registration.update({immediate: true});
+              registration.update();
             },
             addPeers() {
               peers = [1, 2, 3].map(i => ({
                 key: `peer-${i}`, glyph: 'P', label: `Peer ${i}`, behavior: 'action'
               }));
-              registration.update({immediate: true});
+              registration.update();
             }
           };
         }"""

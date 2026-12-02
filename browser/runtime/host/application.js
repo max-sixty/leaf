@@ -470,8 +470,14 @@ function createApplication                               (
       if (!onPaper.matches) void presentation.present();
     });
     // A contribution's change draws through the annotations presenter, so a press
-    // paints the margin once, on its presentation pass in the press's task.
-    watchContributions(() => marginPresentation?.present());
+    // paints the margin once, on its presentation pass in the press's task. A landing
+    // waits for the margin's own commit, not the whole pass, which a slow region's
+    // paint, such as a package's thread reader, can hold past the frame.
+    watchContributions(() => {
+      if (!marginPresentation) return;
+      void marginPresentation.present();
+      return marginPresentation.committed();
+    });
   };
   const overlay = dependencies.createMarginProjection?.({
     inventory: annotations,

@@ -1043,39 +1043,3 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
     ).to_have_attribute("data-lf-place", "pin")
     assert page.evaluate("hiddenCoverReads") == []
 
-
-# Every margin row's place and box, in the margin's order.
-SEATS = """() => [...document.querySelectorAll('[data-lf-margin-for]')].map((row) => {
-  const box = row.getBoundingClientRect();
-  return {
-    for: row.dataset.lfMarginFor,
-    place: row.dataset.lfPlace,
-    withheld: row.classList.contains('lf-withheld'),
-    left: Math.round(box.left),
-    top: Math.round(box.top),
-    width: Math.round(box.width),
-  };
-})"""
-# Rows by contribution on the elements `keys` name, each with `entries` actions; a key
-# already holding a row redraws it with that many, at once where `immediate` says.
-ROWS = """async ({keys, entries, immediate}) => {
-  const {registerContribution} = await window.__lfCheckApi();
-  window.seatRows ??= new Map();
-  for (const key of keys) {
-    const held = window.seatRows.get(key);
-    if (held) {
-      held.entries = entries;
-      held.registration.update({immediate});
-      continue;
-    }
-    const row = {entries};
-    row.registration = registerContribution({
-      key: `seat-${key}`,
-      target: document.getElementById(key),
-      read: () => ({entries: Array.from({length: row.entries}, (_, i) =>
-        ({key: `go${i}`, glyph: String.fromCharCode(65 + i), label: `Go ${key} ${i}`}))}),
-      activate: () => {},
-    });
-    window.seatRows.set(key, row);
-  }
-}"""

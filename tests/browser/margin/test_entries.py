@@ -524,11 +524,11 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
             registration,
             swap() {
               swapped = true;
-              registration.update({immediate: true});
+              registration.update();
             },
             change() {
               changed = true;
-              registration.update({immediate: true});
+              registration.update();
             },
           };
         }"""
@@ -542,8 +542,9 @@ def test_lit_margin_projection_reorders_retained_controls_without_moving_the_use
     option_b.evaluate("node => window.lfRetainedMarginB = node")
 
     reading = page.evaluate(
-        """() => {
+        """async () => {
           window.lfRetainedMargin.swap();
+          await new Promise((resolve) => setTimeout(resolve));
           const host = document.querySelector('[data-lf-margin-for="target"]');
           const b = window.lfRetainedMargin.registration.control('b', 'margin', true);
           return {
@@ -625,15 +626,15 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
             registration,
             swap() {
               swapped = true;
-              registration.update({immediate: true});
+              registration.update();
             },
             change() {
               changed = true;
-              registration.update({immediate: true});
+              registration.update();
             },
             retarget() {
               target = nextTarget;
-              registration.update({immediate: true});
+              registration.update();
             },
           };
         }"""
@@ -646,8 +647,9 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
     action_a.evaluate("node => window.lfInlineMarginA = node")
 
     reading = page.evaluate(
-        """() => {
+        """async () => {
           window.lfInlineMargin.swap();
+          await new Promise((resolve) => setTimeout(resolve));
           const host = document.querySelector(
             '[data-lf-margin-for="inline-margin-target"]');
           const a = window.lfInlineMargin.registration.control('a', 'inline', true);
@@ -681,8 +683,9 @@ def test_lit_inline_margin_projection_keys_controls_inside_thread_chrome(
     assert page.evaluate("() => window.lfInlineMarginClicks") == ["a"]
 
     moved = page.evaluate(
-        """() => {
+        """async () => {
           window.lfInlineMargin.retarget();
+          await new Promise((resolve) => setTimeout(resolve));
           const host = document.querySelector('[data-lf-margin-for="inline-margin-next"]');
           const a = window.lfInlineMargin.registration.control('a', 'inline', true);
           return {

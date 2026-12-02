@@ -372,7 +372,7 @@ customElements.define("leaf-floating-panel", FloatingPanel);
 export function createFloatingPanel({
   threadActions,
   registerChromeThreadPresentation,
-  observeFeedback,
+  read: { firstUnread, observeFeedback },
   obligations: obligationView,
   queueActions,
   arrivesAt,
@@ -434,6 +434,9 @@ export function createFloatingPanel({
         return;
       case "PressedClose":
         close();
+        return;
+      case "PressedNextUnread":
+        void firstUnread(event.thread);
         return;
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
@@ -579,7 +582,9 @@ export function createFloatingPanel({
     return {
       resolved:
         !initial &&
-        Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)),
+        Boolean(
+          top?.thread && (opening.threadHead?.resolved ?? threadOf(top)?.resolved),
+        ),
       head: top ? headProps(top, closeAtFoot, search) : null,
       joinedNotice: initial ? null : joinedNoticeProps(),
       stage: initial || !top ? null : stageProps(top),
@@ -1674,6 +1679,7 @@ export function createFloatingPanel({
     }
     return {
       threadId: thread?.id ?? null,
+      threadHead: opening.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent)}` : null,
       title: titleOf(top),
       threadHeading: thread ? threadHeadingWords(thread) : null,

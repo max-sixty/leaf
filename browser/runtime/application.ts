@@ -933,7 +933,7 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
-    observeFeedback: read.observeFeedback,
+    read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     obligations: { choicesOf: items.choicesOf },

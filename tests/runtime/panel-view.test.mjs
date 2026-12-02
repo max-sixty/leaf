@@ -129,6 +129,7 @@ test("renders Errors view inline and emits its events directly", () => {
   scene(
     baseProps({
       head: {
+        threadHead: null,
         threadId: null,
         backLabel: "Back to Menu",
         title: "Errors",
@@ -183,6 +184,7 @@ test("renders Versions view inline and emits its events directly", () =>
   scene(
     baseProps({
       head: {
+        threadHead: null,
         threadId: null,
         backLabel: "Back to Menu",
         title: "Versions",
@@ -253,6 +255,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       searchMode: "threads",
       query: "alpha",
       head: {
+        threadHead: null,
         threadId: "t-1",
         backLabel: null,
         title: "Thread",
@@ -372,6 +375,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
       baseProps({
         expanded: true,
         head: {
+          threadHead: null,
           threadId: "t1",
           backLabel: "Back to Threads",
           title: "Discussion",

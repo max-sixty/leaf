@@ -1023,7 +1023,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     expect(words).to_have_text("Reply…")
     agent({"kind": "resolve", "parent": root})
-    notice = page.locator(".lf-fp-news-outlet .lf-thread-news")
+    notice = page.locator(".lf-fp-head .lf-thread-news")
     expect_preview_words(notice, "Resolved")
     expect(page.locator(".lf-fp-head .lf-resolve")).to_be_visible()
     expect(words).to_have_text("Reply…")
@@ -2782,9 +2782,8 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
     assert page.evaluate("() => window.reader.primary")
 
 
-# A package's reader that stands a thread's head controls and reply box apart, in its
-# own shadow tree, beside the outlet that holds the thread, and asks for its quote
-# (`parts.thread`'s `head`, `reply` and `quote`).
+# A package reader places the reply box beside the whole thread in its shadow tree
+# and asks the thread to show its quote.
 APART_READER = """async (outside) => {
   const api = await window.__lfWidgetApi();
   const host = document.createElement('div');
@@ -2797,14 +2796,11 @@ APART_READER = """async (outside) => {
   window.reader = api.registerThreadPresentation(host, {
     render: (collection, parts) => {
       for (const thread of collection.threads) {
-        const news = document.createElement('span');
-        const controls = document.createElement('span');
         const outlet = document.createElement('div');
         const reply = document.createElement('div');
-        root.replaceChildren(news, controls, outlet, reply);
+        root.replaceChildren(outlet, reply);
         parts.thread(thread.key, outlet, {
-          head: { news: outside ? stray : news, controls },
-          reply: { outlet: reply },
+          reply: { outlet: outside ? stray : reply },
           quote: true,
         });
       }
@@ -2825,8 +2821,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
 ):
     """Every place a package names for a thread's parts is held to what its outlet is:
     one outside the widget refuses the update, and one in the widget's shadow tree takes
-    the part through a slot, so the document's styles reach Resolve, the notice and the
-    reply box as they reach the messages. The quote the package asks for reads as the
+    the part through a slot, so the document's styles reach the reply box and the messages. The quote the package asks for reads as the
     panel's does, in three lines under the label that opens them whole. Reopen there
     lands in the reply box, wherever the package stands it, as a card's does."""
     url = serve(LONG_PAGE)

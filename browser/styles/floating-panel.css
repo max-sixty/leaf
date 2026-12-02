@@ -1024,15 +1024,10 @@
     display: flex;
     min-width: 0;
   }
-  /* The thread's own places on its head line, its notice's and its Resolve's, which
-     the thread draws in (panel/panel-thread-controller.ts, `headOutlets`), lay out as what they hold. */
-  :is(.lf-fp-news-outlet, .lf-fp-unread-outlet, .lf-fp-thread-controls) {
-    display: contents;
-  }
   /* The news qualifies the thread, so it takes the size of the head line's words. It
      stands at the height of its words, a line an em tall, so its arrival grows no line.
      The room a pointer aims at reaches above and below them, as tall as a control's. */
-  .lf-fp-news-outlet .lf-thread-news {
+  .lf-fp-head .lf-thread-news {
     --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-aim-floor)) - 1lh) / 2);
     flex: 0 1 auto;
     min-width: 0;

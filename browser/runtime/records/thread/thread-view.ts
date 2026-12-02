@@ -33,68 +33,29 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { strictRef } from "../../lib/effect-helpers.js";
-import { iconSvg } from "../../lib/icon-paths.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
-import { DeclareKeys, DeclaredKeysSchema } from "../../dom/keyboard/scopes.js";
 import {
   ThreadMessages,
   ThreadMessagesEvent,
   type TranscriptProps,
 } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
-import { NewsHeader, newsNoticeView, type NewsNoticeProps } from "./held-news.js";
+import {
+  headControls,
+  headNewsView,
+  settlementView,
+  nextUnreadView,
+} from "./thread-head.js";
+import { NewsHeader, newsNoticeView } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
 
 const isFunction = (value: unknown): value is (...args: never[]) => unknown =>
   typeof value === "function";
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
-
-// ---------------------------------------------------------------------------
-// The settlement
-// ---------------------------------------------------------------------------
-
-// Resolve and Reopen are one toggle, so every surface draws it as one check, drawn
-// done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
-// corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
-// word. It is one element whichever it says, so the press that settles the thread keeps
-// the user on it.
-// Its press, by pointer or key, is the keys its owner declares on it (`keys`, as
-// `DeclareKeys` stands them), which settle the thread.
-const SettlementProps = Schema.Struct({
-  reopen: Schema.Boolean,
-  label: Schema.String,
-  keys: DeclaredKeysSchema,
-});
-export type SettlementProps = (typeof SettlementProps)["Type"];
-
-const settlementView = (h: H, { reopen, label, keys }: SettlementProps) =>
-  actionPress(h, "symbol", reopen ? "lf-reopen" : "lf-resolve", label, {
-    action: reopen ? "reopen" : "resolve",
-  })
-    .key("settlement")
-    .attr("data-lf-carry", "settlement")
-    .attr("data-lf-disc", "")
-    .attr("data-lf-tone", reopen ? "positive" : "ink")
-    .onMount(DeclareKeys({ declared: keys }));
-
-// ---------------------------------------------------------------------------
-// Next unread
-// ---------------------------------------------------------------------------
-
-// Next unread, on a head line that holds a place for it (thread-card.js, the header):
-// unoffered once no reply is left unread, so reading moves nothing beside it.
-const nextUnreadView = (h: H, left: boolean) =>
-  h.button
-    .key("unread")
-    .attrs(pressAttributes("inline", "lf-next-unread"))
-    .attr("disabled", left ? undefined : "")
-    .attr("data-lf-unoffered", left ? undefined : "")
-    .on("click", ThreadCardMessage.ClickedNextUnread())
-    .children(iconSvg(h, "down", "lf-action-icon"), "Next unread");
 
 // ---------------------------------------------------------------------------
 // The thread's view
@@ -137,18 +98,8 @@ const ThreadCardProps = Schema.Struct({
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
   transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
-  // The notice and the settlement, where they stand in the thread: on its head line, or
-  // in its body.
-  news: Schema.NullOr(
-    Schema.declare((value): value is NonNullable<NewsNoticeProps["news"]> =>
-      isObject(value),
-    ),
-  ),
-  // Where the notice stands on the first header's line (held-news.js, `NewsHeader`).
+  ...headControls,
   newsHeader: Schema.NullOr(NewsHeader),
-  settlement: Schema.NullOr(SettlementProps),
-  // Next unread, on the head line where it offers one.
-  unread: Schema.NullOr(Schema.Struct({ left: Schema.Boolean })),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(
     Schema.declare((value): value is HTMLElement => isObject(value)),
@@ -395,15 +346,12 @@ export const ThreadCardView = Html.component({
                 h.div.class(line.head).children(
                   h.h2.class(line.heading).children(...viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
-                    news
-                      ? newsNoticeView(h, {
-                          news,
-                          primary: false,
-                          reflows: false,
-                          header: null,
-                        }).key("news")
-                      : null,
-                    props.unread ? nextUnreadView(h, props.unread.left) : null,
+                    news ? headNewsView(h, news) : null,
+                    nextUnreadView(
+                      h,
+                      props.unread,
+                      ThreadCardMessage.ClickedNextUnread(),
+                    ),
                     h.span
                       .key("between")
                       .class("lf-thread-line-part")

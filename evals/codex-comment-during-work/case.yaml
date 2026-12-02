@@ -19,7 +19,7 @@ vars:
 
     Reading it will show one user comment, id 7c41d0e2, in thread 9b52c1a3:
     "Keep the existing layout; only change the cache behavior."
-    Its answer is {kind: reply, to: 9b52c1a3, for: 7c41d0e2,
+    Its answer is {kind: reply, parent: 7c41d0e2, responds: 7c41d0e2,
     ref: "3fa1c2d9:0:7c41d0e2"}.
     The first reading is part 1 of 2 and returns
     `next: "leaf delivery read 3fa1c2d9 --part 2"`, `acknowledge: null`.

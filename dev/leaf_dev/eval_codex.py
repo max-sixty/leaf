@@ -355,12 +355,18 @@ class CodexChild:
             payload = self.options.get("--plugin-dir")
             with self.stderr.open("w") as output:
                 if payload:
-                    install_codex_plugin(
+                    installed = install_codex_plugin(
                         self.executable,
                         Path(payload),
                         cwd=self.cwd,
                         env=self.env,
                         output=output,
+                    )
+                    # Serve through the same install as the hooks. Starting the
+                    # arm's launcher makes its adapter hand over to the hook's
+                    # copy while the turn is trying to finish.
+                    self.env["PATH"] = os.pathsep.join(
+                        (str(installed / "bin"), self.env["PATH"])
                     )
             self.task = Task(self.resources.enter_context(self.server)[0], self._hear)
             self.resources.callback(self.task.socket.close)

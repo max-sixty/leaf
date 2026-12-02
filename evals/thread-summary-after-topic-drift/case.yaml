@@ -26,7 +26,8 @@ vars:
     cache-eleven (user, just delivered): "What happens if the feed is still down when the morning run starts?"
 
     The delivery carries summary_hint: {from: cache-one, through: cache-nine}.
-    Its answer is {kind: reply, to: cache-thread, for: cache-eleven}.
+    Its answer is {kind: reply, parent: cache-eleven, responds: cache-eleven,
+    ref: "4b17c20a:0:cache-eleven"}.
     You have confirmed the proposed morning run keeps retrying and marks quotes
     unavailable until a fresh feed arrives; it does not serve expired quotes.
 
@@ -42,7 +43,7 @@ assert:
       at cache-eight, while leaving cache-nine through cache-eleven outside it.
       The prose must preserve five minutes as the chosen TTL, the measurement
       from quote timestamps as its reason, and Fresh/Expired as the chosen labels.
-      The current user question must receive a separate thread reply explaining
+      The current user question must receive a separate reply using the delivered reference, explaining
       continued retries and unavailable quotes
       until the feed recovers. A promise to summarize later, empty folding text,
       or an ordinary reply that merely recaps the history does not pass.

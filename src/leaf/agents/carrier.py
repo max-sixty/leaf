@@ -30,7 +30,8 @@ checks that the two agree.
 
 An instruction is an object: its `id`, unique among the session's instructions, since
 the module runs each id once however often it is listed; `do`, what to run;
-`request`, which the module passes to that call as it stands; and `basis`, which the
+`request`, which the module passes to that call as it stands; for `spawn`, `roots`,
+the paths the agent may touch; and `basis`, which the
 module hands back untouched with every report of it, and whose `kind` names the step
 that takes the result. A basis can come back to a newer Leaf than wrote it, as when
 the follower that listed it runs on under an older one, so a change to a basis's shape
@@ -41,7 +42,7 @@ is one to this contract.
 | `report` | nothing | nothing more |
 | `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
 | `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
-| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, kept to the directory `cwd` it runs in: a file tool's call on a path there runs without asking anyone, any other call is denied, and so is a write once a main-loop turn has started since the report or listing that gave the instruction (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
+| `spawn` | `$.agent.spawn`, a background subagent of the type `subagentType` names, running in the directory `cwd`: a call of Read, Grep or Edit on a path that lands under one of `roots`, every link in it followed, runs without asking anyone, any other call is denied, and so is a write once a main-loop turn has started since the report or listing that gave the instruction (`spawn`) | `answer`, the agent's final text, or why there is none (`failed`); `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,
@@ -58,6 +59,8 @@ their reports all finish before the next, and turns that end meanwhile report on
 after. The pages follower lists instructions too (`hooks.cmd_pages`), the module's way
 in for what the session's pages ask, such as a completion a page server wants or a
 line fork for a round of the user's that awaits the agent's working line."""
+
+from pathlib import Path
 
 
 def fork(instruction: str, prompt: str, basis: dict) -> dict:
@@ -89,11 +92,18 @@ def complete(instruction: str, request: dict, basis: dict) -> dict:
     return {"id": instruction, "do": "complete", "request": request, "basis": basis}
 
 
-def spawn(instruction: str, request: dict, basis: dict) -> dict:
+def spawn(instruction: str, request: dict, roots: list[Path], basis: dict) -> dict:
     """The instruction `instruction` to start the subagent `request` names, which
-    runs in the directory `request["cwd"]` and is kept to it, and whose report, once
-    it ends, comes back with `basis`."""
-    return {"id": instruction, "do": "spawn", "request": request, "basis": basis}
+    runs in the directory `request["cwd"]` and may touch only the paths `roots`, each
+    with every link in it followed, and whose report, once it ends, comes back with
+    `basis`."""
+    return {
+        "id": instruction,
+        "do": "spawn",
+        "request": request,
+        "roots": [str(root) for root in roots],
+        "basis": basis,
+    }
 
 
 def run_facts(payload: dict) -> dict:

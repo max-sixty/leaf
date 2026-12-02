@@ -35,6 +35,7 @@
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
 import { spawn } from "node:child_process";
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -234,6 +235,20 @@ const $ = {
             usage,
             ...(effort === undefined ? {} : { effort }),
           };
+    },
+  },
+  fs: {
+    // `$.fs.stat` over the real file system, `realPath` as `realpath` answers it.
+    stat: async (target, options) => {
+      const [link, info] = await Promise.all([fs.lstat(target), fs.stat(target)]);
+      const kind = info.isFile() ? "file" : info.isDirectory() ? "dir" : "other";
+      return {
+        kind,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+        isLink: link.isSymbolicLink(),
+        ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
+      };
     },
   },
   agent: {

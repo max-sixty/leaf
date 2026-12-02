@@ -17,14 +17,15 @@
  * calls and turns alone, but for starting the pages follower after a `leaf` command,
  * as any session's does, and for an agent the module spawned itself.
  *
- * An agent Leaf starts works for Leaf, so the module keeps it to the directory it runs
- * in and out of the user's sight (`spawnAgent`). Its calls are decided at
- * `tool.check` by its id (`refusal`): a file tool's call on a path in that directory
- * runs without asking anyone, any other call is denied, and so is a write once a
- * main-loop turn has started since Leaf gave the instruction, since that turn's agent
- * may be changing the same files. A deny alone would leave a call inside the
- * directory to the session's permission mode, which asks the user about a file
- * outside the project, as a page directory is. Its row is left out of the agent list
+ * An agent Leaf starts works for Leaf, so the module keeps it to the paths Leaf names
+ * and out of the user's sight (`spawnAgent`). Its calls are decided at `tool.check`
+ * by its id (`refusal`): a Read, Grep or Edit of a path that lands under one of those
+ * paths, every link in it followed (`$.fs.stat`'s `realPath`), runs without asking
+ * anyone, any other call is denied, and so is a write once a main-loop turn has
+ * started since Leaf gave the instruction, since that turn's agent may be changing
+ * the same files. A deny alone would leave an allowed call to the session's
+ * permission mode, which asks the user about a file outside the project, as a page
+ * directory is. Its row is left out of the agent list
  * under the prompt, though `/tasks` still lists it, and no model is offered Leaf's
  * agent types, so only Leaf starts one. Claude Code neither tells the main thread of
  * an agent a plugin spawned nor wakes it as the agent ends, in an interactive session
@@ -182,13 +183,18 @@ type Leaf = {
 // contract): its id, unique among the session's; what to run (`do`); the basis the
 // module hands back untouched with each report of it; and the `request` the module
 // passes as it stands to the call `do` names.
-type Instruction = { id: string; do: string; basis: unknown; request?: unknown };
+type Instruction = {
+  id: string;
+  do: string;
+  basis: unknown;
+  request?: unknown;
+  roots?: string[];
+};
 
 // What a fork takes, as Claude Code declares it.
 type ForkRequest = Parameters<EngineInterface["model"]["fork"]>[0];
 
-// What a spawn takes: Claude Code's arguments, with the directory the agent runs in
-// and is kept to.
+// What a spawn takes: Claude Code's arguments, with the directory the agent runs in.
 type SpawnRequest = AgentSpawnArgs & { cwd: string };
 
 // What Leaf answers a report with: the instructions to run next, and a line for Claude
@@ -532,7 +538,12 @@ async function perform(
     case "complete":
       return complete($, instruction.request as ModelCompleteRequest);
     case "spawn":
-      return spawnAgent($, instruction.request as SpawnRequest, turn);
+      return spawnAgent(
+        $,
+        instruction.request as SpawnRequest,
+        instruction.roots ?? [],
+        turn,
+      );
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
@@ -697,19 +708,26 @@ async function complete(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-// The agents this instance spawned and that still run, by id: the directory each is
-// kept to, the count of main-loop turns started when Leaf gave its instruction, and
-// what waits for its answer.
-type Spawned = { cwd: string; turn: number; ended: (e: TurnCompleteInput) => void };
+// The agents this instance spawned and that still run, by id: the directory each
+// runs in, the paths it may touch (`roots`), the count of main-loop turns started
+// when Leaf gave its instruction, and what waits for its answer.
+type Spawned = {
+  cwd: string;
+  roots: string[];
+  turn: number;
+  ended: (e: TurnCompleteInput) => void;
+};
 const spawned = new Map<string, Spawned>();
 
-/** Start the subagent `request` names, as Leaf wrote it (`carrier.spawn`), whose
- * instruction Leaf gave at `turn`, and what Leaf notes of it once it ends: its
- * `answer`, or why there is none (`failed`), with its usage and time. A plugin's
- * spawn runs in the background and answers at the agent's own `turn.complete`. */
+/** Start the subagent `request` names, as Leaf wrote it (`carrier.spawn`), which may
+ * touch only the paths `roots` and whose instruction Leaf gave at `turn`, and what
+ * Leaf notes of it once it ends: its `answer`, or why there is none (`failed`), with
+ * its usage and time. A plugin's spawn runs in the background and answers at the
+ * agent's own `turn.complete`. */
 async function spawnAgent(
   $: EngineInterface,
   request: SpawnRequest,
+  roots: string[],
   turn: number,
 ): Promise<Record<string, unknown>> {
   const started = await $.clock.now();
@@ -721,7 +739,7 @@ async function spawnAgent(
     if (reply.agentId === undefined) {
       ran = { failed: reply.deny ?? "Claude Code started no agent" };
     } else {
-      spawned.set(reply.agentId, { cwd: request.cwd, turn, ended });
+      spawned.set(reply.agentId, { cwd: request.cwd, roots, turn, ended });
       const end = await ending;
       spawned.delete(reply.agentId);
       ran = {
@@ -735,32 +753,40 @@ async function spawnAgent(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-// The tools whose calls name the file they touch, the only ones an agent the module
-// spawned may call: by `file_path`, or by `path`, which a search leaves out to search
-// the directory it runs in.
-const FILE_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write"];
+// The tools an agent the module spawned may call, the page-repair agent's, each by
+// the field naming the path it touches; a search that leaves out `path` searches the
+// directory the agent runs in.
+const FILE_FIELDS: Record<string, string> = {
+  Read: "file_path",
+  Grep: "path",
+  Edit: "file_path",
+};
 
 /** Why `agent` may not make the call of `tool` with `input`, or undefined where it
- * may: a tool that names no file, a file outside the agent's directory, or a write
- * once a main-loop turn has started since Leaf gave its instruction. */
-function refusal(
+ * may: a tool other than those `FILE_FIELDS` names, a path that doesn't land under
+ * one of the agent's roots once every link in it is followed, or one that leads
+ * nowhere, or a write once a main-loop turn has started since Leaf gave its
+ * instruction. */
+async function refusal(
+  $: EngineInterface,
   agent: Spawned,
   tool: string,
   input: Record<string, unknown>,
   isReadOnly: boolean,
 ) {
-  if (!FILE_TOOLS.includes(tool))
-    return `Leaf lets this agent call only ${FILE_TOOLS.join(", ")}.`;
-  const named = [input.file_path, input.path].find(
-    (value) => typeof value === "string",
-  );
+  const field = FILE_FIELDS[tool];
+  if (field === undefined)
+    return `Leaf lets this agent call only ${Object.keys(FILE_FIELDS).join(", ")}.`;
+  const named = input[field];
   const path = typeof named === "string" ? named : agent.cwd;
   const target = path.startsWith("/") ? path : `${agent.cwd}/${path}`;
+  const real = (await $.fs.stat(target, { resolve: true }).catch(() => undefined))
+    ?.realPath;
   if (
-    target.split("/").includes("..") ||
-    (target !== agent.cwd && !target.startsWith(`${agent.cwd}/`))
+    real === undefined ||
+    !agent.roots.some((root) => real === root || real.startsWith(`${root}/`))
   )
-    return `Leaf keeps this agent to ${agent.cwd}.`;
+    return `Leaf lets this agent touch only ${agent.roots.join(" and ")}.`;
   if (!isReadOnly && turnsStarted !== agent.turn)
     return "The session's next turn has opened, so Leaf lets this agent change nothing more.";
   return undefined;
@@ -852,7 +878,7 @@ export const register: Register = (on) => {
     const agent = e.agentId === undefined ? undefined : spawned.get(e.agentId);
     if (agent === undefined) return next(e);
     const input = (e.input ?? {}) as Record<string, unknown>;
-    const denied = refusal(agent, e.tool, input, e.isReadOnly === true);
+    const denied = await refusal($, agent, e.tool, input, e.isReadOnly === true);
     return denied === undefined
       ? { decision: "allow" as const }
       : { decision: "deny" as const, reason: denied };

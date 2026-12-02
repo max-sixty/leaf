@@ -609,9 +609,10 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """A stale passage the clerk's fork briefs a repair for starts Leaf's page-repair
-    agent in the page's directory. Its file tools there run without asking anyone,
-    any other call is denied, and so is a write once the session's next turn has
-    started. Its row stays out of the agent list, no model is offered Leaf's agent
+    agent in the page's directory. Its file tools run without asking anyone on the
+    page's source and companions, followed through any link; any other call is
+    denied, Leaf's records and a link out of the directory included, and so is a
+    write once the session's next turn has started. Its row stays out of the agent list, no model is offered Leaf's agent
     types, and its answer goes to Leaf, which tells the agent the words it changed."""
     page = page_dir.resolve()
     brief = "Say the cutoff now lives in jobs/cutoff.py:12, moved there in #881."
@@ -646,12 +647,34 @@ def test_a_briefed_stale_passage_starts_a_repair_agent_kept_to_the_page(
         return driven.emit("tool.check", e)["result"]
 
     source = f"{root}/index.html"
-    assert check("Read", {"file_path": source}) == {"decision": "allow"}
-    assert check("Grep", {"pattern": "cutoff"}) == {"decision": "allow"}
-    assert check("Edit", {"file_path": source}, False) == {"decision": "allow"}
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "notes.md").write_text("Notes.")
+    outside = page_dir.parent / "elsewhere.html"
+    outside.write_text("<p>Elsewhere.</p>")
+    (page_dir / "link.html").symlink_to(outside)
+    [revision] = sorted((page_dir / "revisions").glob("r*.html"))[-1:]
     for tool, given in [
-        ("Read", {"file_path": str(page_dir.parent / "elsewhere.html")}),
-        ("Grep", {"pattern": "x", "path": f"{root}/../.."}),
+        ("Read", {"file_path": source}),
+        ("Read", {"file_path": "index.html"}),
+        ("Grep", {"pattern": "cutoff", "path": source}),
+        ("Grep", {"pattern": "cutoff", "path": f"{root}/page"}),
+    ]:
+        assert check(tool, given) == {"decision": "allow"}, (tool, given)
+    for written in (source, f"{root}/page/notes.md"):
+        assert check("Edit", {"file_path": written}, False) == {"decision": "allow"}
+    for tool, given in [
+        ("Edit", {"file_path": f"{root}/events.jsonl"}),
+        ("Edit", {"file_path": str(revision)}),
+        ("Edit", {"file_path": f"{root}/link.html"}),
+        ("Edit", {"file_path": f"{root}/page/new.md"}),
+        ("Edit", {"file_path": "~/notes.txt"}),
+        ("Read", {"file_path": "~/.ssh/config"}),
+        ("Read", {"file_path": str(outside)}),
+        ("Grep", {"pattern": "cutoff"}),
+        ("Grep", {"pattern": "x", "path": "/etc"}),
+        ("Grep", {"pattern": "x", "path": f"{root}/page/../.."}),
+        ("Glob", {"pattern": "**/*"}),
+        ("Write", {"file_path": source, "content": ""}),
         ("Bash", {"command": f"cat {source}"}),
     ]:
         assert check(tool, given)["decision"] == "deny", (tool, given)

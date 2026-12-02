@@ -1125,14 +1125,17 @@ REPAIRED = {
 
 def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
     """The instruction starting the repair agent (`REPAIRER`) on the stale passages
-    `items` of the page at `page_dir`, each with the brief the fork wrote for it, kept
-    to the page's directory (`carrier.spawn`). Its report comes back with the
-    findings, the turn the fork read (`asked`) and the page's revision now, which the
-    repair starts from (`repaired`)."""
+    `items` of the page at `page_dir`, each with the brief the fork wrote for it, in
+    the page's directory and kept to the files the page's author owns there, its
+    source and companions (`publishing.authored_roots`), so it can't change Leaf's
+    records or reach a file outside through a link (`carrier.spawn`). Its report
+    comes back with the findings, the turn the fork read (`asked`) and the page's
+    revision now, which the repair starts from (`repaired`)."""
     import uuid
 
     from leaf.agents.carrier import spawn
     from leaf.base.files import require_revision
+    from leaf.records.publishing import authored_roots
 
     briefs = (
         [items[0]["brief"]]
@@ -1156,6 +1159,7 @@ def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
             "description": "Leaf: repair a stale passage",
             "cwd": str(page_dir),
         },
+        authored_roots(page_dir.resolve()),
         {
             "kind": "repair",
             **(asked or {}),
@@ -1394,13 +1398,17 @@ def _fix(page_dir: Path, page, edit: dict) -> dict | None:
     once made, or None, writing nothing, where Leaf can't make it."""
     from leaf.base.files import require_revision
     from leaf.base.refusals import Refused
-    from leaf.records.publishing import authored_files, replaced_authored_files
+    from leaf.records.publishing import (
+        authored_files,
+        authored_roots,
+        replaced_authored_files,
+    )
     from leaf.records.revisioning import activate_source
 
     if activate_source(page_dir, transaction=page).error:
         return None
     view = _reading(page_dir, page.events, require_revision(page_dir))
-    previous = authored_files(page_dir / "index.html", page_dir / "page")
+    previous = authored_files(*authored_roots(page_dir))
     made = fixed_source(
         previous["index.html"].decode(), view.registry, view.logged_words, edit
     )

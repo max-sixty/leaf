@@ -149,6 +149,41 @@ the visual shows.
 
 ## Threads
 
+### Threads module
+
+Import Thread capabilities from `/runtime/threads.js`, which loads safely on plain HTML
+pages off Leaf (returning an empty offline reading and no-op Commands/Mounts) as well as
+on live Leaf pages:
+
+- `readThreads` reads the page's threads or a region's placed threads, plus lazy
+  `composing` (`{anchor, seated, exact}` for an open comment box), `commentable`, and
+  (when scoped to a region) `outdated`.
+- `OpenThread` opens a thread at `"thread"`, `"reply"`, or a specific `message` turn.
+- `ComposeThread` opens Leaf's comment box on the widget or its unique projected `datum`.
+- `ThreadAction` executes one of five mutations in `{action}` (`start`, `reply`, `edit`
+  with `base` set to the message's `content_version`, `resolve`, or `react`), returning
+  `"admitted"`, `"refused"`, or `"unrecorded"`.
+- `ThreadSeat` is a Mount placed on an empty element to seat Leaf's inline thread cards
+  and comment box for this widget or its `datum` (with optional `hold` label); unmounting
+  rescues active composers and reply editors synchronously.
+- `PrimaryReader` and `ThreadPart` are Mounts for a page's primary conversation reader:
+  `PrimaryReader` emits `Open` and held `Threads` events (each carrying a `token` the
+  component echoes back in `ready` to acknowledge its committed layout, plus optional
+  `release` counter to release held news), and each empty keyed outlet mounts
+  `ThreadPart` with `kind: "thread" | "message" | "reply"`.
+
+```js
+import {
+  ComposeThread,
+  OpenThread,
+  PrimaryReader,
+  ThreadAction,
+  ThreadPart,
+  ThreadSeat,
+  readThreads,
+} from "/runtime/threads.js";
+```
+
 ### Reading and acting on Threads from a widget
 
 `readThreads()` returns the `{phase, threads}` Leaf's Threads list reads, and a render

@@ -23,6 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
+import { signal } from "/vendor/signals-core.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -237,6 +238,10 @@ function wordsOf(element: Element) {
   return words?.quote?.trim() ? words : null;
 }
 export let composerOpen = false;
+// Reactive mirror of `composerOpen`, read by `compositionSurface.active` so widgets reading
+// `readThreads().composing` react only when an actual editor opens or closes (not for a
+// target-only or reaction bar).
+export const composerOpenSignal = signal(false);
 
 export function createSelectionComposer({
   setReact,
@@ -490,6 +495,7 @@ export function createSelectionComposer({
     // which is the whole of what the user needs from this moment.
     if (composerOpen && !open && composerHolds()) noticeDraftKept();
     composerOpen = open;
+    composerOpenSignal.value = open;
     // The wrapper contributes no card or box. Its field is the extended Comment
     // control inside the response bar; the other composer controls stay hidden there.
     composer.toggleAttribute("data-lf-open", open);

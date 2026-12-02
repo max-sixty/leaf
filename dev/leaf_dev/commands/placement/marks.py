@@ -246,7 +246,7 @@ CASES = [
         "A diff's file filter, a search field",
         f"<lf-diff{{id}}>{PATCH}</lf-diff>",
         ("tab",),
-        "#bounded-filter wa-input",
+        "#bounded-filter .lf-search-field",
     ),
     Case(
         "short-last",

@@ -60,7 +60,6 @@
 
 
 
-
 /** Whether `navigation` is a browser-restored arrival (reload or history traversal). */
 export const isRestoredNavigation = (navigation                ) =>
   navigation === "reload" || navigation === "traverse";
@@ -121,7 +120,6 @@ export function resolveDocumentArrival(input                      )             
       : input.handoffPlacesUser
         ? "placed"
         : "document";
-  const holdsKeysUntilSettled = handoffScope === "placed";
   const returnsRecordFocus =
     handoffScope === "placed" ? !input.handoffHandedFocus : true;
   const thread                =
@@ -153,7 +151,6 @@ export function resolveDocumentArrival(input                      )             
 
   return {
     handoffScope,
-    holdsKeysUntilSettled,
     returnsRecordFocus,
     thread,
     opensSavedComposer,

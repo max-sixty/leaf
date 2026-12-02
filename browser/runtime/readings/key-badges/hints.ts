@@ -67,7 +67,7 @@ import { nextFrame } from "../../lib/frame-pass.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
-import { documentHoldsKeys } from "../../dom/focus.js";
+import { documentHoldsKeys } from "../../dom/focus-targets.js";
 import { announce, gesture, notice } from "../../transport/notifications.js";
 import { repaint } from "../../dom/repaint.js";
 import type { Box } from "../../base/box.js";

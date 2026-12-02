@@ -28,28 +28,17 @@
 import { watchScrolls } from "../dom/arrivals.js";
 import { repaint } from "../dom/repaint.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { coarsePointer, type pointerAt } from "../base/pointer.js";
 import { LAYOUT } from "../lib/widget-events.js";
-import { keepsOnOne, keepsText } from "../lib/keeps.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { elementFromPointAcross, leafSurface } from "../readings/passages.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
-import { WORKS } from "../dom/control-selectors.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { geometryChanged } from "../readings/target-paint.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createAim } from "../annotations/composing/aim.js";
 import type { createDesignMode } from "../annotations/design.js";
-import type * as TargetPaint from "../readings/target-paint.js";
 
 type DesignMode = ReturnType<typeof createDesignMode>;
 
 export function createPageGeometry({
   refreshAnchorHover,
-  aim,
-  pointer,
-  designMode,
-  pointerModeActive,
-  targetPaint,
+  refreshAim,
   shiftDrawings,
   queueLegend,
   legendScrolled,
@@ -59,17 +48,7 @@ export function createPageGeometry({
   syncReactLayout,
 }: {
   refreshAnchorHover?: (() => unknown) | undefined;
-  aim: {
-    isOn: ReturnType<typeof createAim>["aimIsOn"];
-    target: ReturnType<typeof createAim>["aimedTarget"];
-  };
-  pointer: typeof pointerAt;
-  designMode: Pick<DesignMode, "active" | "target" | "inspectElement" | "name">;
-  pointerModeActive: () => boolean;
-  targetPaint: Pick<
-    typeof TargetPaint,
-    "clearAim" | "geometryChanged" | "labelAim" | "paintAim"
-  >;
+  refreshAim?: (() => unknown) | undefined;
   shiftDrawings: () => unknown;
   queueLegend: DesignMode["queueLegend"];
   legendScrolled: DesignMode["legendScrolled"];
@@ -81,63 +60,6 @@ export function createPageGeometry({
   let actionFrame = 0;
   let widthFrame = 0;
   let mounted: ReturnType<typeof watchScrolls> | null = null;
-
-  function aimTarget() {
-    if (aim.isOn()) return aim.target();
-    // Design mode's box and name follow a hovering pointer. A finger does not hover: its
-    // last tap is not where it stands, and a box left there follows every scroll.
-    const at = pointer();
-    if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
-      return designMode.target(document.elementFromPoint(at.x, at.y));
-    return null;
-  }
-
-  // Aim paint is synchronous: the keydown that arms the page and the press that follows
-  // may be one gesture, so a scheduled frame could leave the visible promise behind it.
-  // The hand where an armed press takes an item stands on the element under the pointer
-  // (chrome.css), as a mark's does (annotations/anchor-paint.js), so a crossing restyles what that
-  // element holds rather than all `body` does; a control keeps its own cursor.
-  const paintItemHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
-  // The crosshair of a mode that takes presses on the whole plane, Draw mode or Capture
-  // area, stands there too (integration.css), on the element inside a widget's tree
-  // where the pointer is over one, so a widget's control shows it, and never on Leaf's
-  // own surfaces, which keep their gestures and their cursors. Capture area claims the
-  // pointer's moves before the aim hears them, so it asks for this one itself.
-  const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
-  function refreshCrosshair() {
-    const at = pointer();
-    const under =
-      pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
-    paintCrosshair(under && !leafSurface(under) ? under : null);
-  }
-  function refreshAim() {
-    refreshCrosshair();
-    const target = aimTarget();
-    const aimed = target?.element ?? null;
-    const at = pointer();
-    const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
-    paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
-    const shown = target && targetPaint.paintAim(target.element, target.surface);
-    if (!shown) {
-      targetPaint.clearAim();
-      paintInspect(null);
-      return;
-    }
-    paintInspect(designMode.active() ? target : null);
-  }
-
-  // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
-  // `labelAim`).
-  function paintInspect(target: ReturnType<typeof aimTarget>) {
-    const inspect = designMode.inspectElement;
-    inspect.classList.toggle("lf-shown", Boolean(target));
-    if (!target) return;
-    const name = target.anchor.part
-      ? `${target.anchor.part} · ${designMode.name(target.element)}`
-      : designMode.name(target.element);
-    keepsText(inspect, name);
-    targetPaint.labelAim(inspect);
-  }
 
   // Floating controls live in the viewport plane; when the usable reading boundary changes
   // shape (resize, body width change, or revision swap), place them against their durable
@@ -164,8 +86,8 @@ export function createPageGeometry({
   // design legend stands in the planes that carry it, so it steps only its tags.
   function pageScrolled(skipActionPlacement = false) {
     refreshAnchorHover?.();
-    refreshAim();
-    targetPaint.geometryChanged();
+    refreshAim?.();
+    geometryChanged();
     shiftDrawings();
     legendScrolled();
     if (!skipActionPlacement && activeActionAnchor()) queueActionPlacement();
@@ -178,10 +100,6 @@ export function createPageGeometry({
   }
 
   const pageShifted = () => shiftPage(false);
-
-  function invalidate() {
-    targetPaint.geometryChanged();
-  }
 
   function refreshLayout() {
     refreshFloatingChrome();
@@ -239,18 +157,11 @@ export function createPageGeometry({
     actionFrame = 0;
     if (widthFrame) cancelRender(widthFrame);
     widthFrame = 0;
-    targetPaint.clearAim();
-    paintInspect(null);
-    paintItemHand(null);
-    paintCrosshair(null);
   }
 
   return {
     mount,
     destroy,
-    refreshAim,
-    refreshCrosshair,
-    invalidate,
     pageShifted,
     refreshLayout,
   };

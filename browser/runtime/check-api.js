@@ -64,6 +64,7 @@ export {
   readingRegion,
   unconcealedReadingRegions,
   regionScrollBehavior,
+  preserveReadingRegions,
   watchReadingRegionTransitions,
 } from "./readings/reading-regions.js";
 export { carriersOf } from "./readings/scroll-containers.js";
@@ -97,20 +98,14 @@ export {
   stack,
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
-export {
-  captureDraftEditing,
-  draftHasContent,
-  draftsWaiting,
-} from "./records/drafts.js";
-export {
-  focused,
-  handBack,
-  onCurrentLocation,
-  releaseFocus,
-  ringBox,
-  takesLetters,
-  tabStops,
-} from "./dom/focus.js";
+export { draftHasContent, draftsWaiting } from "./records/drafts.js";
+export { captureDraftEditing } from "./records/draft-editors.js";
+export { focused, onCurrentLocation } from "./dom/focus.js";
+export { holdFocus } from "./dom/focus-holds.js";
+export { handBack, releaseFocus } from "./dom/focus-layers.js";
+export { ringBox } from "./dom/focus-paint.js";
+export { takesLetters, tabStops } from "./dom/focus-targets.js";
+export { setChildren } from "./dom/dom-children.js";
 export { selectionAnchor } from "./annotations/composing/capture.js";
 // A range's owner's word of where the pointer rests, as a passage mark's is.
 export { PREVIEW_TIMERS, pointRange } from "./annotations/preview.js";
@@ -185,3 +180,4 @@ export { leavesOffered } from "./host/live-leaves.js";
 // take: the render gate opens each thread that holds markup without moving focus or
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
+export { leafServices } from "./host/leaf-services.js";

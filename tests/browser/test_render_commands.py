@@ -382,7 +382,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
       };
       return {
         controls: [...node.querySelectorAll(
-          '.lf-shot-views wa-radio, .lf-shot-tools > button'
+          '.lf-shot-views [role="radio"], .lf-shot-tools > button'
         )].map(box), stageTop: box(node.querySelector('.lf-shotstage')).y};
     }"""
     for width in (390, 500, 1000):

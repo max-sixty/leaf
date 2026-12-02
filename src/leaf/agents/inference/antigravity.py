@@ -12,7 +12,9 @@ from leaf.agents.inference import base
 from leaf.base.harness import scrubbed_environment
 from leaf.source.registry.schema import json_validator
 
-ANTIGRAVITY_MODEL = "Gemini 3.8 Flash (Low)"
+# Fast, low-effort model available across every Antigravity plan (Free through
+# Enterprise), named by the CLI slug `agy models` lists.
+ANTIGRAVITY_MODEL = "gemini-4-hydrogen-low"
 
 
 def antigravity_generate(

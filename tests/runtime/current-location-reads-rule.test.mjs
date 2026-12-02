@@ -1,5 +1,5 @@
 /* What `architecture/current-location-reads` refuses: a raw reading of focus outside
-   dom/focus.js (eslint.config.mjs). */
+   dom/focus-targets.js (eslint.config.mjs). */
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -14,14 +14,14 @@ const runtime = (name) =>
 const reports = (code, file = runtime("probe.js")) =>
   ruleReports(currentLocationReadsRule, code, {
     filename: file,
-    options: [["browser/runtime/dom/focus.js"]],
+    options: [["browser/runtime/dom/focus-targets.js"]],
   }).length;
 
 test("a raw reading of the document's focus is refused outside the owner", () => {
   assert.equal(reports("const at = document.activeElement;"), 1);
   assert.equal(reports("if (box.contains(document.activeElement)) go();"), 1);
   assert.equal(
-    reports("const at = document.activeElement;", runtime("dom/focus.js")),
+    reports("const at = document.activeElement;", runtime("dom/focus-targets.js")),
     0,
   );
 });

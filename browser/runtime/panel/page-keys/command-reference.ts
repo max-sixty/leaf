@@ -57,7 +57,6 @@ import {
   HtmlCommand,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -100,25 +99,19 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
-import {
-  handBack,
-  focused,
-  closeLayer,
-  openLayer,
-  openerOf,
-  currentLocationIn,
-  blurFocused,
-} from "../../dom/focus.js";
+import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
+import { focused, currentLocationIn } from "../../dom/focus.js";
+import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
+  searchFieldView,
 } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { noop, strictRef } from "../../lib/effect-helpers.js";
-import { WaInput } from "../../lib/wa-controls.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
 import {
   ELEMENTS,
@@ -762,6 +755,7 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
     close: Schema.Boolean,
   },
   Searched: { query: Schema.String },
+  ClearedSearch: {},
   // ↑ or ↓, from the command focus stands on, else from the search.
   Stepped: { step: Schema.Literals([-1, 1]), from: Schema.NullOr(Schema.String) },
   // A command's press: a click on its row, or Enter, from the row focus stands on
@@ -780,7 +774,7 @@ const CommandReferenceEvents = UiSchema.TaggedEnum({
 });
 type Heard = (typeof CommandReferenceEvents)["Type"];
 
-const SearchRef = Html.ref("CommandReference.search", "wa-input");
+const SearchRef = Html.ref("CommandReference.search", "input");
 const CloseRef = Html.ref("CommandReference.close", "button");
 const ResultsRef = Html.ref("CommandReference.results", "div");
 const RowRef = Html.ref("CommandReference.row", "button");
@@ -791,55 +785,33 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
   placeholder: "Find a key or action…",
 });
 
-// The search: Leaf's search field (`asSearchField`), whose words reach the Model as the
-// user types. Its typing is the native editor's `input`, which carries no `detail`, the
-// one payload a custom element's handler reads, so the Mount hears it. The combobox is
-// that native editor rather than its host, so its relations to the results, which
-// stand in another tree, are element references: the results once the editor stands,
-// and the chosen command's row as each draw moves the choice, each read once its draw
+// The search: Leaf's search field (`asSearchField`), whose combobox relations to the
+// results and the chosen command's row are element references read once each draw
 // commits (`Renderer.Refs`).
-export const WireSearch = Mount.makeStream(
+export const WireSearch = Mount.make(
   "WireSearch",
   { args: { selected: Schema.NullOr(Schema.String) } },
   (
-    field: HTMLElementTagNameMap["wa-input"],
+    search: HTMLInputElement,
     _args: unknown,
     changes: Stream.Stream<{ selected: string | null }>,
   ) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
-      Effect.gen(function* () {
-        asSearchField(field, SEARCH);
-        const typed = () =>
-          Queue.offerUnsafe(
-            queue,
-            CommandReferenceMessage.Searched({ query: field.value ?? "" }),
-          );
-        field.addEventListener("input", typed);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => field.removeEventListener("input", typed)),
-        );
-        yield* Effect.promise(() => field.updateComplete);
-        const refs = yield* Renderer.Refs;
-        const search = field.input;
-        search.setAttribute("role", "combobox");
-        search.setAttribute("aria-autocomplete", "list");
-        search.setAttribute("aria-expanded", "true");
-        search.setAttribute("aria-haspopup", "listbox");
-        const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
-        if (results) search.ariaControlsElements = [results];
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ selected }) =>
-            Effect.gen(function* () {
-              const row = selected
-                ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
-                : null;
-              if (search.ariaActiveDescendantElement !== row)
-                search.ariaActiveDescendantElement = row;
-            }),
-          ),
-        );
-      }),
-    ),
+    Effect.gen(function* () {
+      asSearchField(search);
+      const refs = yield* Renderer.Refs;
+      const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
+      if (results) search.ariaControlsElements = [results];
+      yield* Stream.runForEach(changes, ({ selected }) =>
+        Effect.gen(function* () {
+          const row = selected
+            ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
+            : null;
+          if (search.ariaActiveDescendantElement !== row)
+            search.ariaActiveDescendantElement = row;
+        }),
+      );
+      return Component.noop;
+    }),
 );
 
 // A fresh opening shows the results from their top.
@@ -973,6 +945,13 @@ export const CommandReference = Html.component({
       const { selectedCommandId } = projectCommandReference($.props.catalog, next);
       return $.set({ ...next, selectedCommandId });
     },
+    ClearedSearch: ($) => {
+      const next = { ...$.model, query: "", metaOverride: null };
+      const { selectedCommandId } = projectCommandReference($.props.catalog, next);
+      return $.set({ ...next, selectedCommandId }).run(
+        HtmlCommand.focus(SearchRef, noop),
+      );
+    },
     Stepped: ($, { step, from }) => {
       const shown = projectCommandReference($.props.catalog, $.model);
       const records = shown.visibleCommands;
@@ -1049,11 +1028,24 @@ export const CommandReference = Html.component({
           .attr("id", "lf-quick-keyboard-help")
           .children("Use letters, numbers and symbols for Leaf actions."),
       ),
-      WaInput(h)
-        .ref(SearchRef)
-        .attrs(SEARCH.attributes)
-        .value(model.query)
-        .onMount(WireSearch({ selected: shown.selectedCommandId })),
+      searchFieldView(h, SEARCH, {
+        value: model.query,
+        input: (field) =>
+          field
+            .ref(SearchRef)
+            .attrs({
+              role: "combobox",
+              "aria-autocomplete": "list",
+              "aria-expanded": "true",
+              "aria-haspopup": "listbox",
+            })
+            .value(model.query)
+            .on("input", ({ value: query }) =>
+              CommandReferenceMessage.Searched({ query }),
+            )
+            .onMount(WireSearch({ selected: shown.selectedCommandId })),
+        onClear: CommandReferenceMessage.ClearedSearch(),
+      }),
       h.div
         .class("lf-command-reference-meta")
         .attr("aria-live", "polite")
@@ -1232,9 +1224,9 @@ function showCommandReference(
 }
 
 const searchInput = () =>
-  commandReferenceDialog.querySelector<HTMLElementTagNameMap["wa-input"]>(
-    ".lf-command-reference-search",
-  )?.input ?? null;
+  commandReferenceDialog.querySelector<HTMLInputElement>(
+    ".lf-command-reference-search input",
+  );
 
 const focusedCommandId = () => {
   const current = focused();

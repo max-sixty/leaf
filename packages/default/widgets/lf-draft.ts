@@ -55,7 +55,7 @@
  * offers, puts them back and opens the editor on them (the draft's `discard`), so a
  * stray press on Discard loses nothing for good; every other way out saves them as Save
  * does, which submits one absolute edit through the shared send generation. A press
- * away from the draft saves (dom/focus.js, `onPressAway`), so a tap elsewhere on a
+ * away from the draft saves (dom/press.js, `onPressAway`), so a tap elsewhere on a
  * phone keeps what was typed without finding Save first, and Android's back gesture
  * saves the same way (`keep`, close-requests.js). A stray edge swipe therefore sends
  * the agent a turn, as a stray tap does (the user's decision). Rejected: back closing
@@ -139,7 +139,13 @@ import {
   pageLinks,
 } from "/runtime/widget-api.js";
 import { SendDraft } from "/runtime/widget-services.js";
-import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Outputs,
+  declare,
+  defineWidget,
+  widgetProps,
+  type WidgetState,
+} from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -198,13 +204,11 @@ const DraftMessage = UiSchema.TaggedEnum({
 });
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state: unknown) => {
-  const edit = (
-    state as { edit?: { value?: unknown; available?: unknown } } | undefined
-  )?.edit;
+const readingOf = (state: WidgetState | undefined) => {
+  const edit = state?.edit;
   if (typeof edit?.value !== "string")
     throw new Error("A draft reading must contain its Markdown text");
-  return { saved: edit.value, available: Boolean(edit.available) };
+  return { saved: edit.value, available: edit.available };
 };
 
 const hostOf = (node: Element) => {

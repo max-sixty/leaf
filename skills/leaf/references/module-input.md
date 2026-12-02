@@ -206,11 +206,10 @@ nearby button.
 To show a command's key on the page, set `bindingBadge` on its row or route: an empty
 element the widget positions over its control, or beside it over a box that holds the
 element, or `null` for a badge at the control's corner. Where anything else stands at the
-element's place, the key shows as a chip there instead. Leaf gives the element the class
-`lf-binding-seat`, which positions it
+element's place, the key shows as a chip there instead. Leaf gives the element the classes `lf-binding-seat` (which positions it
 absolutely and has it take no pointer, so a press where it stands lands on what is under
-it. Leaf writes the key into it while the key works, and the widget gives it the class
-`lf-key-badge`, a key's face (`module-controls.md`, "Faces for a widget's parts"). `leaf package check
+it) and `lf-key-badge` (a key's face, `module-controls.md`, "Faces for a widget's parts"),
+and writes the key into it while the key works. `leaf package check
 --render` reports a command with `contextKeys` and no badge (`shows-context-keys`,
 [packages.md, "Seeing it"](packages.md#seeing-it)).
 
@@ -301,19 +300,6 @@ component's own messages start has no such hold, so the update that removes the 
 another parent says where they go with `HtmlCommand.focus`; otherwise they land on the
 body.
 
-Before code outside a view hides or replaces nodes the user may be in, as a Mount's own
-redraw that rebuilds or deletes a row does, call `const restore = holdFocus(scope)`, and
-call `restore?.(...standIns)` after; `holdFocus` returns `null` when the user is outside
-`scope`. Moving nodes needs no hold (`module-authoring.md`, "Retained nodes"). Unless
-the user has gone elsewhere since, `restore` puts them back on the same node, or else on
-the first stand-in that can take focus. For a keyed list, `holdFocus(list, { key })`
-names the attribute holding each item's key. `restore` then tries the same item, then
-the nearest item that survived, and lands on the control there like the one the user was
-on, such as its Remove. It tries the stand-ins last, so a Remove that empties the list
-can hand the user to the list's Add button. A command row whose `run` redraws the user's
-own place holds focus this way, and leaves `lands` to a press that takes the user
-somewhere else.
-
 A live revision moves focus from a generated control to its replacement by a
 `data-lf-carry` key, unique within the control's nearest authored ancestor with an id.
 For a control in a widget's shadow root, that ancestor is the widget.
@@ -335,18 +321,17 @@ ignores a touch scroll the browser cancels, and returns its unsubscribe function
 of controls the user moves through with arrow keys offers one Tab stop, which the
 library's [`roving.js`](../../../browser/runtime/lib/roving.js) sets.
 
-`onPress(begin)` follows the primary pointer's press through its native compatibility
-events. `begin(pointerdown, path)`, a passive listener, may return
-`end(event, completed)`: release calls it with `completed: true`; cancellation, a
-native context menu, or leaving the document calls it with `false`. The function `end`
-returns runs when that press is over, after any compatibility mouseup and click it
-owes. Register inside `whileConnected`; the returned unsubscribe stops new presses, and
-the connection's abort signal ends work still running when the widget disconnects.
+`onPress(begin)` follows the primary pointer's press through its compatibility events.
+`begin(pointerdown, path)` (passive) may return `end(event, completed)`: `true` on
+release, `false` on cancel, context menu, or leaving the document; the function `end`
+returns runs after any compatibility mouseup and click. Register in a Mount's scope
+(or `whileConnected` outside a component): when the scope closes, call the returned
+unsubscribe and cancel work still running.
 
-`onCurrentLocation(read)` calls `read(node, cause, left)` synchronously when focus
-changes, including inside a declared shadow root, and returns its unsubscribe function;
-register it inside `whileConnected` and call that function in the cleanup. The causes
-are `return`, `press`, `step`, `move`, and `drop`; a dropped place is `null`.
+`onCurrentLocation(read)` calls `read(node, cause, left)` synchronously on focus
+changes (declared shadow roots included) and returns an unsubscribe function; register
+in a Mount or Subscription (or `whileConnected` outside a component). Causes are
+`return`, `press`, `step`, `move`, and `drop` (`null` place).
 
 The current location is marked by `data-lf-focus`, and its composed ancestry by
 `data-lf-focus-within`. Draw focus rings from `data-lf-focus-visible` and
@@ -422,8 +407,7 @@ as a card, a mark or a phrase, calls `event.preventDefault()`.
 
 While the user drags, grabs or scrubs something in the widget, say so with an
 `lf-hold` event (`module-widgets.md`, "`lf-hold`"). A component draws the gesture's
-progress from its Model rather than moving its own nodes (`module-widgets.md`,
-"`lf-defer`").
+progress from its Model rather than moving its own nodes.
 
 A surface that must stop moving before Leaf handles a gesture, such as a playing
 animation, subscribes with `onUserInput(callback)`, which runs before Leaf handles each
@@ -477,10 +461,9 @@ the draft kept under `ctx`, a string unique on the page such as `option:` and it
   `read()?.text ?? ""`; its `payload` holds the saved send data.
 - `save(text, payload)` records an edit, from `wireInput`'s `save`, with any `payload`
   the send needs.
-- `watch(callback, {input: box})` calls `callback(text, payload)` when the draft
-  changes other than by typing in this box: another tab or device, a send emptying it,
-  or a refusal returning the words. Put them in the box with `sync.load(text ?? "")`,
-  and register the watch in `whileConnected`.
+- `watch(callback, {input: box})` calls `callback(text, payload)` on external draft
+  changes (another tab, a send, or a refusal). Load them with `sync.load(text ?? "")`
+  and register the watch in a Mount's scope (or `whileConnected` outside a component).
 - `send(owns, deliver)`, called from `wireInput`'s `send`, calls
   `deliver(attempt, payload)` if the box still shows the stored draft and `owns()` is
   true, and resolves to what `deliver` returns. One `attempt` stands for one version of

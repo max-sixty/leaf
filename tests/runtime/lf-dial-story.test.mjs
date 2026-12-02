@@ -21,7 +21,6 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     const story = yield* Story.make(Dial, {
       host,
       scope,
-      groupName: "report-depth",
       stored: "skim",
     });
     assert.equal(story.model.depth, "skim");
@@ -62,7 +61,6 @@ test("the dial holds its preview through the press that aims at a new depth", ()
     const story = yield* Story.make(Dial, {
       host,
       scope: host,
-      groupName: "report-depth",
       stored: "read",
     });
     finishMeasurement(story, host, host);

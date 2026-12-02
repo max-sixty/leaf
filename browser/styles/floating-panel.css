@@ -116,16 +116,6 @@
   .lf-fp-shell {
     display: contents;
   }
-  /* The panel's row as the document serves it, which stands from the first paint until
-     the panel mounts (runtime/bootstrap.js, `standRow`). It has no surface behind it,
-     which dom/box-motion.js cuts to the panel's box once that box is drawn, so its card
-     casts the ring and lift that surface would. The card casts them rather than the
-     panel, since a filter there would hold the peek, which stands against the window,
-     inside the panel's box. */
-  .lf-floating-panel[data-lf-served] .lf-fp-card {
-    box-shadow: 0 0 0 1px var(--lf-fp-ring);
-    filter: drop-shadow(var(--lf-raise-2));
-  }
   /* The card wears the surface's colour over the ground's own fill, which it matches
      at rest and inside every move, so what stands under the panel is under a box that
      paints for a contrast checker too, which reads no clipped layer.
@@ -352,28 +342,18 @@
     --lf-ring-at: 0px;
     --lf-wears-ring: 1;
   }
-  .lf-fp-search-surface > :is(wa-input, input) {
+  .lf-fp-search-surface > input {
     flex: 1;
     min-width: 0;
-  }
-  /* The unified query and scope wear the ring (`--lf-wears-ring`), so the
-     native control's base gives its own focus outline to that surface. */
-  .lf-fp-search-surface wa-input::part(base) {
-    padding: 0;
-    border: 0;
-    outline: none;
-    box-shadow: none;
-    background: none;
-  }
-  .lf-fp-search-surface wa-input::part(input),
-  .lf-fp-search {
+    height: auto;
     border: 0;
     background: none;
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
-  .lf-fp-search:focus-visible {
+  .lf-fp-search-surface > input:focus-visible,
+  .lf-fp-search-surface > input[data-lf-focus-visible] {
     outline: none;
   }
   /* The search's scope, a chip, and its steps after it stand clear of the field's
@@ -392,16 +372,6 @@
     color: var(--lf-ink);
     font: var(--lf-font-small);
     white-space: nowrap;
-  }
-  /* Keys held beside a draft (panel/field-controller.ts, `heldWords`) leave the draft at least
-     half the field, their words cut short at the end. */
-  .lf-fp-mode:has(> .lf-held-key) {
-    display: block;
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 50%;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .lf-fp-mode-icon {
     display: none;
@@ -628,9 +598,7 @@
     > .lf-fp-response {
     display: block;
   }
-  .lf-fp-field .lf-compose-field > leaf-text,
-  .lf-fp-field .lf-compose-field > .lf-fp-words,
-  .lf-fp-field .lf-compose-field > .lf-fp-served-field {
+  .lf-fp-field .lf-compose-field > leaf-text {
     flex: 1;
     min-width: 0;
     border: 0;
@@ -699,32 +667,6 @@
      the mark beside it. Reply is dim, as every comment box's word is: the user chose
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
-  /* The served row's words, which stand in the editor's place until the panel mounts
-     (panel/floating-panel.js, `panelProps(true)` drawn by `FloatingPanelView`), wear the
-     ink every empty box's words do (theme, `--quiet`), where the editor says them. */
-  .lf-fp-words {
-    color: var(--lf-quiet);
-  }
-  /* The textarea the user writes in there until the editor stands stands over those
-     words (bootstrap.js, `standRow`) and draws its words as the editor does, in the
-     field's face and padding, wrapping at its width, so they stand where the editor
-     draws them. It grows with them where the browser sizes a field to its content. */
-  .lf-floating-panel[data-lf-served] .lf-fp-field .lf-compose-field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-floating-panel[data-lf-served] .lf-fp-field .lf-compose-field > * {
-    grid-area: 1 / 1;
-  }
-  .lf-fp-served-field {
-    margin: 0;
-    outline: none;
-    color: inherit;
-    font: inherit;
-    resize: none;
-    overflow: hidden;
-    field-sizing: content;
-  }
   /* The word naming what entering the field does, after the agent's or Leaf's words
      (annotations/composing/input.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it
@@ -1440,26 +1382,6 @@
     grid-area: 1 / 3;
     justify-self: center;
     margin-inline-end: 0;
-  }
-  /* A row that copies is the copy control's face, as wide as the menu's other rows,
-     with its copy icon ending it where a value would. The control lays its face out in
-     an inline flex box of its own, which a percentage cannot reach across, so the face
-     takes the control's width as a container's; and the host is only the face's box, so
-     its own words would give it an empty line under the face. The control draws the
-     shadow tree that shows its face a frame after it joins, so the host keeps a row's
-     height (controls.css, `.lf-row`) meanwhile: the menu takes the room it opens with
-     at once (panel/floating-panel.js, `holdRoom`), and a row arriving late would stand under
-     the tabs. */
-  .lf-fp-copy-item {
-    display: block;
-    container-type: inline-size;
-    min-height: max(30px, var(--lf-aim-floor));
-    font-size: 0;
-    line-height: 0;
-  }
-  .lf-fp-copy-item > .lf-fp-item {
-    width: 100cqi;
-    font: var(--lf-font-compact);
   }
   .lf-fp-copy-icon {
     color: var(--lf-muted);

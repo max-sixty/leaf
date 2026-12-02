@@ -155,6 +155,7 @@ import { agentName, documentChanged } from "../../state/semantic-state.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
+import { landInThread } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
 import { newsNotice, threadChange } from "./held-news.js";
@@ -304,7 +305,7 @@ function quoteReading(
 // a proactive progress message, which takes no request in hand, gives its own words.
 // `live` while the work runs; work whose turn ended or went stale without an answer
 // says so beside its last line. It stands where those words were said, at `position`,
-// the original log position (`workingPlace`): as the face of the step there, or as a
+// the original log position (`facePlaces`): as the face of the step there, or as a
 // face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
 // A step's face (transcript.js), the working message among them, standing for the work
@@ -523,7 +524,6 @@ export function threadReading(
 const lastTurn = (model                 ) =>
   model.messages.findLast((message) => message.author === "user" && !message.progress)
     ?.key;
-
 
 
 
@@ -763,8 +763,6 @@ export class ThreadView {
         this.#showNews();
         this.#transcript.expandAround(id);
       },
-      landInThread: commands.reply.landInThread,
-      landSent: commands.reply.landSent,
     });
     // A press on a reply's reactions is the user acting in this thread, so what the
     // thread holds shows with it (held-news.js).
@@ -989,9 +987,7 @@ export class ThreadView {
               this.#handOn === "thread"
                 ? this.node
                 : this.#handOn === "reply" &&
-                  this.#commands.landInThread(
-                    this.node.querySelector(SAY_BOX) ?? this.node,
-                  ),
+                  landInThread(this.node.querySelector(SAY_BOX) ?? this.node),
           ],
         },
       });
@@ -1628,7 +1624,7 @@ export class ThreadView {
       const place = this.#fold?.querySelector(":scope > summary") ?? this.node;
       const places = [place, ...Object.values(this.#apart)];
       if (!mayLand() || !places.some((at) => currentLocationIn(at))) return false;
-      if (reopening) this.#commands.landInThread(this.#reply?.input ?? this.node);
+      if (reopening) landInThread(this.#reply?.input ?? this.node);
       // A floating card stands itself (`CardOutlets`, `endNewsMoves`), so landing in
       // it scrolls nothing into view.
       const control = focused();

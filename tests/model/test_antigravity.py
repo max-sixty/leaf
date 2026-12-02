@@ -296,19 +296,33 @@ def test_antigravity_endpoint_matching_app_and_nonblocking_nudge(monkeypatch, tm
 
 def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`; CLI's HTTP 404 is negative-cached per LS address."""
+    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
+    keeps a per-conversation Connect `not_found` 404 from blacklisting the
+    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
     sid = "agy-live-1"
-    antigravity_model.ANTIGRAVITY_ENDPOINT.write(
-        state_model.session_file(sid, "antigravity"),
-        {"address": "127.0.0.1:58802", "token": "tok", "pid": os.getpid()},
-    )
+    sid_other = "agy-live-2"
+    sid_missing = "agy-missing-1"
+    for s in (sid, sid_other, sid_missing):
+        antigravity_model.ANTIGRAVITY_ENDPOINT.write(
+            state_model.session_file(s, "antigravity"),
+            {"address": "127.0.0.1:58802", "token": "tok", "pid": os.getpid()},
+        )
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
+    other_harness = antigravity_model.AntigravityHarness(sid_other, "Antigravity")
+    missing_harness = antigravity_model.AntigravityHarness(sid_missing, "Antigravity")
     responses = [
         {
             "annotations": {"title": "Build Antigravity plugin"},
             "state": {
                 "runState": "RUN_STATE_RUNNING",
                 "updateTime": "2026-11-28T10:00:00Z",
+            },
+        },
+        {
+            "annotations": {"title": "Sibling conversation"},
+            "state": {
+                "runState": "RUN_STATE_IDLE",
+                "updateTime": "2026-11-28T10:02:00Z",
             },
         },
         {
@@ -334,17 +348,39 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         def __exit__(self, *args):
             return False
 
+    fetched = []
+
+    def desktop_open(req, timeout=None):
+        conv_id = json.loads(req.data.decode("utf-8"))["conversationId"]
+        fetched.append(conv_id)
+        if conv_id == sid_missing:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                404,
+                "Not Found",
+                Message(),
+                io.BytesIO(b'{"code":"not_found","message":"conversation not found"}'),
+            )
+        return FakeResp(responses.pop(0))
+
+    clock = 100.0
+    monkeypatch.setattr(antigravity_model.time, "monotonic", lambda: clock)
     monkeypatch.setattr(
         urllib.request,
         "build_opener",
-        lambda *_args: SimpleNamespace(
-            open=lambda req, timeout=None: FakeResp(responses.pop(0))
-        ),
+        lambda *_args: SimpleNamespace(open=desktop_open),
     )
     monkeypatch.setattr(
         antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
     )
     antigravity_model._antigravity_no_conversation_service.clear()
+
+    # A per-conversation Connect `not_found` 404 returns None without blacklisting
+    # the Desktop App LS address for other conversations.
+    assert missing_harness.session_name() is None
+    assert ("127.0.0.1:58802", os.getpid()) not in (
+        antigravity_model._antigravity_no_conversation_service
+    )
 
     turn = harness.live_turn()
     assert turn == {
@@ -352,12 +388,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "since": "2026-11-28T10:00:00Z",
         "command": False,
     }
+    # Interleaving another session in the same bucket does not evict `sid`.
+    assert other_harness.session_name() == "Sibling conversation"
     assert harness.session_name() == "Build Antigravity plugin"
+    assert fetched == [sid_missing, sid, sid_other]
 
-    # Expire cache and verify IDLE + summary fallback.
-    monkeypatch.setattr(
-        antigravity_model, "_antigravity_conversations", antigravity_model.Slot()
-    )
+    # Advance past REGISTRY_READ_S to expire the bucket and verify IDLE + summary fallback.
+    clock += antigravity_model.REGISTRY_READ_S
     turn2 = harness.live_turn()
     assert turn2 == {
         "state": "idle",
@@ -704,12 +741,13 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
         cc_copy.close()
 
 
-def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
+def test_antigravity_failed_nudge_logs_and_backs_off(
     agy_claimed, monkeypatch, tmp_path
 ):
     """When detached `agentapi send-message` exits non-zero (e.g. HTTP 401 invalid
-    CSRF token), `wake_page()` logs `wake_failed` to `observations.jsonl` and clears
-    `messaged_ending` so the next attempt can retry instead of staying wedged.
+    CSRF token), `wake_page()` logs `wake_failed` to `observations.jsonl` and
+    transitions `claim["wake"]` into exponential `backoff` so immediate polls do
+    not retry-storm while a retry at `retry_at` succeeds.
     Also verifies `wake_pending_page` wakes Antigravity on turn close for a stalled
     to-do even when there is no new user input."""
     import threading
@@ -717,6 +755,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
 
     from interact_support import STATED_TIMEOUT
 
+    from leaf.base import detached as detached_model
     from leaf.base import service as service_model
     from leaf.commands import tasks as tasks_model
     from leaf.log import interaction_log as interaction_log_model
@@ -743,6 +782,8 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     sessions_model.close_session_turn(sid)
 
     done = threading.Event()
+    now = [1000.0]
+    monkeypatch.setattr(wake_model.time, "time", lambda: now[0])
 
     class FailingProc:
         returncode = 1
@@ -756,17 +797,20 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert wake_model.wake_pending_page(page_dir) is True
     assert done.wait(STATED_TIMEOUT)
 
-    # Wait briefly for the daemon reaper to log and clear `messaged_ending`.
+    # Wait briefly for the daemon reaper to log and move `wake` to `backoff`.
     deadline = time.monotonic() + STATED_TIMEOUT
     while time.monotonic() < deadline:
         claim = service_model.page_claim(page_dir)
-        if claim is not None and "messaged_ending" not in claim:
+        if claim is not None and (claim.get("wake") or {}).get("state") == "backoff":
             break
         time.sleep(0.02)
 
     claim = service_model.page_claim(page_dir)
     assert claim is not None
-    assert "messaged_ending" not in claim
+    wake = claim["wake"]
+    assert wake["state"] == "backoff"
+    assert wake["attempts"] == 1
+    assert wake["retry_at"] == 1000.0 + detached_model.retry_delay(1)
     failed = [
         rec
         for rec in interaction_log_model.read_interactions(page_dir)
@@ -777,7 +821,7 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert failed[0]["returncode"] == 1
     assert "invalid CSRF token" in failed[0]["detail"]
 
-    # After `messaged_ending` cleared, a retry succeeds and keeps `messaged_ending`.
+    # Before `retry_at`, another poll is suppressed (no 2s retry storm).
     retried = []
 
     class OkProc:
@@ -791,6 +835,12 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
         return OkProc()
 
     monkeypatch.setattr(subprocess, "Popen", ok_popen)
+    now[0] = wake["retry_at"] - 1.0
+    assert wake_model.wake_pending_page(page_dir) is False
+    assert retried == []
+
+    # At `retry_at`, retry succeeds and transitions back to `nudged`.
+    now[0] = wake["retry_at"]
     assert wake_model.wake_pending_page(page_dir) is True
     assert len(retried) == 1
     assert retried[0][3:5] == ["--title", "Leaf: stalled to-do"]
@@ -798,7 +848,9 @@ def test_antigravity_failed_nudge_logs_and_clears_messaged_ending(
     assert "has new input" not in retried[0][6]
     claim = service_model.page_claim(page_dir)
     assert claim is not None
-    assert "messaged_ending" in claim
+    assert claim["wake"]["state"] == "nudged"
+    assert claim["wake"]["attempts"] == 1
+    assert claim["wake"]["retry_at"] is None
 
 
 def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(

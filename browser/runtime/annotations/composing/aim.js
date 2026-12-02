@@ -1,5 +1,6 @@
 /* Compiled from aim.ts by build/typescript.mjs; edit that file. */ /* This module owns captured presses for modifier aim, Design mode, and the target
- * picker. Each claims a complete press before authored controls can act on it. */
+ * picker, together with their synchronous aim, crosshair, and Design inspect paint.
+ * Each claims a complete press before authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
 import {
@@ -8,10 +9,16 @@ import {
   pressIsKeyboardActivation,
   eventSource,
 } from "../../base/pointer.js";
-import { elementFromPointAcross } from "../../readings/passages.js";
+import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
-import { legendRoot } from "../design.js";
+import { inspectEl, legendRoot } from "../design.js";
+import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
+import { clearAim, labelAim, paintAim } from "../../readings/target-paint.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
+import { WORKS } from "../../dom/control-selectors.js";
+import { keepsOnOne, keepsText } from "../../lib/keeps.js";
+import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 
 
@@ -40,9 +47,9 @@ import { inChrome } from "../../base/ui-marks.js";
 // cannot dismiss.
 export function createAim({
   marginTargetAt,
-  refreshAim,
   commentOnTarget,
   drawModeActive,
+  captureActive,
   designMode,
   targetPicker,
 }
@@ -54,6 +61,7 @@ export function createAim({
 
  ) {
   let aiming = false;
+  const pointerModeActive = () => drawModeActive() || captureActive();
   // The explicit target picker selects inside Design mode too: its shared target map
   // owns the pointer until a choice opens a comment in the current mode. Without that
   // map, Design owns its own presses. Draw keeps the page for ink in either case.
@@ -101,6 +109,59 @@ export function createAim({
     if (pointer.x < 0) return null;
     const at = elementFromPointAcross(pointer.x, pointer.y);
     return pointedTarget(designMode.active() ? at : onPage(at));
+  }
+  function aimTarget() {
+    if (aimIsOn()) return aimedTarget();
+    // Design mode's box and name follow a hovering pointer. A finger does not hover: its
+    // last tap is not where it stands, and a box left there follows every scroll.
+    const at = pointerAt();
+    if (designMode.active() && at.x >= 0 && !coarsePointer.matches)
+      return designMode.target(document.elementFromPoint(at.x, at.y));
+    return null;
+  }
+  // Aim paint is synchronous: the keydown that arms the page and the press that follows
+  // may be one gesture, so a scheduled frame could leave the visible promise behind it.
+  // The hand where an armed press takes an item stands on the element under the pointer
+  // (chrome.css), as a mark's does (annotations/anchor-paint.js), so a crossing restyles what that
+  // element holds rather than all `body` does; a control keeps its own cursor.
+  const paintItemHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
+  // The crosshair of a mode that takes presses on the whole plane, Draw mode or Capture
+  // area, stands there too (integration.css), on the element inside a widget's tree
+  // where the pointer is over one, so a widget's control shows it, and never on Leaf's
+  // own surfaces, which keep their gestures and their cursors. Capture area claims the
+  // pointer's moves before the aim hears them, so it asks for this one itself.
+  const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
+  function refreshCrosshair() {
+    const at = pointerAt();
+    const under =
+      pointerModeActive() && at.x >= 0 ? elementFromPointAcross(at.x, at.y) : null;
+    paintCrosshair(under && !leafSurface(under) ? under : null);
+  }
+  // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
+  // `labelAim`).
+  function paintInspect(target                              ) {
+    inspectEl.classList.toggle("lf-shown", Boolean(target));
+    if (!target) return;
+    const name = target.anchor.part
+      ? `${target.anchor.part} · ${designName(target.element)}`
+      : designName(target.element);
+    keepsText(inspectEl, name);
+    labelAim(inspectEl);
+  }
+  function refreshAim() {
+    refreshCrosshair();
+    const target = aimTarget();
+    const aimed = target?.element ?? null;
+    const at = pointerAt();
+    const takes = aimed && !closestAcross(elementFromPointAcross(at.x, at.y), WORKS);
+    paintItemHand(takes ? document.elementFromPoint(at.x, at.y) : null);
+    const shown = target && paintAim(target.element, target.surface);
+    if (!shown) {
+      clearAim();
+      paintInspect(null);
+      return;
+    }
+    paintInspect(designMode.active() ? target : null);
   }
   // The target a press names, with the row inside it the press landed on: a comment on a
   // target taller than the window stands where the user pointed (readings/pointed-place.js).
@@ -271,5 +332,5 @@ export function createAim({
     for (const type of PRESS_EVENTS) document.addEventListener(type, claimPress, true);
   }
   pageCommand(AIM);
-  return { aimIsOn, aimedTarget, armChanged, mount };
+  return { armChanged, mount, refreshAim, refreshCrosshair };
 }

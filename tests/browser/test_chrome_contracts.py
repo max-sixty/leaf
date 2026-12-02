@@ -1001,7 +1001,7 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
       walk(document);
       return sizes;
     }""")
-    assert any(name.startswith("wa-input.") for name in sizes), sizes
+    assert any("lf-page-search-box" in name for name in sizes), sizes
     assert min(sizes.values()) >= 16, sizes
     own = page.locator("#own-field")
     assert own.evaluate("field => parseFloat(getComputedStyle(field).fontSize)") == 13

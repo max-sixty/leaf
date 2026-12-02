@@ -17,6 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { signal } from "/vendor/signals-core.js";
 import {
+  HoldPresentation,
   Keys,
   Margin,
   Outputs,
@@ -2341,6 +2342,115 @@ test("mountChrome.send before the first draw resolves without arming a focus hol
     host.remove();
     elsewhere.remove();
   }
+});
+
+test("HoldPresentation dispatches pending-task when active and resolves when its key disappears or the root closes", async () => {
+  const HoldWidget = Html.component({
+    name: "HoldWidget",
+    props: Schema.Struct({
+      ...widgetProps,
+      keys: Schema.Array(Schema.String),
+    }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: ({ props }) => props.keys.map((key) => HoldPresentation(key)),
+    view: (h) => h.output.children(h.props.keys.join(",")),
+  });
+  const active = signal(["a", "b"]);
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, HoldWidget, { inputs: () => ({ keys: active.value }) });
+  const el = document.createElement(tag);
+  /** @type {Array<{ settled: boolean, promise: Promise<void> }>} */
+  const holds = [];
+  el.addEventListener("pending-task", (event) => {
+    const entry = {
+      settled: false,
+      promise: Promise.resolve(/** @type {any} */ (event).complete).then(() => {
+        entry.settled = true;
+      }),
+    };
+    holds.push(entry);
+  });
+  document.body.append(el);
+  try {
+    // Both keyed holds dispatch synchronously on connect and stay pending while active.
+    assert.equal(holds.length, 2);
+    await settled();
+    assert.deepEqual(
+      holds.map((h) => h.settled),
+      [false, false],
+    );
+    // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
+    active.value = ["b"];
+    await settled();
+    assert.equal(holds[0].settled, true);
+    assert.equal(holds[1].settled, false);
+    // Removing the element closes its root and settles the remaining hold.
+    el.remove();
+    await settled();
+    assert.equal(holds[1].settled, true);
+  } finally {
+    el.remove();
+  }
+});
+
+test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
+  const Plain = Html.component({
+    name: "StyledPlain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+  }).make({
+    init: () => ({}),
+    view: (h) => h.span.children("ok"),
+  });
+
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Plain, {
+        styles: ":host { display: block; }",
+      }),
+    /styles requires shadow: true/,
+  );
+
+  const stringTag = `lf-effect-${++tags}`;
+  defineWidget(stringTag, Plain, {
+    shadow: true,
+    styles: "@layer lf-base { :host { display: block; } }",
+  });
+  const first = document.createElement(stringTag);
+  const second = document.createElement(stringTag);
+  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
+  assert.equal(
+    first.shadowRoot?.adoptedStyleSheets[0],
+    second.shadowRoot?.adoptedStyleSheets[0],
+  );
+});
+
+test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {
+  const Props = Schema.Struct({ ...widgetProps });
+  const isProps = Schema.is(Props);
+  assert.equal(isProps({}), true);
+  assert.equal(isProps({ state: undefined }), true);
+  assert.equal(
+    isProps({
+      state: {
+        choose: {
+          action: "choose",
+          value: ["a"],
+          detail: { value: ["a"] },
+          undoable: true,
+          available: true,
+          unavailable: null,
+        },
+      },
+    }),
+    true,
+  );
+  assert.equal(isProps({ state: null }), false);
+  assert.equal(isProps({ state: "not-a-state" }), false);
 });
 
 test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {

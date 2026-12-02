@@ -6,7 +6,6 @@ import contextlib
 import json
 import os
 import shutil
-import sys
 import threading
 from pathlib import Path
 
@@ -35,7 +34,7 @@ from leaf.base.json_block import json_block
 from leaf.log import event_log as events_model
 from leaf.log import interaction_log as interaction_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf_dev.claude_code_module import claude_code_module
+from leaf_dev.claude_code_module import claude_code_module, pi_extension
 
 # What Codex's turn reports when the account cannot use the model it asks for.
 UNAVAILABLE_MODEL = {
@@ -545,117 +544,58 @@ def test_a_comment_on_a_codex_page_is_named_as_it_arrives(
     assert len(servers) == len(stopped) == 2, "Each title owns its server lifetime"
 
 
-# Pi's records in `--mode json`: a run that failed and that Pi retries, then the
-# retry's; then a Pi that lingers after answering, as the real one does for some 3 s.
-TITLING_PI = """\
-#!{python}
-import json, os, sys, time
-argv = sys.argv[1:]
-with open(argv[argv.index("--system-prompt") + 1]) as prompt:
-    system_prompt = prompt.read()
-with open(os.environ["TITLING_RECORD"], "a") as record:
-    call = {{
-        "argv": argv,
-        "system_prompt": system_prompt,
-        "stdin": sys.stdin.read(),
-        "env": dict(os.environ),
-        "cwd": os.getcwd(),
-    }}
-    record.write(json.dumps(call) + "\\n")
-failed = {{
-    "role": "assistant",
-    "content": [],
-    "stopReason": "error",
-    "errorMessage": "overloaded",
-}}
-answer = {{
-    "role": "assistant",
-    "content": [{{"type": "text", "text": '{{"title": " Export speed "}}'}}],
-    "provider": "openai-codex",
-    "model": "gpt-6.1-sol",
-    "usage": {{
-        "input": 200,
-        "output": 7,
-        "cacheRead": 0,
-        "cacheWrite": 0,
-        "cost": {{"total": 0.00048}},
-    }},
-    "stopReason": "stop",
-}}
-for record in (
-    {{"type": "session", "id": "title-session"}},
-    {{"type": "agent_end", "messages": [failed], "willRetry": True}},
-    {{"type": "message_end", "message": answer}},
-    {{"type": "agent_end", "messages": [answer], "willRetry": False}},
-):
-    print(json.dumps(record), flush=True)
-time.sleep(3600)
-"""
-
-
-def test_a_comment_on_a_pi_page_is_named_as_it_arrives(page_dir, tmp_path, monkeypatch):
+def test_a_comment_on_a_pi_page_is_named_as_it_arrives(page_dir):
     """Pi's agent names a thread only when it replies; its page server asks Pi's
-    configured model for a title as the comment opening the thread arrives, in a
-    print-mode run with none of the user's tools, extensions, hooks or session
-    identity, and takes the answer as soon as Pi prints it, after any retry and
-    without waiting for Pi to exit."""
+    active model for a title as the comment opening the thread arrives, through
+    Leaf's Pi extension (`completions`), with the schema in the system prompt
+    and the title logged with model, API duration and catalog cost."""
     record_claim(page_dir, id="pi-session", harness="pi", agent="Pi")
     assert stamp(page_dir, "first").exit_code == 0
-    programs = tmp_path / "programs"
-    programs.mkdir()
-    pi = programs / "pi"
-    pi.write_text(TITLING_PI.format(python=sys.executable))
-    pi.chmod(0o755)
-    record = tmp_path / "pi-calls.jsonl"
-    monkeypatch.setenv("TITLING_RECORD", str(record))
-    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("PI_SESSION_ID", "pi-session")
-    monkeypatch.setenv("LEAF_PI_PID", str(os.getpid()))
-    # Only the answer, never Pi's exit, can end the request within the wait below.
-    monkeypatch.setattr(inference_base, "TIMEOUT", 3600)
 
-    status, body = endpoint_model.accept_event(
-        page_dir,
-        {
-            "kind": "comment",
-            "revision": 1,
-            "text": "Why does the export take a minute?",
-        },
-    )
-    assert status == 200, body
-    [title] = wait_for(
-        lambda: [
-            e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"
-        ],
-        bool,
-        failure="the thread was never named",
-    )
+    with pi_extension("pi-session", '{"title": " Export speed "}') as asked:
+        status, body = endpoint_model.accept_event(
+            page_dir,
+            {
+                "kind": "comment",
+                "revision": 1,
+                "text": "Why does the export take a minute?",
+            },
+        )
+        assert status == 200, body
+        [title] = wait_for(
+            lambda: [
+                e
+                for e in events_model.read_events(page_dir)
+                if e["kind"] == "thread_title"
+            ],
+            bool,
+            failure="the thread was never named",
+        )
     [comment] = [
         e for e in events_model.read_events(page_dir) if e["kind"] == "comment"
     ]
     assert (title["thread"], title["title"]) == (comment["id"], "Export speed")
     assert (title["agent"], title["session"]) == ("Pi", "pi-session")
 
-    [call] = [json.loads(line) for line in record.read_text().splitlines()]
-    assert "Why does the export take a minute?" in call["stdin"]
-    assert "PI_SESSION_ID" not in call["env"]
-    assert "LEAF_PI_PID" not in call["env"]
-    assert Path(call["cwd"]).resolve() == page_dir.resolve()
-    argv = call["argv"]
-    # Pi has no answer schema, so the system prompt carries it.
-    assert call["system_prompt"].startswith(thread_titles.INSTRUCTIONS + "\n\n")
-    assert json_block(thread_titles.OUTPUT_SCHEMA) in call["system_prompt"]
-    # Pi's hooks are extensions, Leaf's own among them.
-    for switch in ("--print", "--no-session", "--no-tools", "--no-extensions"):
-        assert switch in argv
-    # Pi adds an APPEND_SYSTEM.md to the system prompt unless one is given.
-    assert argv[argv.index("--append-system-prompt") + 1] == ""
+    [request] = asked
+    assert "model" not in request["request"]
+    assert "Why does the export take a minute?" in request["request"]["prompt"]
+    assert request["request"]["system"].startswith(thread_titles.INSTRUCTIONS + "\n\n")
+    assert json_block(thread_titles.OUTPUT_SCHEMA) in request["request"]["system"]
+    assert request["request"]["timeoutMs"] < inference_base.TIMEOUT * 1000
+    assert completions.pending("pi-session") == []
 
     [logged] = wait_for(
         lambda: title_records(page_dir), bool, failure="the request was never logged"
     )
     assert logged["type"] == "thread_title_generated"
-    assert (logged["model"], logged["costUsd"]) == ("openai-codex/gpt-6.1-sol", 0.00048)
+    assert (
+        logged["model"],
+        logged["costUsd"],
+        logged["apiDurationMs"],
+        logged["inputTokens"],
+        logged["outputTokens"],
+    ) == ("openai-codex/gpt-6.1-sol", 0.00048, 400, 100, 8)
 
 
 def test_a_title_request_that_outlives_its_session_writes_no_title(claimed):

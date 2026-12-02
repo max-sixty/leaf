@@ -18,12 +18,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { keepView, openingView, viewMembers } from "/runtime/widget-api.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
-import { offerAttributes } from "/runtime/lib/controls.js";
+import { radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { WaRadio, WaRadioGroup, watchWaRadioGroup } from "/runtime/lib/wa-controls.js";
 
 // Defines the recordings a comparison holds.
 import "./lf-trace.js";
@@ -86,10 +84,6 @@ const PairMoment = Command.make(
     }),
 );
 
-const ChooseSource = watchWaRadioGroup("ChooseComparedRecording", (value) =>
-  Message.ChoseSource({ index: Number(value) }),
-);
-
 const Observe = Mount.makeStream(
   "ObserveComparedRecordings",
   { args: { host: Host } },
@@ -138,7 +132,6 @@ export const TraceComparison = Html.component({
     ...widgetProps,
     host: Host,
     members: Schema.Array(Member),
-    chooserName: Schema.String,
     initialSelected: Schema.Number,
     exhibit: Schema.Boolean,
   }),
@@ -187,34 +180,25 @@ export const TraceComparison = Html.component({
     },
   },
   view: (h, { selected }) => {
-    const { host, members, chooserName, exhibit } = h.props;
+    const { host, members, exhibit } = h.props;
     return h.div
       .class("lf-trace-compare-controls")
       .onMount(Observe({ host }))
       .children(
-        WaRadioGroup(h)
-          .attrs(offerAttributes("wa-radio-group", "lf-trace-sources lf-label-hidden"))
-          .label("Recording")
-          .name(chooserName)
-          .size("s")
-          .orientation("horizontal")
-          .value(String(selected))
-          .onMount(ChooseSource({}))
-          .children(
-            ...members.map(({ id, label }, index) =>
-              WaRadio(h)
-                .key(id)
-                .attrs(
-                  offerAttributes("wa-radio", actionClass("word", "lf-trace-source"), {
-                    pressable: true,
-                  }),
-                )
-                .attr("appearance", "button")
-                .value(String(index))
-                .disabled(exhibit)
-                .children(label),
-            ),
-          ),
+        radioGroup(h, {
+          className: "lf-trace-sources",
+          label: "Recording",
+          items: members,
+          optionClass: "lf-trace-source",
+          value: (_member, index) => String(index),
+          checked: (_member, index) => index === selected,
+          render: (button, { id, label }, { index }) =>
+            button
+              .key(id)
+              .disabled(exhibit)
+              .on("click", Message.ChoseSource({ index }))
+              .children(label),
+        }),
       );
   },
 });
@@ -238,7 +222,6 @@ defineWidget("lf-trace-compare", TraceComparison, {
     return {
       host,
       members,
-      chooserName: `${host.id}-recording`,
       initialSelected: members.findIndex((member) => member.view === opening),
       exhibit: host.matches("[data-lf-exhibit] *"),
     };

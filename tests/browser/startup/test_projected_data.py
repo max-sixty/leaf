@@ -189,7 +189,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
         },
     }
     module = """
-import { setChildren } from '/runtime/widget-api.js';
+import { setChildLists } from '/runtime/widget-api.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-feed', class extends HTMLElement {
   #value;
@@ -199,13 +199,13 @@ customElements.define('lf-feed', class extends HTMLElement {
   get value() { return this.#value; }
   set value(value) {
     this.#value = value;
-    setChildren(this, (value?.rows ?? []).map(row => {
+    setChildLists([[this, (value?.rows ?? []).map(row => {
       const node = document.createElement('p');
       node.textContent = `${row.label} ${row.updated}`;
       node.dataset.lfDatum = `${row.id}-${row.updated}`;
       node.dataset.lfIdentity = row.id;
       return node;
-    }));
+    })]]);
     this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
   }
 });
@@ -467,7 +467,7 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     }
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
-import { setChildren } from '/runtime/widget-api.js';
+import { setChildLists } from '/runtime/widget-api.js';
 import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 import { offer } from '/runtime/lib/controls.js';
@@ -479,12 +479,12 @@ customElements.define('lf-derived', class extends HTMLElement {
     this.show([{key: 'api', value: 'Ready'}, {key: 'worker', value: 'Ready'}]);
   }
   show(rows) {
-    setChildren(this, rows.map(({key, value}) => {
+    setChildLists([[this, rows.map(({key, value}) => {
       const row = document.createElement('p');
       row.append(value, offer('button', 'inspect', 'Inspect'));
       row.dataset.lfDatum = key;
       return row;
-    }));
+    })]]);
     this.dispatchEvent(new CustomEvent('drawn', {detail: {value: rows}}));
   }
 });

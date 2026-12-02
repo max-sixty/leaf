@@ -124,13 +124,10 @@ import {
   pageScope,
 } from "../../dom/keyboard/register.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
-import {
-  focusBox,
-  focusDestination,
-  focused,
-  letGo,
-  typesText,
-} from "../../dom/focus.js";
+import { focusBox } from "../../dom/focus-paint.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { letGo } from "../../dom/focus-layers.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import { announce } from "../../transport/notifications.js";
 import { GENERATED, inPage, pageQueryAll } from "../../readings/passages.js";
@@ -142,12 +139,13 @@ import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
+import { leavesOffered } from "../../host/live-leaves.js";
+import { scrollToElement } from "../../features/anchor-travel.js";
+import {
 
-
-
-
-
-
+  placeThreadEdge,
+  readingStepAt,
+} from "../navigation.js";
 
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
@@ -160,7 +158,7 @@ goToHintLayer.setAttribute("aria-hidden", "true");
 export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 // Construct the command vocabulary once; boot mounts the viewport listeners after
-// the chrome is attached. All travel and auxiliary-surface effects are explicit capabilities.
+// the chrome is attached. Panel, margin, and scroll effects enter as capabilities.
 
 
 
@@ -204,21 +202,13 @@ export const goToJumps = el("div", "lf-ui lf-go-to-jumps");
 
 
 
-
-
-
-
 export function createGoToSequence({
   doors,
   heldByStance,
   openPageMap,
   directDestinations,
-  scrollToElement,
-  leavesOffered,
   marginEntries,
-  placeThreadEdge,
   stepReading,
-  readingStepAt,
 }             ) {
   // ---------- the g sequence: visible targets ----------
   // These queries declare which actions join the generated namespace, read across the
@@ -273,7 +263,7 @@ export function createGoToSequence({
   // stance (`takesNoWords`, such as the floating panel's comment or reply box while
   // Go-to stands) stays in the map because taking it leaves the stance and opens it.
   const FIELD_SELECTOR =
-    `${TEXT_BOX}, wa-input, input, ` +
+    `${TEXT_BOX}, input, ` +
     '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"]';
   const editableField = (field         )                       =>
     field instanceof HTMLElement &&

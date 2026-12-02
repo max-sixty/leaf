@@ -15,7 +15,7 @@ def test_a_host_stages_retained_shadow_content_without_leaf(browser):
 </head><body><div id="host"><pre>authored input</pre></div>
 <script type="module">
 try {{
-  const {{ shadowStage, move, setChildren, setChildLists }} =
+  const {{ shadowStage, move, setChildLists }} =
     await import("/runtime/portable-api.js");
   const {{ keeps, keepsText }} = await import("/runtime/lib/keeps.js");
   const host = document.querySelector("#host");
@@ -38,12 +38,12 @@ try {{
   }};
   const left = document.createElement("section");
   const right = document.createElement("section");
-  setChildren(host.shadowRoot, [left, right]);
+  setChildLists([[host.shadowRoot, [left, right]]]);
   move(left, field);
   field.focus();
   field.setSelectionRange(2, 5);
   setChildLists([[left, [words]], [right, [field]]]);
-  setChildren(right, [words, field]);
+  setChildLists([[right, [words, field]]]);
   window.reconciled = {{
     retained: right.querySelector("input") === field,
     focused: host.shadowRoot.activeElement === field,

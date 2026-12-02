@@ -19,7 +19,7 @@ import click
 
 from leaf_dev.commands.journey._journey import CASES, HARNESS_TARGETS, samples_path
 
-# The milestones the chart draws (`leaf_dev.page_timings`), on the page
+# The milestones the chart draws (`leaf.records.page_timings`), on the page
 # server's clock from the comment's admission.
 SIGNS = (
     ("title", "titled", "var(--lf-series-2)"),

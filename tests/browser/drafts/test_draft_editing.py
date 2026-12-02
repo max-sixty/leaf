@@ -1404,21 +1404,20 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         expect(draft_control(page, "cancel", "note")).to_be_visible()
         page.keyboard.press("Escape")
     with subtests.test("a press just past Copy"):
-        copy = page.locator("#note .lf-draft-tools > wa-copy-button")
+        copy = page.locator("#note .lf-draft-tools > .lf-code-copy")
         copy.evaluate(
             """c => { c.presses = 0;
-            for (const t of ['wa-copy', 'wa-error']) c.addEventListener(t, () => c.presses++); }"""
+            for (const t of ['lf-copy', 'lf-copy-error']) c.addEventListener(t, () => c.presses++); }"""
         )
         x, top, bottom = copy.evaluate(
-            """c => { const b = c.shadowRoot.querySelector('[part~="button"]')
-              .getBoundingClientRect();
+            """c => { const b = c.getBoundingClientRect();
             return [b.left + b.width / 2, b.top, b.bottom]; }"""
         )
         assert bottom - top < 44, "the face already meets a finger's floor"
         # A mouse press, which Chrome's touch adjustment doesn't move onto the button.
         page.mouse.click(x, top - 4)
         page.wait_for_function(
-            "() => document.querySelector('#note .lf-draft-tools > wa-copy-button')"
+            "() => document.querySelector('#note .lf-draft-tools > .lf-code-copy')"
             ".presses === 1"
         )
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)

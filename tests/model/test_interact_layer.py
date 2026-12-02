@@ -22,7 +22,6 @@ from interact_support import (
     PLUGIN_ROOT,
     ROOT,
     SHIPPED_PACKAGES,
-    SKILL_ROOT,
     STATED_TIMEOUT,
     add_test_widget,
     available_loopback_port,
@@ -452,14 +451,18 @@ def test_the_skill_routes_every_reference_it_ships():
     The set comes from the directory rather than a list here, because a list is the
     second copy: adding a reference and forgetting to route it would leave it green.
     """
-    root = SKILL_ROOT
-    skill = (root / "SKILL.md").read_text()
-    references = sorted((root / "references").rglob("*.md"))
-
-    assert references, "no references read — an empty set routes itself"
-    for path in references:
-        relative = path.relative_to(root).as_posix()
-        assert relative in skill, relative
+    skill_dirs = sorted(p.parent for p in (PLUGIN_ROOT / "skills").glob("*/SKILL.md"))
+    assert skill_dirs, "no shipped skills found"
+    for root in skill_dirs:
+        ref_dir = root / "references"
+        if not ref_dir.is_dir():
+            continue
+        skill = (root / "SKILL.md").read_text()
+        references = sorted(ref_dir.rglob("*.md"))
+        assert references, f"empty references dir under {root}"
+        for path in references:
+            relative = path.relative_to(root).as_posix()
+            assert relative in skill, f"{root.name}: {relative}"
 
 
 def test_the_root_instructions_name_every_directory_of_the_projects_own_tree():
@@ -919,6 +922,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/page-layout.md",
         "skills/leaf/references/live-samples.md",
         "skills/leaf/references/serving-pages.md",
+        "skills/leaf-session-review/SKILL.md",
         "packages/default/registry.json",
         "packages/diagram/registry.json",
         "packages/diff/registry.json",
@@ -4405,10 +4409,8 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     listeners as each key arrives; all of them use the same register.
     The aim latch is not a binding at all: holding ⌥ arms nothing and answers no
     press, it paints what
-    a click would take, and its keyup half has no place in a table of presses. The
-    prepaint bootstrap's hold answers no press either: it keeps keys pressed before the
-    page presents and hands them to the dispatcher's owner. The sample bootstrap's
-    other listener enters its browsing context on trusted input without answering a
+    a click would take, and its keyup half has no place in a table of presses. The sample
+    bootstrap's listener enters its browsing context on trusted input without answering a
     key; the same listener handles pointer input. base/document-inputs.js records inputs
     from the document's first script. base/field-keys.js stops a field's keys at the field
     once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
@@ -4420,7 +4422,11 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     a button takes a button's Enter and Space as their default action
     (role-button-press.js), on any page; the register names that press as native
     activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses. Another is how every
+    a key it misses. A radio group of buttons (`radioGroup`, lib/controls.js) moves
+    between its radios on the arrow keys (roving.js), on any page; the register names
+    those arrows on `[role="radio"]` as native radio navigation
+    (dom/focus-targets.js, `controlNavigationKeys`), as it does `<input type="radio">`'s.
+    Another is how every
     drift this register replaced began — a
     `keydown` beside a display list, the two of them free to disagree about which keys the
     widget answers."""
@@ -4438,13 +4444,14 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
     assert by_file == {
         "controller.js": 4,
         "aim.js": 1,
-        "bootstrap.js": 2,
+        "bootstrap.js": 1,
         "document-inputs.js": 1,
         "focus.js": 2,
         "interaction-log.js": 1,
         "block-controls.js": 1,
         "preview.js": 1,
         "role-button-press.js": 1,
+        "roving.js": 1,
         "field-keys.js": 1,
     }, (
         f"the runtime's keydown listeners changed: {listed}. A key belongs in the "

@@ -1,9 +1,11 @@
-"""What Leaf's Claude Code hooks module (`hooks/claude-code.ts`) runs for Leaf, and what
-it reports back of each. Leaf's Python decides every model call the session
-makes for it, as instructions, and the module runs each with Claude Code and reports
-what it came to. The module adds only what it alone sees: the tool calls the main
-thread is running, the main thread's last request, which a fork resends, and the end
-of a main-loop turn the model answered.
+"""What Leaf's Claude Code hooks module (`hooks/claude-code.ts`) and Pi extension
+(`hooks/pi.ts`) run for Leaf, and what they report back of each. Leaf's Python
+decides every model call the session makes for it, as instructions, and the
+module or extension runs each and reports what it came to. Claude Code runs
+conversation forks and completions; Pi runs completions only. Claude Code's
+module adds what it alone sees: the tool calls the main thread is running, the
+main thread's last request, which a fork resends, and the end of a main-loop
+turn the model answered.
 
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout
@@ -30,7 +32,7 @@ is one to this contract.
 | --- | --- | --- |
 | `report` | nothing | nothing more |
 | `fork` | `$.model.fork`, a fork of the conversation that can call no tool (`fork`) | `answer`, or why there is none (`failed`); `usage`, `elapsed_ms` and what it resent of the main thread's conversation (`resent`) |
-| `complete` | `$.model.complete`, on the session's model client | `text`, or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
+| `complete` | `$.model.complete` (Claude Code) or `ctx.modelRegistry.streamSimple` (Pi), on the session's model client | `text` (and `model` on Pi), or `failed` with an API error's `status` and `error`; `usage`, `elapsed_ms` |
 
 A report is `leaf hook --fork` (`hooks.cmd_fork`), whose payload carries `running`,
 the calls the main thread is running, each `{"tool", "input"}`, and either `turn_end`,

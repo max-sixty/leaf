@@ -958,7 +958,7 @@ const OPENING =
 
 /** The characters a draft shows, past its whitespace, each with how often. A last line
  * holding only markers is read holding the word the user is about to type there, as
- * the field reads it (`read` in field-editor.js), and that word isn't counted. */
+ * the field reads it (`read` in field-editor-reading.js), and that word isn't counted. */
 const shownCharacters = (source, message) => {
   const bare = /(?:^|\n)(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
   const word = bare.test(source) ? "\u2063" : "";
@@ -1047,7 +1047,7 @@ test("the field's keys keep their promises over generated drafts", async () => {
       // A key that leaves an empty item before the draft's last line, as Return after a
       // task or Tab on a new item does, leaves its marker and box showing as words
       // until the user writes in it: the field reads only its last line as one about to
-      // be written (`read` in field-editor.js).
+      // be written (`read` in field-editor-reading.js).
       if (/(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[ \])?[ \t]*\n/.test(now))
         continue;
       if (/(^|\n)[ \t>]*(?:[-+*]|\d{1,9}[.)])[ \t]+\[ \][ \t]*$/.test(now)) continue;

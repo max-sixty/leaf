@@ -4,7 +4,7 @@ import re
 
 import pytest
 from browser.test_render_drawing import draw_over
-from interact_support import append_command, wait_for
+from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import _publish
@@ -308,65 +308,3 @@ def test_an_early_touch_comment_returns_its_words_when_delivery_is_refused(
         if event["kind"] == "comment" and event.get("text") == words
     ]
     consume_browser_errors(page, http_error_console(400))
-
-
-COLD_OBLIGATION = leaf_page(
-    "Cold decisions",
-    """<h1>Cold decisions</h1><lf-group id="cold-ask" label="What now?"><h2 id="cold-ask-h">What now?</h2>
-<lf-options id="cold-choice">
-<lf-option id="cold-a">A</lf-option><lf-option id="cold-b">B</lf-option>
-</lf-options></lf-group>""",
-)
-
-
-@pytest.mark.parametrize("key", ["m", "1"])
-def test_history_dependent_keys_keep_their_place_until_the_first_reading(
-    browser, serve, key
-):
-    """Obligation walking and Decisions wait for their own saved history."""
-    url = serve(COLD_OBLIGATION)
-    if key != "m":
-        append_command(
-            serve.page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "cold-choice",
-                "action": "choose",
-                "detail": {"value": ["cold-b"]},
-                "answered": True,
-            },
-        )
-    page, release_state = _cold_page(browser, url, clock=True)
-    if key == "1":
-        # This scopes the digit to the generated option control; focus paint is not
-        # the subject here, but the command must retain the same scope across replay.
-        page.locator("#cold-a .lf-pick").focus()
-    page.keyboard.press(key)
-
-    def echoed():
-        page.clock.run_for(20)
-        return page.locator(".lf-held-key").all_text_contents()
-
-    wait_for(
-        echoed,
-        lambda keys: keys == [key],
-        failure="the retained key never appeared",
-    )
-    if key == "m":
-        expect(page.locator("#cold-ask")).not_to_be_focused()
-    expect(page.locator("#cold-a")).not_to_have_attribute("selected", "")
-    expect(page.locator("#cold-b")).not_to_have_attribute("selected", "")
-    _history_outstanding(page)
-
-    with page.expect_response(re.compile(r"/api/state(?:\?|$)")):
-        release_state()
-    _clock_until_ready(page)
-    page.clock.resume()
-    if key == "m":
-        expect(page.locator("#cold-ask")).to_be_focused()
-    else:
-        expect(page.locator("#cold-a")).to_have_attribute("selected", "")
-        round_trip(page)
-    expect(page.locator(".lf-held-key")).to_have_count(0)

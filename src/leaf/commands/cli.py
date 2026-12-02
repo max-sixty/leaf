@@ -347,6 +347,56 @@ def mcp(harness: str) -> None:
     mcp_main(harness)
 
 
+@cli.command("session-review", hidden=True)
+@click.option(
+    "--days",
+    type=click.IntRange(min=1),
+    default=14,
+    show_default=True,
+    help="Look back this many days when --since is omitted.",
+)
+@click.option(
+    "--since",
+    help="Start of window as YYYY-MM-DD or timezone-qualified ISO timestamp.",
+)
+@click.option(
+    "--until",
+    help="Exclusive end of window as YYYY-MM-DD or timezone-qualified ISO timestamp; defaults to now.",
+)
+@click.option(
+    "--harness",
+    help="Limit the survey to one harness (e.g. claude-code, antigravity, codex, pi).",
+)
+def session_review_cmd(
+    days: int,
+    since: str | None,
+    until: str | None,
+    harness: str | None,
+) -> dict:
+    """Survey local Leaf state over a time window with linked session paths."""
+    from datetime import date, datetime, time, timedelta
+
+    from leaf.base.state import now_iso
+    from leaf.commands.session_review import review_sessions
+    from leaf.log.interaction_log import interaction_time
+
+    def parse_bound(value: str) -> datetime:
+        if "T" not in value and len(value) == 10:
+            return datetime.combine(date.fromisoformat(value), time.min).astimezone()
+        return interaction_time(value)
+
+    try:
+        cutoff = (
+            parse_bound(until) if until is not None else interaction_time(now_iso())
+        )
+        beginning = (
+            parse_bound(since) if since is not None else cutoff - timedelta(days=days)
+        )
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    return review_sessions(since=beginning, until=cutoff, harness=harness)
+
+
 @cli.group(hidden=True)
 def codex() -> None:
     """Run Leaf's Codex delivery adapter."""

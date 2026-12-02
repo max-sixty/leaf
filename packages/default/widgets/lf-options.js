@@ -172,6 +172,7 @@ import {
   defineWidget,
   widgetProps,
 
+
 } from "/runtime/effect-widget.js";
 import { RecordAction, KeepInTab, TakeBack } from "/runtime/widget-services.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
@@ -210,27 +211,6 @@ const optionValue = (option         ) => option.getAttribute("value") || option.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 function choiceIds(value         )                    {
   if (!Array.isArray(value))
     throw new Error("An option choice must contain option ids");
@@ -240,8 +220,8 @@ function choiceIds(value         )                    {
   return ids;
 }
 
-function additions(state         )                                 {
-  const added = (state                            )?.add;
+function additions(state                         )                                 {
+  const added = state?.add;
   if (!added) return [];
   if (!("units" in added)) throw new Error("Added options require their unit records");
   return Object.entries(added.units).map(([id, record]) => {
@@ -252,18 +232,22 @@ function additions(state         )                                 {
   });
 }
 
-function isAnswered(state         )          {
-  const answer = (state                            )?.answer;
-  return answer && "action" in answer ? Boolean(answer.action) : false;
+function isAnswered(state                         )          {
+  const answer = state?.answer;
+  return Boolean(answer && "action" in answer && answer.action);
 }
 
-const available = (state         , verb                     )          =>
-  Boolean((state                            )?.[verb]?.available);
+const available = (
+  state                         ,
+  verb                     ,
+)          => Boolean(state?.[verb]?.available);
 
-const doneAvailable = (state         )          =>
-  isAnswered(state)
-    ? Boolean((state                ).answer?.undoable)
-    : available(state, "answer");
+const doneAvailable = (state                         )          => {
+  const answer = state?.answer;
+  return answer && "action" in answer && answer.action
+    ? Boolean(answer.undoable)
+    : Boolean(answer?.available);
+};
 
 /** The options the author wrote, as the group's `inputs` reads them. */
 const Authored = Schema.Struct({
@@ -332,7 +316,7 @@ const allOptions = (props              ) => [
  *  `selected` where a settled group has no choose projection. */
 const pickedIds = (props              )           => [
   ...choiceIds(
-    (props.state                            )?.choose?.detail?.value ??
+    props.state?.choose?.detail?.value ??
       props.options.filter((option) => option.selected).map((option) => option.id),
   ),
 ];
@@ -831,7 +815,7 @@ class GroupLight {
     const option = target.closest("lf-option");
     if (!option || option.parentElement !== this.host) return;
     if (aimedAt(event, option) !== option) return;
-    if (!available((this.host                       ).state, "choose")) return;
+    if (!available((this.host                           ).state, "choose")) return;
     event.preventDefault();
     this.send(OptionsMessage.Picked({ id: option.id }));
   };
@@ -917,7 +901,7 @@ defineWidget("lf-options", Options, {
     // none shows it has only the authored options.
     answerWords(value         , group         ) {
       const picked = new Set(choiceIds(value));
-      const added = additions((group                       ).state);
+      const added = additions((group                           ).state);
       const authored = optionsOf(group).filter(
         (option) =>
           picked.has(option.id) && !added.some((record) => record.id === option.id),
@@ -936,9 +920,9 @@ defineWidget("lf-options", Options, {
     // group takes several options, otherwise a pick the user made. Each reads only the
     // user's acts in force, never a selection only the markup holds, so a pick the
     // version writes in answers nothing, as the server reads it.
-    answered(state         , group         ) {
+    answered(state             , group         ) {
       if (group.hasAttribute("multiple")) return isAnswered(state);
-      const choose = (state                ).choose;
+      const choose = state.choose;
       return Boolean(
         choose && "action" in choose && choose.action && choiceIds(choose.value).length,
       );

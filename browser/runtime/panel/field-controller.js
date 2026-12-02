@@ -1,15 +1,14 @@
 /* Compiled from field-controller.ts by build/typescript.mjs; edit that file. */ /* Field reading, editors, and field-end presses for the floating panel
    (`floating-panel.js`): owns the page comment editor, the thread reply outlet and
    options cache, empty-field readings (`fieldReading`), field-end press offers
-   (`pagePress`, `reopenPress`, `stanceClose`), held early-key words, selection-quote
-   pointer handoff, and the `pageComment` comment destination. */
-
-import { signal } from "/vendor/signals-core.js";
+   (`pagePress`, `reopenPress`, `stanceClose`), selection-quote pointer handoff, and
+   the `pageComment` comment destination. */
+import { annotationsHidden } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
 import {
-
   draftOf,
   standsAtItsBox,
+  wireInput,
   writesIn,
 } from "../annotations/composing/input.js";
 import { textField } from "../annotations/composing/text-field.js";
@@ -26,13 +25,9 @@ import {
   wordsText,
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import {
-  claimReleaseClick,
-  currentLocationIn,
-  inputCount,
-  pressHolds,
-  pressRecords,
-} from "../dom/focus.js";
+import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
+import { currentLocationIn } from "../dom/focus.js";
+import { inputCount } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -53,14 +48,9 @@ import { keeps } from "../lib/keeps.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 
-import {
-  loadDraft,
-  mirrorDraft,
-  PAGE_DRAFT,
-  saveDraft,
-  sendMessage,
-  tellDraft,
-} from "../records/drafts.js";
+import { loadDraft, PAGE_DRAFT, saveDraft, tellDraft } from "../records/drafts.js";
+import { mirrorDraft } from "../records/draft-editors.js";
+import { sendMessage } from "../records/draft-delivery.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
@@ -79,15 +69,21 @@ import {
   statusNodes,
 
 } from "./panel-helpers.js";
-import {                  threadByKey, threadOf, threadTitle } from "./panel-routes.js";
+import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
+import {
+  LATEST_VERSION_COMMAND,
+
+  threadByKey,
+  threadOf,
+  threadTitle,
+} from "./panel-routes.js";
 
 
 
 
 
-// The page's field's name where no selection is offered, which the field the document
-// serves wears too (`panelProps(true)`, drawn by `FloatingPanelView`).
-export const PAGE_FIELD_NAME = "Comment on the page";
+// The page's field's name where no selection is offered.
+const PAGE_FIELD_NAME = "Comment on the page";
 
 // The field's end at rest while On Me lists anything (`pageOffer`): the walk's route
 // `m` takes (queue-walk.js). No notice carries it, so it has no `stands`; `pageOffer`
@@ -152,9 +148,6 @@ export function passing() {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING) });
 }
 
-export const heldText = (words           ) =>
-  words.map((part) => (typeof part === "string" ? part : part.key)).join("");
-
 const ABSENT                               = Object.freeze({
   says: "absent",
   words: [],
@@ -197,16 +190,10 @@ const leadNodes                  = (h, lead) => voicedNodes(h, lead);
 
 
 
-
-
-
-
 export function createFieldController({
   host,
   field,
-  wireInput,
   threadActions,
-  annotationsHidden,
   observeFeedback,
   getStatus,
   getTop,
@@ -214,8 +201,6 @@ export function createFieldController({
   hasPointer,
   isDrafted,
   hasActiveSearch,
-  latestCommandId,
-  latestOffered,
   streamSend,
   open,
   openPageField,
@@ -244,17 +229,6 @@ export function createFieldController({
   // `offerSelection`): their `quote`, and the `comment` that opens the comment on them.
   // Null while none stand.
   let selectedWords                       = null;
-
-  // What the keys the bootstrap holds while the page loads say, until the runtime takes
-  // them (bootstrap.js, `holdEarlyKeys`), or null while none are shown. They are the
-  // user's latest keys and say what became of them, so the field says them in place of
-  // whatever else it would but an error, which says why the page may not get ready, and
-  // offers no press at its end while they wait, where a key would only join them. The
-  // mode chip says them where an error or a draft takes the field's words, and the
-  // folded leaf's peek as it says a notice.
-  // Before the panel stands, the row the document served shows them (`panelProps(true)`,
-  // drawn by `FloatingPanelView`), which goes as the panel offers its field (`mount`).
-  const heldWords = signal                  (null);
 
   // Whether a stance stands, so the row is its (`stanceName`) and the field takes no
   // words (field-readings.js, `still`), as the stance's words in the repaint frame say
@@ -363,7 +337,7 @@ export function createFieldController({
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   const OPEN_LATEST             = {
     action: "open-latest",
-    command: latestCommandId,
+    command: LATEST_VERSION_COMMAND,
     // The press puts nothing away: a revision installed under an open thread hands back
     // the reply being written there (features/version-continuity.js, `restoreEditingContinuity`).
     run: () => versionPicker.latest(),
@@ -379,7 +353,7 @@ export function createFieldController({
   // aim"). A notice's press needs no such hold: it comes and goes with its words, which
   // say why the end changed (transport/notifications.js, `showNotice`).
   const pageOffer = ()                    =>
-    latestOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
+    isLatestVersionOffered() ? OPEN_LATEST : onUserCount() ? NEXT_ON_ME : null;
   let shownOffer                    = null;
   let offerShownAt = -1;
   function pagePress()                  {
@@ -418,7 +392,6 @@ export function createFieldController({
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
-    const held = heldWords.value;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING);
     const error = fieldError();
@@ -430,7 +403,6 @@ export function createFieldController({
         message: error.message,
         press: error.press?.stands() ? pressReading(error.press) : null,
       },
-      held: held && heldText(held),
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
         message: notice.message,
@@ -494,13 +466,6 @@ export function createFieldController({
     h                                          ,
     words       ,
   ) => statusNodes(h, words, observeFeedback);
-  const heldNodes                      = (h, held) => {
-    const nodes                                   = [];
-    for (const part of held)
-      if (typeof part === "string") nodes.push(...panelStatusNodes(h, leafSays(part)));
-      else nodes.push(h.kbd.class("lf-key-badge lf-held-key").children(part.key));
-    return nodes;
-  };
   const standingNodes
 
 
@@ -537,19 +502,16 @@ export function createFieldController({
   // The empty words drawn as parts in the editor's light tree, in their speakers'
   // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
   // and the field's preview reads which words the field cuts (`pageEditor`), neither of
-  // which reaches the native placeholder inside the editor's closed tree: held keys as
-  // chips, or the status, with where the user stands drawn apart before it, so the ink
-  // a status that asks wears stays the status's (floating-panel.css). The editor draws
-  // them from their data (`heldNodes`, `standingNodes`). Null, for no words, leaves the
-  // native placeholder.
+  // which reaches the native placeholder inside the editor's closed tree: the status,
+  // with where the user stands drawn apart before it, so the ink a status that asks
+  // wears stays the status's (floating-panel.css). The editor draws them from their
+  // data (`standingNodes`). Null, for no words, leaves the native placeholder.
   function fieldHint(
     key               ,
     input                ,
     drawn                     = null,
   )              {
     const { says, words, lead } = fieldReading(key, input, drawn);
-    const held = heldWords.value;
-    if (says === "held" && held) return hint(heldNodes, held);
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
@@ -623,7 +585,7 @@ export function createFieldController({
           // and its view goes with it (`paintPanel`); the words go back to the page's
           // draft. Unless the user has opened another view since, the field stands for
           // the page again holding them, and the user who has done nothing since in it
-          // (records/drafts.js, `sendMessage`).
+          // (records/draft-delivery.js, `sendMessage`).
           () => {
             if (getTrailLength() && getTop() !== route) return;
             setCaretToField();
@@ -730,7 +692,7 @@ export function createFieldController({
   // handoff, and claims the click other engines deliver after it, which would land on
   // the comment box the release opened under the pointer, as on its Other responses. A
   // Tab through the row, or the runtime putting the caret there, writes on the page.
-  // The words are kept against the press (dom/focus.js, `pressing`), so a press that
+  // The words are kept against the press (dom/press.js, `pressing`), so a press that
   // never completes, cancelled or let go elsewhere, leaves none behind for a later
   // release.
   const pressedWords = pressRecords               ();
@@ -784,7 +746,6 @@ export function createFieldController({
   });
 
   return {
-    heldWords,
     fieldReading,
     stanceHolds,
     errorsWaiting,

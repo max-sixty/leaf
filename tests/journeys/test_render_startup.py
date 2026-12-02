@@ -230,7 +230,6 @@ def test_slow_history_keeps_decisions_safe_and_status_honest(browser, serve, ans
     page.keyboard.press("Space")
     second.dispatch_event("click")
     page.keyboard.press("1")
-    expect(page.locator(".lf-held-key")).to_have_text("1")
     expect(page.locator("#yes")).not_to_have_attribute("selected", "")
     expect(page.locator("#no")).not_to_have_attribute("selected", "")
     assert posts == []
@@ -242,7 +241,6 @@ def test_slow_history_keeps_decisions_safe_and_status_honest(browser, serve, ans
         expect(page.locator(".lf-fp-leaf")).to_have_attribute(
             "aria-label", re.compile("Lost the connection")
         )
-        expect(page.locator(".lf-held-key")).to_have_count(0)
         expect(first).to_have_attribute("aria-disabled", "true")
         first.focus()
         page.keyboard.press("1")
@@ -259,9 +257,11 @@ def test_slow_history_keeps_decisions_safe_and_status_honest(browser, serve, ans
         for route in held:
             route.continue_()
         wait_until_ready(page)
+        first.focus()
+        page.keyboard.press("1")
     expect(page.locator("#yes")).to_have_attribute("selected", "")
     round_trip(page)
-    assert len(posts) == 1, "the held or fresh digit should send exactly once"
+    assert len(posts) == 1, "the digit should send exactly once"
     first.focus()
     page.keyboard.press("Space")
     round_trip(page)

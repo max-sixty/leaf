@@ -108,7 +108,6 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     file.startsWith("browser/vendor/") ||
     /^packages\/[^/]+\/vendor\//.test(file) ||
     file.startsWith("browser/styles/vendor/") ||
-    file === "browser/runtime/panel-row.html" ||
     file === "browser/runtime/lib/syntax-languages.js" ||
     (file.endsWith(".js") &&
       existsSync(path.join(repoRoot, `${file.slice(0, -3)}.ts`)));

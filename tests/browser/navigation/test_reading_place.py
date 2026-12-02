@@ -581,19 +581,28 @@ customElements.define('lf-items', class extends HTMLElement {
 });
 """,
     "lf-item-link.js": """
-import {Effect} from '/vendor/effect-ui.js';
-import {NavigateToDatum, leafServices} from '/runtime/widget-services.js';
-import {once} from '/runtime/lib/once.js';
-customElements.define('lf-item-link', class extends HTMLElement {
-  connectedCallback() {
-    if (!once(this)) return;
-    const button = document.createElement('button');
-    button.textContent = `Open ${this.getAttribute('key')}`;
-    button.addEventListener('click', () => Effect.runPromise(NavigateToDatum.make({
-      reference: 'for', key: this.getAttribute('key'), success: '', missing: '', focus: true,
-    }).effect.pipe(leafServices(this))));
-    this.append(button);
-  }
+import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
+import {defineWidget} from '/runtime/effect-widget.js';
+import {NavigateToDatum} from '/runtime/widget-services.js';
+const Message = UiSchema.TaggedEnum({Clicked: {}});
+const ItemLink = Html.component({
+  name: 'ItemLink',
+  props: Schema.Struct({key: Schema.String}),
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () => ({}),
+  update: {
+    Clicked: ($) => $.run(
+      NavigateToDatum.make({
+        reference: 'for', key: $.props.key, success: '', missing: '', focus: true,
+      }).pipe(Command.map(() => Component.noop)),
+    ),
+  },
+  view: (h) => h.button.on('click', Message.Clicked()).children(`Open ${h.props.key}`),
+});
+defineWidget('lf-item-link', ItemLink, {
+  inputs: (host) => ({key: host.getAttribute('key') ?? ''}),
 });
 """,
 }
@@ -2572,7 +2581,7 @@ def test_restore_selection_reveals_a_filtered_diff_datum(browser, serve):
     assert selected
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     page.keyboard.press("Escape")
-    search = page.locator('lf-diff wa-input[name="diff-search"]')
+    search = page.locator('lf-diff input[name="diff-search"]')
     write(search, "Dockerfile")
     expect(line).not_to_be_visible()
     page.locator("h1").click()

@@ -17,7 +17,8 @@
  * thread at a press on any of the section's words.
  */
 
-import { ringBox, visibleFocus } from "../dom/focus.js";
+import { ringBox } from "../dom/focus-paint.js";
+import { visibleFocus } from "../dom/focus.js";
 import { lined, overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
@@ -46,8 +47,9 @@ import { shadowHost, upFrom, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
 import { keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-
-
+import { pointerAt } from "../base/pointer.js";
+import { currentLocationThreadId } from "../records/thread/focus.js";
+import { createVisualMarkPaint } from "./visual-mark-paint.js";
 
 
 const MARK = "lf-mark";
@@ -114,9 +116,6 @@ function piecesAt                (tree                     , at        ) {
 // `marginThread()` names
 // the thread whose margin entry the pointer is on; each is null where there is none.
 export function createAnchorPaint({
-  targetPaint,
-  pointer,
-  currentLocationThreadId,
   rowThread,
   threadRow,
   marginThread,
@@ -124,10 +123,8 @@ export function createAnchorPaint({
 
 
 
-
-
-
  ) {
+  const targetPaint = createVisualMarkPaint();
   const marked = new Map                ();
   // Each marked thread's place in the page's reading order, as the last paint put them.
   const orderOf = new Map                ();
@@ -606,7 +603,7 @@ export function createAnchorPaint({
       const userAimed = aimed;
       aimed = false;
       if (!marked.size && !hovering && !hoveredRow && !pointed) return;
-      const at = pointer();
+      const at = pointerAt();
       const under = elementFromPointAcross(at.x, at.y);
       const hit = markHit(at.x, at.y, under);
       const onMark = hit?.id ?? null;

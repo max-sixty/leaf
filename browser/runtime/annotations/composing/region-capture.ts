@@ -17,15 +17,15 @@ import { offlineInteractive } from "../../state/context.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { leafSurface, elementFromPointAcross } from "../../readings/passages.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { onCurrentLocation, pressHolds, pressRecords } from "../../dom/focus.js";
+import { onCurrentLocation } from "../../dom/focus.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import type { RegionSelectorOptions, createRegionSelector } from "./region-selector.js";
-import type { PressRecords } from "../../dom/focus.js";
+import type { PressRecords } from "../../dom/press.js";
 
 export function createRegionCapture({
   refreshCrosshair,
-  parent,
   visibleTargets,
   openComposerWithMedia,
 }: Omit<RegionSelectorOptions, "returnTo"> & {
@@ -34,7 +34,7 @@ export function createRegionCapture({
   let opening = false;
   let selector: ReturnType<typeof createRegionSelector> | null = null;
   // A claimed drag owns its compatibility mouse events, even after release, for as long
-  // as the press lasts (dom/focus.js, `pressRecords`), and the next primary press starts a
+  // as the press lasts (dom/press.js, `pressRecords`), and the next primary press starts a
   // new gesture, including on a chrome control. A timer cannot delimit that ownership:
   // its work may outlive the next tap.
   const claimed: PressRecords<true> = pressRecords();
@@ -66,7 +66,7 @@ export function createRegionCapture({
           if (!event.isPrimary || event.button !== 0) return;
           claimed.keep(event, true);
           // The browser shows the cursor of the element holding the pointer, so the
-          // drag goes to the one wearing the crosshair (panel/page-geometry.js), which stays
+          // drag goes to the one wearing the crosshair (annotations/composing/aim.js), which stays
           // where the press landed until the release.
           (
             elementFromPointAcross(event.clientX, event.clientY) ??
@@ -140,7 +140,6 @@ export function createRegionCapture({
         const { createRegionSelector } = await import("./region-selector.js");
         if (cancelled || !intent()) return;
         selector = createRegionSelector({
-          parent,
           visibleTargets,
           openComposerWithMedia,
         });

@@ -28,8 +28,9 @@
      controls around the slot and exposes them to the theme as shadow parts
      (`part=` / `::part`), as lf-options.js's header says ("How it is drawn: a decorating
      widget"). A page's own stylesheets stay in the document, so a widget in a page's
-     `page/` styles what its root draws through those parts or a sheet it adopts into the
-     root.
+     `page/` styles what its root draws through those parts or `options.styles` (CSS text
+     compiled once per tag and adopted into each instance's shadow root before first
+     paint).
 
    The slotted children stay in the document's tree, and what the root draws stands in
    another, so nothing the browser keeps within one tree crosses between them: a
@@ -287,16 +288,19 @@
      node focusable across both states (lf-activity.js, a row's target). */
 import {
   Cause,
+  Command as UiCommand,
   Component,
   Effect,
   Equal,
   Exit,
   type Html,
   Mount,
+  Option,
   Queue,
   Schema,
   Scope,
   Stream,
+  Subscription,
 } from "/vendor/effect-ui.js";
 import { signal, effect as watch, untracked } from "/vendor/signals-core.js";
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
@@ -309,22 +313,30 @@ import {
   markInputNodes,
   mountRoot,
 } from "./readings/effect-root.js";
-import { afterCommit } from "./lib/effect-helpers.js";
+import { afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
-import { leafServices, type LeafServices } from "./widget-services.js";
+import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import { share } from "./base/snapshot.js";
 import { drawsInto } from "./base/widget-roots.js";
 import type { Renderer } from "@effect/ui";
+import type { WidgetState } from "../types/domain.js";
 import type { ScopeOptions } from "./base/command-declaration.js";
 import type { Command } from "./dom/keyboard/bindings.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
+export type { WidgetState };
+
+const isWidgetState = (value: unknown): value is WidgetState =>
+  value !== null && typeof value === "object";
+
 /** The props every widget component gets: Leaf's reading of it, undefined until Leaf
  *  sets one and off a Leaf page. A component's own `props` Schema extends it. */
-export const widgetProps = { state: Schema.optional(Schema.Unknown) };
+export const widgetProps = {
+  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
+};
 
 // What a component's Commands and Mounts may ask for: Leaf's services and the
 // `Html.Host` its mount gives it (readings/effect-root.ts).
@@ -341,6 +353,7 @@ type Inputs<Props> = Props extends unknown
 // code may set. No member is named `state`, whose setter Leaf's sets reach.
 type WidgetOptions<Props, Model, Msg> = {
   shadow?: boolean;
+  styles?: string;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -832,24 +845,33 @@ export const Outlet = Mount.make(
     }),
 );
 
-/** Holds Leaf's presentation of the page for as long as the element it is mounted on
- *  is drawn: `h.span.onMount(HoldPresentation({ host }))`, where `host` is the
- *  widget's element. It says a `pending-task` on `host` as the draw that places it starts,
- *  before that draw commits, since a Mount that starts at commit waits for the
- *  Layers the component provides, and settles it once a draw removes the element or
- *  the root closes. A view issues it while its drawing waits on work it doesn't do
- *  itself, such as a query still loading. */
-export const HoldPresentation = Mount.make(
-  "HoldPresentation",
-  { args: { host: SameNode }, beforeCommit: true },
-  (_node: Element, { host }) => {
+// Internal service `defineWidget` provides so `HoldPresentation` dispatches
+// `pending-task` on the widget's element without taking `host` as a prop or adding a
+// service requirement to components (Story and Scene tests provide none).
+class PresentationHost extends UiCommand.Service<PresentationHost>()(
+  "leaf/PresentationHost",
+  { args: { complete: Schema.Any } },
+) {}
+
+/** Holds Leaf's presentation of the page for as long as the component's
+ *  `subscriptions` returns it:
+ *  `subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()]`.
+ *  Pass `key` (one or more `Subscription.Dep` values) when a component holds several
+ *  independent preparations at once, such as each file a diff is rendering. It
+ *  dispatches a `pending-task` on the widget's element synchronously as the
+ *  subscription starts and settles it once the key leaves `subscriptions` or the root
+ *  closes. Off `defineWidget`, such as in a Story or Scene test, it asks for no
+ *  service and dispatches nothing. */
+export const HoldPresentation = (
+  key?: Subscription.Deps,
+): Subscription.Subscription<never> =>
+  Subscription.direct("HoldPresentation", key, undefined, (context) => {
+    const hold = Effect.runSyncWith(context)(Effect.serviceOption(PresentationHost));
+    if (Option.isNone(hold)) return () => {};
     const { promise, resolve } = Promise.withResolvers<void>();
-    return Effect.sync(() => host.dispatchEvent(new PendingTaskEvent(promise))).pipe(
-      Effect.andThen(Effect.never),
-      Effect.ensuring(Effect.sync(() => resolve())),
-    );
-  },
-);
+    Effect.runSync(hold.value({ complete: promise }) as Effect.Effect<void>);
+    return () => resolve();
+  });
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: its
  *  own children but the box its view draws in and Leaf's failure box, with each node
@@ -929,12 +951,17 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[{ shadow = false, statics, inputs, properties = [], members = {} } = {}]: Options<
-    Props,
-    Model,
-    Msg
-  >
+  ...[
+    { shadow = false, styles, statics, inputs, properties = [], members = {} } = {},
+  ]: Options<Props, Model, Msg>
 ) {
+  if (styles !== undefined && !shadow)
+    throw new TypeError("defineWidget: styles requires shadow: true");
+  let sheet: CSSStyleSheet | undefined;
+  if (styles !== undefined) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(styles);
+  }
   type InputResult =
     | { readonly ok: true; readonly value: Partial<Inputs<Props>> }
     | { readonly ok: false; readonly error: unknown };
@@ -1015,7 +1042,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           },
         });
     }
-    #state: unknown = undefined;
+    #state: WidgetState | undefined = undefined;
     #properties: Record<string, unknown> = {};
     // The Model the last root ended with, which `members` read while none stands.
     #ended: Model | undefined = undefined;
@@ -1034,7 +1061,10 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     constructor() {
       super();
-      if (shadow) this.attachShadow({ mode: "open" });
+      if (shadow) {
+        const root = this.attachShadow({ mode: "open" });
+        if (sheet) root.adoptedStyleSheets = [sheet];
+      }
       // A page may set a property before this module defines the tag, which leaves an
       // own property hiding the accessor. Each such value goes through its accessor
       // instead, which keeps it for the mount: an element upgraded in the document
@@ -1074,7 +1104,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     get state() {
       return this.#state;
     }
-    set state(value) {
+    set state(value: WidgetState | undefined) {
       if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
       this.#state = value;
       const phase = this.#phase;
@@ -1331,7 +1361,15 @@ export function defineWidget<Props extends object, Model, Msg>(
               });
               return this.shadowRoot ? h.slot : h.span;
             },
-          }).pipe(Scope.provide(scope), leafServices(this)),
+          }).pipe(
+            Scope.provide(scope),
+            leafServices(this),
+            Effect.provideService(PresentationHost, ({ complete }) =>
+              Effect.sync(() => {
+                this.dispatchEvent(new PendingTaskEvent(complete as Promise<void>));
+              }),
+            ),
+          ),
         );
       } catch (error) {
         if (this.#teardown(live)) {

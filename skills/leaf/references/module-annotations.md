@@ -364,7 +364,7 @@ outlet you stop returning may still hold the comment box the user is typing in, 
 remove outlets only in `onCommit`, which runs once this pass's placement takes effect,
 and keep returned ones in the document while redrawing around them. A widget that must
 remove a node holding outlets at another time, such as when its data goes, first calls
-`threadSurface(element).release(node)`, before any `holdFocus`, and the comment box
+`threadSurface(element).release(node)`, and the comment box
 leaves the widget's outlets under `node` with the user still writing in it. If
 `threadOutlets` throws, Leaf returns the widget's threads to the margin until the next
 pass.

@@ -292,6 +292,8 @@ and the page's packages into the page's layer.
   for commands, bindings and scopes, and for `readings/key-badges/` and `panel/page-keys/`).
 - `packages/`: the bundled packages (`packages/AGENTS.md`).
 - `skills/leaf/references/`: contracts for page authors, package authors and harnesses.
+- `skills/leaf-session-review/`: shipped local session-review skill (backed by
+  `leaf session-review` in `src/leaf/commands/session_review.py`).
 - `.claude/skills/developing-leaf/`: the maintainer workflow and vocabulary.
 - `hooks/`: each harness's registration of `leaf hook` (`hooks.json` for Claude
   Code, `codex.json` for Codex), the scripts they run, Claude Code's hooks
@@ -415,10 +417,9 @@ install time: installing, authoring pages, writing custom packages and exporting
 need no browser build or npm.
 
 Pages run the browser runtime's modules from the install that serves them, as the
-tree holds them. Two kinds of file there are built and committed, so an edit reaches
-pages only once a build writes them (`build/AGENTS.md`): the JavaScript compiled from
-a TypeScript module, and the static copy of the floating panel's row a page shows at
-first paint. Only a prepared installation, such as the website's container, compiles
+tree holds them. The JavaScript compiled from each TypeScript module is built and
+committed, so an edit reaches pages only once a build writes it (`build/AGENTS.md`).
+Only a prepared installation, such as the website's container, compiles
 the modules into one bundle, the kernel (`build/runtime-bundle.mjs`,
 `leaf.source.runtime_selection.read_runtime`).
 

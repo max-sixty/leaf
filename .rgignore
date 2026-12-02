@@ -1,8 +1,7 @@
-# Generated vendor bundles, styles, and first-paint shell (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.mjs).
 /browser/vendor/
 /packages/*/vendor/
 /browser/styles/vendor/
-/browser/runtime/panel-row.html
 
 # Compiled sibling TypeScript outputs (build/typescript.mjs).
 /browser/leaf.js

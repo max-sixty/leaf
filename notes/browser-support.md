@@ -966,7 +966,7 @@ blurs the focused element, Playwright Chromium 159.0.8154.6 (build 1255) and Web
 27.2 (build 2388) each checked the next radio and left focus on it, stepped the
 slider, and left focus on the select, while Firefox 159.0 (build 1572) did none of
 these; that page didn't scroll the controls away first. The controller withholds
-those arrows in every engine (dom/focus.js, `controlNavigationKeys`), so the arrow that
+those arrows in every engine (dom/focus-targets.js, `controlNavigationKeys`), so the arrow that
 lets go scrolls nothing. Recheck on a plain page holding two radios of one name, the
 first checked and focused, whose capturing `keydown` listener on the document blurs
 the focused element: the gap is closed in an engine when ArrowDown leaves the first
@@ -1641,9 +1641,8 @@ or not, with `true` or `plaintext-only`. On 2026-11-18, Playwright Firefox 159.0
 (Playwright 1.65.0) kept "abcd" after two Backspaces in such a host, and "ab" in the
 same host inside `body`; HeadlessChrome 158.0.8127.18 gave "ab" in both, and a
 `textarea` after `body` gave "ab" in both engines. A text field's box before
-CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) and the served row's field
-(`bootstrap.js`, `standRow`) are textareas for this, which edit the same way in
-every engine. CodeMirror deletes from the keyboard by its own commands, but
+CodeMirror loads (`annotations/composing/text-field.js`, `#rest`) is a textarea for this,
+which edits the same way in every engine. CodeMirror deletes from the keyboard by its own commands, but
 `document.execCommand("delete")` on a selection in a loaded panel editor still
 returns false and deletes nothing in Firefox; standing the chrome inside `body`
 would cure both, at the cost of the isolation it has after `body`. Recheck by

@@ -9,7 +9,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.agents import completions
 from leaf.agents.inference import base
 
 # The model Claude Code is asked on, whatever model the session runs. The request names
@@ -40,23 +39,15 @@ def claude_code_generator(session_id: str) -> Callable[..., dict]:
         instructions: str,
     ) -> dict:
         started = time.monotonic()
-        reply = completions.ask(
+        reply = base.ask_completion(
             session_id,
             {
                 "model": CLAUDE_CODE_MODEL,
                 "system": base.answering(instructions, schema),
                 "prompt": request,
                 "maxTokens": CLAUDE_CODE_MAX_TOKENS,
-                "timeoutMs": round((base.TIMEOUT - completions.GRACE_S) * 1000),
             },
-            timeout=base.TIMEOUT,
         )
-        if "text" not in reply:
-            status = reply.get("status")
-            raise (base.RateLimited if status == 429 else RuntimeError)(
-                f"the completion gave no answer: {reply.get('failed')}"
-                + (f" (HTTP {status}: {reply.get('error')})" if status else "")
-            )
         usage = reply["usage"]
         return {
             "value": base.answered(reply["text"], schema, "Claude Code"),

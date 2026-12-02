@@ -39,7 +39,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from leaf.base import state
 from leaf.base.claims import held_claims
@@ -410,10 +410,28 @@ def write_session(record: dict) -> dict:
     )
 
 
+SessionPhase = Literal["unstarted", "open", "closed", "ended"]
+
+
+def session_phase(record: dict | None) -> SessionPhase | None:
+    """The one phase `record` encodes (`unstarted`, `open`, `closed`, `ended`),
+    or None where there is no record. Accepts both session records and claim
+    readings (`service.claim_reading`, which omit `ended`)."""
+    if record is None:
+        return None
+    if record.get("ended") is not None:
+        return "ended"
+    if record["turn_closed"] is not None:
+        return "closed"
+    if record["turn"] is not None:
+        return "open"
+    return "unstarted"
+
+
 def session_live(record: dict | None) -> TypeGuard[dict]:
     """Whether the record names a session that has not ended, whose generation may
     still open turns and own claims."""
-    return record is not None and record["ended"] is None
+    return session_phase(record) not in (None, "ended")
 
 
 def turn_open(record: dict | None, turn_id: str | None = None) -> TypeGuard[dict]:
@@ -422,9 +440,8 @@ def turn_open(record: dict | None, turn_id: str | None = None) -> TypeGuard[dict
     A record with no turn yet has none open, and an ended one closed its turn as it
     ended, so this reads a claim's view of the record as well as the record."""
     return (
-        record is not None
-        and record["turn"] is not None
-        and record["turn_closed"] is None
+        session_phase(record) == "open"
+        and record is not None
         and turn_id in (None, record["turn"])
     )
 
@@ -645,7 +662,9 @@ def _end_session(session_id: str) -> None:
     """Publish the ending while the caller holds the session lock."""
     if record := session_record(session_id):
         ended = now_iso()
-        write_session({**record, "ended": ended, "turn_closed": ended})
+        write_session(
+            {**record, "ended": ended, "turn_closed": record["turn_closed"] or ended}
+        )
     _retire(session_id)
 
 

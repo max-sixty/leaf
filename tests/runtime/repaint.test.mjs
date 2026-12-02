@@ -46,7 +46,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   const counts = {
     preview: 0,
     actionBar: 0,
-    geometryChanged: 0,
     legend: 0,
     drawings: 0,
     legendScrolled: 0,
@@ -54,7 +53,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   };
   let reactActive = false;
   let activeAnchor = { section: "intro" };
-  const inspect = document.createElement("div");
 
   mountRepaint([() => counts.repaints++]);
   t.after(() => mountRepaint([]));
@@ -62,21 +60,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   counts.repaints = 0;
 
   const geometry = createPageGeometry({
-    aim: { isOn: () => false, target: () => null },
-    pointer: () => ({ x: -1, y: -1 }),
-    designMode: {
-      active: () => false,
-      target: () => null,
-      inspectElement: inspect,
-      name: () => "",
-    },
-    pointerModeActive: () => false,
-    targetPaint: {
-      clearAim: () => {},
-      geometryChanged: () => counts.geometryChanged++,
-      labelAim: () => {},
-      paintAim: () => false,
-    },
     shiftDrawings: () => counts.drawings++,
     queueLegend: () => counts.legend++,
     legendScrolled: () => counts.legendScrolled++,

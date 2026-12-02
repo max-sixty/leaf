@@ -34,8 +34,10 @@
  */
 import { describeFailure } from "../../lib/exception.js";
 import { el } from "../../lib/elements.js";
+import { chromeForeground } from "../../base/chrome.js";
 import { paintKeys } from "../../dom/keyboard/scopes.js";
-import { focusDestination, focused, handBack, closeLayer } from "../../dom/focus.js";
+import { focusDestination, focused } from "../../dom/focus.js";
+import { handBack, closeLayer } from "../../dom/focus-layers.js";
 import { keeps, keepsHidden, keepsText } from "../../lib/keeps.js";
 import { runtime } from "../../state/context.js";
 import { nextRender } from "../../lib/frame-pass.js";
@@ -55,13 +57,11 @@ const STEP = 10;
 type Region = { x: number; y: number; width: number; height: number };
 type Anchor = NonNullable<EventMap["comment"]["anchor"]>;
 export type RegionSelectorOptions = {
-  parent: HTMLElement;
   visibleTargets: ReturnType<typeof createTargetPicker>["visibleTargets"];
   openComposerWithMedia: (anchor: Anchor | null, images: Blob[]) => unknown;
   returnTo?: Element | null;
 };
 export function createRegionSelector({
-  parent,
   visibleTargets,
   openComposerWithMedia,
   returnTo = null,
@@ -291,7 +291,7 @@ export function createRegionSelector({
       run: cancel,
     },
   ];
-  parent.append(overlay);
+  chromeForeground.append(overlay);
   focusDestination(overlay, "move");
   window.addEventListener("resize", resize);
   nextRender(fit);

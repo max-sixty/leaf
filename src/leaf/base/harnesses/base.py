@@ -77,11 +77,12 @@ class Harness:
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
     # How Leaf asks the harness's model a tool-free structured question, which
-    # `inference.dispatch.harness_generator` reads: a completion on the session's own
-    # model client, a private App Server, a print run, or Antigravity CLI; None where
-    # Leaf can't.
+    # `inference.dispatch.harness_generator` reads: a completion on the session's
+    # own model client (Claude Code or Pi), a private App Server, or Antigravity
+    # CLI; None where Leaf can't.
     inference: ClassVar[
-        Literal["completion", "app-server", "print", "antigravity"] | None
+        Literal["claude-completion", "pi-completion", "app-server", "antigravity"]
+        | None
     ] = None
 
     @classmethod
@@ -103,6 +104,13 @@ class Harness:
             cls.hook_context_bytes is None
             or len(context.encode("utf-8")) <= cls.hook_context_bytes
         )
+
+    @classmethod
+    def transcript_path(cls, session: str) -> Path | None:
+        """Where this harness keeps `session`'s local transcript on disk, or None
+        where it is absent or unknown. Pure path lookup; reads no transcript
+        contents."""
+        return None
 
     @classmethod
     def from_claim(cls, claim: dict) -> Harness:

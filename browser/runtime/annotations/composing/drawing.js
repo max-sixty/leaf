@@ -30,13 +30,14 @@
  * The controller owns pointer capture, stroke sampling, mode state and stroke undo.
  * A claimed stroke emits `lf-inspect` on its target before reading coordinates, so a
  * moving visual can freeze the evidence the drawing names.
- * SVG replay, anchor placement, composers, reactions, and page geometry enter through
- * explicit capabilities, and the drafts are the one record of the strokes already drawn.
+ * SVG replay, composers, and aim paint enter through explicit capabilities,
+ * and the drafts are the one record of the strokes already drawn.
  * As each stroke lifts or is taken back, the controller also reads the page's words the
  * drawing stands over into the record, for whoever reads the comment without the page.
  */
 
 import { exactTarget } from "../../readings/resolved-target.js";
+import { composerCtx } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents } from "../../dom/geometry.js";
@@ -51,9 +52,15 @@ import {
   quoteFrom,
 } from "../../readings/passages.js";
 import { mayShow } from "../../readings/reading-place.js";
-import { anchoringIsReady, sectionOf } from "../../readings/anchor-resolution.js";
-import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { pressHolds, pressRecords } from "../../dom/focus.js";
+import {
+  aimTargetAt,
+  anchoringIsReady,
+  resolveAnchor,
+  sectionOf,
+} from "../../readings/anchor-resolution.js";
+import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
+import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import {
@@ -71,8 +78,7 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
-
-
+import { announce } from "../../transport/notifications.js";
 
 
 
@@ -194,29 +200,16 @@ function wordsUnder(ink                                        ) {
 
 
 
-
-
-
-
-
-
-
-
 export function createDrawingController({
-  anchors: { aimTargetAt, resolveAnchor },
-  pageGeometry: { refreshAim },
-  pointer,
+  refreshAim,
   visibleTargets,
   anchoredDrawing,
   heldDrawings,
   watchHeldDrawings,
-  draftKey,
   openAnchoredDrawing,
   replaceDrawing,
-  announce,
   paintDrawings,
   shiftDrawingPaint,
-  repaint,
 }                ) {
   let drawModeOn = false;
   let stroke                = null;
@@ -226,7 +219,7 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   let lastDrawn                            = null;
   let mounted = false;
-  // The press Draw mode claimed. The claim is the press's (dom/focus.js, `pressRecords`), so
+  // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
   // and goes with the press: leaving Draw mode with the pointer still down, as Escape
   // can, keeps that physical press claimed through its click; only the drawing stops.
@@ -288,7 +281,7 @@ export function createDrawingController({
   }
 
   function targetAtPointer() {
-    const atPointer = pointer();
+    const atPointer = pointerAt();
     if (atPointer.x < 0) return null;
     const at = elementFromPointAcross(atPointer.x, atPointer.y);
     if (!at || leafSurface(at)) return null;
@@ -303,7 +296,8 @@ export function createDrawingController({
   // can settle a draft between strokes, and putting its box away or leaving Draw mode
   // does not.
   const heldDrawing = (anchor        ) => anchoredDrawing(anchor);
-  const sameDraft = (left        , right        ) => draftKey(left) === draftKey(right);
+  const sameDraft = (left        , right        ) =>
+    composerCtx(left) === composerCtx(right);
 
   // Where a draft's element stands now: the element, or null once it has gone or its
   // data moved on, which leaves its drawing no frame to be drawn in or added to.
@@ -472,7 +466,7 @@ export function createDrawingController({
       return;
     }
     // The browser shows the cursor of the element holding the pointer, so the stroke's
-    // moves go to the one wearing the crosshair (panel/page-geometry.js), inside a widget's
+    // moves go to the one wearing the crosshair (annotations/composing/aim.js), inside a widget's
     // tree where the press landed in one.
     const holder = elementFromPointAcross(event.clientX, event.clientY) ?? event.target;
     if (holder instanceof Element) holder.setPointerCapture(event.pointerId);

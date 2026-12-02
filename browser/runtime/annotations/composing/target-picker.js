@@ -35,11 +35,11 @@ import { paintSet } from "../../readings/target-paint-geometry.js";
 import {
   handBack,
   releaseFocus,
-  focusDestination,
   closeLayer,
   openLayer,
   openerOf,
-} from "../../dom/focus.js";
+} from "../../dom/focus-layers.js";
+import { focusDestination } from "../../dom/focus.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -63,7 +63,7 @@ import {
 } from "../../dom/keyboard/register.js";
 import { enterPageMode, leavePageMode } from "../../dom/page-modes.js";
 import { inChrome } from "../../base/ui-marks.js";
-
+import { scrollToPassage } from "../../features/anchor-travel.js";
 
 
 
@@ -84,8 +84,7 @@ const pageSearchInput = searchField("lf-page-search-box", {
   label: "Search page text",
   placeholder: "Find text…",
 });
-pageSearchInput.maxlength = 160;
-pageSearchInput.withClear = false;
+pageSearchInput.maxLength = 160;
 // The box the search's count draws in, which lends the count to the panel's row
 // (chrome.css).
 const pageSearchCount = el("span", "lf-page-search-count");
@@ -197,14 +196,12 @@ function paintSearchStatus(reading                    ) {
 
 
 
-
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
 // Words ended as a sentence, where they don't end in a stop or an ellipsis of their own.
 const sentence = (words        ) => (/[.!?…]$/u.test(words) ? words : `${words}.`);
 
 export function createTargetPicker({
-  scrollToPassage,
   commentOnTarget,
   updateFab,
   readTargets,
@@ -340,7 +337,7 @@ export function createTargetPicker({
   // work for nobody. It opens straight into search, so the panel is handed the one mode
   // it shows: handed the hints and then search in one task, it would draw the press the
   // hints' field offers and take it away again.
-  // The picker's opener is the control the user was on as it opened (dom/focus.js,
+  // The picker's opener is the control the user was on as it opened (dom/focus-layers.js,
   // `openLayer`); a close that restores hands them back to it as it closes.
   // The picker stands after the modes it replaces exit and before the page yields to it
   // (`enterPageMode`, `stand`). A panel view the yield puts away is drawn away in a paint

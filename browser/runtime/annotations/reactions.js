@@ -31,9 +31,9 @@
    after admission to the local ledger. Its durable answer never closes a newer composer
    or returns focus: those belong to the gesture that has already ended.
 
-   Chip rendering and per-press submission helpers are passive exports. Boot
-   constructs the reaction controller with auxiliary-surface, composer, and travel
-   capabilities; thread views register their template-owned trigger and palette.
+   Chip rendering is a passive export (`paintBarReactions`). Boot constructs the
+   reaction controller with auxiliary-surface and composer capabilities; thread views
+   register their template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
 
 import { showNativeLayer, closeNativeLayer } from "../dom/keyboard/layer-stack.js";
@@ -41,7 +41,7 @@ import { shownRect, whenNone } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
-import { registry } from "../state/registry.js";
+import { reactionEmoji } from "../state/registry.js";
 import { composerOpen, fabBar, fabOptions } from "./composing/selection.js";
 import { pageSelection } from "./composing/capture.js";
 import { responseAction } from "../dom/widget-elements.js";
@@ -62,15 +62,9 @@ import { sameAnchor } from "../base/anchor-coordinate.js";
 import { announce } from "../transport/notifications.js";
 import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
-import {
-  handBack,
-  focusDestination,
-  focused,
-  closeLayer,
-  drawn,
-  openerOf,
-  openLayer,
-} from "../dom/focus.js";
+import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
 import {
@@ -85,7 +79,9 @@ import {
   savedReadingSettled,
 } from "../dom/keyboard/bindings.js";
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
-import { readThreads, threadList } from "../records/thread/state.js";
+import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
+import { currentLocationThread } from "../records/thread/landing.js";
+import { threadList } from "../records/thread/state.js";
 import { effect, untracked } from "/vendor/signals-core.js";
 import { annotationSelection } from "../features/annotation-inventory.js";
 import { readPart } from "../state/semantic-state.js";
@@ -108,14 +104,6 @@ import { PRESS, rowArrows } from "../lib/keys.js";
 
 
 
-// The layer's reactions, each its emoji, in declared order. The bar, a reply's strip,
-// the page row and the keyboard accelerators all read this one list, so a layer that
-// adds or removes an emoji moves every surface at once, and core never names one.
-// Empty until the registry has arrived: the register checks every core row's bindings
-// as the module evaluates, before the vocabulary is known.
-export const reactionEmoji = ()                    => registry.$reactions?.emoji ?? [];
-// A toggle needs the saved reaction in force, including proof that none stands.
-export const reactionAvailable = () => readThreads().phase === "ready";
 // Whether a thread stands on the bar's target, both read from the page as it stands. A
 // quote stands only on the words it resolves to, so an edit beside them, which changes
 // the context its anchor recorded, leaves its emoji pressed there, and a quote that
@@ -182,21 +170,25 @@ export function paintBarReactions(anchor               ) {
   }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 export function createReactionController({
   marginEntryChoices,
   marginEntryContextContains,
   openMarginEntryOptions,
   designModeActive,
-  hideComposer,
-  syncResponseOptions,
-  fabAnchorAt,
-  fabReturnPlaces,
-  fabTargetAt,
-  hasPageSelectionTarget,
-  showFab,
-  showFabOptions,
-  updateFab,
-  currentLocationThread,
+  response,
   currentTarget,
 }
 
@@ -205,18 +197,18 @@ export function createReactionController({
 
 
 
-
-
-
-
-
-
-
-
-
-
-
  ) {
+  const {
+    hideComposer,
+    syncResponseOptions,
+    fabAnchorAt,
+    fabReturnPlaces,
+    fabTargetAt,
+    hasPageSelectionTarget,
+    showFab,
+    showFabOptions,
+    updateFab,
+  } = response;
   const surfaces                                                                   =
     new WeakMap();
   const marginSurface = Symbol("margin reactions");
@@ -307,7 +299,7 @@ export function createReactionController({
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
   let releaseMarginOptions                      = null;
-  // React mode's opener (dom/focus.js, `openLayer`): the control the user was on as the
+  // React mode's opener (dom/focus-layers.js, `openLayer`): the control the user was on as the
   // press armed it, which the close hands them back to.
   const reactLayer = {};
   const reactFrom = () => openerOf(reactLayer);
@@ -495,7 +487,7 @@ export function createReactionController({
     repaint();
   }
 
-  // Putting the reaction choices away is closing a layer (dom/focus.js, `closeLayer`): the
+  // Putting the reaction choices away is closing a layer (dom/focus-layers.js, `closeLayer`): the
   // palette's own hand-back as it hides reaches no reader, and a user who was in the
   // choices, the bar or the margin's raise goes back once, to the bar's field, the
   // control the press stood them on, or the list's trigger, whichever stands as the
@@ -698,14 +690,4 @@ export function createReactionController({
     reactionContextContains,
     mount,
   };
-}
-
-export async function sendReaction(
-  event                                                             ,
-  where        ,
-  postReaction      ,
-) {
-  const sent = await postReaction(event);
-  if (sent) announce(`${event.emoji} on ${where}`);
-  return sent;
 }

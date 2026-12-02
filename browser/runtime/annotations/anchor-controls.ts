@@ -48,12 +48,14 @@ import { setChildren } from "../dom/dom-children.js";
 import { keeps, keepsText } from "../lib/keeps.js";
 import { raiseError } from "../transport/errors.js";
 import { inChrome } from "../base/ui-marks.js";
+import { chromeRoot } from "../base/chrome.js";
 import { anchorPlacement } from "../records/thread/anchor-placement.js";
+import { anchorLabel } from "../records/thread/messages.js";
+import { composerQuote } from "./composing/selection.js";
 import type { Anchor } from "../../types/domain.js";
 import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
-import type { anchorLabel } from "../records/thread/messages.js";
 
 const shownDocument = readPart((root) => root.document);
 const MSG_REF = '.lf-msg-body a[href^="#"]';
@@ -69,26 +71,18 @@ type ThreadReading = AnchorReading["readings"][number];
 export function createAnchorControls({
   commentOnTarget,
   openThread,
-  labelAnchor,
   invalidateThread,
-  invalidatePageGeometry,
-  messageReferenceRoot,
-  draftQuote,
 }: {
   commentOnTarget: ReturnType<typeof createResponseSurface>["commentOnTarget"];
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
-  labelAnchor: typeof anchorLabel;
   invalidateThread: () => unknown;
-  invalidatePageGeometry: () => unknown;
-  messageReferenceRoot: Element;
-  draftQuote: Element;
 }) {
   // Each seat's group: the holder its proxies draw in, and its keyed proxy buttons.
   const visualActionGroups = new Map<
     Element,
     { holder: HTMLDivElement; buttons: Map<string, VisualActionControl> }
   >();
-  const anchorNotes = createAnchorNoteProjection({ openThread, labelAnchor });
+  const anchorNotes = createAnchorNoteProjection({ openThread });
   let mounted = false;
   let stopHearing: (() => void) | null = null;
   // Each thread the last render read, and the blocks it seated the thread's notes at.
@@ -240,7 +234,7 @@ export function createAnchorControls({
     // Missing targets share the quote's detached meaning, but retain the message
     // link's own contour: muted ink and a dashed underline, its press refused. A live
     // one previews the place it names (place-preview.js), so it carries no title.
-    for (const anchor of messageReferenceRoot.querySelectorAll(MSG_REF)) {
+    for (const anchor of chromeRoot.querySelectorAll(MSG_REF)) {
       const href = anchor.getAttribute("href");
       if (href === null) throw new Error("A message fragment reference has no href");
       const alive = Boolean(fragmentTarget(href));
@@ -251,10 +245,10 @@ export function createAnchorControls({
   }
 
   function paintDraft({ open, anchor, about, resolved }: AnchorReading["draft"]) {
-    const label = open ? labelAnchor(anchor, about) : "";
-    keepsText(draftQuote, label);
+    const label = open ? anchorLabel(anchor, about) : "";
+    keepsText(composerQuote, label);
     const located = Boolean(resolved && resolved.status !== "outdated");
-    draftQuote.classList.toggle("lf-quiet", !label || (located && !about));
+    composerQuote.classList.toggle("lf-quiet", !label || (located && !about));
   }
 
   // Where a thread's notes stand, by its placement: at each block its passage spans. A
@@ -320,7 +314,6 @@ export function createAnchorControls({
   const onLayoutInvalidated = (event: Event) => {
     const target = event.target;
     if (!(target instanceof Node)) return;
-    invalidatePageGeometry();
     // Authored content asks for a thread pass: its parts can move or be replaced
     // without a publication, and a pass is what marks the new node and asks a widget
     // that seats threads for its outlets again (records/thread/surfaces.js). That is the page,
@@ -363,7 +356,7 @@ export function createAnchorControls({
       });
       if (moved) queueInvalidation();
     });
-    messageReferenceRoot.addEventListener("click", onMessageReference);
+    chromeRoot.addEventListener("click", onMessageReference);
   }
 
   function destroy() {
@@ -371,7 +364,7 @@ export function createAnchorControls({
       document.removeEventListener("lf-layout", onLayoutInvalidated);
       stopHearing?.();
       stopHearing = null;
-      messageReferenceRoot.removeEventListener("click", onMessageReference);
+      chromeRoot.removeEventListener("click", onMessageReference);
     }
     mounted = false;
     anchorNotes.destroy();

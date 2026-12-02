@@ -609,11 +609,9 @@ def delivery_sheets(
 
     The runtime's own chrome rules carry what they name inline, as data URLs: the
     layer's mark, which the panel's leaf masks with, a package's replacement included.
-    A served page draws the panel's row from its first paint (bootstrap.js,
-    `standRow`), and a mask the browser fetched would arrive a frame or a round trip
-    after it. Inline, the leaf is drawn in that frame whoever first styles the row; a
-    preload of the mark missed when a script outside the page's own world, such as a
-    test driver's or an extension's, styled it first.
+    Inline, the leaf is drawn in the first frame the panel mounts without an extra
+    round trip; a preload of the mark missed when a script outside the page's own
+    world, such as a test driver's or an extension's, styled it first.
     """
 
     def text(path, address=address):
@@ -679,8 +677,7 @@ class Delivery:
     # Embeds stylesheets in place of linking them: a stylesheet's CSS by its path.
     inline_stylesheet: Callable[[str], str] | None = None
     import_map: dict | None = None
-    # The runtime's own inline script, with what it stands before the first paint, such
-    # as a served page's panel row (`http_assets.page_delivery`). A document with one runs the
+    # The runtime's own inline script (`http_assets.page_delivery`). A document with one runs the
     # layer, so it also carries the layer's adopted sheets (`delivery_sheets`) and the
     # prepaint.
     runtime: str | None = None

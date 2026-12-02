@@ -241,7 +241,7 @@ const SELECTABLE_FACE = new Map([
 ]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, copyControl's `role`, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with offerAction, offerActionElement, pressAttributes, actionPress, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },
@@ -582,19 +582,6 @@ export const pressRoleRule = {
           const faceAt = SELECTABLE_FACE.get(name);
           if (faceAt && wordsOf(args[0], visitorKeys).includes("button")) {
             if (wordsOf(args[faceAt], visitorKeys).length === 0) {
-              context.report({ node, message: PRESS_MESSAGE });
-            }
-          }
-
-          if (name === "copyControl" && node.callee.type === "Identifier") {
-            const opts = unwrap(args[1]);
-            const option = (key) =>
-              opts?.properties?.find(
-                (p) => p.type === "Property" && p.key?.name === key,
-              );
-            const role =
-              option("role") && wordsOf(option("role").value, visitorKeys).length > 0;
-            if (!role) {
               context.report({ node, message: PRESS_MESSAGE });
             }
           }

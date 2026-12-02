@@ -91,8 +91,8 @@
  * - The view draws the label under the pointer, sized as its card was. While a pointer
  *   presses a grip, `ShowBoard` works out the slot under it from the column the browser
  *   finds there, and scrolls the board or its scroller while the pointer stands at an
- *   edge. While the user holds a card, the view issues `HoldBoard`, which says the
- *   user's hold until it is withdrawn.
+ *   edge. While the user holds a card, `subscriptions` keeps `HoldBoard` active, which
+ *   says the user's hold until it leaves.
  *
  * The drag is the platform's Pointer Events, with Leaf's `onPress` following each press
  * through its end or cancellation, as Leaf's own drags (a thread card's grip, a drawn
@@ -129,6 +129,7 @@ import {
   Queue,
   Schema,
   Stream,
+  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -691,6 +692,7 @@ export const Board = Html.component({
         ? cancel($, false)
         : $.model,
   },
+  subscriptions: ({ model, props }) => [model.drag !== null && HoldBoard(props.host)],
   view: (h, model) => {
     const props = h.props;
     const placement = model.drag?.placement ?? placementOf(props, model.landed);
@@ -752,24 +754,25 @@ export const Board = Html.component({
             }
           : null,
     };
-    const root = h.div.style({ display: "contents" });
-    return (holding ? root.onMount(HoldBoard()) : root).children(
-      h.span.key("cards").attr("hidden", "").onMount(ShowBoard({ show })),
-      pointer
-        ? h.div
-            .key("label")
-            .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
-            .attr("aria-hidden", "true")
-            .attr("inert", "")
-            .style({
-              left: `${pointer.at.x - pointer.hand.offset.x}px`,
-              top: `${pointer.at.y - pointer.hand.offset.y}px`,
-              width: `${pointer.hand.width}px`,
-              height: `${pointer.hand.height}px`,
-            })
-            .children(titleOf(props, pointer.card))
-        : null,
-    );
+    return h.div
+      .style({ display: "contents" })
+      .onMount(ShowBoard({ show }))
+      .children(
+        pointer
+          ? h.div
+              .key("label")
+              .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
+              .attr("aria-hidden", "true")
+              .attr("inert", "")
+              .style({
+                left: `${pointer.at.x - pointer.hand.offset.x}px`,
+                top: `${pointer.at.y - pointer.hand.offset.y}px`,
+                width: `${pointer.hand.width}px`,
+                height: `${pointer.hand.height}px`,
+              })
+              .children(titleOf(props, pointer.card))
+          : null,
+      );
   },
 });
 
@@ -1238,20 +1241,19 @@ const ShowBoard = Mount.makeStream(
 );
 
 // The user's hold through the gesture, settled as the card is put down or the root
-// closes, either of which withdraws the Mount: `lf-hold` keeps revisions and undo off
+// closes, either of which ends the Subscription: `lf-hold` keeps revisions and undo off
 // the cards under the hand.
-const HoldBoard = Mount.make("HoldBoard", {}, (node             ) =>
-  Effect.gen(function* () {
+const HoldBoard = (host         )                                   =>
+  Subscription.direct("HoldBoard", undefined, undefined, () => {
+    if (!(host instanceof Element)) return () => {};
     const hold = Promise.withResolvers      ();
-    yield* Effect.addFinalizer(() => Effect.sync(() => hold.resolve()));
-    hostOf(node).dispatchEvent(
+    host.dispatchEvent(
       Object.assign(new Event(HOLD, { bubbles: true, composed: true }), {
         complete: hold.promise,
       }),
     );
-    return Component.noop;
-  }),
-);
+    return () => hold.resolve();
+  });
 
 // How near an edge of a scroller the pointer brings it to scroll, and how far it
 // scrolls in a frame at the very edge, in px.

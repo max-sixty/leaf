@@ -3140,12 +3140,6 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 .map((place) => noteSlot(h, place.slot)),
             )
         : null,
-      // The `files` output, once the files it lists stand drawn, on a node of its own,
-      // since every other node here holds a Mount.
-      h.span
-        .key("outputs")
-        .attr("hidden", "")
-        .onMount(Outputs({ files: ready || failed ? outputOf(props, derived) : null })),
     );
 }
 
@@ -3264,6 +3258,7 @@ export const Diff = Html.component({
   }),
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
+    const ready = $.model.arrived || derived.settled;
     const failed = refusalOf($.props, derived) !== null;
     return [
       ...derived.entries.flatMap(
@@ -3277,6 +3272,7 @@ export const Diff = Html.component({
       ),
       ...stepSubscriptions($.props.host, "step", stepReady($.model.step, derived)),
       ...stepSubscriptions($.props.host, "press", pressReady($.model.pressed, derived)),
+      Outputs({ files: ready || failed ? outputOf($.props, derived) : null }),
     ];
   },
   update: {

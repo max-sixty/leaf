@@ -73,12 +73,12 @@ test("each open file is rendered as it arrives, and a closed one as it opens", (
   story((s) => assert.deepEqual(rendering(s), ["a.py", "b.py"]));
   story(
     (s) => {
-      assert.deepEqual(s.subscriptions, []);
+      assert.deepEqual(rendering(s), []);
       kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: true })));
       assert.deepEqual(rendering(s), ["b.py"]);
       // A file closed before its rows arrive renders nothing more.
       kept(s.send(DiffMessage.ToggledFile({ path: "b.py", open: false })));
-      assert.deepEqual(s.subscriptions, []);
+      assert.deepEqual(rendering(s), []);
     },
     { collapsed: true },
   );

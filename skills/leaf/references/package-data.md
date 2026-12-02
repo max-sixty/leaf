@@ -311,15 +311,14 @@ Widgets expose browser-local derived values to other widgets by declaring
 `"outputs": {"files": {"contract": "file-list"}}` (the key is a read-only element property
 name and cannot collide with built-in element properties like `id`). Return the full value
 or `null` when absent, and emit `change` on the element once drawn. In `defineWidget`,
-declare outputs from `view` with `Outputs` on a node with no other Mount (properties also
-recorded by a verb stay in `options.members` instead; `module-widgets.md`,
-"`record.property`"):
+declare outputs from `subscriptions` with `Outputs` (properties also recorded by a verb
+stay in `options.members` instead; `module-widgets.md`, "`record.property`"):
 
 ```js
 import { Outputs } from "/runtime/effect-widget.js";
 
-// In the view:
-h.div.onMount(Outputs({ files: model.files }));
+// In subscriptions:
+subscriptions: ({ model }) => [Outputs({ files: model.files })];
 ```
 
 Consumers bind either a source or another widget's output through the same input:

@@ -193,6 +193,7 @@
  * rest so typing grows and shrinks the field in one frame. Sent messages enter via
  * `@starting-style` on the same clock. */
 import { Atom, type Html } from "/vendor/effect-ui.js";
+import { effect } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { mountChrome } from "../readings/effect-root.js";
 import {
@@ -246,14 +247,14 @@ import {
 import type { PagesListProps } from "./pages-list.js";
 import type { createQueueWalk } from "./queue-walk.js";
 import { keeps } from "../lib/keeps.js";
-import { statusAtom } from "./page-status.js";
-import { leavesRows, neighboursAtom } from "../host/live-leaves.js";
+import { statusReading } from "./page-status.js";
+import { leavesRows } from "../host/live-leaves.js";
 import type { RegisterChromeThreadPresentation } from "../records/thread/presentation.js";
 import type { createThreadActions } from "../records/thread/actions.js";
 import type { createUndo } from "../records/undo.js";
 import type { createQueueActions } from "../state/queue-api.js";
 import { paintKeysWithin } from "../dom/keyboard/scopes.js";
-import { pageControls, pageControlsRevisionAtom } from "../base/page-controls.js";
+import { pageControls } from "../base/page-controls.js";
 import { readPlace, type RecordList } from "../records/history.js";
 import { readThreads, threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
@@ -266,33 +267,17 @@ import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel
 import { landSent } from "../records/thread/landing.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { createReadTracking } from "../records/thread/read.js";
-import { draftsAtom, draftsReading } from "../records/drafts.js";
+import { draftsReading } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
-import {
-  dictationRevisionAtom,
-  draftOf,
-  syncInput,
-  writesIn,
-} from "../annotations/composing/input.js";
-import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
+import { draftOf, syncInput, writesIn } from "../annotations/composing/input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
-import { keyboardFocusAtom } from "../dom/focus-targets.js";
-import { dragHeldAtom } from "../dom/widget-elements.js";
-import { onUserCount, planAtom, queuesAtom, readQueues } from "../state/queue-api.js";
-import { obligationsAtom } from "../records/obligations/place.js";
-import { placedThread, placementVersionAtom } from "../records/thread/placement.js";
+import { onUserCount, readQueues } from "../state/queue-api.js";
+import { placedThread } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
-import { comparisonAtom } from "../features/version.js";
-import { versionsAtom } from "../features/version-picker.js";
-import { errorsAtom } from "../transport/errors.js";
-import {
-  answeringStepAtom,
-  gestureAtom,
-  noticeAtom,
-  noticeWords,
-} from "../transport/notifications.js";
-import { stanceWords, statusContextAtom } from "./page-keys/status-context.js";
+import { UPGRADE } from "../readings/presentation.js";
+import { gestureAtom, noticeWords } from "../transport/notifications.js";
+import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import { pagePresented } from "../base/page-paint.js";
 import {
@@ -312,9 +297,8 @@ import { sizeObserver } from "../lib/frame-pass.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../dom/rect.js";
-import { agentAtom, agentName, documentChangesAtom } from "../state/semantic-state.js";
-import { clockPulseAtom } from "../state/presence.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { agentName } from "../state/semantic-state.js";
+import { runtime } from "../state/context.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { commandBindingsNow, commandSteps } from "../dom/keyboard/control-keys.js";
@@ -798,7 +782,7 @@ export function createFloatingPanel({
   // second field over the panel's own.
   const responseSeat = shell("response");
 
-  const status = () => registry.get(statusAtom) ?? CONNECTING;
+  const status = () => statusReading() ?? CONNECTING;
   const searchInput = (() => {
     const input = host.querySelector("input.lf-fp-search");
     if (!(input instanceof HTMLInputElement))
@@ -1783,97 +1767,22 @@ export function createFloatingPanel({
   }
 
   // A paint can blur what it removes, and the blur asks for a paint; that one runs
-  // once this has finished rather than inside it. One route-aware derived Effect Atom
-  // tracks the panel's active inputs in `documentRuntime.registry` and schedules a
-  // microtask repaint when any watched input moves, while `committed` chains post-commit
+  // once this has finished rather than inside it. Every live paint runs synchronously
+  // inside one Preact signal effect so the legacy signal readings it draws repaint on
+  // the next microtask when any signal moves, while `committed` chains post-commit
   // sequencing onto `panelView.committed()`.
   let mounted = false;
   let scheduled: Promise<void> | null = null;
   let committed: Promise<void> = Promise.resolve();
+  let stopWatching: (() => void) | null = null;
   let releaseRender: (() => void) | null = null;
   let painting = false;
-  let suppressSelfInput = false;
   let again = false;
   let pendingHold: {
     view: HTMLElement;
     restore: ReturnType<typeof holdFocus>;
   } | null = null;
   let pendingLeaveReply = false;
-  let panelInputRevision = 0;
-  const panelInputsAtom: Atom.Atom<number> = Atom.make((get) => {
-    const ui = get(store.atom);
-    const top = ui.trail.at(-1) ?? null;
-
-    // Always-on row, leaf mark, folded peek, field reading, and gesture inputs.
-    get(statusAtom);
-    const notice = get(noticeAtom);
-    get(answeringStepAtom);
-    get(errorsAtom);
-    get(statusContextAtom);
-    get(keyboardFocusAtom);
-    get(pageControlsRevisionAtom);
-    get(annotationsHiddenAtom);
-    get(threadStateAtom);
-    get(queuesAtom);
-    get(agentAtom);
-    get(draftsAtom);
-    get(versionsAtom);
-    get(comparisonAtom);
-    get(dictationRevisionAtom);
-    get(runtimeAtoms.undo);
-    get(neighboursAtom);
-    get(gestureAtom);
-    // An Undo notice's press (`offerUndo`) checks pending actions and held drags to
-    // decide whether ⌘Z would still take that gesture back.
-    if (notice.visible && notice.press) {
-      get(runtimeAtoms.unresolved);
-      get(dragHeldAtom);
-    }
-
-    // View-specific inputs: subscribed only while that view stands open, so closed
-    // views and unchanged clock ticks at rest do not repaint the panel.
-    switch (top?.view) {
-      case "queue":
-        get(planAtom);
-        get(obligationsAtom);
-        get(documentChangesAtom);
-        get(placementVersionAtom);
-        get(clockPulseAtom);
-        break;
-      case "threads":
-      case "thread":
-        get(obligationsAtom);
-        get(documentChangesAtom);
-        get(placementVersionAtom);
-        get(clockPulseAtom);
-        break;
-      case "menu":
-        get(obligationsAtom);
-        get(runtimeAtoms.state);
-        get(clockPulseAtom);
-        if (ui.query.trim()) {
-          get(placementVersionAtom);
-          get(documentChangesAtom);
-        }
-        break;
-      case "group":
-        get(obligationsAtom);
-        get(runtimeAtoms.state);
-        get(clockPulseAtom);
-        break;
-      case "leaves":
-        get(runtimeAtoms.state);
-        get(clockPulseAtom);
-        break;
-      case "errors":
-        get(runtimeAtoms.state);
-        get(clockPulseAtom);
-        break;
-    }
-
-    panelInputRevision += 1;
-    return panelInputRevision;
-  });
   const holdPanelRendering = () => {
     if (mounted && !releaseRender) releaseRender = holdRendering();
   };
@@ -1908,6 +1817,8 @@ export function createFloatingPanel({
     // with its thread, as a card does (margin-projection.js), whoever opened it.
     const top = getTrail().at(-1);
     if (top?.thread && !threadOf(top)) {
+      stopWatching?.();
+      stopWatching = null;
       try {
         close();
       } catch (error) {
@@ -1917,8 +1828,17 @@ export function createFloatingPanel({
       return committed;
     }
     holdPanelRendering();
+    let first = true;
+    stopWatching?.();
     try {
-      paintPanel();
+      stopWatching = effect(() => {
+        if (!first) {
+          schedulePaint();
+          return;
+        }
+        first = false;
+        paintPanel();
+      });
     } catch (error) {
       releasePanelRendering();
       throw error;
@@ -1981,14 +1901,7 @@ export function createFloatingPanel({
     keeps(replyOutlet, "data-lf-thread", heading);
     keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
     const input = fieldInput();
-    suppressSelfInput = true;
-    try {
-      if (input) syncInput(input);
-      if (store.read().fieldExpanded && !hasPageDraft())
-        store.dispatch({ _tag: "ClearFieldExpanded" });
-    } finally {
-      suppressSelfInput = false;
-    }
+    if (input) syncInput(input);
     // The row's posture, which a row's press holds (`rowPress`).
     const posture = (name: string, value: string | null) => {
       if (!rowPress) keeps(host, name, value);
@@ -1996,6 +1909,8 @@ export function createFloatingPanel({
     const words = Boolean(draftOf(input));
     drafted = words;
     drawnWriting = writesIn(input);
+    if (store.read().fieldExpanded && !hasPageDraft())
+      store.dispatch({ _tag: "ClearFieldExpanded" });
     const wide = expandedNow(top, words);
     markRoom(top, words);
     if (wide !== host.hasAttribute("data-lf-expanded") && !folded)
@@ -2216,10 +2131,10 @@ export function createFloatingPanel({
     });
     mountBoxMotion(parent);
     mountThreadPresentation();
-    registry.subscribe(panelInputsAtom, () => {
-      if (suppressSelfInput) return;
-      if (painting) again = true;
-      else schedulePaint();
+    // Upgrade turns the status to its loading words without a publication.
+    document.addEventListener(UPGRADE, () => paint(), { once: true });
+    registry.subscribe(gestureAtom, (next) => {
+      if (next.beat !== answered) schedulePaint();
     });
     void paint();
   }

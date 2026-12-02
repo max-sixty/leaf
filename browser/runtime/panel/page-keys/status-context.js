@@ -10,8 +10,7 @@
  * register. A walk's reading
  * also names the stop it stands on (`target`, its owner's key), so a list that shows
  * the walk's items, as On Me does, can mark the one the walk is at. */
-
-import { createStateAtom } from "../../base/state-atom.js";
+import { signal } from "/vendor/signals-core.js";
 import { setNoticeContext } from "../../transport/notifications.js";
 import { walkPosition } from "../../records/walk-position.js";
 import { word,            } from "../../dom/keyboard/bindings.js";
@@ -21,19 +20,18 @@ import { innermostStance } from "../../dom/keyboard/dispatch.js";
 
 
 const EMPTY                = Object.freeze({ goTo: null, walk: null, stance: null });
+const context = signal               (EMPTY);
+export const statusContextReading = () => context.value;
+/** What a stance says of itself: its `says`, or else its title. */
+export const stanceWords = (scope                          ) =>
+  (scope ? word(scope.says ?? scope.title) : null) ?? null;
+
 const same = (a               , b               ) =>
   a.goTo === b.goTo &&
   a.stance === b.stance &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target;
-
-const context = createStateAtom               (EMPTY, { equals: same });
-export const statusContextAtom                           = context.atom;
-export const statusContextReading = context.read;
-/** What a stance says of itself: its `says`, or else its title. */
-export const stanceWords = (scope                          ) =>
-  (scope ? word(scope.says ?? scope.title) : null) ?? null;
 
 /** Read the context again, `goToStatus` the Go-to sequence's word or null. */
 export function paintStatusContext(goToStatus                     ) {
@@ -45,5 +43,5 @@ export function paintStatusContext(goToStatus                     ) {
     stance: stanceWords(innermostStance()?.scope),
   });
   setNoticeContext(Boolean(goTo));
-  context.set(next);
+  if (!same(next, context.peek())) context.value = next;
 }

@@ -19,7 +19,6 @@ import {
   gestureReading,
   liveEl,
   notice,
-  noticeAtom,
   noticeReading,
   setNoticeContext,
 } from "/runtime/transport/notifications.js";
@@ -219,34 +218,20 @@ test("repeated answerStep extends the step window without bouncing answeringStep
   assert.deepEqual(transitions, [false, true, false]);
 });
 
-test("noticeAtom and answeringStepAtom publish synchronously in documentRuntime", (t) => {
+test("answeringStepAtom and gestureAtom are read-only and publish synchronously in documentRuntime", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  assert.equal(Atom.isWritable(noticeAtom), false);
   assert.equal(Atom.isWritable(answeringStepAtom), false);
   assert.equal(Atom.isWritable(gestureAtom), false);
   const { registry } = documentRuntimeFor(document);
-  const seenNotices = [];
   const seenSteps = [];
-  const stopNotice = registry.subscribe(noticeAtom, (next) => {
-    seenNotices.push([next.visible, next.message]);
-  });
   const stopStep = registry.subscribe(answeringStepAtom, (active) => {
     seenSteps.push(active);
   });
-  t.after(() => {
-    stopNotice();
-    stopStep();
-  });
+  t.after(stopStep);
 
-  notice("Saved", { announce: false });
-  t.mock.timers.tick(NOTICE_MS);
   answerStep();
   t.mock.timers.tick(NOTICE_MS);
 
-  assert.deepEqual(seenNotices, [
-    [true, "Saved"],
-    [false, "Saved"],
-  ]);
   assert.deepEqual(seenSteps, [true, false]);
 });
 

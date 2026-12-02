@@ -70,7 +70,8 @@ import { afterScript } from "../../base/rendering.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { signal } from "/vendor/signals-core.js";
+import { tick } from "../../state/version-signal.js";
 import { version as keptVersion } from "../../state/kept.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -175,8 +176,8 @@ export type Placed = { threads: readonly string[]; pending: boolean };
 
 export function createAnchorPlacement() {
   const placed = new Map<string, Placement>();
-  const version = createStateAtom(0);
-  const pendingVersion = createStateAtom(0);
+  const version = signal(0);
+  const pendingVersion = signal(0);
   let pendingPlaced: ReturnType<typeof resolveAnchor> = null;
   let pendingAnchor: Anchor | null = null;
   let names = new Map<string, Thread>();
@@ -362,8 +363,8 @@ export function createAnchorPlacement() {
       before.size !== placed.size ||
       [...placed].some(([id, placement]) => !samePlacement(before.get(id), placement));
     if (placedChanged || pendingChanged) placements.move();
-    if (placedChanged) version.set(version.peek() + 1);
-    if (pendingChanged) pendingVersion.set(pendingVersion.peek() + 1);
+    if (placedChanged) tick(version);
+    if (pendingChanged) tick(pendingVersion);
     return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
   }
   // Bring placement to the page as it is now, the changes the watcher hasn't delivered
@@ -429,34 +430,33 @@ export function createAnchorPlacement() {
       pending,
     };
     unheard.clear();
-    if (placedChanged) version.set(version.peek() + 1);
-    if (pending) pendingVersion.set(pendingVersion.peek() + 1);
+    if (placedChanged) tick(version);
+    if (pending) tick(pendingVersion);
     for (const hear of hearers) hear(change);
   }
   return Object.freeze({
     read,
     settle,
-    versionAtom: version.atom,
     hearPlaced: (hear: (placed: Placed) => void) => {
       hearers.add(hear);
       return () => void hearers.delete(hear);
     },
     placedAt: (id: string | null | undefined) => {
       settle(false);
-      version.read();
+      version.value;
       placements.read();
       return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
     },
     // Where the saved comment draft with this context stands, placed as a thread is.
     savedAt: (context: string) => {
       settle(false);
-      version.read();
+      version.value;
       placements.read();
       return placed.get(SAVED + context);
     },
     pendingAt: () => {
       settle(false);
-      pendingVersion.read();
+      pendingVersion.value;
       placements.read();
       return pendingPlaced;
     },

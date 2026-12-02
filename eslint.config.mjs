@@ -43,8 +43,6 @@ const publicRuntimeModules = publicRuntimePaths
 const runtimePrimitives = [
   "base/anchor-coordinate.js",
   "base/chrome.js",
-  "base/effect-runtime.js",
-  "base/state-atom.js",
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",
@@ -1899,7 +1897,8 @@ export default [
           ],
           patterns: [
             {
-              regex: "^/runtime/(?!widget-api\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
+              regex:
+                "^/runtime/(?!widget-api\\.js$|threads\\.js$|check-api\\.js$|lib/[^/\\\\%]+$)",
               message:
                 "Render checks use the public API, the library or the diagnostic adapter.",
             },

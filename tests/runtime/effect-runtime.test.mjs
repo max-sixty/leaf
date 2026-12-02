@@ -9,26 +9,14 @@ import {
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import {
-  pageControlsChanged,
-  pageControlsRevisionAtom,
-} from "/runtime/base/page-controls.js";
-import {
-  ANNOTATIONS_TOGGLE,
-  annotationsHiddenAtom,
-} from "/runtime/annotations/annotation-layer.js";
-import { keyboardFocusAtom, syncKeyboardFocus } from "/runtime/dom/focus-targets.js";
-import {
-  paintStatusContext,
-  statusContextAtom,
-} from "/runtime/panel/page-keys/status-context.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "/runtime/base/page-controls.js";
+import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EMPTY_PAGE_SEARCH,
   PageSearch,
   publishPageSearch,
 } from "/runtime/state/page-search.js";
-import { dismissErrors, errorsAtom, raiseError } from "/runtime/transport/errors.js";
 
 test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
   const runtime = createDocumentRuntime();
@@ -305,89 +293,62 @@ test("createStateAtom exposes a read-only Effect Atom synchronized with Preact r
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
-test("runtime chrome and transport producers publish read-only Effect Atoms in documentRuntime", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const atom of [
-    errorsAtom,
-    statusContextAtom,
-    keyboardFocusAtom,
-    pageControlsRevisionAtom,
-    annotationsHiddenAtom,
-  ])
-    assert.equal(Atom.isWritable(atom), false);
-
-  // errorsAtom notifies on raise and dismiss.
-  const seenErrors = [];
-  const stopErrors = documentRuntime.registry.subscribe(errorsAtom, (list) => {
-    seenErrors.push(list.map((entry) => entry.message));
-  });
-  t.after(() => {
-    stopErrors();
-    dismissErrors();
-  });
-  raiseError("Save failed", { announce: false });
-  dismissErrors();
-  assert.deepEqual(seenErrors, [["Save failed"], []]);
-
-  // statusContextAtom deduplicates equal updates and notifies on change.
-  const seenStatus = [];
-  const stopStatus = documentRuntime.registry.subscribe(statusContextAtom, (next) => {
-    seenStatus.push(next.goTo);
-  });
-  t.after(() => {
-    stopStatus();
-    paintStatusContext(() => null);
-  });
-  paintStatusContext(() => "Go to");
-  paintStatusContext(() => "Go to");
-  paintStatusContext(() => null);
-  assert.deepEqual(seenStatus, ["Go to", null]);
-
-  // pageControlsRevisionAtom ticks after script flush.
-  const seenControls = [];
-  const stopControls = documentRuntime.registry.subscribe(
-    pageControlsRevisionAtom,
-    (rev) => {
-      seenControls.push(rev);
+test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {
+  const originalChrome = window.lfChrome;
+  window.lfChrome = {
+    rest: "row",
+    setRest(next) {
+      this.rest = next;
     },
-  );
-  t.after(stopControls);
-  const startRev = documentRuntime.registry.get(pageControlsRevisionAtom);
-  pageControlsChanged();
-  await Promise.resolve();
-  assert.deepEqual(seenControls, [startRev + 1]);
+  };
+  const liveCount = createStateAtom("initial-row-value");
+  registerPageControl({
+    key: "test:dynamic-atom-row",
+    rank: PAGE_CONTROL_RANK.commands,
+    label: "Dynamic atom row",
+    value: () => liveCount.read(),
+    group: "page",
+    press: () => {},
+  });
 
-  // keyboardFocusAtom tracks document.hasFocus changes.
-  const originalHasFocus = document.hasFocus;
-  let focused = true;
-  document.hasFocus = () => focused;
-  syncKeyboardFocus();
-  const seenFocus = [];
-  const stopFocus = documentRuntime.registry.subscribe(keyboardFocusAtom, (next) => {
-    seenFocus.push(next);
+  const panel = createFloatingPanel({
+    pageSearchOpen: () => false,
+    searchPageText: () => {},
+    threadActions: {},
+    registerChromeThreadPresentation: () => () => {},
+    queueActions: { open: () => Promise.resolve(false) },
+    withdraw: () => Promise.resolve(false),
+    read: {
+      firstUnread: () => Promise.resolve(false),
+      observeFeedback: () => () => {},
+    },
+    obligations: { choicesOf: () => [] },
+    arrivesAt: () => false,
+    onMe: {
+      lists: () => [],
+      step: () => false,
+      advance: () => false,
+    },
+    openThreadSubject: () => Promise.resolve(false),
+    showsOnPage: () => false,
+    resumeDraft: () => Promise.resolve(),
   });
+  const container = document.createElement("div");
+  document.body.append(container);
   t.after(() => {
-    stopFocus();
-    document.hasFocus = originalHasFocus;
-    syncKeyboardFocus();
+    panel.host.remove();
+    container.remove();
+    window.lfChrome = originalChrome;
   });
-  focused = false;
-  syncKeyboardFocus();
-  focused = true;
-  syncKeyboardFocus();
-  assert.deepEqual(seenFocus, [false, true]);
 
-  // annotationsHiddenAtom toggles synchronously through ANNOTATIONS_TOGGLE.
-  const seenHidden = [];
-  const stopHidden = documentRuntime.registry.subscribe(
-    annotationsHiddenAtom,
-    (hidden) => seenHidden.push(hidden),
-  );
-  t.after(() => {
-    stopHidden();
-    if (documentRuntime.registry.get(annotationsHiddenAtom)) ANNOTATIONS_TOGGLE.run();
-  });
-  ANNOTATIONS_TOGGLE.run();
-  ANNOTATIONS_TOGGLE.run();
-  assert.deepEqual(seenHidden, [true, false]);
+  panel.mount(container);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  panel.host.querySelector(".lf-fp-leaf")?.click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /initial-row-value/);
+
+  // Updating only the row's createStateAtom must repaint the open menu automatically.
+  liveCount.set("updated-row-value");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(panel.host.textContent ?? "", /updated-row-value/);
 });

@@ -95,7 +95,6 @@ export const threadPlace = (
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
-export const placementVersionAtom = anchorPlacement.versionAtom;
 export const placedThread = anchorPlacement.placedAt;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const pendingPlacement = anchorPlacement.pendingAt;
@@ -180,7 +179,6 @@ export function filedAbove   (items              , at                          )
 
 
 const NO_THREADS                    = Object.freeze([]);
-const NO_PLACES                               = new Map();
 
 // Every placed thread filed once under each ancestor of its resolved element with a
 // single page-wide `places` map (O(items) map entries), plus a `bySection` index by
@@ -231,7 +229,7 @@ export function readThreads(
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = NO_PLACES);
+      if (!threads.length) return (places = new Map                 ());
       const scoped = new Map                 ();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

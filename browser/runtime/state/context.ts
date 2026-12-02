@@ -130,8 +130,6 @@ const livePart = selectPart((root) => root.document.live);
 const stampPart = selectPart((root) => root.document.stamp ?? null);
 const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
-const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
-const unresolvedPart = selectPart((root) => root.unresolved);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
 
 export const runtimeAtoms = Object.freeze({
@@ -142,8 +140,6 @@ export const runtimeAtoms = Object.freeze({
   stamp: stampPart.atom,
   state: statePart.atom,
   versions: versionsPart.atom,
-  undo: undoPart.atom,
-  unresolved: unresolvedPart.atom,
   revisionLabels: revisionLabelsPart.atom,
 });
 
@@ -162,9 +158,8 @@ const part = {
   seen: readPart((root) => root.authoritative?.seen ?? null),
   workflows: readPart((root) => root.effective.workflows),
   view: readPart((root) => root.effective.view),
-  undo: undoPart.read,
+  undo: readPart((root) => root.effective.view?.undo ?? []),
   events: readPart((root) => root.authoritative?.events ?? []),
-  revisionLabels: revisionLabelsPart.read,
 };
 
 // Whether a host capability, such as a bound file, a connection or the model, can
@@ -250,5 +245,3 @@ export const runtime = {
     return part.events();
   },
 };
-
-export const revisionLabel = (revision: number) => part.revisionLabels()?.[revision];

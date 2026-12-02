@@ -8,7 +8,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
-import { Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import {
+  bindComparisonSelection,
+  versionsAtom,
+} from "/runtime/features/version-picker.js";
 import {
   VersionsListEvents,
   VersionsListProps,
@@ -96,3 +101,29 @@ test("a failed save says what its check found, and no versions say the one shown
       s.expect(Locator.text("Showing Draft")).toExist();
     },
   ));
+
+test("versionsAtom tracks bound comparison selection updates in documentRuntime", (t) => {
+  assert.equal(Atom.isWritable(versionsAtom), false);
+  const selection = Atom.make({ base: null, on: false }).pipe(Atom.keepAlive);
+  const seen = [];
+  const stop = documentRuntime.registry.subscribe(versionsAtom, (model) => {
+    seen.push([model.selection.on, model.selection.base]);
+  });
+  t.after(() => {
+    stop();
+    bindComparisonSelection({
+      read: () => ({ base: null, on: false }),
+      atom: Atom.make({ base: null, on: false }),
+    });
+  });
+
+  bindComparisonSelection({
+    read: () => documentRuntime.registry.get(selection),
+    atom: selection,
+  });
+  documentRuntime.registry.set(selection, {
+    base: { revision: 2, url: "/versions/v2.html", name: "v2" },
+    on: true,
+  });
+  assert.deepEqual(seen.at(-1), [true, 2]);
+});

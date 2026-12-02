@@ -53,9 +53,9 @@ import {
   untilFound,
 } from "../lib/shadow-tree.js";
 
-import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom } from "../base/state-atom.js";
 import { keeps, keepsText } from "../lib/keeps.js";
+import { signal } from "/vendor/signals-core.js";
+
 
 
 
@@ -131,19 +131,16 @@ export function reveal(el                , mayReveal               ) {
 // signal, so that row's reflection, which reads them, hears them move (keyboard/scopes.js,
 // `reflectKeys`). A widget's own rows that change with the grab are the widget's to
 // state, as `Contribute` does on the draw that changes them.
-const hands = createStateAtom            (new Set());
+const hands                     = signal(new Set());
 
-export const dragHeldAtom                     = Atom.make(
-  (get) => get(hands.atom).size > 0,
-);
-export const dragHeld = () => hands.read().size > 0;
+export const dragHeld = () => hands.value.size > 0;
 
 document.addEventListener(HOLD, (event) => {
   const move = (on         ) => {
     const held = new Set(hands.peek());
     if (on) held.add(event);
     else held.delete(event);
-    hands.set(held);
+    hands.value = held;
   };
   move(true);
   const ended = () => move(false);

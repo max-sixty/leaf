@@ -94,9 +94,6 @@ const statusEntryAtom: Atom.Atom<StatusEntry | null> = Atom.make((get) => {
   get(clockPulseAtom);
   return untrackedRead(() => computeStatus(answer, isUpgraded, state, queues, agent));
 }).pipe(Atom.withEquality(sameStatusEntry));
-export const statusAtom: Atom.Atom<StatusEntry["model"] | null> = Atom.make(
-  (get) => get(statusEntryAtom)?.model ?? null,
-);
 const onUserCountAtom: Atom.Atom<number> = Atom.make((get) => {
   const queues = get(queuesAtom);
   return queues.phase === "ready" ? queues.on_user.length : 0;

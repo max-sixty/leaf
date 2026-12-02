@@ -50,13 +50,14 @@
    notice shows. */
 import { Atom } from "/vendor/effect-ui.js";
 import { el } from "../lib/elements.js";
-import { effect, untracked } from "/vendor/signals-core.js";
+import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+
 
 
 
@@ -120,31 +121,31 @@ export const NOTICE_MS = 4000;
 let seat       = { kind: "idle" };
 const waitingBackground               = [];
 let userContext = false;
-
-
-
-
-
-
-
-const INITIAL_NOTICE                     = Object.freeze({
-  message: "",
-  visible: false,
-  press: null,
-  about: null,
-  news: false,
-});
-
 const stepping = createStateAtom(false);
 // What the seat says, whether it shows, the press it offers, or null: the action it
 // is, the keys that would make the same press now, what it does, and whether it still
 // can, as `{action, keys, run, stands}`; and whether it is news, which answers
 // no gesture of the user's. Errors are no notices: they go through errors.js, which
 // keeps them until they are dealt with.
-const noticePresentation = createStateAtom                    (INITIAL_NOTICE);
+const noticePresentation
 
-export const noticeAtom                                = noticePresentation.atom;
-export const noticeReading = noticePresentation.read;
+
+
+
+
+
+
+  = signal(
+  Object.freeze({
+    message: "",
+    visible: false,
+    press: null,
+    about: null,
+    news: false,
+  }),
+);
+
+export const noticeReading = () => noticePresentation.value;
 
 
 const INITIAL_GESTURE              = Object.freeze({ moment: null, beat: 0 });
@@ -182,7 +183,7 @@ const presentNotice = (
   about                = null,
   news          = false,
 ) => {
-  noticePresentation.set(Object.freeze({ message, visible, press, about, news }));
+  noticePresentation.value = Object.freeze({ message, visible, press, about, news });
 };
 
 function premisesHold(

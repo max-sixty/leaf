@@ -43,6 +43,7 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom } from "../base/state-atom.js";
@@ -151,7 +152,13 @@ export function takeInitialDocument() {
 const comparisonState = createStateAtom                 (
   Object.freeze({ on: false, base: null, pendingBase: null, generation: 0 }),
 );
-export const comparisonAtom = comparisonState.atom;
+const comparisonSelectionAtom = Atom.make((get) => {
+  const state = get(comparisonState.atom);
+  return Object.freeze({
+    base: state.pendingBase ?? (state.on ? state.base : null),
+    on: state.on,
+  });
+});
 const bumpComparison = () => {
   const current = comparisonState.peek();
   comparisonState.set(
@@ -441,10 +448,10 @@ export const selectedBase = () => {
   return state.pendingBase ?? (state.on ? state.base : null);
 };
 
-bindComparisonSelection(
-  () => ({ base: selectedBase(), on: comparisonState.read().on }),
-  comparisonAtom,
-);
+bindComparisonSelection({
+  read: () => ({ base: selectedBase(), on: comparisonState.read().on }),
+  atom: comparisonSelectionAtom,
+});
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner`, each
  * change with blocks inside it, holding only those, and each one that only took blocks

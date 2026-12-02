@@ -25,9 +25,8 @@
  * reads them follows their native signals.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
  * so with `pageControlsChanged`, which publishes that invalidation as a signal. */
-import type { Atom } from "/vendor/effect-ui.js";
+import { signal } from "/vendor/signals-core.js";
 import { afterScript } from "./rendering.js";
-import { createStateAtom } from "./state-atom.js";
 import type { WorkingPlace } from "./held-place.js";
 
 const EMPTY: readonly string[] = Object.freeze([]);
@@ -65,8 +64,7 @@ export type PageControlGroup = "page" | "navigate" | "annotate" | "keys" | "abou
 // each such copy also standing in the menu.
 const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
-const revision = createStateAtom(0);
-export const pageControlsRevisionAtom: Atom.Atom<number> = revision.atom;
+const revision = signal(0);
 
 const read = <T extends string | boolean | readonly string[] | null | undefined>(
   value: T | (() => T),
@@ -105,7 +103,7 @@ export function registerPageControl(row: PageControl) {
  * read when asked, since the panel takes these rows on each paint to find its way out
  * and only a menu asks for the group, which can force a layout. */
 export function pageControls() {
-  revision.read();
+  revision.value;
   return [...rows.values()]
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered) ?? true)
@@ -134,5 +132,5 @@ export function pageControls() {
  * heard once, when it ends. */
 export const pageControlsChanged = () => afterScript(tell);
 function tell() {
-  revision.set(revision.peek() + 1);
+  revision.value = revision.peek() + 1;
 }

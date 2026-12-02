@@ -175,8 +175,7 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { pageControlsChanged } from "../base/page-controls.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { signal } from "/vendor/signals-core.js";
 
 
 
@@ -409,10 +408,7 @@ export function createUndo({
 
  ) {
   // The edit this page last discarded, while it can be taken back (`keepDiscard`).
-  const discard = createStateAtom                (null);
-  const setDiscard = (next                ) => {
-    if (discard.set(next)) pageControlsChanged();
-  };
+  const discard = signal                (null);
   // The attempts of the gestures on their way to the log, less those it refused.
   const sending = () =>
     readApplication().unresolved.flatMap((entry) =>
@@ -424,7 +420,7 @@ export function createUndo({
   function takeable() {
     const { view } = readApplication().effective;
     if (!view) return null;
-    const discarded = discard.read();
+    const discarded = discard.value;
     return new Set([
       ...view.undo.map(({ event }) => event.attempt),
       ...sending(),
@@ -494,7 +490,7 @@ export function createUndo({
   // was logged by the reading the page held when it was made, or was on its way from
   // this page then (`keepDiscard`).
   const newestDiscard = () => {
-    const held = discard.read();
+    const held = discard.value;
     const { view } = readApplication().effective;
     if (!held || !view) return null;
     const { seq, attempts } = held.before;
@@ -686,7 +682,7 @@ export function createUndo({
   async function takeDiscard(held         ) {
     const intent = retainUserIntent();
     const taken = takes(held);
-    setDiscard(null);
+    discard.value = null;
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
     await resumeDraft(held.ctx, { intent });
@@ -735,7 +731,7 @@ export function createUndo({
       seq: runtime.lastEventSeq ?? 0,
       attempts: new Set(sending()),
     };
-    setDiscard({
+    discard.value = {
       ...discarded,
       kind: "discard",
       attempt,
@@ -743,7 +739,7 @@ export function createUndo({
       before,
       message,
       widget,
-    });
+    };
     notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);

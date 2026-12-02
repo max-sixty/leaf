@@ -18,6 +18,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { pressAttributes } from "../lib/controls.js";
 import { menuRow } from "./menu-row.js";
+import { PanelRowRef } from "./panel-helpers.js";
 
 const VersionRow = Schema.Struct({
   // The version's key (floating-panel.js, `versionKey`).
@@ -93,6 +94,9 @@ const VersionView =      (
             ]
           : name,
       )
+        .ref(PanelRowRef.at(key))
+        .attr("data-lf-walk-key", key)
+        .attr("data-lf-comparable", comparable ? "" : undefined)
         .attr("data-lf-key", key)
         .attr("aria-current", current ? "location" : undefined)
         .on(
@@ -104,8 +108,11 @@ const VersionView =      (
         : null,
       comparable
         ? h.button
+            .ref(PanelRowRef.at(`compare:${key}`))
             .attrs(pressAttributes("word", "lf-fp-compare"))
             .attr("tabindex", "-1")
+            .attr("data-lf-walk-key", `compare:${key}`)
+            .attr("data-lf-comparable", "")
             .attr("data-lf-key", `compare:${key}`)
             .attr("aria-pressed", comparing ? "true" : "false")
             .attr(

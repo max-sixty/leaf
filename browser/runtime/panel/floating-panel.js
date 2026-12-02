@@ -238,7 +238,6 @@ import {
 
 
 import { keeps, keepsHidden } from "../lib/keeps.js";
-import { keepFieldKeys } from "../base/field-keys.js";
 import { statusReading } from "./page-status.js";
 import { leavesRows } from "../host/live-leaves.js";
 
@@ -457,6 +456,24 @@ export function createFloatingPanel({
         refit();
         onTab(event.tab);
         return;
+      case "TurnedTab": {
+        onTab(event.tab);
+        const route = trail.value.at(-1);
+        const targetOpening = opening;
+        const byPress = pressLed();
+        const intent = retainUserIntent();
+        void whenCommitted().then(() => {
+          if (opening !== targetOpening || trail.value.at(-1) !== route || !intent())
+            return;
+          if (!event.fromStrip) {
+            focusView(route, null, null, "reply", byPress);
+            return;
+          }
+          const pressed = controls.querySelector('.lf-fp-tab[aria-pressed="true"]');
+          if (pressed) focusDestination(pressed, "move");
+        });
+        return;
+      }
       case "SelectedArrangement":
         selectArrangement(event.value);
         return;
@@ -760,7 +777,6 @@ export function createFloatingPanel({
     const input = host.querySelector("input.lf-fp-search");
     if (!(input instanceof HTMLInputElement))
       throw new Error("Floating panel template is missing its search input");
-    keepFieldKeys(input);
     return input;
   })();
   const threadSearch                                                         = {
@@ -1579,6 +1595,13 @@ export function createFloatingPanel({
       : [];
   };
   const threadRows = () => (showing({ view: "threads" }) ? listRows() : []);
+  const inList = () => {
+    const at = focused();
+    const stops = roveTargets();
+    return (
+      stops.length > 0 && (at === shownView() || stops.some((stop) => stop === at))
+    );
+  };
   // What names a list's row: its item's key, or the route a menu row opens. A row that
   // is one part of a keyed item, as an On line is, takes the item's.
   const rowKey = (row             ) =>
@@ -2143,14 +2166,10 @@ export function createFloatingPanel({
   );
 
   // ---------- keyboard, doors, and cover give-way ----------
-  const { inList, clearFor, doors } = createPanelKeyboardController({
+  const { clearFor, doors } = createPanelKeyboardController({
     host,
     opened,
-    stage,
-    controls,
     leaf,
-    editorSeat,
-    threadSearchInput,
     onMeLists: onMe.lists,
     views: VIEWS,
     viewOf,
@@ -2160,13 +2179,9 @@ export function createFloatingPanel({
     clearQuery: () => {
       query = "";
     },
-    shownView,
-    listRows,
-    roveTargets,
     getQueueTab,
     open,
     openOnList,
-    onTab,
     back,
     close,
     setRest,
@@ -2174,10 +2189,8 @@ export function createFloatingPanel({
     closeThreadSearch,
     leafOpensNow: () =>
       leafOpens(fieldReading(trail.value.at(-1)?.thread ?? null, fieldInput())),
-    focusListView: (route, byPress) => focusView(route, null, null, "reply", byPress),
     refit,
     paint,
-    whenCommitted,
   });
 
   function mount(parent         ) {

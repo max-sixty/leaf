@@ -10,6 +10,7 @@ import { pressAttributes } from "../lib/controls.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
+import { PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow =      (
   h             ,
@@ -51,6 +52,8 @@ export const CopyMenuRow =      (
 ) =>
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
+    .ref(PanelRowRef.at(key))
+    .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)
     .prop("lfPreview", title ? () => ({ detail: [title] }) : null)

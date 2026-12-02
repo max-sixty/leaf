@@ -5,14 +5,26 @@
    and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator } from "@effect/ui/testing";
+import { Locator, Story } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
+import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
-import { FloatingPanelView, PresentView } from "/runtime/panel/panel-view.js";
+import {
+  EDITOR_LEAVE_KEYS,
+  FloatingPanelView,
+  MENU_STAGE_KEYS,
+  PANEL_KEYS,
+  PanelSearchField,
+  PanelWalk,
+  PresentView,
+  ReturnToLeaf,
+  panelWalkModel,
+} from "/runtime/panel/panel-view.js";
 import { PressNews } from "/runtime/records/thread/held-news.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
+import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = (overrides = {}) => ({
@@ -41,7 +53,25 @@ const baseProps = (overrides = {}) => ({
 /** @template T @param {object} props @param {(s: any) => T} steps */
 const scene = (props, steps) =>
   Effect.gen(function* () {
-    return steps(yield* HtmlScene.make(FloatingPanelView, props));
+    const s = yield* HtmlScene.make(FloatingPanelView, props);
+    const walkModel = panelWalkModel(props.stage);
+    const menuSearching = props.searchMode === "menu";
+    s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
+    s.expectMount(PanelWalk({ stops: walkModel.stops, walk: null }));
+    if (menuSearching) {
+      s.expectMount(DeclareKeys({ declared: MENU_STAGE_KEYS }));
+    }
+    s.expectMount(PanelSearchField({ menuSearching }));
+    if (props.stage !== null) {
+      s.expectMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }));
+    }
+    return steps(s);
+  }).pipe(Effect.scoped, Effect.runSync);
+
+/** @template T @param {object} props @param {(s: any) => T} steps */
+const story = (props, steps) =>
+  Effect.gen(function* () {
+    return steps(yield* Story.make(FloatingPanelView, props));
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("initial drawing renders the shell, empty editor seat, and dock row", () =>
@@ -682,4 +712,540 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
       assert.equal(dot.attrs["data-lf-turn"], undefined);
     },
   );
+});
+
+test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and folded items", () => {
+  story(
+    baseProps({
+      searchMode: "menu",
+      query: "ver",
+      stage: {
+        openingKey: "m-1",
+        route: "menu",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "menu",
+          props: {
+            status: null,
+            rows: [
+              { kind: "rule", key: "rule:0" },
+              {
+                kind: "control",
+                key: "disabled",
+                row: "disabled",
+                label: "Disabled",
+                value: "",
+                shortcut: [],
+                command: null,
+                urgent: false,
+                opens: false,
+                disabled: true,
+              },
+              {
+                kind: "control",
+                key: "versions",
+                row: "versions",
+                label: "Versions",
+                value: "",
+                shortcut: [],
+                command: null,
+                urgent: false,
+                opens: true,
+                disabled: false,
+              },
+              {
+                kind: "thread",
+                key: "thread:t-1",
+                threadKey: "t-1",
+                name: "Review",
+              },
+            ],
+            searchQuery: "ver",
+            observeFeedback: null,
+          },
+        },
+      },
+    }),
+    (s) => {
+      const walk = (binding, from) =>
+        s.send({ _tag: "Walked", binding, from }).model.walk?.key;
+      assert.deepEqual(
+        [
+          walk("ArrowDown", null),
+          walk("ArrowDown", "versions"),
+          walk("ArrowDown", "thread:t-1"),
+          walk("ArrowUp", "find-commands"),
+          walk("End", null),
+          walk("Home", "find-commands"),
+        ],
+        [
+          "versions",
+          "thread:t-1",
+          "find-commands",
+          "thread:t-1",
+          "find-commands",
+          "versions",
+        ],
+      );
+    },
+  );
+
+  // Threads: Drafts -> Open -> Resolved band (and unfolded Resolved when open).
+  const threadsStage = (resolvedOpen) => ({
+    openingKey: "t-1",
+    route: "threads",
+    threadId: null,
+    rises: false,
+    room: null,
+    body: {
+      kind: "threads",
+      props: {
+        drafts: [
+          {
+            key: "draft:page",
+            context: "page",
+            said: "Note",
+            about: "Page",
+            gone: false,
+            kind: "Draft",
+          },
+        ],
+        open: [
+          {
+            key: "t-open",
+            heading: { pending: false, name: "Open", titled: true },
+            unread: false,
+            resolved: false,
+            userTurn: true,
+            status: null,
+            resolvedAge: null,
+          },
+        ],
+        openCount: 1,
+        resolved: [
+          {
+            key: "t-done",
+            heading: { pending: false, name: "Done", titled: true },
+            unread: false,
+            resolved: true,
+            userTurn: false,
+            status: null,
+            resolvedAge: null,
+          },
+        ],
+        hasResolved: true,
+        resolvedCount: 1,
+        resolvedOpen,
+        searched: false,
+        phase: "ready",
+        callbacks: null,
+      },
+    },
+  });
+  story(baseProps({ stage: threadsStage(false) }), (s) => {
+    assert.deepEqual(panelWalkModel(threadsStage(false)).stops, [
+      "draft:page",
+      "t-open",
+      "group:resolved",
+    ]);
+    assert.equal(
+      s.send({ _tag: "Walked", binding: "End", from: null }).model.walk?.key,
+      "group:resolved",
+    );
+  });
+  story(baseProps({ stage: threadsStage(true) }), (s) => {
+    assert.deepEqual(panelWalkModel(threadsStage(true)).stops, [
+      "draft:page",
+      "t-open",
+      "group:resolved",
+      "t-done",
+    ]);
+    assert.equal(
+      s.send({ _tag: "Walked", binding: "End", from: null }).model.walk?.key,
+      "t-done",
+    );
+  });
+
+  // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
+  const queueItem = (key, list, card) => ({
+    key,
+    list,
+    card,
+    opened: card,
+    obligationId: null,
+    walked: false,
+    seatHeight: null,
+    where: "",
+    kind: "task",
+    heading: { kind: "text", text: key },
+    name: { kind: "text", text: key },
+    title: key,
+    prompt: "",
+    message: null,
+    carried: [],
+    canShow: false,
+    answered: false,
+    answers: { kind: "none" },
+    discussThreadKey: null,
+    end: { kind: "none" },
+    runningLine: null,
+    previewAt: null,
+  });
+  const queueListStage = (doneOpen) => ({
+    openingKey: "q-1",
+    route: "queue",
+    threadId: null,
+    rises: false,
+    room: null,
+    body: {
+      kind: "queue",
+      props: {
+        kind: "list",
+        plans: [],
+        groups: [
+          {
+            key: "open",
+            title: "Open",
+            folds: false,
+            open: true,
+            count: 2,
+            items: [queueItem("q-1", "you", true), queueItem("q-2", "agent", false)],
+          },
+          {
+            key: "done",
+            title: "Done",
+            folds: true,
+            open: doneOpen,
+            count: 1,
+            items: [queueItem("q-3", "done", false)],
+          },
+        ],
+        empty: null,
+      },
+    },
+  });
+  story(baseProps({ stage: queueListStage(false) }), () => {
+    assert.deepEqual(panelWalkModel(queueListStage(false)).stops, [
+      "card:q-1",
+      "line:q-2",
+      "group:done",
+    ]);
+  });
+  story(baseProps({ stage: queueListStage(true) }), () => {
+    assert.deepEqual(panelWalkModel(queueListStage(true)).stops, [
+      "card:q-1",
+      "line:q-2",
+      "group:done",
+      "line:q-3",
+    ]);
+  });
+  for (const emptyStage of [
+    {
+      openingKey: "qs-1",
+      route: "queue",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: {
+        kind: "queue",
+        props: {
+          kind: "summary",
+          summary: {
+            inHandCount: 1,
+            longest: null,
+            owed: "",
+            now: null,
+            progress: null,
+            lastDone: null,
+          },
+        },
+      },
+    },
+    {
+      openingKey: "e-1",
+      route: "errors",
+      threadId: null,
+      rises: false,
+      room: null,
+      body: { kind: "errors", props: { rows: [], details: null } },
+    },
+    {
+      openingKey: "th-1",
+      route: "thread",
+      threadId: "t-1",
+      rises: false,
+      room: null,
+      body: { kind: "thread", threadKey: "t-1" },
+    },
+  ]) {
+    story(baseProps({ stage: emptyStage }), (s) => {
+      assert.deepEqual(panelWalkModel(emptyStage).stops, []);
+      assert.equal(
+        s.send({ _tag: "Walked", binding: "ArrowDown", from: null }).model.walk,
+        null,
+      );
+    });
+  }
+
+  // All pages: skips this page (`self: true`) and unlinked rows (`href: null`).
+  const leavesStage = {
+    openingKey: "l-1",
+    route: "leaves",
+    threadId: null,
+    rises: false,
+    room: null,
+    body: {
+      kind: "leaves",
+      props: {
+        rows: [
+          {
+            key: "self",
+            self: true,
+            href: null,
+            title: "Current",
+            tone: "",
+            parts: [],
+            account: "",
+            rest: "",
+          },
+          {
+            key: "unlinked",
+            self: false,
+            href: null,
+            title: "Offline peer",
+            tone: "",
+            parts: [],
+            account: "",
+            rest: "",
+          },
+          {
+            key: "peer-1",
+            self: false,
+            href: "http://127.0.0.1:4123/",
+            title: "Peer",
+            tone: "",
+            parts: [],
+            account: "",
+            rest: "",
+          },
+        ],
+      },
+    },
+  };
+  story(baseProps({ stage: leavesStage }), () => {
+    assert.deepEqual(panelWalkModel(leavesStage).stops, ["peer-1"]);
+  });
+});
+
+test("story: Versions walks normalize from Compare and Left/Right switch columns only on comparable rows", () =>
+  story(
+    baseProps({
+      stage: {
+        openingKey: "v-1",
+        route: "versions",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "versions",
+          props: {
+            failed: null,
+            rows: [
+              {
+                key: "version:2",
+                version: 2,
+                active: true,
+                name: "v2",
+                note: null,
+                current: true,
+                at: false,
+                comparable: false,
+                comparing: false,
+              },
+              {
+                key: "version:1",
+                version: 1,
+                active: false,
+                name: "v1",
+                note: null,
+                current: false,
+                at: true,
+                comparable: true,
+                comparing: false,
+              },
+            ],
+            token: "v2",
+          },
+        },
+      },
+    }),
+    (s) => {
+      // Stepping forward from a comparable version moves to its Compare column.
+      s.send({
+        _tag: "SwitchedVersionColumn",
+        direction: "forward",
+        from: "version:1",
+      });
+      assert.deepEqual(s.model.walk, {
+        key: "compare:version:1",
+        step: 1,
+        kind: "column",
+      });
+      // Stepping back from Compare returns to its version row.
+      s.send({
+        _tag: "SwitchedVersionColumn",
+        direction: "back",
+        from: "compare:version:1",
+      });
+      assert.deepEqual(s.model.walk, { key: "version:1", step: 2, kind: "column" });
+      // Non-comparable row is a no-op.
+      s.send({
+        _tag: "SwitchedVersionColumn",
+        direction: "forward",
+        from: "version:2",
+      });
+      assert.equal(s.model.walk.step, 2);
+      // Walking up from Compare normalizes to that version row first, landing on v2.
+      s.send({ _tag: "Walked", binding: "ArrowUp", from: "compare:version:1" });
+      assert.deepEqual(s.model.walk, { key: "version:2", step: 3, kind: "walk" });
+    },
+  ));
+
+test("story: tab turning cycles the tab strip in both directions, reports strip origin, and ignores missing controls", () => {
+  story(
+    baseProps({
+      controls: {
+        tabs: [
+          { id: "menu", label: "Menu", count: null, current: false, command: null },
+          { id: "you", label: "On Me", count: null, current: true, command: null },
+          {
+            id: "agent",
+            label: "On Agent",
+            count: null,
+            current: false,
+            command: null,
+          },
+          {
+            id: "threads",
+            label: "Threads",
+            count: null,
+            current: false,
+            command: null,
+          },
+        ],
+        aux: null,
+        closeUnoffered: false,
+      },
+    }),
+    (s) => {
+      s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
+      s.emitted({ _tag: "TurnedTab", tab: "agent", fromStrip: false });
+      s.send({ _tag: "SteppedTab", direction: -1, fromTab: "menu" });
+      s.emitted({ _tag: "TurnedTab", tab: "threads", fromStrip: true });
+    },
+  );
+  story(baseProps({ controls: null }), (s) => {
+    s.send({ _tag: "SteppedTab", direction: 1, fromTab: null });
+    assert.deepEqual([...(s.emittedEvents ?? [])], []);
+  });
+});
+
+test("story: menu search keys and comment-field Escape issue their focus Commands and guard no-ops", () => {
+  story(
+    baseProps({
+      searchMode: "menu",
+      query: "ver",
+      stage: {
+        openingKey: "m-2",
+        route: "menu",
+        threadId: null,
+        rises: false,
+        room: null,
+        body: {
+          kind: "menu",
+          props: {
+            status: null,
+            rows: [
+              {
+                kind: "control",
+                key: "versions",
+                row: "versions",
+                label: "Versions",
+                value: "",
+                shortcut: [],
+                command: null,
+                urgent: false,
+                opens: true,
+                disabled: false,
+              },
+            ],
+            searchQuery: "ver",
+            observeFeedback: null,
+          },
+        },
+      },
+    }),
+    (s) => {
+      s.send({ _tag: "SteppedIntoMenuRows" });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "FloatingPanel.row[versions]"],
+      ]);
+
+      s.send({ _tag: "SteppedToMenuSearch" });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "FloatingPanel.search"],
+      ]);
+
+      s.send({ _tag: "LeftField" });
+      const [{ command: leaveCmd }] = [...s.pending];
+      assert.equal(leaveCmd.name, "FloatingPanel.returnToLeaf");
+      s.resolve(ReturnToLeaf, undefined);
+    },
+  );
+
+  // Outside menu search or with empty stops, SteppedIntoMenuRows issues no Command.
+  story(baseProps({ searchMode: "threads", stage: null }), (s) => {
+    s.send({ _tag: "SteppedIntoMenuRows" });
+    assert.deepEqual([...s.pending], []);
+  });
+  story(baseProps({ searchMode: "menu", stage: null }), (s) => {
+    s.send({ _tag: "SteppedIntoMenuRows" });
+    assert.deepEqual([...s.pending], []);
+  });
+});
+
+test("mountChrome preserves .lf-fp-editors and adopted editor across stage open and close", async () => {
+  const host = document.createElement("div");
+  const editor = Equal.byReferenceUnsafe(document.createElement("div"));
+  const root = mountChrome(FloatingPanelView, host);
+  try {
+    await root.draw(baseProps({ activeEditor: editor, stage: null }));
+    const seatBefore = host.querySelector(".lf-fp-editors");
+    assert.ok(seatBefore);
+    assert.equal(editor.parentElement?.parentElement, seatBefore);
+
+    await root.draw(
+      baseProps({
+        activeEditor: editor,
+        stage: {
+          openingKey: "e-toggle",
+          route: "errors",
+          threadId: null,
+          rises: false,
+          room: null,
+          body: { kind: "errors", props: { rows: [], details: null } },
+        },
+      }),
+    );
+    assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
+    assert.equal(editor.parentElement?.parentElement, seatBefore);
+
+    await root.draw(baseProps({ activeEditor: editor, stage: null }));
+    assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
+    assert.equal(editor.parentElement?.parentElement, seatBefore);
+  } finally {
+    root.close();
+  }
 });

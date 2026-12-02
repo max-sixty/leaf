@@ -317,7 +317,13 @@ export const PRESSABLE = '[data-lf-offer]:not([data-lf-offer=""])';
 // selected words would pick the option rather than open the thread. Not as early as
 // `pointerup`: a tap's `mousedown`, which collapses the selection it landed beside,
 // comes after its `pointerup`. A click that no pointer press began, such as one a
-// script dispatches with a click count, reads the selection as it stands.
+// script dispatches with a click count, reads the selection as it stands, and so does
+// one whose `mouseup` found no words selected. Chromium collapses a drag's selection
+// while the pointer stands over a native button, such as a draft's Copy, and gives it
+// back only after the `mouseup`. So a drag released there would otherwise read as no
+// selection and open the container under it. A press makes no selection between its
+// `mouseup` and its click, so one standing at the click that the `mouseup` didn't
+// find is the drag's.
 //
 // A selection the press found standing and left as it was is the press's only where
 // the press came down on its words. Chromium also keeps a selection through a press
@@ -338,9 +344,9 @@ addEventListener(
     const release = releases.kept();
     if (!release) return;
     const focus = selectionFocus();
+    if (focus === null) return;
     const sel = getSelection();
     release.focus =
-      focus !== null &&
       sel !== null &&
       selectionEnds(sel).every((end, i) => end === release.before[i]) &&
       !onSelectedWords(pageRange(sel), event.clientX, event.clientY)

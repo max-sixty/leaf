@@ -58,11 +58,6 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export const placePageThreads                                         = (...args) =>
-  requireMounted().placePageThreads(...args);
-export const registerThreadPresentation                                                   =
-  (...args) => requireMounted().registerThreadPresentation(...args);
-export { readThreads } from "./records/thread/placement.js";
 // Holding a region's rows the log or the clock decides while their growth would be seen
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 export { HeldReading } from "./records/thread/held-news.js";

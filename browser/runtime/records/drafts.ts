@@ -264,16 +264,17 @@ const sameDraftRecord = (left: DraftRecord | null, right: DraftRecord | null) =>
     left.text === right.text &&
     left.held === right.held &&
     JSON.stringify(left.payload) === JSON.stringify(right.payload));
-// Publish a generation the server handed this document after the current call returns,
-// so every mounted view follows the copy without making a composer's synchronous close
-// clear itself recursively.
-const projectDraftRecord = (ctx: string, record: DraftRecord | null) =>
-  queueMicrotask(() => {
-    const current = draftCache.get(ctx)?.record ?? null;
-    if (!sameDraftRecord(current, record)) return;
-    const active = current && !current.settled;
-    tellDraft(ctx, active ? current.text : null, active ? current.payload : undefined);
-  });
+// Tell a draft's views the draft as its boxes read it (`loadDraft`). Hearing the
+// server tells the views of each draft it changes once it has written them all, so a
+// view that reads another draft as it hears its own finds the change whole, and a
+// view that writes or sends another draft as it hears leaves that draft's views to
+// hear what it wrote. It tells them before its stretch ends, as the drafts list
+// publishes in that stretch (`listDraft`), so a presenter following both, as the
+// threads do with a comment box open on the draft, paints the change once.
+const tellRecord = (ctx: string) => {
+  const record = activeDraftRecord(ctx);
+  tellDraft(ctx, record ? record.text : null, record?.payload);
+};
 
 // The server's record as this document keeps it, less the version it carries apart.
 const recordOf = (
@@ -300,7 +301,8 @@ const bothWords = (theirs: string = "", mine: string = "") =>
 // then hears. Words alone decide whether to write one. A payload such as the selection
 // composer's, which records when it was last touched, differs between tabs whatever
 // they hold, so letting it decide would have two tabs write over each other without
-// end.
+// end. Answers whether the draft's views have news, which the caller tells them
+// (`tellRecord`).
 function adopt(
   ctx: string,
   record: DraftRecord | null,
@@ -321,17 +323,16 @@ function adopt(
     if (text !== record.text || held !== (record.held ?? "")) {
       draftCache.set(ctx, { ...copy, stored: record.attempt, store, version });
       saveDraft(ctx, text, mine.payload ?? record.payload, held || null);
-      projectDraftRecord(ctx, rawDraftRecord(ctx));
       if (writingPlace?.context === ctx)
         keepWritingPlace({ ...writingPlace, selection: atEnd(ctx) });
-      return;
+      return true;
     }
   }
   const shown = copy?.record ?? null;
   const next =
     record ??
     (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
-  if (next === null) return;
+  if (next === null) return false;
   moving.delete(ctx);
   draftCache.set(ctx, {
     record: next as DraftRecord,
@@ -341,7 +342,7 @@ function adopt(
     durable: true,
     ours: new Set(),
   });
-  if (!sameDraftRecord(shown, next)) projectDraftRecord(ctx, next);
+  return !sameDraftRecord(shown, next);
 }
 
 // The store this document last heard and its version then, from a reading or from a
@@ -364,13 +365,14 @@ let reading: Promise<void> | null = null;
 // and stands over the settlement.
 function hearReading({ store, version, drafts }: DraftsReading) {
   if (store !== heard.store || version > heard.version) heard = { store, version };
+  const news: string[] = [];
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
     const incoming = drafts[ctx] ?? null;
     const copy = draftCache.get(ctx);
     if (copy && copy.store !== store) {
-      if (incoming && !replaces(ctx, copy, incoming.attempt))
-        adopt(ctx, recordOf(incoming), store, incoming.version);
-      else
+      if (incoming && !replaces(ctx, copy, incoming.attempt)) {
+        if (adopt(ctx, recordOf(incoming), store, incoming.version)) news.push(ctx);
+      } else
         draftCache.set(ctx, {
           ...copy,
           stored: incoming?.attempt ?? null,
@@ -391,9 +393,11 @@ function hearReading({ store, version, drafts }: DraftsReading) {
         continue;
       }
     }
-    adopt(ctx, recordOf(incoming), store, incoming?.version ?? version);
+    if (adopt(ctx, recordOf(incoming), store, incoming?.version ?? version))
+      news.push(ctx);
   }
   writeWaiting();
+  for (const ctx of news) tellRecord(ctx);
 }
 // What a look at the server heard of the drafts: their store and its version, which
 // moves with every write. Another store, or a later version of this one, is read
@@ -588,14 +592,8 @@ function heardWrite(
   if (!copy || (copy.store === store && copy.version > version)) return;
   const held = recordOf(record);
   const own = written || Boolean(held && replaces(ctx, copy, held.attempt));
-  const move = moving.get(ctx);
-  if (move && written && move.carrying.has(sent)) {
-    moving.delete(ctx);
-    const settled = settleDraft(move.from, move.attempt);
-    if (settled) projectDraftRecord(move.from, settled);
-  }
   if (!own) {
-    adopt(ctx, held, store, record?.version ?? version);
+    if (adopt(ctx, held, store, record?.version ?? version)) tellRecord(ctx);
     return;
   }
   // A write that was the only change since the reading this document took leaves it
@@ -614,7 +612,14 @@ function heardWrite(
     durable: copy.durable || (written && copy.record === sent),
     ours: new Set(),
   });
-  if (spoken) projectDraftRecord(ctx, rawDraftRecord(ctx));
+  const move = moving.get(ctx);
+  let left: string | null = null;
+  if (move && written && move.carrying.has(sent)) {
+    moving.delete(ctx);
+    if (settleDraft(move.from, move.attempt)) left = move.from;
+  }
+  if (spoken) tellRecord(ctx);
+  if (left) tellRecord(left);
 }
 
 type DraftPart = "comment" | "reply" | "rewrite";
@@ -814,7 +819,7 @@ export function moveDraft(from: string, to: string, text: string): string | null
   const moved = rawDraftRecord(to);
   if (offlineInteractive || !moved) {
     const settled = settleDraft(from, source.attempt);
-    if (settled) projectDraftRecord(from, settled);
+    if (settled) tellRecord(from);
   } else
     moving.set(to, { from, attempt: source.attempt, carrying: new WeakSet([moved]) });
   return activeDraftRecord(to)?.text ?? text;

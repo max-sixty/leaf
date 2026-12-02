@@ -379,19 +379,6 @@ interface SVGElement {
 }
 
 interface Element {
-  /** A package's declared thread surface, read after its upgrade. */
-  threadOutlets?(
-    ...args: Parameters<
-      import("../runtime/records/thread/surfaces.js").ThreadOutletSelector
-    >
-  ): ReturnType<import("../runtime/records/thread/surfaces.js").ThreadOutletSelector>;
-  /** On an outlet a widget returns for itself: the words of the second send the comment
-   * box offers there, whose comment holds the widget while its thread is open
-   * (`annotations/composing/surface.js`). */
-  lfHold?: string;
-}
-
-interface Element {
   getRootNode(options?: GetRootNodeOptions): Document | DocumentFragment | Element;
 }
 

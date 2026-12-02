@@ -1,81 +1,116 @@
 /* A local consumer exercises declaration-driven reports without shipping a task UI. */
-import { effect, signal } from "/vendor/signals-core.js";
-import { readWork, threadSurface, whileConnected } from "/runtime/widget-api.js";
-import { offer, offerAction } from "/runtime/lib/controls.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
+import { readWork } from "/runtime/widget-api.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { keeps } from "/runtime/lib/keeps.js";
 
-customElements.define(
-  "lf-test-task",
-  class extends HTMLElement {
-    #state = signal(null);
-    #writing = signal(false);
+const ElementNode = Schema.instanceOf(HTMLElement);
 
-    get state() {
-      return this.#state.value?.value;
-    }
-    set state(value) {
-      this.#state.value = { value };
-    }
+const Message = UiSchema.TaggedEnum({
+  PressedComment: {},
+});
 
-    connectedCallback() {
-      if (!this._init) {
-        this._init = true;
-        keeps(this, "role", "group");
-        this.ariaLabelledByElements = [this.querySelector(":scope > strong")].filter(
-          Boolean,
-        );
-        this.statusLine =
-          this.querySelector(":scope > .work-state[data-lf-gen]") ??
-          document.createElement("span");
-        keeps(this.statusLine, "class", "work-state");
-        keeps(this.statusLine, "data-lf-gen", "1");
-        this.statusLine.toggleAttribute("data-lf-said", true);
-        if (this.statusLine.parentNode !== this) this.append(this.statusLine);
-        this.progress = document.createElement("output");
-        this.progress.className = "work-progress";
-        keeps(this.progress, "data-lf-gen", "1");
-        this.append(this.progress);
-        if (this.hasAttribute("talk")) {
-          // A task marked `talk` seats the threads about it, and the comment box that
-          // starts one, whose second send holds the task.
-          this.threads = offer("div", "lf-test-threads");
-          this.threads.lfHold = "Send & pause";
-          this.comment = offerAction("symbol", "lf-test-comment", undefined, {
-            action: "comment",
-          });
-          this.comment.addEventListener("click", () =>
-            threadSurface(this).open?.(this),
-          );
-          this.append(this.threads, this.comment);
-        }
-        whileConnected(this, () => effect(() => this.#draw()));
-      }
-      this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-      );
-    }
-
-    threadOutlets(targets, { onCommit }) {
-      if (!this.threads) return targets.map(() => null);
-      const writing = targets.some(({ thread }) => !thread);
-      onCommit(() => {
-        this.#writing.value = writing;
-      });
-      return targets.map(() => this.threads);
-    }
-
-    #draw() {
-      const state = this.#state.value?.value;
-      if (!state) return;
-      keeps(this, "status", state.status.value);
-      keepsText(this.statusLine, state.status.value ?? "");
-      const row = readWork(this).goals.find((row) => row.element === this);
-      keepsText(this.progress, `${row.finished}/${row.leaves.length} done`);
-      this.comment?.toggleAttribute(
-        "hidden",
-        this.#writing.value || !threadSurface(this).open,
-      );
-    }
+const RecordTask = Mount.make(
+  "RecordTestTask",
+  {
+    args: {
+      host: ElementNode,
+      status: Schema.NullOr(Schema.String),
+      title: Schema.NullOr(ElementNode),
+    },
   },
+  (_node, _args, changes) =>
+    Stream.runForEach(changes, ({ host, status, title }) =>
+      Effect.sync(() => {
+        keeps(host, "role", "group");
+        if (status !== null) keeps(host, "status", status);
+        if ((host.ariaLabelledByElements?.[0] ?? null) !== title)
+          host.ariaLabelledByElements = title ? [title] : null;
+      }),
+    ).pipe(Effect.as(Component.noop)),
 );
+
+const TestTask = Html.component({
+  name: "TestTask",
+  props: Schema.Struct({
+    ...widgetProps,
+    host: ElementNode,
+    title: Schema.NullOr(ElementNode),
+    talk: Schema.Boolean,
+    progress: Schema.String,
+    commentable: Schema.Boolean,
+    writing: Schema.Boolean,
+  }),
+  model: Schema.Struct({}),
+  message: Message,
+}).make({
+  init: () => ({}),
+  update: {
+    PressedComment: ($) => $.run(ComposeThread.make({})),
+  },
+  view: (h) => {
+    const { host, title, talk, progress, commentable, writing } = h.props;
+    const value = /** @type {any} */ (h.props.state)?.status?.value;
+    const status = typeof value === "string" ? value : null;
+    return h.div
+      .style({ display: "contents" })
+      .onMount(RecordTask({ host, status, title }))
+      .children(
+        h.span
+          .key("status")
+          .class("work-state")
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-said", "")
+          .children(status ?? ""),
+        h.output
+          .key("progress")
+          .class("work-progress")
+          .attr("data-lf-gen", "1")
+          .children(progress),
+        talk
+          ? h.div
+              .key("threads")
+              .attrs(offerAttributes("div", "lf-test-threads"))
+              .onMount(ThreadSeat({ hold: "Send & pause" }))
+          : null,
+        talk
+          ? actionPress(h, "symbol", "lf-test-comment", undefined, {
+              action: "comment",
+            })
+              .key("comment")
+              .attr("hidden", writing || !commentable ? "" : undefined)
+              .on("click", Message.PressedComment())
+          : null,
+      );
+  },
+});
+
+defineWidget("lf-test-task", TestTask, {
+  inputs(host) {
+    const talk = host.hasAttribute("talk");
+    const row = readWork(host).goals.find((item) => item.element === host);
+    const progress = row ? `${row.finished}/${row.leaves.length} done` : "";
+    const threads = talk ? readThreads(host) : null;
+    const title = /** @type {HTMLElement | null} */ (
+      host.querySelector(":scope > strong")
+    );
+    return {
+      host,
+      title,
+      talk,
+      progress,
+      commentable: Boolean(threads?.commentable),
+      writing: Boolean(threads?.composing?.seated),
+    };
+  },
+});

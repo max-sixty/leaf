@@ -253,7 +253,7 @@ def test_undo_returns_a_seated_thread_where_the_user_chose(browser, serve):
     page = open_page(browser, url)
     resized(page, 1920, 900)
     view = open_panel_thread(page, seated)
-    expect(page.locator(f"#jobs > {SEAT} .lf-page-thread")).to_be_visible()
+    expect(page.locator(f"#jobs {SEAT} .lf-page-thread")).to_be_visible()
     page.keyboard.press("Escape")
     expect(view).to_be_focused()
     with sending(page, "the resolve"):

@@ -24,7 +24,7 @@ import { readThreads, threadList } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
 import { createPrimaryReader,                    } from "./primary-reader.js";
-import { renderSurfaces, surfaceFocusTarget } from "./surfaces.js";
+import { prepareSurfaces, surfaceFocusTarget } from "./surfaces.js";
 import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
 import { applicationPresenter } from "../../state/semantic-state.js";
 import { runtime } from "../../state/context.js";
@@ -148,47 +148,49 @@ export function createThreadPresentation({
   )                               {
     const abort = new AbortController();
     const batch = beginThreadSeats();
-    let surfaces                                           = null;
 
     return Effect.gen(function* () {
-      const [restorePlace, continueReplies, readTargets, primaryPreparation] = resume(
-        () => {
-          read.begin();
-          // Where the user is on a thread, which this pass may take off the surface
-          // drawing it (records/thread/focus.js, `holdThreadPlace`).
-          const restore = holdThreadPlace(openThread, {
-            threadAt,
-            seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
-            travellingTo,
+      const [
+        restorePlace,
+        continueReplies,
+        readTargets,
+        commitSurfaces,
+        primaryPreparation,
+      ] = resume(() => {
+        read.begin();
+        // Where the user is on a thread, which this pass may take off the surface
+        // drawing it (records/thread/focus.js, `holdThreadPlace`).
+        const restore = holdThreadPlace(openThread, {
+          threadAt,
+          seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
+          travellingTo,
+        });
+        const collection = readThreads();
+        const { threads } = collection;
+        const replies = holdReplyCompositions(threads, continueThread);
+        const targets = () => {
+          const anchors = anchorPlacement.read({
+            threads,
+            draft: readDraft(),
+            actionAnchor: activeActionAnchor(),
+            saved: draftsReading().flatMap((saved) => {
+              const anchor = draftAnchor(saved);
+              return anchor ? [{ context: saved.context, anchor }] : [];
+            }),
           });
-          const collection = readThreads();
-          const { threads } = collection;
-          const replies = holdReplyCompositions(threads, continueThread);
-          const targets = () => {
-            const anchors = anchorPlacement.read({
-              threads,
-              draft: readDraft(),
-              actionAnchor: activeActionAnchor(),
-              saved: draftsReading().flatMap((saved) => {
-                const anchor = draftAnchor(saved);
-                return anchor ? [{ context: saved.context, anchor }] : [];
-              }),
-            });
-            if (anchors) {
-              anchorPaint.paint(anchors);
-              anchorControls.render(anchors);
-            }
-            drawingPaint.paint();
-          };
-          targets();
-          surfaces = renderSurfaces(collection, surfaceView);
-          void surfaces.completion.catch(() => {});
-          const prepared = primary?.owner.isConnected
-            ? primary.reader.prepare(collection, abort.signal)
-            : null;
-          return [restore, replies, targets, prepared]         ;
-        },
-      )();
+          if (anchors) {
+            anchorPaint.paint(anchors);
+            anchorControls.render(anchors);
+          }
+          drawingPaint.paint();
+        };
+        targets();
+        const commitSeats = prepareSurfaces(collection, surfaceView);
+        const prepared = primary?.owner.isConnected
+          ? primary.reader.prepare(collection, abort.signal)
+          : null;
+        return [restore, replies, targets, commitSeats, prepared]         ;
+      })();
 
       const primaryCandidate =
         primaryPreparation && "then" in primaryPreparation
@@ -206,15 +208,10 @@ export function createThreadPresentation({
       // to this requested reading, while preparation and continuity remain separate.
       yield* Effect.tryPromise({
         try: () =>
-          Promise.all([
-            surfaces .completion,
-            // The reader paints after this stretch, so what it reads is its own.
-            Promise.resolve().then(() =>
-              current() && primaryCandidate?.current()
-                ? primaryCandidate.paint()
-                : null,
-            ),
-          ]),
+          // The reader paints after this stretch, so what it reads is its own.
+          Promise.resolve().then(() =>
+            current() && primaryCandidate?.current() ? primaryCandidate.paint() : null,
+          ),
         catch: (error) => error,
       });
 
@@ -224,7 +221,7 @@ export function createThreadPresentation({
         // Preserve immediate semantic paint, then refresh the same directory and its
         // retained decoration before any nominated surface actually moves.
         readTargets();
-        surfaces .commit();
+        commitSurfaces();
         commitThreadSeats(batch);
         surfaceView.composition.finishPlacement();
         pageGeometry.pageShifted();
@@ -251,7 +248,6 @@ export function createThreadPresentation({
           ? Effect.void
           : Effect.sync(() => {
               abort.abort();
-              surfaces?.cancel();
               if (Cause.hasInterruptsOnly(exit.cause)) return;
               if (!current()) return;
               // Placement and control preparation both read visual coordinates. A

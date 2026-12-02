@@ -122,7 +122,7 @@ a shadow root.
   `Contribute` on drawn nodes in `view`, and widget outputs with `Outputs` in `subscriptions`
   (`package-data.md`, "Widget outputs").
 - **Element and node declarations (`declare`, `.prop`, `options.statics`).** Set
-  element-level hooks Leaf reads (such as `threadOutlets` or `lfParts` in a `shadow: true`
+  element-level hooks Leaf reads (such as `lfParts` in a `shadow: true`
   widget) with `declare(node, {…})` from a Mount on a drawn node; `declare` returns a
   cleanup function that withdraws only the keys that call still owns, for a Mount that
   can unmount or rebind while the widget stays connected (`effect-widget.js`,
@@ -172,8 +172,8 @@ a shadow root.
     `lfCopy()`, `lfBar` (`module-reading.md`, "Code").
   - Naming, references, threads: `lfWord()`, `lfSays()` (`module-reading.md`, "Naming");
     `lfRevealDatum()`, `lfElementsFor()`, `lfDataDatum()`, `lfDatumLabel()`
-    (`module-reading.md`, "Following a reference"); `threadOutlets()`, `lfHold`
-    (`module-annotations.md`, "Widget-local Thread placement").
+    (`module-reading.md`, "Following a reference"); `ThreadSeat`, `ComposeThread`,
+    `PrimaryReader`, `ThreadPart` (`module-annotations.md`, "Widget-local Thread placement").
 
 ## Effect lifetimes
 

@@ -293,7 +293,8 @@ export const caretAtKey = (node: Element) => keyCarets?.get(node) ?? null;
 // Where a printed key becomes text in the box.
 export const typesText = inputs.typesText;
 
-// Select options retain typeahead when an open custom list moves focus into an option.
+// Where a printed key is the control's: a text box, or a select, whose letters step its
+// choice.
 export const takesLetters = inputs.takesLetters;
 
 // Radio, range and select controls own their arrow navigation before a containing

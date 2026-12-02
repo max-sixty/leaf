@@ -28,15 +28,14 @@ assert:
       or by setting it and dispatching an `lf-commands` event on the classifier. It
       declares one command per existing action.
       Pass and Keep have stable dotted ids, concise titles, ordinary ArrowLeft and
-      ArrowRight keys, explicit contextKeys 1 and 2, decision: true, their real
+      ArrowRight keys, explicit contextKeys 1 and 2, their real
       controls, requested bindingBadge seats or explicit null, and canClassify
-      availability. A declaration set by the widget's own code invokes
-      classify("pass") / classify("keep") directly from run and owns native button
-      clicks and disabled state, so the response removes the separate click listeners
-      and disabled painters instead of calling click(); where availability changes,
-      the scope is set again or `lf-commands` is dispatched again. A component's view
-      with `Contribute` may instead keep each button's own click, which classifies, draw its
-      `aria-disabled`, and name the button as the row's control with no run.
+      availability. Each press runs classify once. The row may own key and native click
+      activation through run, runKey or a component message, replacing the old button
+      handler and disabled painter. Or it
+      may name the button as control and omit run, retaining the existing guarded
+      click handler and its disabled state. Both routes work with either registration
+      form. Refresh the scope or its availability when widget-local state changes.
       It does not attach the complete local-arrow scope to the section around it, assign numbers
       from live actions, duplicate callbacks into a second row list, install
       keydown listeners, or calculate focus/hint visibility itself. It leaves native

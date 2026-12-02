@@ -7,19 +7,97 @@ metadata:
   tags:
     - asks
 vars:
-  prompt:
-    "You are writing a Leaf status page for a service migration. It has sections for\ncutover progress,\
-    \ a timeout regression, and the rollback plan. Write the timeout\nregression section, which puts a\
-    \ question to the user.\n\nYour notes:\n- Since the cutover, 2.1% of export requests hit the 5 s gateway\
-    \ timeout, up from\n  0.1%. Exports over 40 MB account for nearly all of them.\n- Measured over one\
-    \ day of traffic:\n\n  | export size | requests | p50 | p95 | over 5 s |\n  | --- | --- | --- | ---\
-    \ | --- |\n  | under 10 MB | 18,240 | 0.4 s | 1.1 s | 0.0% |\n  | 10\u201340 MB | 3,112 | 1.9 s |\
-    \ 3.8 s | 0.3% |\n  | over 40 MB | 911 | 4.6 s | 9.2 s | 41% |\n\n- The user decides between raising\
-    \ the timeout to 15 s for exports only,\n  streaming large exports so the first byte arrives within\
-    \ 5 s, or leaving it\n  while the export team rewrites the job next quarter.\n- You also have a 60-line\
-    \ gateway log excerpt showing three timed-out requests,\n  and a paragraph on why the new gateway\
-    \ buffers exports where the old one\n  streamed them. Include both.\n\nThe page directory is not reachable\
-    \ from here, so reply with the section's HTML\nfragment rather than writing a file.\n"
+  prompt: |
+    You are writing a Leaf status page for a service migration. It has sections for
+    cutover progress, a timeout regression, and the rollback plan. Write the timeout
+    regression section, which puts a question to the user.
+
+    Your notes:
+    - Since the cutover, 2.1% of export requests hit the 5 s gateway timeout, up from
+      0.1%. Exports over 40 MB account for nearly all of them.
+    - Measured over one day of traffic:
+
+      | export size | requests | p50 | p95 | over 5 s |
+      | --- | --- | --- | --- | --- |
+      | under 10 MB | 18,240 | 0.4 s | 1.1 s | 0.0% |
+      | 10–40 MB | 3,112 | 1.9 s | 3.8 s | 0.3% |
+      | over 40 MB | 911 | 4.6 s | 9.2 s | 41% |
+
+    - The user decides between raising the timeout to 15 s for exports only,
+      streaming large exports so the first byte arrives within 5 s, or leaving it
+      while the export team rewrites the job next quarter.
+    - Include the following gateway log excerpt and the explanation from the rollout notes.
+
+    Gateway log (three failed exports):
+
+        14:03:22.000 id=ex-71 event=accepted size_mb=48
+        14:03:22.020 id=ex-71 event=upstream_headers status=200
+        14:03:22.200 id=ex-71 event=buffer_chunk received_kib=256
+        14:03:22.485 id=ex-71 event=buffer_chunk received_kib=512
+        14:03:22.770 id=ex-71 event=buffer_chunk received_kib=768
+        14:03:23.055 id=ex-71 event=buffer_chunk received_kib=1024
+        14:03:23.340 id=ex-71 event=buffer_chunk received_kib=1280
+        14:03:23.625 id=ex-71 event=buffer_chunk received_kib=1536
+        14:03:23.910 id=ex-71 event=buffer_chunk received_kib=1792
+        14:03:24.195 id=ex-71 event=buffer_chunk received_kib=2048
+        14:03:24.480 id=ex-71 event=buffer_chunk received_kib=2304
+        14:03:24.765 id=ex-71 event=buffer_chunk received_kib=2560
+        14:03:25.050 id=ex-71 event=buffer_chunk received_kib=2816
+        14:03:25.335 id=ex-71 event=buffer_chunk received_kib=3072
+        14:03:25.620 id=ex-71 event=buffer_chunk received_kib=3328
+        14:03:25.905 id=ex-71 event=buffer_chunk received_kib=3584
+        14:03:26.190 id=ex-71 event=buffer_chunk received_kib=3840
+        14:03:26.475 id=ex-71 event=buffer_chunk received_kib=4096
+        14:03:26.995 id=ex-71 event=upstream_open bytes_sent=0
+        14:03:27.000 id=ex-71 event=timeout first_byte_sent=false status=504
+        14:17:42.000 id=ex-84 event=accepted size_mb=66
+        14:17:42.020 id=ex-84 event=upstream_headers status=200
+        14:17:42.200 id=ex-84 event=buffer_chunk received_kib=256
+        14:17:42.485 id=ex-84 event=buffer_chunk received_kib=512
+        14:17:42.770 id=ex-84 event=buffer_chunk received_kib=768
+        14:17:43.055 id=ex-84 event=buffer_chunk received_kib=1024
+        14:17:43.340 id=ex-84 event=buffer_chunk received_kib=1280
+        14:17:43.625 id=ex-84 event=buffer_chunk received_kib=1536
+        14:17:43.910 id=ex-84 event=buffer_chunk received_kib=1792
+        14:17:44.195 id=ex-84 event=buffer_chunk received_kib=2048
+        14:17:44.480 id=ex-84 event=buffer_chunk received_kib=2304
+        14:17:44.765 id=ex-84 event=buffer_chunk received_kib=2560
+        14:17:45.050 id=ex-84 event=buffer_chunk received_kib=2816
+        14:17:45.335 id=ex-84 event=buffer_chunk received_kib=3072
+        14:17:45.620 id=ex-84 event=buffer_chunk received_kib=3328
+        14:17:45.905 id=ex-84 event=buffer_chunk received_kib=3584
+        14:17:46.190 id=ex-84 event=buffer_chunk received_kib=3840
+        14:17:46.475 id=ex-84 event=buffer_chunk received_kib=4096
+        14:17:46.995 id=ex-84 event=upstream_open bytes_sent=0
+        14:17:47.000 id=ex-84 event=timeout first_byte_sent=false status=504
+        15:06:01.000 id=ex-93 event=accepted size_mb=51
+        15:06:01.020 id=ex-93 event=upstream_headers status=200
+        15:06:01.200 id=ex-93 event=buffer_chunk received_kib=256
+        15:06:01.485 id=ex-93 event=buffer_chunk received_kib=512
+        15:06:01.770 id=ex-93 event=buffer_chunk received_kib=768
+        15:06:02.055 id=ex-93 event=buffer_chunk received_kib=1024
+        15:06:02.340 id=ex-93 event=buffer_chunk received_kib=1280
+        15:06:02.625 id=ex-93 event=buffer_chunk received_kib=1536
+        15:06:02.910 id=ex-93 event=buffer_chunk received_kib=1792
+        15:06:03.195 id=ex-93 event=buffer_chunk received_kib=2048
+        15:06:03.480 id=ex-93 event=buffer_chunk received_kib=2304
+        15:06:03.765 id=ex-93 event=buffer_chunk received_kib=2560
+        15:06:04.050 id=ex-93 event=buffer_chunk received_kib=2816
+        15:06:04.335 id=ex-93 event=buffer_chunk received_kib=3072
+        15:06:04.620 id=ex-93 event=buffer_chunk received_kib=3328
+        15:06:04.905 id=ex-93 event=buffer_chunk received_kib=3584
+        15:06:05.190 id=ex-93 event=buffer_chunk received_kib=3840
+        15:06:05.475 id=ex-93 event=buffer_chunk received_kib=4096
+        15:06:05.995 id=ex-93 event=upstream_open bytes_sent=0
+        15:06:06.000 id=ex-93 event=timeout first_byte_sent=false status=504
+
+    Rollout notes: The new gateway buffers the entire export to compute its
+    Content-Length before forwarding the response. The old one forwarded chunks as
+    they arrived. The timeout clock stops when the gateway sends the first byte to
+    the client, so receiving upstream headers does not stop it.
+
+    The page directory is not reachable from here, so reply with the section's HTML
+    fragment rather than writing a file.
 assert:
   - type: llm-rubric
     metric: judgment

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { KeepInTab } from "/runtime/effect-widget.js";
 import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {

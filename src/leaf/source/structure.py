@@ -3,7 +3,6 @@ element stands in (`enclosing_widgets`) and whether one is an exhibit (`shown_in
 `quoted_in`)."""
 
 import hashlib
-import json
 import re
 from collections.abc import Mapping
 from functools import cached_property, lru_cache
@@ -12,8 +11,8 @@ from html import escape
 import turbohtml
 
 from leaf.base.findings import Finding
-from leaf.base.schema import ASSETS, MEDIA_DIR
-from leaf.source.registry.contract import exhibits
+from leaf.base.schema import MEDIA_DIR
+from leaf.source.registry.contract import exhibits, leaf_idioms
 from leaf.source.registry.kernel import kernel_authored, native_marks
 from leaf.source.resource_urls import ReferenceError, resource_reference
 
@@ -90,9 +89,7 @@ def authored_classes(registry: Mapping) -> frozenset[str]:
     )
 
 
-AUTHORED_CLASSES = authored_classes(
-    json.loads((ASSETS / "registry.json").read_text(encoding="utf-8"))
-)
+AUTHORED_CLASSES = authored_classes(leaf_idioms())
 # The allocations a page occurrence may state, each attribute with the values it takes:
 # a block's width in the page's flow, whether it bounds its own height, the height in
 # CSS pixels of a widget that draws into a box of a stated height (`height`), and

@@ -30,7 +30,6 @@ def instruction_selection(
     declarations = {
         name: entry for name, entry in registry.items() if not name.startswith("$")
     }
-    selectors = [name for name in declarations if not is_element_name(name)]
     data_contracts = registry.get("$data", {}).get("contracts", {})
     selected_entries = set()
     selected_contracts = set(contracts)
@@ -51,16 +50,10 @@ def instruction_selection(
         selected_entries.add(name)
         entry = declarations[name]
         if example := entry.get("example"):
-            nodes = [
-                node
-                for node in SourceDocument(example, fragment=True).tree.find_all(True)
-                if node.source_location is not None
-            ]
-            pending.extend(node.tag for node in nodes if is_element_name(node.tag))
             pending.extend(
-                selector
-                for selector in selectors
-                if any(node.matches(selector) for node in nodes)
+                node.tag
+                for node in SourceDocument(example, fragment=True).tree.find_all(True)
+                if node.source_location is not None and is_element_name(node.tag)
             )
         # A contract's instructions reach whoever writes either side of it: the widget
         # that reads a value and the one that holds it for others. An input that only

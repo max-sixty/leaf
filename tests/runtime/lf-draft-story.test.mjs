@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { SendDraft } from "/runtime/widget-services.js";
+import { SendDraft } from "/runtime/effect-widget.js";
 import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 

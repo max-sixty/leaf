@@ -37,8 +37,7 @@ import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
-import { scrollerFor } from "../../readings/reading-regions.js";
-import { scrollersOf } from "../../readings/scroll-containers.js";
+import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { whereGlidesLand } from "../../dom/scrolling.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
@@ -517,7 +516,7 @@ export function createObligationView({
     // card, which stands fixed over the page by the thread's words where no scroll of
     // the boxes around the obligation moves it, lands as an arrival at the thread
     // does (records/thread/placement.js, `threadLanding`). Which box either travel moves is the
-    // travel's own question (scrollerFor) rather than a second one asked here.
+    // travel's own question (enclosingScroller) rather than a second one asked here.
     // A context other than the widget itself is the group the author declared round it.
     const inGroup = next.source.id !== next.prompt.target;
     const destination = () => {
@@ -532,7 +531,7 @@ export function createObligationView({
       return {
         target,
         source,
-        box: scrollerFor(target),
+        box: enclosingScroller(target),
         region: arrivalRegion(source, inGroup ? context : null, target),
         landing: null,
       };

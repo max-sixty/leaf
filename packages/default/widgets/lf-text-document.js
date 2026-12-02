@@ -88,8 +88,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { NavigateToDatum } from "/runtime/widget-services.js";
+import {
+  declare,
+  defineWidget,
+  Navigate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
   setChildLists,
@@ -1758,12 +1762,14 @@ export const TextDocument = Html.component({
       overflows === $.model.overflows ? $ : $.evolve({ overflows }),
     EditedAtLine: ($, { key, line, name }) =>
       $.run(
-        NavigateToDatum.make({
-          reference: "for",
-          key: `${key}:${line}`,
-          success: "",
-          missing: `${name} is no longer available.`,
-          focus: true,
+        Navigate.make({
+          to: {
+            reference: "for",
+            datum: `${key}:${line}`,
+            success: "",
+            missing: `${name} is no longer available.`,
+            focus: true,
+          },
         }).pipe(Command.asNoop),
       ),
   },

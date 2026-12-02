@@ -1384,7 +1384,7 @@ def reply(side):
                   const shown = (news) => news && news.checkVisibility();
                   return thread.querySelectorAll('.lf-msg').length > count
                     || shown(thread.querySelector('.lf-thread-news'))
-                    || shown(document.querySelector('.lf-fp-news-outlet .lf-thread-news'));
+                    || shown(document.querySelector('.lf-fp-head .lf-thread-news'));
                 }""",
                 arg=[selector, count],
             ),
@@ -1400,7 +1400,7 @@ def note_news(page, built, inside):
     built.notes["news"] = page.evaluate(
         """(selector) => document.querySelector(selector)
           .closest('.lf-page-thread').querySelector('.lf-thread-news')?.checkVisibility()
-          || document.querySelector('.lf-fp-news-outlet .lf-thread-news')?.checkVisibility()
+          || document.querySelector('.lf-fp-head .lf-thread-news')?.checkVisibility()
           ? 'held' : 'drawn'""",
         inside,
     )

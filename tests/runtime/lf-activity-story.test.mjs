@@ -6,7 +6,7 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { OpenThread } from "/runtime/widget-services.js";
+import { OpenThread } from "/runtime/effect-widget.js";
 import { Activity } from "../../packages/default/widgets/lf-activity.js";
 
 /** @param {string} id */

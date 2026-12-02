@@ -77,8 +77,8 @@ test("A card moves only when an answer settles its wait", () =>
     const id = switchCard(s, 2, "right", true);
     s.send(Msg.FocusReady({ id }));
     const [{ command }] = s.pending;
-    assert.equal(command.name, "leaf/OpenObligation");
-    assert.deepEqual(command.args, { id: "three" });
+    assert.equal(command.name, "leaf/Navigate");
+    assert.deepEqual(command.args, { to: { obligation: "three" } });
     s.resolve(command, undefined);
   }));
 

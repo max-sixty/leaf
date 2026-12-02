@@ -30,7 +30,6 @@ from leaf.base.page_memory import Stamped, memo, once
 from leaf.base.refusals import Refused
 from leaf.base.schema import (
     ASSETS,
-    BROWSER_DIRS,
     BUNDLED_PACKAGES,
     DEFAULT_PACKAGE,
     HTML_NAME,
@@ -39,7 +38,7 @@ from leaf.base.schema import (
     JAVASCRIPT_SUFFIXES,
     KERNEL,
     KERNEL_FILES,
-    LAYER_TOP_FILES,
+    LAYER_DIRS,
     PACKAGE_DIRS,
     PACKAGE_FILES,
     RUNTIME_DIRS,
@@ -333,8 +332,11 @@ def _stylesheet(source: Path, root: Path, opened: tuple[Path, ...]) -> str:
         css = source.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         raise Refused(f"{source} must be UTF-8") from error
+    rules, error = _stylesheet_parts(css, source)
+    if error is not None:
+        raise Refused(error)
     parts = []
-    for part in _stylesheet_parts(css, source):
+    for part in rules:
         if isinstance(part, str):
             parts.append(part)
         else:
@@ -346,23 +348,21 @@ def _stylesheet(source: Path, root: Path, opened: tuple[Path, ...]) -> str:
 
 
 @lru_cache(maxsize=512)
-def _stylesheet_parts(css: str, source: Path) -> tuple:
-    """One exact source's validated, normalized parts and read-only import rules.
-
-    Only source-local work is held: every composition reads each source again and
-    resolves its imports against that call's root and active import chain.
-    """
+def _stylesheet_parts(css: str, source: Path) -> tuple[tuple, str | None]:
+    """The sheet's import rules interleaved with normalized CSS. For a broken sheet,
+    discovery still follows the imports and composition reports the first error."""
     import tinycss2
 
     from leaf.source.styles import css_stylesheet, css_syntax_errors
 
-    # Maintained layer code refuses declarations the browser drops; page CSS
-    # reports those as advice.
+    rules = css_stylesheet(css)
     if errors := css_syntax_errors(css, str(source)):
-        raise Refused(str(errors[0]))
-    return tuple(
-        node if _is_import(node) else tinycss2.serialize([node])
-        for node in css_stylesheet(css)
+        return tuple(filter(_is_import, rules)), str(errors[0])
+    return (
+        tuple(
+            node if _is_import(node) else tinycss2.serialize([node]) for node in rules
+        ),
+        None,
     )
 
 
@@ -374,15 +374,15 @@ def imported_sheets(source: Path, root: Path) -> list[Path]:
 
 
 def _imported_sheets(source: Path, root: Path, opened: tuple[Path, ...]) -> list[Path]:
-    from leaf.source.styles import css_stylesheet
-
     opened = (*opened, source.resolve())
     found = []
     try:
-        rules = css_stylesheet(source.read_text(encoding="utf-8"))
+        rules, _ = _stylesheet_parts(source.read_text(encoding="utf-8"), source)
     except (OSError, UnicodeDecodeError):
         return found
-    for node in filter(_is_import, rules):
+    for node in rules:
+        if isinstance(node, str):
+            continue
         try:
             path, _ = _import(node, source, root, opened)
         except Refused:
@@ -707,8 +707,9 @@ def checked_layer_inputs(inputs: list[Path]) -> list[Path]:
 
 
 def kernel_runtime_paths() -> set[str]:
-    """Private kernel paths packages cannot replace: the source modules and the
-    compiled kernel's, so one boundary holds whichever a page runs."""
+    """The kernel's runtime modules, which a package imports only where they are
+    public: the source modules and the compiled kernel's, so one boundary holds
+    whichever a page runs."""
     return {
         path.relative_to(root / "runtime").as_posix()
         for root in (ASSETS, KERNEL)
@@ -1128,29 +1129,16 @@ def _composition(
     incoming_registry(roots)
     vocabulary = vocabulary_of()
 
-    protected = kernel_runtime_paths()
-    private_modules = {"/leaf.js", *(f"/runtime/{name}" for name in protected)} - set(
-        PUBLIC_MODULES
-    )
+    private_modules = {
+        "/leaf.js",
+        *(f"/runtime/{name}" for name in kernel_runtime_paths()),
+    } - set(PUBLIC_MODULES)
     # Every module path an import in the layer names.
     imported = set()
     for root in roots:
         if root.resolve() == ASSETS.resolve():
             continue
-        replacements = [
-            f"runtime/{path.relative_to(root / 'runtime').as_posix()}"
-            for path in (root / "runtime").rglob("*.js")
-            if path.relative_to(root / "runtime").as_posix() in protected
-        ]
-        if (root / "leaf.js").exists():
-            replacements.append("leaf.js")
-        if replacements:
-            raise Refused(
-                f"package {root} replaces private kernel modules: "
-                + ", ".join(sorted(replacements))
-                + "; use /runtime/widget-api.js and package-owned modules"
-            )
-        for sub in BROWSER_DIRS:
+        for sub in LAYER_DIRS:
             for module in (root / sub).rglob("*"):
                 if not module.is_file() or module.suffix not in JAVASCRIPT_SUFFIXES:
                     continue
@@ -1193,27 +1181,21 @@ def _composition(
             ],
             sub,
         )
-        for sub in BROWSER_DIRS
+        for sub in LAYER_DIRS
     }
+    kernel = roots[0]
     top_files = composed_sheets(roots) | {
         "portable.css": portable_sheet(
             roots, sorted(filter(is_element_name, vocabulary.registry))
-        )
+        ),
+        # Leaf's mark, which the runtime paints with the page's status
+        # (`runtime/panel/page-status.js`).
+        "icon.svg": (kernel / "icon.svg").read_bytes(),
     }
-    for name in LAYER_TOP_FILES:
-        if name == "registry.json" or name in top_files:
-            continue
-        source = next(
-            (source / name for source in reversed(roots) if (source / name).is_file()),
-            None,
-        )
-        if source is None:
-            raise Refused(f"the incoming layer has no {name}")
-        top_files[name] = source.read_bytes()
     directory_files = {
         sub: {
             name: source.read_bytes() for name, source in directory_sources[sub].items()
         }
-        for sub in BROWSER_DIRS
+        for sub in LAYER_DIRS
     }
     return LayerComposition(vocabulary, top_files, directory_files)

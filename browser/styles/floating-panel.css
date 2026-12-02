@@ -303,13 +303,10 @@
   /* Search borrows the field's place, not its editor. The scope remains visible
      after typing; a tint reinforces those words. Its mode and actions share the
      same field row; nothing reserves an extra strip. The host's `data-lf-search`
-     attribute toggles the search surface, editor seat, and thread-search input
-     synchronously so focus handoffs (`target-picker.ts`, `closeLayer`) land inside
-     the gesture task before the view commits. */
+     attribute swaps the search surface and editor seat, including when closing a
+     search hands focus back to the editor. */
   .lf-floating-panel:not([data-lf-search]) .lf-fp-search-surface,
-  .lf-floating-panel[data-lf-search] .lf-fp-editors,
-  .lf-floating-panel:not([data-lf-search="threads"], [data-lf-search="menu"])
-    .lf-fp-search {
+  .lf-floating-panel[data-lf-search] .lf-fp-editors {
     display: none;
   }
   .lf-fp-search-surface {
@@ -1024,15 +1021,10 @@
     display: flex;
     min-width: 0;
   }
-  /* The thread's own places on its head line, its notice's and its Resolve's, which
-     the thread draws in (panel/panel-thread-controller.ts, `headOutlets`), lay out as what they hold. */
-  :is(.lf-fp-news-outlet, .lf-fp-unread-outlet, .lf-fp-thread-controls) {
-    display: contents;
-  }
   /* The news qualifies the thread, so it takes the size of the head line's words. It
      stands at the height of its words, a line an em tall, so its arrival grows no line.
      The room a pointer aims at reaches above and below them, as tall as a control's. */
-  .lf-fp-news-outlet .lf-thread-news {
+  .lf-fp-head .lf-thread-news {
     --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-aim-floor)) - 1lh) / 2);
     flex: 0 1 auto;
     min-width: 0;
@@ -1982,7 +1974,7 @@
     text-wrap: pretty;
   }
   /* While the menu stands, each part keeps the lines its first status took
-     (panel/floating-panel.js, `holdMenu`). */
+     (panel/menu-view.ts, `HoldMenuLines`). */
   .lf-fp-state[data-lf-held-lines] > span {
     display: -webkit-box;
     -webkit-box-orient: vertical;

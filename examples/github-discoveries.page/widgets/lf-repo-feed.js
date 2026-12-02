@@ -18,7 +18,18 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { Outputs, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Outputs,
+  declare,
+  defineWidget,
+  widgetProps,
+  FetchFromConnection,
+  Generate,
+  KeepInTab,
+  OpenThread,
+  ShowHeld,
+  StartThread,
+} from "/runtime/effect-widget.js";
 import {
   clockValue,
   HeldReading,
@@ -26,14 +37,6 @@ import {
   pageLinks,
   readThreads,
 } from "/runtime/widget-api.js";
-import {
-  FetchFromConnection,
-  Generate,
-  KeepInTab,
-  OpenThread,
-  ShowHeld,
-  StartThread,
-} from "/runtime/widget-services.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { loadMarkdown, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";

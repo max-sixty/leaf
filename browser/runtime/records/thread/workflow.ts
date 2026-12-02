@@ -154,11 +154,12 @@ export function strongestWorkflow(workflows: readonly Workflow[]) {
 // An open to-do's word, wherever it stands, in the agent's voice since it opened the
 // to-do: On it while a start runs on it, else what it means for the user's request,
 // which the user chose over "To-do open": Waiting on what the agent named its work
-// waiting on (`waiting_on`), or Still to do. One whose start stopped or went quiet
-// says so in Leaf's voice, as an update's does.
+// waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
+// stopped or went quiet says so in Leaf's voice, as an update's does.
 export const todoWord = (todo: {
   readonly state: Workflow["state"];
   readonly reason: Workflow["reason"];
+  readonly lane?: "active" | "later" | "on_hold" | null;
   readonly waiting_on?: string | null;
 }) =>
   todo.state === "blocked"
@@ -168,7 +169,9 @@ export const todoWord = (todo: {
           ? "On it"
           : todo.waiting_on
             ? `Waiting on ${todo.waiting_on}`
-            : "Still to do",
+            : todo.lane === "later"
+              ? "Later"
+              : "Still to do",
       );
 
 // Whose turn a thread is while it isn't resolved, where it stands and its `word`: the

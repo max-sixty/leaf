@@ -35,10 +35,10 @@ leaf thread reply <answer.ref> --ephemeral --text "<what you will do, in a line>
 
 The line shows at once as the thread's working message and the panel's status, and it
 starts the update. Start any other item, such as a
-to-do or an action on a page widget, with `leaf task start`:
+to-do or an action on a page widget, with `leaf task status ... running`:
 
 ```bash
-leaf task start <page> <id> --text "reading the reconnect traces" && <command>
+leaf task status <page> <id> running --text "reading the reconnect traces" && <command>
 ```
 
 Post or start again whenever the user would describe your work differently, such as
@@ -55,9 +55,9 @@ authoring:
 
 ```bash
 leaf task create <page> page --title "Add a glossary"
-leaf task start <page> <todo> --text "drafting the glossary entries"
+leaf task status <page> <todo> running --text "drafting the glossary entries"
 # After authoring the glossary and passing leaf page check:
-leaf task end <page> <todo> done --text "<where the result is>"
+leaf task status <page> <todo> done --text "<where the result is>"
 ```
 
 `leaf task create` prints the to-do's `id`.
@@ -116,7 +116,7 @@ and a harness that already shows the page uses its own handoff surface.
 When the page's work and conversation are finished, end your side of the page with
 `leaf page close <page>` (`page-checkpoints.md`, "Ending").
 
-A to-do's start ends with the to-do, through `leaf task end` or a
+A to-do's start ends with the to-do, through `leaf task status <page> <todo> done|failed|dropped` or a
 stamped version that completes its widget:
 
 ```bash
@@ -174,12 +174,14 @@ the `<todo>` above.
 The to-do keeps the thread on your list until you end it,
 even after the user resolves the thread or your session ends. A turn's own message cannot
 open one. Handing the work to another session, a background job, or a later turn is
-such a promise too; a `--done` reply would tell the user nothing more is coming. When
-the user puts a decision off until other work lands, track that wait with
-`--todo ... --waiting-on` (`threads.md`), and update the page if the decision should
-leave On Me — a to-do never implicitly hides an On Me decision. Park an
-already-open or started to-do with `leaf task wait <page> <todo> --on "<what>"`,
-which clears its active start and suppresses idle wakes until you start or end it.
+such a promise too; a `--done` reply would tell the user nothing more is coming. When the user puts a decision off until other work lands, track that wait with
+`--todo ... --on-hold "<what>"` (`threads.md`), or `--todo ... --later` for work
+deferred until you pick it up; update the page if the decision should leave On Me — a
+to-do never implicitly hides an On Me decision. Move an already-open or started to-do
+between lanes with `leaf task status <page> <todo> later`,
+`leaf task status <page> <todo> on-hold --text "<what>"`, or
+`leaf task status <page> <todo> active` (each clears any active start; `later` and
+`on-hold` suppress idle wakes until you start or promote it).
 
 The progress line starts the to-do, so the user sees it under your reply and in On
 <your name> while the work runs, rather than a promise that reads the same whether or
@@ -188,7 +190,7 @@ does the work, put the page and the to-do in its brief, and have it post its lin
 there as it starts each step: a line on the to-do goes in whatever the user has
 added to the thread since.
 
-Whoever finishes the work ends the to-do: `leaf task end <page> <todo> done --text "<where>"`,
+Whoever finishes the work ends the to-do: `leaf task status <page> <todo> done --text "<where>"`,
 or `failed`/`dropped` with the reason. If another session will finish it, put the page
 and the to-do id in its brief.
 

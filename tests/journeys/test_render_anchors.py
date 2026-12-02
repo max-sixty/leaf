@@ -1112,9 +1112,10 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         cli_model.cli,
         [
             "task",
-            "start",
+            "status",
             str(serve.page_dir),
             question["id"],
+            "running",
             "--text",
             "checking the inline placement",
         ],

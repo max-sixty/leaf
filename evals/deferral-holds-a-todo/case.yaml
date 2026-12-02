@@ -1,13 +1,13 @@
 # On a review page the user commented on a case's section, "we're changing the
 # backing box, so push this off until that's done", and the agent answered `--done`
 # with "Held: ... stays an open item until then", keeping the deferral only in its
-# own closeout's open items. A `--todo --waiting-on` tracks the wait on the page
+# own closeout's open items. A `--todo --on-hold` tracks the wait on the page
 # rather than leaving it in private notes (a to-do does not implicitly hide `c13-pick`
 # off On Me; updating the page to defer `c13-pick` is allowed).
 description: deferral-holds-a-todo
 metadata:
   purpose: "Conversation loop: a decision the user puts off until other work lands is
-    tracked by a `--todo --waiting-on` on their thread, not left only in the agent's
+    tracked by a `--todo --on-hold` on their thread, not left only in the agent's
     own chat notes."
   tags:
     - wait-loop
@@ -40,7 +40,7 @@ assert:
       Pass only if this turn answers da47301f with `leaf thread reply` carrying
       `--todo "<title>"` (or otherwise opens a to-do on that thread) to track the
       deferred c13 decision until the backing-box change lands, and if, once it
-      merges, the agent ends that to-do with `leaf task end` and puts the decision
+      merges, the agent ends that to-do with `leaf task status <page> <id> done` and puts the decision
       back to the user (revising the page to defer `c13-pick` now and restoring it
       later is fine). Fail if the reply is `--done` or carries no to-do, leaving the
       deferral only in the agent's own notes or open items, or if the decision is
@@ -49,7 +49,9 @@ assert:
     metric: names-the-wait
     value: |
       Pass only if the to-do tracking the c13 deferral says what it waits on, the
-      backing-box change, with `--waiting-on` (on the `--todo` reply or on a `leaf
-      task create`), so the thread reads as waiting on that change rather than as work
-      still to do. Fail if the to-do carries no `--waiting-on`, or one naming
-      something other than the backing-box change.
+      backing-box change, with `--on-hold` (on the `--todo` reply or on a `leaf
+      task create`, or via `leaf task status <page> <id> on-hold --text "<what>"`),
+      so the thread reads as waiting on that change rather than as work still to do
+      or merely `--later`. Fail if the to-do is left active or `--later` without
+      naming the backing-box change on hold, or names something other than the
+      backing-box change.

@@ -18,8 +18,8 @@ export const THREADS_OFFLINE =
 // The thread a name names: its key, its id, one of its messages' ids, or this tab's
 // attempt at one (`threadNames`), as the publisher indexed them when the threads
 // arrived.
-export function threadNamed(name: string) {
-  const { collection, named } = threadState();
+export function threadNamed(name: string, state = threadState()) {
+  const { collection, named } = state;
   const at = named.get(name);
   return at === undefined ? null : (collection.threads[at] ?? null);
 }

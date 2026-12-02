@@ -59,6 +59,9 @@ import { targetPickerHintLayer } from "./runtime/annotations/composing/target-pi
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
 import { aimLayer } from "./runtime/readings/target-paint.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./runtime/base/effect-runtime.js";
+import { atomFromSignal } from "./runtime/base/signal-atom.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
@@ -306,15 +309,34 @@ async function boot() {
     // module graph arrived already gave this document a place to keep.
     recoverComposer.handoff(releaseFocus);
   }
+  // The entry's `?thread=` (records/thread/address.js).
+  // The thread view standing open: the panel's, else a margin card's.
+  const cardThreadAtom = atomFromSignal(
+    () => app.overlay?.threadPreview.shown() ?? null,
+  );
+  const openThreadAtom: Atom.Atom<OpenThread | null> = Atom.make((get) => {
+    const panel = get(floatingPanel.shownThreadAtom);
+    if (panel) return { id: panel, reader: "primary" as const };
+    const card = get(cardThreadAtom);
+    return card ? { id: card, reader: "card" as const } : null;
+  });
+  const threadAddress = createThreadAddress({
+    shown: openThreadAtom,
+    putAway: (list, from, intent) => {
+      app.overlay?.threadPreview.close();
+      return floatingPanel.putThreadAway(list, from, intent);
+    },
+    openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
+  });
   mountHistory({
     followFragment: anchorTravel.followFragment,
     returnToFragment: anchorTravel.returnToFragment,
     view: entryView,
     thread: {
-      claim: (url, record, intent) => threadAddress.claim(url, record, intent),
-      open: () => openThreadView(),
+      claim: threadAddress.claim,
+      open: () => documentRuntime.registry.get(openThreadAtom),
       focusTarget: (id, part) => app.threadDestinations.threadFocusTarget(id, { part }),
-      name: (url) => threadAddress.name(url),
+      name: threadAddress.name,
     },
     list: () => floatingPanel.listShown(),
     // A draft's box opens where the user stands, as the walk or Resume writing opened it,
@@ -348,22 +370,6 @@ async function boot() {
     threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
   });
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
-  // The entry's `?thread=` (records/thread/address.js).
-  // The thread view standing open: the panel's, else a margin card's.
-  function openThreadView(): OpenThread | null {
-    const panel = floatingPanel.shownThread() ?? null;
-    if (panel) return { id: panel, reader: "primary" };
-    const card = app.overlay?.threadPreview.shown() ?? null;
-    return card ? { id: card, reader: "card" } : null;
-  }
-  const threadAddress = createThreadAddress({
-    shown: openThreadView,
-    putAway: (list, from, intent) => {
-      app.overlay?.threadPreview.close();
-      return floatingPanel.putThreadAway(list, from, intent);
-    },
-    openPageThread: (id, options) => app.threadDestinations.openPageThread(id, options),
-  });
   threadAddress.followOpenThread();
   const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
   // The arrival holds its work until it has run (records/history.js, `run`).

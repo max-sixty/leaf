@@ -242,8 +242,9 @@ def probe(
     imports /page/theme.css needs its STEM.page/ copied too. Its /media/ files come from
     a media/ beside it, so a page directory's index.html builds as it stands, a fresh
     copy without the page's log. --base builds the base's
-    page from this working tree's source too, so only Leaf differs between the arms;
-    --authored builds it from the base's own copy, to show an edit to the page.
+    page from this working tree's source too, as it reads when that arm's page is
+    built, so only Leaf differs between the arms unless the source changes between
+    them; --authored builds it from the base's own copy, to show an edit to the page.
 
     --state NAME opens one of the states `leaf-dev stills` compares
     (dev/leaf_dev/states.py): its page, in its window unless --viewport or --touch

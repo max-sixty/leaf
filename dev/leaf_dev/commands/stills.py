@@ -11,8 +11,9 @@ merge base with `main` unless `--base` names another commit, and the head is a c
 this working tree as the run starts, uncommitted edits included, so an edit made
 after it doesn't reach the runtime a later state is captured on
 (`leaf_dev.arms.choose_arms`). Each page is built from this working tree's example
-source and served by the arm's own launcher, so only the runtime, theme and server
-differ between the two stills of a state. With
+source, as it reads when the page is built, and served by the arm's own launcher, so
+only the runtime, theme and server differ between the two stills of a state unless
+the source changes between them. With
 `--authored`, the base instead reads its own example and companions
 (`leaf_dev.arms.arm_source`), so changes to page markup are visible as well. Each
 capture starts with a fresh authored fixture and event log, so a prior gesture cannot

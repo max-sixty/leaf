@@ -403,14 +403,17 @@ def choose_arms(
     arm is a copy of the plugin payload alone, so a child can't read its way to the
     other arm."""
     paths = PAYLOAD if payload else (".",)
+    # Both commits are fixed before either tree is built, so a HEAD or main that
+    # moves during the head's build doesn't move the base.
+    ref = None if base is None else arm_commit(base or merge_base())
     head = new_arm(None, scratch, paths)
     try:
         check_typescript(head.directory)
     except RuntimeError as error:
         raise click.ClickException(str(error)) from error
-    if base is None:
+    if ref is None:
         return {"head": head}
-    return {"base": new_arm(base or merge_base(), scratch, paths), "head": head}
+    return {"base": new_arm(ref, scratch, paths), "head": head}
 
 
 def describe(arms: dict[str, Arm]) -> str:
@@ -419,9 +422,9 @@ def describe(arms: dict[str, Arm]) -> str:
 
 
 def arm_source(arms: dict[str, Arm], arm: str, source: Path, *, authored: bool) -> Path:
-    """The authored page `source` as arm `arm` builds it: `source` itself, so only
-    Leaf differs between the arms, unless `authored` (`authored_option`) has the base
-    read the base commit's copy, with that copy's companions and asset pin beside it.
+    """The authored page `source` as arm `arm` builds it: `source` itself, read as
+    that arm builds its page, unless `authored` (`authored_option`) has the base read
+    the base commit's copy, with that copy's companions and asset pin beside it.
     The base holds only tracked files, so a generated source, such as the corpus, is
     generated there when it is missing (`refresh_composition`); its readers
     regenerate it as they read it."""

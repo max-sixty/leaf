@@ -145,11 +145,10 @@ export class ElementData {
       if (!entry.bound) continue;
       if (!owns()) break;
       const read = untrackedRead(() => this.#reader(entry)(readAtom));
+      // A failed reading is reported whoever owns the element by then.
+      if (!read.ok) failed ??= { error: read.error };
       if (!owns()) break;
-      if (!read.ok) {
-        failed ??= { error: read.error };
-        continue;
-      }
+      if (!read.ok) continue;
       const { property } = entry;
       const { snapshot } = read;
       const sent = this.#sent.get(property);

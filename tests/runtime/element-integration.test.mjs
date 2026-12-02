@@ -1348,3 +1348,80 @@ test("a widget whose first state setter moves it, and so reconnects it, is annou
     setMounted(/** @type {any} */ (null));
   }
 });
+
+test("a producer's getter that has the widget leave and then throws reports its failure", async () => {
+  const producerTag = `lf-plain-producer-${++tags}`;
+  const tag = `lf-plain-${tags}`;
+  adoptRegistry({
+    [producerTag]: { outputs: { rows: { contract: "rows" } } },
+    [tag]: {
+      inputs: {
+        first: { reference: "first", contract: "rows", property: "first" },
+        second: { reference: "second", contract: "rows", property: "second" },
+      },
+    },
+  });
+  hostDeclaredElements();
+  customElements.define(
+    producerTag,
+    class extends HTMLElement {
+      get rows() {
+        this.onRead?.();
+        return this.held;
+      }
+      set rows(value) {
+        this.held = value;
+      }
+    },
+  );
+  const [first, second] = ["first", "second"].map((name) => {
+    const producer = document.createElement(producerTag);
+    producer.id = `${name}-producer-${tags}`;
+    return producer;
+  });
+  first.rows = "old";
+  second.rows = "initial";
+  document.body.append(first, second);
+  let element = null;
+  let sibling = null;
+  let moved = false;
+  customElements.define(
+    tag,
+    class extends HTMLElement {
+      connectedCallback() {
+        this.dispatchEvent(connectEvent());
+      }
+      // Its answer to the first rows is to have the second producer hold new ones,
+      // which that producer fails to hand over once it has had the widget leave, where
+      // a sibling's `lf-connect` has Leaf see it go.
+      set first(value) {
+        if (this !== element || value !== "old" || moved) return;
+        moved = true;
+        second.rows = "second";
+        second.onRead = () => {
+          second.onRead = null;
+          element.remove();
+          sibling.dispatchEvent(connectEvent());
+          throw new Error("cannot hand over rows");
+        };
+        second.dispatchEvent(new Event("change"));
+      }
+    },
+  );
+  sibling = document.createElement(tag);
+  element = document.createElement(tag);
+  element.setAttribute("first", first.id);
+  element.setAttribute("second", second.id);
+  try {
+    const failures = await reported(async () => {
+      document.body.append(sibling, element);
+      await settled();
+    });
+    assert.deepEqual(failures, [[element, "cannot hand over rows"]]);
+  } finally {
+    element.remove();
+    sibling.remove();
+    first.remove();
+    second.remove();
+  }
+});

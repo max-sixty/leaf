@@ -52,23 +52,18 @@ what a change changes, rests on material you read: the cases behind the count, t
 records of what happened, the code, the diff. Put that material on the page with the
 claim, quoted rather than retold, so the user can see what the claim means and check it
 without asking you or leaving the page. They often see in it what your summary left
-out. Quote a rule, message or other passage the claim turns on whole, conditions
-included.
+out. Quote a rule or other passage the claim turns on whole, conditions included, and
+excerpt a log or a diff to the lines that show the claim.
 
 How long the material is decides where it goes, not whether it goes on the page. The
 case or the few lines that show the claim most plainly stand beside it, and the rest,
-such as a full passage, every case behind a count or a whole diff, stays on the page;
-"Reading cost" says when to collapse it. A closed disclosure adds nothing to what the
-reader faces on arrival (`page-checkpoints.md`, "Page diagnostics"), and neither does
-a secondary tab; a reader who opens either came for the source itself. Keep the source
-inside a disclosure or secondary tab complete and verbatim, without eliding passages
-with `…` or replacing them with summaries.
-
-A link to where the material lives goes beside the material rather than in its place,
-except where the reader has no reason to check the claim, as with a fact they already
-hold or a status they take on trust, such as a passing CI run. Where a source or set
-of cases is too large or private to include whole, quote the complete lines, hunks or
-cases the claim turns on and say how to reach the rest.
+such as every case behind a count or a whole diff, stays on the page; "Reading cost"
+says when to collapse it. Collapsing already keeps a source out of what the reader
+faces on arrival, so a collapsed source stays whole. A link to where the material lives
+goes beside the material rather than in its place, except where the reader has no
+reason to check the claim, as with a fact they already hold or a status they take on
+trust, such as a passing CI run. Where the cases are too many, too large or private to
+show, show those the claim turns on and say how to reach the rest.
 
 ## Develop the work
 

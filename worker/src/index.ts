@@ -273,9 +273,11 @@ export class LeafSession extends DurableObject<Env> {
 
   private destroyIfRunning(): Effect.Effect<void> {
     const container = this.ctx.container!;
-    return container.running
-      ? Effect.promise(() => container.destroy().catch(() => undefined))
-      : Effect.void;
+    return Effect.suspend(() =>
+      container.running
+        ? Effect.promise(() => container.destroy().catch(() => undefined))
+        : Effect.void,
+    );
   }
 
   private startEffect(): Effect.Effect<void, unknown> {
@@ -308,13 +310,12 @@ export class LeafSession extends DurableObject<Env> {
       // A container still running never answered in time, and a process that ran
       // and exited carries its exit code; a start the platform could not place
       // carries neither, and is tried again.
+      const placing = (yield* Clock.currentTimeMillis) + CONTAINER_PLACING_MS;
       yield* attemptStart.pipe(
         Effect.retry({
           schedule: Schedule.exponential(CONTAINER_PLACING_PAUSE_MS).pipe(
             Schedule.while(
-              ({ elapsed, output }) =>
-                Duration.toMillis(elapsed) + Duration.toMillis(output) <
-                CONTAINER_PLACING_MS,
+              ({ now, output }) => now + Duration.toMillis(output) < placing,
             ),
           ),
           while: (error) => !container.running && exitCode(error) === undefined,
@@ -339,8 +340,11 @@ export class LeafSession extends DurableObject<Env> {
   // with the runtime's reason once the container has stopped.
   private readyEffect(): Effect.Effect<void, unknown> {
     const container = this.ctx.container!;
-    const health = container.getTcpPort(CONTAINER_PORT);
     return Effect.gen(function* () {
+      const health = yield* Effect.try({
+        try: () => container.getTcpPort(CONTAINER_PORT),
+        catch: (error) => error,
+      });
       const deadline = (yield* Clock.currentTimeMillis) + CONTAINER_READY_MS;
       const probe = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;

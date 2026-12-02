@@ -29,6 +29,7 @@ const normalizeOpenObjects = (value: unknown): unknown => {
   const entries = Object.entries(record).flatMap(([key, field]) => {
     if (
       key === "allOf" &&
+      !("additionalProperties" in record) &&
       Array.isArray(field) &&
       field.length === 1 &&
       JSON.stringify(field[0]) === '{"type":"object","additionalProperties":{}}'

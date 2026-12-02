@@ -97,7 +97,7 @@ function askContainer(
   env: Env,
   params: AgentTaskParams,
   ask: AgentAsk,
-): Effect.Effect<AgentResult, unknown> {
+): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.tryPromise({
     try: async () => {
       const response = await env.PAGES.getByName(params.containerId).fetch(
@@ -108,7 +108,7 @@ function askContainer(
           `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
         );
       }
-      return (await response.json()) as AgentResult;
+      return ((await response.json()) as AgentResult).status;
     },
     catch: (error) => error,
   });
@@ -117,7 +117,7 @@ function askContainer(
 function runAgentTask(
   env: Env,
   params: AgentTaskParams,
-): Effect.Effect<AgentResult, unknown> {
+): Effect.Effect<AgentResult["status"], unknown> {
   return Effect.gen(function* () {
     const allowed = yield* measuredAgentOperation(
       "capacity_reservation",
@@ -167,13 +167,15 @@ export async function prewarmContainer(
 ): Promise<void> {
   const prewarm = Effect.gen(function* () {
     const allowed = yield* Effect.tryPromise({
-      try: () =>
-        env.SOURCE_AGENT_RATE_LIMITER.limit({
-          key: `prewarm:${sourceId}`,
-        }),
+      try: async () =>
+        (
+          await env.SOURCE_AGENT_RATE_LIMITER.limit({
+            key: `prewarm:${sourceId}`,
+          })
+        ).success,
       catch: (error) => error,
     });
-    if (!allowed.success) return false;
+    if (!allowed) return false;
     yield* Effect.tryPromise({
       try: async () => {
         const response = await env.PAGES.getByName(containerId).fetch(
@@ -224,7 +226,7 @@ export async function dispatchAgentTask(
       if (Result.isSuccess(outcome)) {
         agentLog("dispatch_completed", params, {
           durationMs,
-          status: outcome.success.status,
+          status: outcome.success,
         });
         return;
       }

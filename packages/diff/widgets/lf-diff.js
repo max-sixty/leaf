@@ -2619,7 +2619,9 @@ function tools(h   , derived         , query        ) {
     value: query,
     input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
     onClear: DiffMessage.PressedClearFilter(),
-    trailing: [
+  })
+    .key("search")
+    .children(
       h.span
         .class("lf-diff-progress")
         .attr("data-lf-gen", "1")
@@ -2636,8 +2638,7 @@ function tools(h   , derived         , query        ) {
       )
         .attr("inert", folds.length ? undefined : "")
         .on("click", DiffMessage.PressedFoldAll()),
-    ],
-  }).key("search");
+    );
   return h.div
     .key("tools")
     .style({ display: "contents" })

@@ -177,7 +177,7 @@ const shown = rows.map((row) => row.key);
 h.ul
   .onMount(ReportDrawn({ value: h.props.value, shown }))
   .children(
-    ...rows.map((row) =>
+    rows.map((row) =>
       h.li
         .key(row.key)
         .attr("data-lf-datum", row.key)

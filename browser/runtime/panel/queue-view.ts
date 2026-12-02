@@ -718,7 +718,7 @@ export const queueView = <Msg>(
     .class("lf-fp-queue")
     .children(
       plans.map((goal) => planCardView(h, goal, onEvent)),
-      empty ? [h.p.key("empty").class("lf-rows-empty").children(empty)] : [],
+      empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       h.div
         .key("list")
         .class("lf-fp-on-list lf-rows")

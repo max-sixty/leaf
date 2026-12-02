@@ -16,7 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { defineWidget, Generate, KeepInTab } from "/runtime/effect-widget.js";
 import { dressCode, keptInTab } from "/runtime/widget-api.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
+import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keepsText } from "/runtime/lib/keeps.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";
@@ -51,9 +52,9 @@ const approaches = {
 const names = ["leaf", "html"];
 const Name = Schema.Literals(names);
 const Form = Schema.Struct({
-  form: SameNode,
-  field: SameNode,
-  button: SameNode,
+  form: strictRef((node) => isHTML(node, "form")),
+  field: strictRef((node) => isHTML(node, "textarea")),
+  button: strictRef((node) => isHTML(node, "button")),
   status: SameNode,
 });
 const Region = Schema.Struct({

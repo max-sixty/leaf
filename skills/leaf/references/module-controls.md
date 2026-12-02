@@ -44,8 +44,9 @@ what it holds listens for the event and reads again.
 
 A search or filter field is built with `searchFieldView` and `searchFieldMarks` from
 [`controls.js`](../../../browser/runtime/lib/controls.js): it draws the framed wrapper,
-native `<input type="search">`, a Clear mark hidden while empty, and any trailing
-reading such as a match count. Pass the input from a Mount to `asSearchField(input)` to
+native `<input type="search">` and a Clear mark hidden while empty, and returns the
+wrapper's builder, so a trailing reading such as a match count is added with
+`.children(...)`. Pass the input from a Mount to `asSearchField(input)` to
 keep keys typed into it with Leaf; the widget owns the query and results.
 
 A pill radio group among a few views is built with `radioGroup` from

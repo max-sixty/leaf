@@ -5,11 +5,16 @@
 
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget } from "/runtime/effect-widget.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
+import { SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
+import { isHTML } from "/runtime/lib/shadow-tree.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
 const Steps = Schema.Array(
-  Schema.Struct({ row: SameNode, button: SameNode, line: SameNode }),
+  Schema.Struct({
+    row: SameNode,
+    button: strictRef((node) => isHTML(node, "button")),
+    line: SameNode,
+  }),
 );
 const State = Schema.Literals(["run", "skip", "fail", "unreached"]);
 const Tone = Schema.Literals(["ink", "ok", "bad"]);

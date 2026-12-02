@@ -1291,12 +1291,13 @@ const topLevelAwaitRule = {
 const childrenArraysRule = {
   meta: { type: "problem", schema: [] },
   create: (context) => ({
-    'CallExpression[callee.property.name="children"] > SpreadElement': (node) =>
-      context.report({
-        node,
-        message:
-          "Pass the list to `.children` as one argument, as `.children(rows)` or `.children(head, rows)`: Effect UI flattens an array argument.",
-      }),
+    'CallExpression[callee.computed=false][callee.property.name="children"] > SpreadElement':
+      (node) =>
+        context.report({
+          node,
+          message:
+            "Pass the list to `.children` as one argument, as `.children(rows)` or `.children(head, rows)`: Effect UI flattens an array argument.",
+        }),
   }),
 };
 
@@ -1966,7 +1967,8 @@ export default [
     rules: { "architecture/top-level-await": "error" },
   },
   {
-    // Every module that may write an Effect UI view (`childrenArraysRule`).
+    // Every JS and TS file (`childrenArraysRule`). ESLint reads no script inline in an
+    // HTML page, so a view written there goes unchecked.
     files: ["**/*.{js,mjs,ts}"],
     plugins: { architecture: architecturePlugin },
     rules: { "architecture/children-arrays": "error" },

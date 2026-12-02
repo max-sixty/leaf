@@ -193,18 +193,17 @@ export const searchFieldMarks = (
 });
 
 // Leaf's framed search field as an Effect UI view: the light-DOM wrapper, its native
-// `<input type="search">` pre-marked from `marks`, a Clear mark hidden while empty (that
-// keeps focus in the field on mousedown), and any trailing readings or controls.
-export function searchFieldView                            (
+// `<input type="search">` pre-marked from `marks`, and a Clear mark hidden while empty
+// (that keeps focus in the field on mousedown). It returns the wrapper's builder, so a
+// caller adds any trailing readings or controls with `.children(...)`.
+export function searchFieldView                (
   h             ,
   marks                  ,
   {
     value,
     input,
     onClear,
-    trailing = [],
   }
-
 
 
 
@@ -217,7 +216,6 @@ export function searchFieldView                            (
       .attr("hidden", value ? undefined : "")
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", onClear),
-    trailing,
   );
 }
 // Leaf's pill radio group as an Effect UI view: a `[role="radiogroup"]` wired with

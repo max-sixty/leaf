@@ -282,7 +282,7 @@ import {
 } from "../annotations/composing/input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { placedThread, placedVersionAtom } from "../records/thread/placement.js";
+import { placedThread, placedThreadWith } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
@@ -369,7 +369,6 @@ export type FloatingPanelOptions = {
   withdraw: ReturnType<typeof createUndo>["withdraw"];
   read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
   obligations: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
-  arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
   showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
@@ -384,7 +383,6 @@ export function createFloatingPanel({
   read: { firstUnread, observeFeedback },
   obligations: obligationView,
   queueActions,
-  arrivesAt,
   onMe,
   withdraw,
   openThreadSubject,
@@ -1738,7 +1736,6 @@ export function createFloatingPanel({
     obligationView,
     queueActions,
     withdraw,
-    arrivesAt,
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
@@ -1799,8 +1796,7 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
     if (thread) {
-      get(placedVersionAtom);
-      const inMessage = Boolean(placedThread(thread.id)?.message);
+      const inMessage = Boolean(placedThreadWith(get, thread.id)?.message);
       const hasSeat =
         opening.onPageSeat ||
         (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));

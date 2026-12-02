@@ -25,7 +25,6 @@ import {
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
-import { placedVersionAtom } from "../records/thread/placement.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import {
   inHand,
@@ -45,7 +44,7 @@ import {
   onList,
 } from "../state/queues.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
-import { agentAtom, agentName, documentChangesAtom } from "../state/semantic-state.js";
+import { agentAtom, agentName } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
@@ -250,7 +249,6 @@ export interface QueueControllerOptions {
   obligationView: Pick<ReturnType<typeof createObligationView>, "choicesOf">;
   queueActions: QueueActions;
   withdraw: Withdraw;
-  arrivesAt: QueueWalk["arrivesAt"];
   onMe: QueueWalk["onMe"];
   getQueueTab: () => QueueTab;
   selectQueueTab: (tab: QueueTab) => boolean;
@@ -281,7 +279,6 @@ export function createQueueController({
   obligationView,
   queueActions,
   withdraw,
-  arrivesAt,
   onMe,
   getQueueTab,
   selectQueueTab,
@@ -306,7 +303,7 @@ export function createQueueController({
   whenCommitted,
 }: QueueControllerOptions) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
-  // `m` walk steps through in the same order (queue-walk.js, `onMeGroups`), with what
+  // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
   // left the list under Done. A card says what the item is and where it stands, then
   // its question and its answers, Discuss, Undo, and Show, which travels where `m`
   // would. An item answered here keeps its seat, saying its answer, until the view
@@ -376,12 +373,9 @@ export function createQueueController({
     });
   }
 
-  // Each list as served: On Me's grouped where it is drawn (`onMe.groups`), On
+  // Each list as served: On Me's grouped where it is drawn (`onMe.groupsWith`), On
   // <agent>'s strongest workflow first, and Done newest first.
   const queueLists = (get: AtomRead = readAtom) => {
-    // Page placement determines the list's order, including after a revision removes the
-    // element where an obligation stood.
-    get(documentChangesAtom);
     const reading = get(queuesAtom);
     if (reading.phase !== "ready")
       return {
@@ -489,7 +483,7 @@ export function createQueueController({
     if (card) scrollIntoView(card, { block: "nearest", within: view });
   }
 
-  // Stable string keys for On Me groups whose key from `onMe.groups` is a heading Element.
+  // Stable string keys for On Me groups whose key from `onMe.groupsWith` is a heading Element.
   const groupKeyId = objectIds();
   const queueGroupKey = (key: string | Element) =>
     typeof key === "string" ? key : `el:${groupKeyId(key)}`;
@@ -645,7 +639,7 @@ export function createQueueController({
         ? obligationView.choicesOf(record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
-    const canShow = Boolean(arrivesAt(item));
+    const canShow = onMe.arrivesAtWith(get, item);
     let answers: QueueItemProps["answers"] = { kind: "none" };
     let discussHere = true;
     const ending =
@@ -685,7 +679,7 @@ export function createQueueController({
     }
     const stop = queueStop(item);
     const kind = item.owner === "user" ? "" : agentNoun(item);
-    const where = says === "place" ? "" : onMe.place(item);
+    const where = says === "place" ? "" : onMe.placeWith(get, item);
     const walked = leads && getQueueTab() === "you" && walkedStop(get) === stop.key;
     const seatHeight = opening.seatHeights.get(key) ?? null;
     let end: QueueItemProps["end"] = { kind: "none" };
@@ -813,8 +807,6 @@ export function createQueueController({
     lists: ReturnType<typeof queueLists>,
     get: AtomRead,
   ): QueueReading {
-    get(placedVersionAtom);
-    get(obligationsAtom);
     const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
     const seatedKeys = new Set(items.map((item) => item.id));
     const drawing = new Set<string>();
@@ -838,7 +830,7 @@ export function createQueueController({
     const doneOpen = getUnfolded().has("done:you");
     const activeOpen = visibleOpenItem(doneOpen ? finished : []);
     const groups: QueueGroupProps[] = onMe
-      .groups(items, grouping, held, get)
+      .groupsWith(get, items, grouping, held)
       .map((group) => ({
         key: queueGroupKey(group.key),
         title: group.title,
@@ -956,8 +948,6 @@ export function createQueueController({
         clearOpenItem: getOpenItem() !== null,
       };
     }
-    get(placedVersionAtom);
-    get(obligationsAtom);
     const goals = get(planAtom)?.steps ?? [];
     const named = new Set(goals.flatMap(namedIn));
     const agent = lists.agent.filter((item) => !named.has(item.id));

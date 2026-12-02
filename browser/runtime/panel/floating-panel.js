@@ -282,7 +282,7 @@ import {
 } from "../annotations/composing/input.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { placedThread, placedVersionAtom } from "../records/thread/placement.js";
+import { placedThread, placedThreadWith } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
@@ -375,7 +375,6 @@ customElements.define("leaf-floating-panel", FloatingPanel);
 
 
 
-
 export function createFloatingPanel({
   pageSearchOpen,
   searchPageText,
@@ -384,7 +383,6 @@ export function createFloatingPanel({
   read: { firstUnread, observeFeedback },
   obligations: obligationView,
   queueActions,
-  arrivesAt,
   onMe,
   withdraw,
   openThreadSubject,
@@ -1738,7 +1736,6 @@ export function createFloatingPanel({
     obligationView,
     queueActions,
     withdraw,
-    arrivesAt,
     onMe,
     getQueueTab,
     selectQueueTab: (tab) => store.dispatch({ _tag: "SelectQueueTab", tab }).changed,
@@ -1799,8 +1796,7 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
     if (thread) {
-      get(placedVersionAtom);
-      const inMessage = Boolean(placedThread(thread.id)?.message);
+      const inMessage = Boolean(placedThreadWith(get, thread.id)?.message);
       const hasSeat =
         opening.onPageSeat ||
         (Boolean(thread.anchor) && (inMessage || showsOnPage(thread.key)));

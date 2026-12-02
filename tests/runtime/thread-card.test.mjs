@@ -97,6 +97,39 @@ test("a thread card names its thread by the opening of its name, not its whole f
   }
 });
 
+// The quote names where its words stand by reading the page, which can change with
+// nothing about the thread or its placement changing, as a heading renamed under it.
+// The card follows the page as it is presented, without a paint of its own.
+test("a thread card's quote follows a renamed heading once the document is presented", async () => {
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  document.body.innerHTML =
+    '<main><section id="quoted-part"><h2>First</h2><p>Words</p></section></main>';
+  const heading = document.querySelector("#quoted-part h2");
+  const model = {
+    ...cardModel(),
+    source: {
+      id: "card-presentation",
+      anchor: { section: "quoted-part" },
+      root: {},
+    },
+  };
+  const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
+  const label = () => view.node.querySelector(".lf-quote-label")?.textContent ?? "";
+  view.present(model);
+  document.body.append(view.node);
+  try {
+    await drawn();
+    assert.match(label(), /First/);
+    heading.textContent = "Second";
+    await presentDocument();
+    await drawn();
+    assert.match(label(), /Second/);
+  } finally {
+    view.dispose();
+    document.body.replaceChildren();
+  }
+});
+
 test("a primary reply forwards the field's live hint and accessible name callbacks", async () => {
   const { createReplyView } = await import("/runtime/records/thread/replies.js");
   const hintParts = () => ["Waiting on the agent"];

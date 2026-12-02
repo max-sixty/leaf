@@ -25,9 +25,10 @@ import {
   leafSurface,
   pageDocument,
   pageReadingVersion,
-  settledAway,
+  settledAwayWith,
 } from "../../readings/passages.js";
 import { agentName } from "../../state/semantic-state.js";
+import { mirrored,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
 import { focusElement,                       } from "../../dom/focus-targets.js";
@@ -84,20 +85,31 @@ import { anchorPlacement,             } from "./anchor-placement.js";
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
+// Each reader here that a view follows takes `get` (`threadPlaceWith`,
+// `resolveThreadPlaceWith`); its name without `With` reads the same for a Preact
+// reader, through the mirrors (base/state-atom.js, `mirrored`).
 
-const pagePlace = (place                            )                 =>
-  place?.isConnected && !leafSurface(place) && !settledAway(place) ? place : null;
+const pagePlace = (get          , place                            )                 =>
+  place?.isConnected && !leafSurface(place) && !settledAwayWith(get, place)
+    ? place
+    : null;
 
+export const threadPlaceWith = (
+  get          ,
+  t                                                                  ,
+  placedAt          ,
+) => pagePlace(get, placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
 export const threadPlace = (
   t                                                                  ,
   placedAt          ,
-) => pagePlace(placedAt(t.id)?.place ?? (t.anchor ? sectionOf(t.anchor) : null));
+) => threadPlaceWith(mirrored, t, placedAt);
 
 /** Where anchor placement puts a thread, saved comment draft, or pending composer on the
  *  page (`records/thread/anchor-placement.js`). */
 export const placedThread = anchorPlacement.placedAt;
-export const placedVersionAtom = anchorPlacement.versionAtom;
+export const placedThreadWith = anchorPlacement.placedAtWith;
 export const savedDraftPlace = anchorPlacement.savedAt;
+export const savedDraftPlaceWith = anchorPlacement.savedAtWith;
 export const pendingPlacement = anchorPlacement.pendingAt;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
@@ -149,19 +161,27 @@ export function threadLanding(
  *  resolved element once tracked (falling back to `sectionOf` for detached quotes without
  *  re-resolving), or `resolveAnchor` + `sectionOf` before `anchorPlacement.read()` has
  *  indexed the thread, excluding Leaf's own surfaces and settled-away suggestion slots. */
-export function resolveThreadPlace(
+export function resolveThreadPlaceWith(
+  get          ,
   thread
 
 
                ,
 )                 {
   if (!thread) return null;
-  const placed = anchorPlacement.placedAt(thread.id);
-  if (placed?.place) return pagePlace(placed.place);
+  const placed = anchorPlacement.placedAtWith(get, thread.id);
+  if (placed?.place) return pagePlace(get, placed.place);
   if (!thread.anchor) return null;
-  if (anchorPlacement.tracks(thread.id)) return pagePlace(sectionOf(thread.anchor));
-  return pagePlace(resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor));
+  if (anchorPlacement.tracks(thread.id))
+    return pagePlace(get, sectionOf(thread.anchor));
+  return pagePlace(
+    get,
+    resolveAnchor(thread.anchor)?.place ?? sectionOf(thread.anchor),
+  );
 }
+export const resolveThreadPlace = (
+  thread                                              ,
+) => resolveThreadPlaceWith(mirrored, thread);
 
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
@@ -181,22 +201,13 @@ export function filedAbove   (items              , at                          )
 
 const NO_THREADS                    = Object.freeze([]);
 
-// Every placed thread filed once under each ancestor of its resolved element with a
-// single page-wide `places` map (O(items) map entries), plus a `bySection` index by
-// `anchor.section` so scoped widgets check their own threads in O(widget threads) rather
-// than scanning the whole page (`kept`).
+// Every placed thread filed once under each ancestor of its resolved element, with one
+// page-wide `places` map (O(items) map entries).
 const filedThreads = kept(() => {
   pageReadingVersion();
   const places = new Map                 ();
   const placed           = [];
-  const bySection = new Map                  ();
   for (const thread of readPageThreads().threads) {
-    const section = thread.anchor?.section;
-    if (section) {
-      const list = bySection.get(section);
-      if (list) list.push(thread);
-      else bySection.set(section, [thread]);
-    }
     const place = resolveThreadPlace(thread);
     if (!place) continue;
     places.set(thread.id, place);
@@ -204,14 +215,31 @@ const filedThreads = kept(() => {
   }
   const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
   for (const list of byRegion.values()) Object.freeze(list);
-  for (const list of bySection.values()) Object.freeze(list);
-  return { byRegion, bySection, places };
+  return { byRegion, places };
+});
+
+// The threads whose anchor names each section, filed from the threads alone, so a
+// widget asking for its own reads no placement and nothing of the page: a change to the
+// page leaves the list it files standing.
+const bySection = kept((threads                   ) => {
+  const filed = new Map                  ();
+  for (const thread of threads) {
+    const section = thread.anchor?.section;
+    if (!section) continue;
+    const list = filed.get(section);
+    if (list) list.push(thread);
+    else filed.set(section, [thread]);
+  }
+  for (const list of filed.values()) Object.freeze(list);
+  return filed;
 });
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
- *  diff gap or inside a message surface), indexed once per thread/layout revision. */
+ *  diff gap or inside a message surface), filed once for each list of the threads. */
 export const threadsInSection = (section        )                    =>
-  section ? (filedThreads().bySection.get(section) ?? NO_THREADS) : NO_THREADS;
+  section
+    ? (bySection(readPageThreads().threads).get(section) ?? NO_THREADS)
+    : NO_THREADS;
 
 
 

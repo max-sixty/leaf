@@ -31,10 +31,9 @@ import {
   threadPreview,
 } from "../records/thread/messages.js";
 import {
-  placedVersionAtom,
-  resolveThreadPlace,
-  savedDraftPlace,
-  threadPlace,
+  resolveThreadPlaceWith,
+  savedDraftPlaceWith,
+  threadPlaceWith,
 } from "../records/thread/placement.js";
 import {                   threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
@@ -206,7 +205,6 @@ export function createThreadsController({
     const words = getQuery().trim().toLowerCase();
     const saved = get(draftsAtom);
     const state = saved.length ? get(threadStateAtom) : null;
-    if (saved.length) get(placedVersionAtom);
     const rows = saved.map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
       const thread = inThread && state ? threadByKey(draft.name, state) : null;
@@ -238,8 +236,10 @@ export function createThreadsController({
         : rows,
       (row) =>
         row.thread
-          ? resolveThreadPlace(row.thread)
-          : threadPlace({ id: row.context, anchor: row.anchor }, savedDraftPlace),
+          ? resolveThreadPlaceWith(get, row.thread)
+          : threadPlaceWith(get, { id: row.context, anchor: row.anchor }, (context) =>
+              savedDraftPlaceWith(get, context),
+            ),
     );
     const drawn = getOpening().drawnDrafts;
     return {

@@ -148,6 +148,7 @@ import {
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
+import { mirrored,               } from "../../base/state-atom.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -164,7 +165,7 @@ import {
 
 } from "./thread-head.js";
 import { ThreadCardView } from "./thread-view.js";
-import { partTrail, placedThread, placedVersionAtom } from "./placement.js";
+import { partTrail, placedThreadWith } from "./placement.js";
 import { addressableLabel } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
@@ -230,16 +231,22 @@ import { excerptWords } from "../../lib/words.js";
 // Where the words still stand, `trail` names the headings over them (`partTrail`), else
 // the page's title, where no heading stands over them: a label of quoted words with no
 // place of their own, and the head's title for any other.
+// The quote is read from the page, so a view reading it through `get` follows the page
+// as it is presented (`presentDocument`), and where placement puts the thread.
 function quoteReading(
+  get          ,
   thread              ,
   anchors                                             ,
 ) {
+  get(documentChangesAtom);
   const quoted = threadPassage(thread);
   const gone = goneLabel(thread);
   const place = anchorPlace(quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
-  const placement = (anchors.placedAt ?? placedThread)(thread.id);
+  const placement = anchors.placedAt
+    ? anchors.placedAt(thread.id)
+    : placedThreadWith(get, thread.id);
   const anchored = Boolean(thread.anchor) || Boolean(thread.detached_from);
   const detached = anchored && (Boolean(thread.detached_from) || placement == null);
   // A version that moved the thread off what it was about left it on its section
@@ -1034,7 +1041,7 @@ export class ThreadView {
     this.#reply ??= this.#createReply(model);
     // The words the thread is about, read with the rest of what this paint draws, and
     // again as the page changes without one (`#followQuote`).
-    this.#quote = quoteReading(model.source, this.#commands);
+    this.#quote = quoteReading(mirrored, model.source, this.#commands);
     this.#quoteEffect ??= this.#followQuote();
     const unread = this.#unreadSeat
       ? (threadNamed(model.key)?.unread.length ?? 0) > 0
@@ -1471,11 +1478,9 @@ export class ThreadView {
   // the quote itself (`#paint`), so a reading that says what the paint drew draws
   // nothing, and a publication draws the view once.
   #followQuote() {
-    const quoteAtom = Atom.make((get) => {
-      get(documentChangesAtom);
-      get(placedVersionAtom);
-      return quoteReading(this.#latest.source, this.#commands);
-    });
+    const quoteAtom = Atom.make((get) =>
+      quoteReading(get, this.#latest.source, this.#commands),
+    );
     return documentRuntime.registry.subscribe(quoteAtom, (quote) => {
       if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
       this.#quote = quote;

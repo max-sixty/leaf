@@ -935,7 +935,6 @@ function createApplication({
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
     obligations: { choicesOf: items.choicesOf },
     queueActions,
-    arrivesAt: (item) => queueWalk.arrivesAt(item),
     onMe: queueWalk.onMe,
     withdraw: undo.withdraw,
     openThreadSubject: (id, options) =>

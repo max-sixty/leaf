@@ -409,8 +409,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
       observeFeedback: () => () => {},
     },
     obligations: { choicesOf: () => [] },
-    arrivesAt: () => false,
     onMe: {
+      arrivesAtWith: () => false,
       lists: () => [],
       step: () => false,
       advance: () => false,

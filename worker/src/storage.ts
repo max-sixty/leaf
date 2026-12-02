@@ -54,7 +54,7 @@
  * (`CACHE_CONTROL`, `src/leaf/serving/http_security.py`).
  */
 
-import * as z from "zod/mini";
+import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type {
   ServedDraftsAnswer,
@@ -69,46 +69,55 @@ async function sha256Hex(bytes: BufferSource): Promise<string> {
 }
 
 export const CHUNK_BYTES = 1024 * 1024;
-const digest = z.string().check(z.regex(/^[0-9a-f]{64}$/));
-const chunks = z.array(digest);
-const file = z.strictObject({ chunks, modified: z.number() });
-const publicationSchema = z.strictObject({
-  root: z.string(),
-  record: z.record(z.string(), file),
-  responses: z.record(
-    z.string(),
-    z.strictObject({
-      headers: z.record(z.string(), z.string()),
-      chunks,
-    }),
+const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+const chunks = Schema.Array(digest);
+const file = Schema.Struct({ chunks, modified: Schema.Finite });
+const publicationSchema = Schema.Struct({
+  root: Schema.String,
+  record: Schema.Record(Schema.String, Schema.mutableKey(file)),
+  responses: Schema.Record(
+    Schema.String,
+    Schema.mutableKey(
+      Schema.Struct({
+        headers: Schema.Record(Schema.String, Schema.String),
+        chunks,
+      }),
+    ),
   ),
 });
 
-export type PagePublication = z.infer<typeof publicationSchema>;
-const draftsSchema = z.strictObject({
-  root: z.string(),
-  replaces: z.nullable(z.strictObject({ store: z.string(), version: z.number() })),
-  drafts: z.strictObject({
-    store: z.string(),
-    version: z.number(),
-    drafts: z.record(z.string(), z.record(z.string(), z.unknown())),
+export type PagePublication = typeof publicationSchema.Type;
+const draftsSchema = Schema.Struct({
+  root: Schema.String,
+  replaces: Schema.NullOr(
+    Schema.Struct({ store: Schema.String, version: Schema.Finite }),
+  ),
+  drafts: Schema.Struct({
+    store: Schema.String,
+    version: Schema.Finite,
+    drafts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
   }),
 });
-type PageDrafts = z.infer<typeof draftsSchema>;
+type PageDrafts = typeof draftsSchema.Type;
+const strictOptions = { onExcessProperty: "error" } as const;
+const decodeDigest = Schema.decodeUnknownSync(digest);
+const decodePageDrafts = Schema.decodeUnknownSync(draftsSchema, strictOptions);
 export function readPageDrafts(value: unknown): PageDrafts {
-  return draftsSchema.parse(value);
+  return decodePageDrafts(value);
 }
 type WebsitePages = Pick<SiteManifest, "release" | "drafts_format"> & {
   pages: Record<string, unknown>;
 };
-const commitSchema = z.strictObject({ root: z.string(), identity: digest });
-type PublicationCommit = z.infer<typeof commitSchema>;
+const commitSchema = Schema.Struct({ root: Schema.String, identity: digest });
+type PublicationCommit = typeof commitSchema.Type;
+const decodePublicationCommit = Schema.decodeUnknownSync(commitSchema, strictOptions);
 export function readPublicationCommit(value: unknown): PublicationCommit {
-  return commitSchema.parse(value);
+  return decodePublicationCommit(value);
 }
 
+const decodePublication = Schema.decodeUnknownSync(publicationSchema, strictOptions);
 export function readPublication(value: unknown): PagePublication {
-  return publicationSchema.parse(value);
+  return decodePublication(value);
 }
 
 function responseIdentity(path: string): string {
@@ -255,7 +264,7 @@ export class PageStore {
   }
 
   async saveBlob(name: string, bytes: ArrayBuffer): Promise<void> {
-    digest.parse(name);
+    decodeDigest(name);
     if (bytes.byteLength > CHUNK_BYTES)
       throw new Error("page storage chunk exceeds 1 MiB");
     const actual = await sha256Hex(bytes);
@@ -272,7 +281,7 @@ export class PageStore {
   }
 
   blob(name: string): ArrayBuffer | null {
-    digest.parse(name);
+    decodeDigest(name);
     const rows = this.storage.sql
       .exec<{
         bytes: ArrayBuffer;

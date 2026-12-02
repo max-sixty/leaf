@@ -10,7 +10,9 @@
  * describe both.
  */
 
-import * as z from "zod/mini";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
 import { createParser } from "eventsource-parser";
@@ -26,20 +28,22 @@ interface ModelRequestFields {
 
 // Both readings are optional diagnostics: a label that fails is dropped, and an
 // unreadable value reads as one carrying no labels, so neither blocks the request.
-const label = z.catch(
-  z.optional(z.string().check(z.minLength(1), z.maxLength(128))),
-  undefined,
+const dropped = () => Effect.succeed(Option.none());
+const label = Schema.optionalKey(
+  Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+).pipe(Schema.catchDecoding(dropped));
+const decodeTurnMetadata = Schema.decodeUnknownSync(
+  Schema.Struct({ request_kind: label, thread_id: label, turn_id: label }).pipe(
+    Schema.catchDecoding(() => Effect.succeed(Option.some({}))),
+  ),
 );
-const turnMetadata = z.catch(
-  z.object({ request_kind: label, thread_id: label, turn_id: label }),
-  {},
-);
-const responseEvent = z.catch(
-  z.object({
+const decodeResponseEvent = Schema.decodeUnknownSync(
+  Schema.Struct({
     type: label,
-    item: z.catch(z.optional(z.object({ type: label })), undefined),
-  }),
-  {},
+    item: Schema.optionalKey(Schema.Struct({ type: label })).pipe(
+      Schema.catchDecoding(dropped),
+    ),
+  }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
 );
 
 function jsonValue(text: string | null): unknown {
@@ -52,7 +56,7 @@ function jsonValue(text: string | null): unknown {
 }
 
 function modelRequestFields(request: Request, containerId: string): ModelRequestFields {
-  const metadata = turnMetadata.parse(
+  const metadata = decodeTurnMetadata(
     jsonValue(request.headers.get("x-codex-turn-metadata")),
   );
   return {
@@ -87,7 +91,7 @@ function observeModelBody(
   const parser = createParser({
     onEvent({ data }) {
       if (!data || data === "[DONE]") return;
-      const event = responseEvent.parse(jsonValue(data));
+      const event = decodeResponseEvent(jsonValue(data));
       if (
         firstOutput &&
         event.type !== undefined &&

@@ -9,7 +9,7 @@ it here from that owner as it reads the source (`page_fixtures.authored_markup`)
 - `nav.sitenav`: the site's routes (`SITE_NAV`), the page's own marked current;
 - an `<img>` inside a link to `/examples/<name>/`: that example's
   catalog preview, at the address `leaf page media` gives the bytes of the asset tree
-  the build reads, the pinned one unless a draft's is handed in;
+  the build reads, the one the document's checkout pins unless a draft's is handed in;
 - `.example-description` inside a catalog link (`a.example-link`): the example's
   `<meta name="description">`;
 - `.example-packages` inside a catalog link: each bundled package whose element the
@@ -40,7 +40,7 @@ from leaf.source.registry.contract import complete_declarations, is_element_name
 from leaf.source.structure import SourceDocument, splice
 from leaf_dev import ROOT, declared_records, prompts
 from leaf_dev.example_data import PRODUCT_DOCS, WORKED_EXAMPLES, document_metadata
-from leaf_dev.leaf_assets import pinned_assets
+from leaf_dev.leaf_assets import assets_checkout, pinned_assets
 
 DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES
@@ -657,7 +657,7 @@ def compose(source: Path, markup: str, *, assets: Path | None = None) -> str:
 
     for nav in document.tree.select("nav.sitenav"):
         fill(nav, site_nav(product_route(source)))
-    previews = None
+    previews = assets
     for link in document.tree.select("a[href]"):
         name = example_name(link)
         if name is None:
@@ -671,7 +671,9 @@ def compose(source: Path, markup: str, *, assets: Path | None = None) -> str:
                     "(leaf_dev.docs); leave out its src"
                 )
             if previews is None:
-                previews = assets or pinned_assets()
+                checkout = assets_checkout(source)
+                assert checkout is not None, f"{source} is in no checkout"
+                previews = pinned_assets(checkout)
             assert image.source_location is not None
             at = document.offsets(image.source_location.start_tag)[0] + len("<img")
             address = media_url(catalog_preview(previews, name))

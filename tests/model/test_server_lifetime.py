@@ -46,6 +46,7 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
+from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
@@ -757,7 +758,8 @@ def test_server_run_temporary_uses_the_browser_harness_boundary(page_dir, spawn)
         stderr=subprocess.PIPE,
         text=True,
     )
-    reading = json.loads(process.stdout.readline())
+    ready = process.stdout.readline()
+    reading = json.loads(ready)
     url = reading["url"]
     assert url.startswith("http://127.0.0.1:")
     assert reading["lifetime"] == "temporary"
@@ -770,6 +772,9 @@ def test_server_run_temporary_uses_the_browser_harness_boundary(page_dir, spawn)
     output, error = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 1, error
     assert json.loads(output)["error"] == "interrupted"
+    command = read_interactions(page_dir, types=("leaf_command",))[-1]
+    assert command["command"] == "server run"
+    assert command["stdoutBytes"] == len((ready + output).encode())
 
 
 # The refusal Codex's macOS sandbox makes of a listing of every process, with the

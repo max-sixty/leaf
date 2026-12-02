@@ -68,6 +68,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
+from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
@@ -669,6 +670,11 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
         str(claimed),
         [comments[claimed]["id"]],
     )
+    [offer] = read_interactions(claimed, types=("hook_delivery",))
+    [copy] = read_interactions(moved, types=("hook_delivery",))
+    assert copy == offer
+    assert offer["route"] == "inline" and offer["omittedPages"] == [str(moved)]
+    assert offer["contextBytes"] < offer["candidateBytes"]
     claim_record_24 = service_model.page_claim(moved)
     assert claim_record_24 is not None
     assert claim_record_24["id"] == "s2"
@@ -699,7 +705,7 @@ def test_a_page_that_changed_hands_before_receipt_keeps_its_input(
 
 
 def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
-    claimed, printing, capsys
+    claimed, printing, capsys, monkeypatch
 ):
     """Claude Code replaces a hook context over its limit with a preview, so
     confirming it on handover would confirm what the model never read. Input that
@@ -734,8 +740,12 @@ def test_input_too_large_for_the_turn_goes_as_a_pointer_its_reader_confirms(
     assert read.exit_code == 0, read.output
     pointer = json.loads(read.output)
     assert f"leaf delivery ack {delivery_id}" in pointer["acknowledge"]
+    monkeypatch.setattr("leaf.log.interaction_log.launched", time.time)
     confirmed = CliRunner().invoke(cli_model.cli, ["delivery", "ack", delivery_id])
     assert confirmed.exit_code == 0, confirmed.output
+    command = read_interactions(claimed, types=("leaf_command",))[-1]
+    assert command["command"] == "delivery ack"
+    assert command["stdoutBytes"] == len(confirmed.stdout_bytes) == 0
     [batch] = pointer["batches"]
     assert [event["id"] for event in batch["events"]] == [comment["id"]]
     assert acknowledged_through(claimed) == last_deliverable_seq(claimed)
@@ -2813,6 +2823,12 @@ def test_a_hook_too_slow_to_confirm_hands_over_a_pointer(
     )
     assert acknowledged_through(claimed) < event["seq"]
     assert delivery_model.read_delivery(delivery_id)["acknowledge"] is None
+    [offer] = read_interactions(claimed, types=("hook_delivery",))
+    assert (offer["delivery"], offer["route"], offer["reason"]) == (
+        delivery_id,
+        "pointer",
+        "deadline",
+    )
 
     sessions_model.close_session_turn("s1")
     closed = sessions_model.session_record("s1")

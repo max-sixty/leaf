@@ -23,6 +23,7 @@ itself (`PrintsItself`), and what it notes goes to stderr.
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple, TextIO
 
@@ -130,16 +131,17 @@ def read_body(text: str | None, body_file: TextIO | None) -> str | None:
     return piped_stdin() or None
 
 
-def _print_result(result: dict | None) -> None:
-    """Print what a command returned, with what it noted (`findings.with_held`), as
-    one JSON line; a command that returned nothing and noted nothing prints
-    nothing."""
-    from leaf.base.findings import with_held
-    from leaf.log.event_log import jsonl_line
+def _stdout_records(invocation: dict) -> Callable[[dict], None]:
+    """Write Leaf's JSON lines and count the UTF-8 bytes actually emitted."""
+    from leaf.log.event_log import write_json_line
 
-    record = with_held(result or {})
-    if result is not None or record:
-        click.echo(jsonl_line(record))
+    outcome = invocation.setdefault("outcome", {})
+    outcome.setdefault("stdoutBytes", 0)
+
+    def write(record: dict) -> None:
+        outcome["stdoutBytes"] += write_json_line(record)
+
+    return write
 
 
 class PrintsItself(click.Command):
@@ -180,7 +182,7 @@ class _Refusal(click.ClickException):
 
 
 class LeafGroup(click.Group):
-    """Print what a command returns (`_print_result`) and exit 0, or exit with the
+    """Print what a command returns and exit 0, or exit with the
     status it returns as an integer or as a `Reported` beside its result. End a
     command that cannot do what it was asked with one JSON object on stdout,
     `{"error", "findings"}`, and its exit status. Either carries what the command
@@ -235,15 +237,23 @@ class LeafGroup(click.Group):
         if not standalone_mode:
             return super().main(args, prog_name, complete_var, False, **extra)
         invocation = extra.setdefault("obj", {})
+        outcome = invocation["outcome"] = {}
         try:
             self._run_standalone(args, prog_name, complete_var, **extra)
+        except SystemExit as exit:
+            outcome["exitCode"] = (
+                exit.code if isinstance(exit.code, int) else int(exit.code is not None)
+            )
+            raise
+        except BaseException as error:
+            outcome["exception"] = type(error).__name__
+            raise
         finally:
             from leaf.log.interaction_log import record_command
 
-            record_command(
-                invocation.get("leaf_command", ""),
-                refused=invocation.get("refused"),
-            )
+            if not invocation.get("prints_itself"):
+                outcome.setdefault("stdoutBytes", 0)
+            record_command(invocation.get("leaf_command", ""), outcome)
 
     def _run_standalone(self, args, prog_name, complete_var, **extra) -> None:
         from leaf.base.findings import hold, note, release
@@ -259,35 +269,43 @@ class LeafGroup(click.Group):
     def _run_held(self, args, prog_name, complete_var, **extra) -> None:
         from leaf.base.findings import with_held
 
-        def refuse(said: dict, status: int):
-            # Another protocol owns the stdout of a command that prints itself.
-            to = sys.stderr if extra["obj"].get("prints_itself") else sys.stdout
-            print(json.dumps(with_held(said), ensure_ascii=False), file=to)
-            sys.exit(status)
-
+        invocation = extra["obj"]
+        outcome = invocation["outcome"]
+        refused = False
+        status = 0
+        findings = ()
         try:
             result = super().main(args, prog_name, complete_var, False, **extra)
         except click.exceptions.NoArgsIsHelpError as error:
             error.show()
             sys.exit(error.exit_code)
         except click.ClickException as error:
-            said = getattr(error, "said", None) or {
+            said: dict = getattr(error, "said", None) or {
                 "error": error.format_message(),
                 "findings": [],
             }
             if isinstance(error, click.UsageError) and error.ctx is not None:
                 said["usage"] = error.ctx.get_usage().removeprefix("Usage: ")
-            # The command's diagnostics say it was refused (`record_command`).
-            extra["obj"]["refused"] = said["error"]
-            refuse(said, error.exit_code)
+            refused = True
+            outcome["refused"] = said["error"]
+            findings = said["findings"]
+            result, status = said, error.exit_code
         except click.Abort:
-            refuse({"error": "interrupted", "findings": []}, 1)
-        status = 0
-        if isinstance(result, Reported):
-            result, status = result
-        elif isinstance(result, int):
-            result, status = None, result
-        _print_result(result)
+            refused = True
+            result, status = {"error": "interrupted", "findings": []}, 1
+        else:
+            if isinstance(result, Reported):
+                result, status = result
+                findings = result.get("findings", ())
+            elif isinstance(result, int):
+                result, status = None, result
+        if findings:
+            outcome["findingCodes"] = list(dict.fromkeys(f["code"] for f in findings))
+        record = with_held(result or {})
+        if refused and invocation.get("prints_itself"):
+            print(json.dumps(record, ensure_ascii=False), file=sys.stderr)
+        elif result is not None or record:
+            _stdout_records(invocation)(record)
         sys.exit(status)
 
 
@@ -920,7 +938,9 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     """
     from leaf.log.event_log import cmd_events
 
-    cmd_events(page_dir, after, follow=follow)
+    cmd_events(
+        page_dir, after, _stdout_records(click.get_current_context().obj), follow=follow
+    )
 
 
 @page.command(
@@ -962,6 +982,7 @@ def interactions(
     """
     from leaf.log.interaction_log import interaction_time, read_interactions
 
+    write = _stdout_records(click.get_current_context().obj)
     try:
         start = interaction_time(since) if since else None
         stop = interaction_time(until) if until else None
@@ -969,12 +990,10 @@ def interactions(
         raise click.ClickException(str(error)) from error
     if start is not None and stop is not None and start >= stop:
         raise click.ClickException("--since must precede --until")
-    from leaf.log.event_log import jsonl_line
-
     for record in read_interactions(
         page_dir, session=session, since=start, until=stop, types=types
     ):
-        click.echo(jsonl_line(record))
+        write(record)
 
 
 @page.command(short_help="Connect a page to this session.")
@@ -1328,8 +1347,9 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
         note(unready)
+    write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":
-        cmd_serve_temporary(page_dir, host)
+        cmd_serve_temporary(page_dir, host, write=write)
         return
     cmd_serve(
         page_dir,
@@ -1337,6 +1357,7 @@ def run(page_dir: Path, host: str | None, lifetime: str) -> None:
         lifetime == "persistent",
         harness=harness,
         acquire=True,
+        write=write,
     )
 
 

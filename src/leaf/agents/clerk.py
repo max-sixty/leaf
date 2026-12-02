@@ -220,14 +220,14 @@ likely to leave a page stale, and its next step is otherwise the user's return, 
 when they have read the page. A record Leaf wrote and a fix it made need nothing of
 the agent, so their lines wait for its next step.
 
-Each fork's outcome goes to the diagnostics of every page the session holds
-(`interaction_log`, type `turn_end_check`), as a fork reply's does (`forks.py`): what
-the fork named on that page, with each ask's title and text the writer's and the
-fork's kept as `notes`; what Leaf wrote, changed and told for it, or why it wrote no
-records; the fork's tokens and time, and the writer's (`writer`); and what the fork
-resent of the
-main thread's conversation (`resends` in `hooks/claude-code.ts`, which says where a
-replay cuts it), whose `effort` the fork thinks at. A fork that failed, or
+Each page the session holds records its part of the turn-end check in a
+`turn_end_check` observation. The instruction id (`run`), fork usage, and time
+identify the same model call across pages. Each page records what the fork named
+there, what Leaf wrote, changed or told, and why it dropped anything. A written
+ask keeps the fork's original title and text in `notes`. The observation also
+holds the writer's usage and time (`writer`) and what the fork resent from the
+main conversation (`resends` in `hooks/claude-code.ts`, which says where a replay
+cuts it), whose `effort` the fork thinks at. A fork that failed, or
 gave an answer `ANSWER` refuses, is noted with its reason. Claude Code keeps no copy of a
 `$.model.fork` exchange, only its token counts in the debug log, so this record is
 what a later replay or audit scores against what the agent did next.
@@ -757,7 +757,9 @@ def checked(session_id: str, payload: dict) -> dict:
         {"turn": basis["turn"], "opened": basis["opened"]} if "turn" in basis else None
     )
     failed = payload.get("failed")
-    run = run_facts(payload) | ({"failed": failed} if failed is not None else {})
+    run = {"run": payload["done"], **run_facts(payload)}
+    if failed is not None:
+        run["failed"] = failed
     text = payload.get("answer")
     try:
         applied = take_answer(session_id, text, asked, run)

@@ -71,6 +71,7 @@ from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.log.interaction_log import read_interactions
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
@@ -2949,4 +2950,17 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
     )
     assert codex_harness_model.CodexHarness.fits_hook_context(context)
     assert delivery_model.delivery_pointer_prompt(path.stem) in context
+    [offer] = read_interactions(page_dir, types=("hook_delivery",))
+    assert (offer["harness"], offer["session"], offer["hook"]) == (
+        "codex",
+        "codex-thread",
+        "PostToolUse",
+    )
+    assert offer["delivery"] == path.stem and offer["reason"] == "context_limit"
+    assert (
+        offer["candidateBytes"]
+        > offer["limitBytes"]
+        >= offer["contextBytes"]
+        == len(context.encode())
+    )
     assert "working on thing" in context

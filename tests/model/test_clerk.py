@@ -1261,6 +1261,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     assert refusal["refused"] and "the clerk wrote nothing" in refusal["log"]
 
     empty, found, failed, refused = notes()
+    assert all(row["run"] == run["done"] for row in (empty, found, failed, refused))
     assert {
         name: empty.get(name)
         for name in ("session", "turn", "asks", "findings", "usage", "elapsedMs")

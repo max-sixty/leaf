@@ -139,6 +139,6 @@ def _execute_event(
         and (infer := harness_generator(harness))
     ):
         name_admitted_thread(
-            title_generator(infer), page_dir, spoken[0], spoken[1]["id"]
+            title_generator(infer), page_dir, spoken[0], harness.session, harness.name
         )
     return 200, {"ok": True, "event": admitted}

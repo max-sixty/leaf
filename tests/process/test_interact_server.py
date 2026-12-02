@@ -1903,6 +1903,14 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     assert status == 400
     stale = refused_on(body)
     assert (stale.code, stale.values["revisions"]) == ("unknown-revision", [1])
+    refused_requests = [
+        row["findingCodes"]
+        for row in interaction_model.read_interactions(
+            page_dir, types=("request",), gaps=False
+        )
+        if "findingCodes" in row
+    ]
+    assert refused_requests == [["unknown-revision"]]
 
     (page_dir / "index.html").write_text(
         PAGE.replace("<title>t</title>", "<title>Moved</title>")
@@ -5177,7 +5185,9 @@ def test_test_teardown_joins_titles_before_reusing_the_page(
         assert answered.wait(timeout=STATED_TIMEOUT), "the title was never released"
         raise RuntimeError("the title stand-in failed")
 
-    thread_titles_model.name_admitted_thread(generate, claimed, comment["id"], "s1")
+    thread_titles_model.name_admitted_thread(
+        generate, claimed, comment["id"], "s1", "claude-code"
+    )
     assert started.wait(timeout=STATED_TIMEOUT), "the title generator did not start"
     [worker] = [
         thread for thread in threading.enumerate() if thread.name == "leaf-thread-title"
@@ -5232,7 +5242,9 @@ def test_test_teardown_answers_a_title_completion_asked_while_it_retires(
         assert released.wait(timeout=STATED_TIMEOUT), "the title was never released"
         return ask(request, page_dir)
 
-    thread_titles_model.name_admitted_thread(generate, claimed, comment["id"], "s1")
+    thread_titles_model.name_admitted_thread(
+        generate, claimed, comment["id"], "s1", "claude-code"
+    )
     assert started.wait(timeout=STATED_TIMEOUT), "the title generator did not start"
     [worker] = [
         thread for thread in threading.enumerate() if thread.name == "leaf-thread-title"

@@ -162,9 +162,7 @@ For a Copy button among a widget's own controls, build the button by role
 `.onMount(PresentCopy({ value, success, error }))`. Pass the text to copy as
 `value` and the feedback messages as `success` and `error`. The mount reads
 the latest value when the user presses the button and honors the button's
-native disabled state. It can also read the button's value, the text of an
-element with the id passed as `from`, or a `beforeCopy` callback's result. Pass
-`action` when the button shows a symbol other than the default Copy symbol.
+native disabled state.
 
 ### Media URLs
 

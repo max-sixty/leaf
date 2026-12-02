@@ -24,6 +24,7 @@ import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { requireMounted,                         } from "./host/mounted.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
 // `elementById(address, from)`: the element an id, a widget's `id:key` or a fragment
@@ -57,8 +58,9 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export const placePageThreads                                         = (...args) =>
-  requireMounted().placePageThreads(...args);
+export const placePageThreads                                         = (
+  ...args
+) => requireMounted().placePageThreads(...args);
 export const registerThreadPresentation                                                   =
   (...args) => requireMounted().registerThreadPresentation(...args);
 export { readThreads } from "./records/thread/placement.js";
@@ -87,7 +89,18 @@ export {
   whenNear,
   whileInterfaceConnected,
 } from "./readings/presentation.js";
-export { PresentCopy } from "./transport/copy-control.js";
+// Attach clipboard feedback to the button a widget drew for its current value.
+export function PresentCopy({
+  value,
+  success,
+  error,
+}
+
+
+
+ ) {
+  return presentCopy({ value, success, error });
+}
 // The members a widget shows one at a time: Leaf remembers the one shown, names it in
 // the address where the widget's views are the page's, and keeps the user's place in
 // each view of the page's flow (records/views.js).

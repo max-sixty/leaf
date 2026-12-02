@@ -1420,8 +1420,17 @@ const markerMoves = (record                ) => {
     !(target.classList.contains(RENDERED) && target.querySelector(":scope > pre"))
   )
     return false;
-  return record.attributeName !== "name" || target.localName === "slot";
+  // A node's `slot` assigns it only among a declared host's children, and a `name` only
+  // on a slot of a declared tree.
+  if (record.attributeName === "slot") return declaresHost(target.parentElement);
+  if (record.attributeName === "name")
+    return (
+      target.localName === "slot" && declaresHost(shadowHost(target.getRootNode()))
+    );
+  return true;
 };
+const declaresHost = (host                ) =>
+  host !== null && declaredRoot(host) !== null;
 
 
 
@@ -1643,15 +1652,21 @@ function forgetPartsBeneath(nodes                   ) {
   // The host `node`'s slots show the children of, and that host's where it holds a slot
   // in turn, each node answered once for the batch.
   const widened = new Map            ();
-  const widen = (node      )       => {
-    let top = widened.get(node);
-    if (top) return top;
-    const host = shadowHost(node.getRootNode());
-    if (host && holdsSlot(node)) {
-      forgetRoot(host);
-      top = widen(host);
-    } else top = node;
-    widened.set(node, top);
+  const widen = (node      ) => {
+    const climbed         = [];
+    let at = node;
+    let top = widened.get(at);
+    while (top === undefined) {
+      climbed.push(at);
+      const host = shadowHost(at.getRootNode());
+      if (!host || !holdsSlot(at)) top = at;
+      else {
+        forgetRoot(host);
+        at = host;
+        top = widened.get(at);
+      }
+    }
+    for (const step of climbed) widened.set(step, top);
     return top;
   };
   for (const top of highest(new Set(highest(nodes).map(widen)))) {

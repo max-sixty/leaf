@@ -58,11 +58,9 @@ package/
 ├── overrides.css       page-wide rules outranking every package's defaults
 ├── chrome.css          rules restyling Leaf's panel, thread cards, and comment box
 ├── instructions/       Markdown instructions named by audience
-├── runtime/            package-owned browser modules (cannot replace kernel paths)
 ├── widgets/            widget entry modules and private helpers
 ├── vendor/             third-party libraries or data files
 ├── scripts/            CLI tools run via `leaf package run` (never vendored)
-├── icon.svg            optional status icon replacement
 ```
 
 ### Widget interface
@@ -143,7 +141,7 @@ families; single-line UI fonts (`--lf-font-ui`, `--lf-font-compact`, `--lf-font-
 share line-height `--lf-ui-lh`. Only `--lf-*` properties named in these references are
 public API; never shrink controls below touch-target or focus clearance.
 
-Files in `icon.svg`, `widgets/`, and `vendor/` override earlier packages at the same path,
+Files in `widgets/` and `vendor/` override earlier packages at the same path,
 and a `vendor/` file also replaces the runtime's own module at that path. Import Leaf APIs
 from `/runtime/widget-api.js` (or `/runtime/portable-api.js`) and shared
 helpers from `/runtime/lib/` (served from the active install's `browser/runtime/` and
@@ -152,7 +150,7 @@ helpers from `/runtime/lib/` (served from the active install's `browser/runtime/
 --render` catch broken imports.
 
 Registries merge in order: kernel, `default`, then selected packages (later wins). Element
-and idiom entries replace whole and cannot be deleted; `$` entries merge by member and map
+entries replace whole and cannot be deleted; `$` entries merge by member and map
 members one level further (`null` deletes if valid). `page init` records packages in
 `$layer.packages` (plain re-init keeps them; passing `--package` replaces the list;
 `--no-packages` clears it). Themes are ordinary packages
@@ -169,16 +167,15 @@ leaf page instructions PAGE --contract unified-diff | jq -er '.producer'
 ```
 
 `leaf page instructions` returns `{audience: text}` for shared instructions; each
-`--use ENTRY` merges that entry's `instructions` plus those of entries in its `example` and
+`--use ENTRY` merges that entry's `instructions` plus those of elements in its `example` and
 contracts in its `inputs`/`outputs` (`page-authoring.md`, "Read the registry").
-
-A custom `icon.svg` must include an element with `class="lf-tone"` for status coloring.
 
 ## A widget
 
-A registry key declares a widget when it matches `lf-` + hyphen-separated lowercase words
-and digits (e.g. `lf-merge-film`). Any other non-`$` key is parsed as an idiom CSS selector
-(so `merge-film` fails validation).
+A registry key other than a `$` fact declares a widget, and must match `lf-` +
+hyphen-separated lowercase words and digits (e.g. `lf-merge-film`). The selector keys in
+the vocabulary, such as `.lf-callout`, are Leaf's own; a package describes the classes it
+styles in `instructions/author.md`.
 
 An element declaration holds an `attributes` JSON Schema alongside Leaf facts (`content`,
 `verbs`, `awaits`, `owners`, `inputs`, etc.) that the server and `page check` read without
@@ -232,7 +229,7 @@ beside it under non-tag names and third-party files in `vendor/`; stray `lf-*` f
 no matching tag or importer are refused).
 
 **`verbatim: true` requires a custom-element module (`widgets/<tag>.js`)**—as do `verbs`,
-`shadow`, `history`, `draws-preview`, object `visual`, and `inputs` with `property`.
+`shadow`, `draws-preview`, object `visual`, and `inputs` with `property`.
 Declaring any of those keys without `widgets/<tag>.js` fails `leaf package check` with
 `needs-module`.
 
@@ -253,7 +250,6 @@ Shipped examples of role-changing keys:
 | `visual`        | `lf-shot` (`whole`), `lf-chart` (`prefixes`) |
 | `bound`         | `lf-activity`                                |
 | `height`        | `lf-chart`                                   |
-| `history`       | `lf-activity`                                |
 | `views`         | `lf-tabs`                                    |
 | `draws-preview` | `lf-dial`                                    |
 

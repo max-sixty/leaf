@@ -509,6 +509,141 @@ test("Return beside a formatted paragraph's words keeps its markup with them", a
   assert.equal(field.type("X"), "[abc\\\nX](/x)");
 });
 
+function marked(source) {
+  return {
+    text: source.replace("▏", ""),
+    caret: source.indexOf("▏"),
+  };
+}
+
+// Compare the body the user will save and the editing position. The reference
+// uses ordinary Markdown blocks with the intended contents and caret.
+async function checkDraftEdit(source, action, expected, label = "") {
+  const { text, caret } = marked(source);
+  const field = await draftField(text, caret, false);
+  if (typeof action === "string") field.paste(action);
+  else action(field);
+  const { doc, selection } = field.view.state;
+  const result = marked(expected);
+  const at = selection.main.head;
+  assert.deepEqual(
+    {
+      body: shown(doc.toString()),
+      beforeCaret: doc.sliceString(doc.lineAt(at).from, at),
+      afterCaret: doc.sliceString(at),
+      selected: !selection.main.empty,
+    },
+    {
+      body: shown(result.text),
+      beforeCaret: result.text.slice(
+        result.text.lastIndexOf("\n", result.caret - 1) + 1,
+        result.caret,
+      ),
+      afterCaret: result.text.slice(result.caret),
+      selected: false,
+    },
+    `${label} ${JSON.stringify(source)}`.trimStart(),
+  );
+  return field;
+}
+
+const returnAndBackspace = (field) => {
+  const before = field.view.state;
+  const tail = before.sliceDoc(before.selection.main.head);
+  assert.ok(field.press("Enter"));
+  const broken = field.view.state;
+  assert.match(shown(broken.doc.toString()), /<br>/);
+  const moved = broken.sliceDoc(broken.selection.main.head);
+  assert.ok(moved === tail || moved === `\\${tail}`, moved);
+  assert.ok(field.press("Backspace"));
+  assert.equal(field.view.state.doc.toString(), before.doc.toString());
+};
+
+for (const [inside, whole] of [
+  ["[a&amp;▏bcde](u)", "[a&amp;bcde](u)"],
+  ["[a&▏bcde](u)", "[a&bcde](u)"],
+  ["![link▏](u)", "![link](u)"],
+  ["![link▏](/long-target)", "![link](/long-target)"],
+]) {
+  test(`Return splits a heading after ${inside}`, async () => {
+    assert.equal(await loadMarkdown(), true);
+    await checkDraftEdit(`# A ${inside} B`, pressReturn, `# A ${whole}\n▏B`);
+  });
+}
+
+for (const delimiter of ["\\", "  "]) {
+  test(`pasting a heading after a ${JSON.stringify(delimiter)} hard break`, async () => {
+    assert.equal(await loadMarkdown(), true);
+    await checkDraftEdit(`A${delimiter}\n▏`, "word\n---", "A\n\nword\n---▏");
+  });
+}
+
+test("pasting two lines into quoted indented code keeps the following code", async () => {
+  assert.equal(await loadMarkdown(), true);
+  await checkDraftEdit(
+    ">     A\n>     ▏\n>     B",
+    "x\nout",
+    ">     A\n>     x\n>     out▏\n>     B",
+  );
+  const field = await checkDraftEdit(
+    ">     A\n>     ▏replace tail\n>     B",
+    (field) => {
+      const { head } = field.view.state.selection.main;
+      field.view.dispatch({ selection: { anchor: head + "replace".length, head } });
+      field.paste("x\nout");
+    },
+    ">     A\n>     x\n>     out▏ tail\n>     B",
+  );
+  field.press("Mod-z");
+  assert.equal(field.view.state.doc.toString(), ">     A\n>     replace tail\n>     B");
+  const { anchor, head } = field.view.state.selection.main;
+  assert.deepEqual([anchor, head], [21, 14]);
+});
+
+test("pasting in an item's code preserves the pasted indentation and following line", async () => {
+  assert.equal(await loadMarkdown(), true);
+  for (const [start, indent, original = indent, extra = "  "] of [
+    ["- a\n\n", "      "],
+    ["10. a\n\n", "        "],
+    ["> - a\n>\n", ">       "],
+    ["- a\n\n", "      ", "\t  ", "\t"],
+    ["> A quote.\n>\n", ">     ", "> \t  "],
+  ]) {
+    const source = `${start}${indent}A\n${original}▏\n${indent}B`;
+    await checkDraftEdit(
+      source,
+      `x\n${extra}out`,
+      `${start}${indent}A\n${original}x\n${indent}${extra}out▏\n${indent}B`,
+    );
+  }
+});
+
+test("Backspace after Return inside a bare URL restores the link and caret", async () => {
+  assert.equal(await loadMarkdown(), true);
+  for (const source of [
+    "https://example.org/a▏/b",
+    "https://example.org/▏---",
+    "https://example.org/a▏_part_",
+    "- https://foo.net/a▏/b tail",
+    "10. https://foo.net/a▏_part_  tail",
+    "> - https://foo.net/a▏/b tail",
+    "- https://foo.net/a  ▏tail",
+  ])
+    await checkDraftEdit(source, returnAndBackspace, source);
+});
+
+test("Backspace over a hard break keeps the surrounding source when it still reads", async () => {
+  assert.equal(await loadMarkdown(), true);
+  for (const [source, expected] of [
+    ["A \\\n▏B", "A ▏B"],
+    ["A\\\n▏\\_part_", "A▏\\_part_"],
+    ["- A\\\n  ▏  B", "- A▏  B"],
+    ["- A\\\n  ▏\tB", "- A▏\tB"],
+  ])
+    await checkDraftEdit(source, (field) => field.press("Backspace"), expected);
+  await checkDraftEdit("- A▏\\\n    B", (field) => field.press("Delete"), "- A▏  B");
+});
+
 test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
   assert.equal(await loadMarkdown(), true);
   const LIST = "Intro.\n\n- first item\n- second item\n- third item";
@@ -567,7 +702,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "- https://x.io/a\n- B",
       19,
       "⌫",
-      "- https://x.io/a \\\nB",
+      "- https://x.io/a  \nB",
     ],
     [
       "after words that read alone as a heading",
@@ -733,7 +868,7 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
       "See https://x.io/a text",
       18,
       "⏎",
-      "See https://x.io/a \\\n text",
+      "See https://x.io/a  \n text",
     ],
     ["Return before a heading's spaces", "- # Ab    cd", 6, "⏎", "- # Ab\n  cd"],
     ["Return at a quoted heading's", "> # Title", 4, "⏎X", "> X\n>\n> # Title"],
@@ -886,9 +1021,10 @@ test("a key taking a message's blank line replaces only that line", async () => 
 // Where the caret stands beside no markup the field shows at it, which a key edits as
 // the characters it is (`revealed`), the check counts the characters the draft shows,
 // whitespace and order aside: a key that types nothing adds none, Backspace or Delete
-// takes at most one letter or digit, and Return and Tab take none. It can't tell a
-// paragraph from words another block took in; the table of edge cases asserts those. `LEAF_FUZZ_DRAFTS` raises the drafts run and `LEAF_FUZZ_SEED` picks
-// another run (`pnpm run fuzz:editor`); a failure names its seed, draft and keys.
+// takes at most one letter or digit, and Return and Tab take none. For edits whose
+// intended blocks and position follow from the generated setup, compare the rendered
+// structure and caret as well. `LEAF_FUZZ_DRAFTS` raises the drafts run and
+// `LEAF_FUZZ_SEED` picks another run (`pnpm run fuzz:editor`).
 const FUZZ_LINES = [
   ...["", "", "", "", " ", ">", "> ", "  ", "Alpha one two.", "Use [a link](/x) now."],
   ...["Bravo **bold words** and `code` here.", "[ref]: /x", "# Title here", "## Sub"],
@@ -903,6 +1039,13 @@ const FUZZ_LINES = [
     "Tail &amp; entity",
   ],
   ...["Setext", "===", "*em* and _em_", "~~struck~~", "![alt](/p.png)", "<b>html</b>"],
+  // Keep a code block together when drawing fragments to place beside other blocks.
+  "# A [a&bcde](u) B",
+  "# A [a&amp;bcde](u) B",
+  "# A ![link](/long-target) B",
+  ">     A\n>     \n>     B",
+  "> - Item\n>\n>       A\n>       \n>       B",
+  "https://foo.net/a/b tail",
 ];
 const FUZZ_KEYS = [
   ...["Enter", "Enter", "Shift-Enter", "Backspace", "Backspace", "Backspace", "Delete"],
@@ -917,7 +1060,67 @@ const FUZZ_KEYS = [
     "paste:a\nb",
   ],
   "paste:p\n\nq",
+  "paste:word\n---",
 ];
+
+/** Generate edits where the surrounding blocks give an exact rendering and caret oracle. */
+async function checkGeneratedEdit(n, next, label) {
+  const word = () => `w${next().toString(36).slice(2, 8)}`;
+  const [a, b, c] = [word(), word(), word()];
+  const quote = "> ".repeat(Math.floor(next() * 3));
+  const before = next() < 0.5 ? "" : "Before **words**.\n\n";
+  const after = next() < 0.5 ? "" : "\n\nAfter `words`.";
+  switch (n % 4) {
+    case 0: {
+      const image = next() < 0.5 ? "!" : "";
+      const amp = next() < 0.5 ? "&" : "&amp;";
+      const url = next() < 0.5 ? "/u" : `/${a}/${b}/${c}`;
+      const style = next() < 0.5 ? "" : "**";
+      const heading = quote + "#".repeat(1 + Math.floor(next() * 6));
+      const labelAt = next() < 0.5 ? `a${amp}▏${b}` : `${a}${amp}▏b`;
+      const span = `${style}${image}[${labelAt}](${url})${style}`;
+      await checkDraftEdit(
+        `${before}${heading} Start ${span} ${c}${after}`,
+        pressReturn,
+        `${before}${heading} Start ${marked(span).text}\n${quote}▏${c}${after}`,
+        label,
+      );
+      break;
+    }
+    case 1: {
+      const delimiter = next() < 0.5 ? "\\" : "  ";
+      const underline = "-".repeat(3 + Math.floor(next() * 8));
+      await checkDraftEdit(
+        `${before}${quote}${a}${delimiter}\n${quote}▏`,
+        `${b}\n${underline}`,
+        `${before}${quote}${a}\n${quote.trimEnd()}\n${quote}${b}\n${quote}${underline}▏`,
+        label,
+      );
+      break;
+    }
+    case 2: {
+      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
+      const start = marker ? `${quote}${marker}Item\n${quote.trimEnd()}\n` : "";
+      const indent = quote + " ".repeat(marker.length + 4);
+      const code = next() < 0.5 ? b : `  ${b}`;
+      await checkDraftEdit(
+        `${before}${start}${indent}${a}\n${indent}▏\n${indent}${c}${after}`,
+        `${b}\n${code}`,
+        `${before}${start}${indent}${a}\n${indent}${b}\n${indent}${code}▏\n${indent}${c}${after}`,
+        label,
+      );
+      break;
+    }
+    case 3: {
+      const tails = [`/${b}?word=${c}`, `_${b}_`, "---"];
+      const tail = tails[Math.floor(next() * tails.length)];
+      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
+      const source = `${before}${quote}${marker}https://example.org/${a}▏${tail}${after}`;
+      await checkDraftEdit(source, returnAndBackspace, source, label);
+      break;
+    }
+  }
+}
 
 // Whether the caret at `at` stands beside markup the field shows while the caret is
 // there, as the source it is: an inline construct's, ends included, an escape's or an
@@ -978,6 +1181,7 @@ test("the field's keys keep their promises over generated drafts", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const start = Number(process.env.LEAF_FUZZ_SEED ?? 11);
   const next = random(start);
+  const nextStructured = random(start);
   /** @template T @param {T[]} list */
   const pick = (list) => list[Math.floor(next() * list.length)];
   const drafts = Number(process.env.LEAF_FUZZ_DRAFTS ?? 1500);
@@ -993,6 +1197,8 @@ test("the field's keys keep their promises over generated drafts", async () => {
     shownMarkup.set(kind, seen);
   };
   for (let n = 0; n < drafts; n++) {
+    if (n % 16 === 0)
+      await checkGeneratedEdit(n / 16, nextStructured, `seed ${start} draft ${n}`);
     const message = next() < 0.25;
     const length = 1 + Math.floor(next() * 7);
     const source = Array.from({ length }, () => pick(FUZZ_LINES)).join("\n");

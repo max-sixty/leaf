@@ -1070,3 +1070,153 @@ def test_a_scroll_that_carries_the_response_bar_writes_nothing(browser, serve):
     writes = scroll_writes(page, (-20, -20, 20, 20, 20))
     assert writes == [], writes
     assert page.evaluate(offset) == pytest.approx(before, abs=0.5)
+
+
+def test_a_thread_card_on_a_bounded_block_or_its_first_row_stays_uncut(browser, serve):
+    """A comment anchored to a bounded block itself (such as lf-text-document's preview
+    tab or a data-bound div) is scrolled by the block's parent, never by the block
+    itself, and a comment on a bounded block's first visible row is never cut before
+    that row crosses the block's edge."""
+    rows = "".join(
+        f'<p id="row-{n}" style="margin-top:0">Export row {n}: archive copied.</p>'
+        for n in range(25)
+    )
+    long_doc = "\n\n".join(
+        f"Paragraph {n}: detailed markdown preview text to overflow the bound."
+        for n in range(18)
+    )
+    long_reply = (
+        "Detailed reply so the card is tall enough to span above the block. " * 18
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Bounded block card clipping",
+                "<p>Lead paragraph one.</p>"
+                * 4
+                + f'<div id="log" data-bound="start" style="--lf-bound: 10rem; padding: 0">'
+                f"{rows}</div>"
+                + f'<lf-text-document id="doc" label="notes.md" preview="markdown">'
+                f"<pre>### Heading\n\n{long_doc}</pre></lf-text-document>",
+            ),
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "id": "c-log",
+                    "text": "Comment on log itself",
+                    "anchor": {"section": "log"},
+                },
+                {
+                    "kind": "reply",
+                    "author": "agent",
+                    "agent": "Test",
+                    "revision": 1,
+                    "parent": "c-log",
+                    "text": long_reply,
+                },
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "id": "c-row0",
+                    "text": "Comment on first row",
+                    "anchor": {"section": "row-0"},
+                },
+                {
+                    "kind": "reply",
+                    "author": "agent",
+                    "agent": "Test",
+                    "revision": 1,
+                    "parent": "c-row0",
+                    "text": long_reply,
+                },
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "id": "c-doc",
+                    "text": "Comment on preview tab itself",
+                    "anchor": {"section": "doc--preview"},
+                },
+                {
+                    "kind": "reply",
+                    "author": "agent",
+                    "agent": "Test",
+                    "revision": 1,
+                    "parent": "c-doc",
+                    "text": long_reply,
+                },
+            ],
+        ),
+    )
+    card = page.locator(".lf-margin-preview")
+    close = card.locator(".lf-margin-preview-close")
+    cut_top = "el => parseFloat(el.style.getPropertyValue('--lf-cut-top') || '0')"
+
+    # Whole-block targets stand in the root lane rather than a per-block clip lane.
+    for target_id in ("log", "doc--preview"):
+        in_lane = page.evaluate(
+            '(id) => Boolean(document.querySelector(`[data-lf-margin-for="${id}"]`)'
+            "?.closest('.lf-margin-lane'))",
+            target_id,
+        )
+        assert not in_lane, target_id
+
+    for width in (800, 1440):
+        resized(page, width, 900)
+        for target_id in ("log", "row-0", "doc--preview"):
+            page.evaluate(
+                "(id) => { const r = document.getElementById(id).getBoundingClientRect();"
+                " window.scrollBy(0, r.top - 520); }",
+                target_id,
+            )
+            margins_laid_out(page)
+            page.locator(
+                f'[data-lf-margin-for="{target_id}"] .lf-margin-marker'
+            ).click()
+            expect(card).to_be_visible()
+            rendered(page)
+            assert card.evaluate(cut_top) <= 0, (width, target_id, card.bounding_box())
+            # Close button is unobstructed and clickable (not clipped behind the block).
+            close.click()
+            expect(card).to_be_hidden()
+
+    # Scrolling #log leaves a card anchored to #log itself uncut, while cutting #row-0's
+    # card once #row-0 scrolls past #log's top.
+    page.evaluate(
+        "() => { const r = document.getElementById('log').getBoundingClientRect();"
+        " window.scrollBy(0, r.top - 520); }"
+    )
+    margins_laid_out(page)
+    page.locator('[data-lf-margin-for="log"] .lf-margin-marker').click()
+    expect(card).to_be_visible()
+    rendered(page)
+    page.evaluate("() => { document.getElementById('log').scrollTop = 120; }")
+    scroll_settled(page, "#log")
+    rendered(page)
+    assert card.evaluate(cut_top) <= 0, card.bounding_box()
+    close.click()
+    expect(card).to_be_hidden()
+
+    page.evaluate("() => { document.getElementById('log').scrollTop = 0; }")
+    scroll_settled(page, "#log")
+    rendered(page)
+    page.locator('[data-lf-margin-for="row-0"] .lf-margin-marker').click()
+    expect(card).to_be_visible()
+    rendered(page)
+    assert card.evaluate(cut_top) <= 0
+    page.evaluate("() => { document.getElementById('log').scrollTop = 60; }")
+    scroll_settled(page, "#log")
+    rendered(page)
+    page.wait_for_function(
+        "() => parseFloat(document.querySelector('.lf-margin-preview')"
+        ".style.getPropertyValue('--lf-cut-top') || '0') > 5"
+    )
+    cut_edge = card.evaluate(
+        "el => el.getBoundingClientRect().top"
+        " + parseFloat(el.style.getPropertyValue('--lf-cut-top'))"
+    )
+    assert cut_edge == pytest.approx(page.locator("#log").bounding_box()["y"], abs=0.5)

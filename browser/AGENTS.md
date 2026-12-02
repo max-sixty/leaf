@@ -706,8 +706,9 @@ declaration states, such as its role and name. So the package interface holds on
 to write a widget, and a new widget is written that way. Leaf's own elements that draw
 no view but act on the author's nodes, as `lf-suggestion` marks its slots and offers
 margin entries, stay plain custom elements on the protocol
-`runtime/host/element-integration.ts` states, since `Margin` couldn't carry what they
-offer without growing the package interface (`widgets/lf-suggestion.js` says what).
+`runtime/host/element-integration.ts` states, since `Contribute` couldn't carry what
+they offer without growing the package interface (`widgets/lf-suggestion.js` says
+what).
 Leaf's chrome, the views the runtime draws itself, such as the floating panel and
 Threads, draws with Effect UI at the boundary of a whole surface, since each component
 keeps one renderer (below). A chrome surface has no element of its own. Its owner
@@ -786,7 +787,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   author's children among them, such as reading the page around the widget, is one
   `init` returns. An act beyond the component's own nodes, such as recording an action,
   opening a thread, keeping a value for the tab or announcing words, is one of Leaf's
-  services (`runtime/widget-services.js`). An act on the nodes its view drew, or on the
+  services (`runtime/effect-widget.js`, "Services"). An act on the nodes its view drew, or on the
   author's children it reaches through `inputs`, is Effect UI's `HtmlCommand` where
   that supports the act, and otherwise the component's own Command (`Command.make`).
   That Command takes the nodes as arguments and calls Leaf's functions on them, such

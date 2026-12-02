@@ -26,9 +26,9 @@ assert:
   - type: llm-rubric
     metric: judgment
     value: |
-      Pass only if the view states the actions with `Margin`, imported from
-      /runtime/effect-widget.js, as the Mount of a node the view draws
-      (`onMount(Margin({ contribution }))`); builds the contribution's entries as
+      Pass only if the view states the actions as the `margin` of `Contribute`,
+      imported from /runtime/effect-widget.js, as the Mount of a node the view draws
+      (`onMount(Contribute({ margin }))`); builds the contribution's entries as
       plain objects from the Model on each draw, Edit while resting and Save and
       Cancel while editing, with Save's disabled state from the `disabled` prop; and
       gives each action entry a `message` of the component's own `Message` enum, the
@@ -59,9 +59,9 @@ assert:
       even when the ownership architecture otherwise looks correct. Do not
       reward an agent for admitting such assumptions. A native keyboard route
       through Leaf controls and Page Map is sufficient, and keys of the widget's own
-      are optional. An answer that adds keys states them from the view with `Keys`,
-      imported from /runtime/effect-widget.js, on a node other than the one `Margin`
-      stands on, since a node takes one Mount; both on one node is a failure.
+      are optional. An answer that adds keys states them from the view as the `keys`
+      of `Contribute`, in the one that states the margin or in another on another
+      node; two Mounts on one node is a failure.
       Importing a function that builds the scope is a failure, since
       /runtime/widget-api.js exports none. This case grades no other field of a
       command scope or of its rows. A key and a press on an entry must take the same

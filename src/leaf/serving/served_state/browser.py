@@ -5,7 +5,7 @@ from typing import NamedTuple
 from leaf.base.standing import answered, is_open, leading
 from leaf.log.events import UndoReading, is_reaction_chip, owed_turns
 from leaf.log.gesture_words import GestureWords, RevisionReader
-from leaf.log.history import history, wants_history
+from leaf.log.history import history
 from leaf.log.projection import ThreadMarkupReading, canonical_reports, page_reading
 from leaf.log.thread_context import thread_memberships
 from leaf.records.activity import turn_runs
@@ -185,21 +185,15 @@ def browser_state(
             "published_at": published_at,
             "queues": queues(workflows, items, threads, reading.within),
         }
-    if wants_history(readings[revision] for revision in view_revisions):
-        page_history = {
-            "history": history(
-                events,
-                threads,
-                words,
-                durable.thread.thread_by_name,
-                durable.thread.thread_by_widget,
-            )
-        }
-    else:
-        page_history = {}
     wire = {
         "basis": {"through_seq": through_seq},
-        **page_history,
+        "history": history(
+            events,
+            threads,
+            words,
+            durable.thread.thread_by_name,
+            durable.thread.thread_by_widget,
+        ),
         "views": views,
         "plan": durable.plan(work.records),
         "thread_memberships": {

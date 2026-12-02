@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `pagesListView`, `menuView`, `threadsListView`,
-   `queueView`) and `newsNoticeView`, how it adopts retained editor and search nodes,
+   `queueView`) and `newsNoticeView`, how it adopts retained editors and draws search,
    and what each interaction emits back to `floating-panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -38,8 +38,6 @@ const baseProps = (overrides = {}) => ({
   searchMode: "",
   searchPrompt: "Find a thread or message…",
   query: "",
-  pageSearchInput: null,
-  searchControls: [],
   mode: null,
   modePreview: null,
   exit: null,
@@ -92,18 +90,14 @@ test("initial drawing renders the shell, empty editor seat, and dock row", () =>
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
-test("live drawing adopts editor, page search input, search controls, and renders newsNoticeView and resolved mark", () => {
+test("live drawing adopts the editor, draws page search, and renders newsNoticeView and resolved mark", () => {
   const editor = Equal.byReferenceUnsafe(document.createElement("div"));
-  const pageSearch = Equal.byReferenceUnsafe(document.createElement("input"));
-  const control = Equal.byReferenceUnsafe(document.createElement("button"));
   const openJoined = Equal.byReferenceUnsafe(() => null);
   scene(
     baseProps({
       resolved: true,
       activeEditor: editor,
       searchMode: "page",
-      pageSearchInput: pageSearch,
-      searchControls: [control],
       joinedNotice: { text: "2 new", label: "2 new threads", open: openJoined },
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
@@ -114,8 +108,8 @@ test("live drawing adopts editor, page search input, search controls, and render
       s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
       s.expectMount(PressNews({ open: openJoined }));
       s.expectMount(Adopt({ nodes: [editor] }));
-      s.expectMount(Adopt({ nodes: [pageSearch] }));
-      s.expectMount(Adopt({ nodes: [control] }));
+      s.expect(HtmlLocator.role("searchbox", { name: "Search page text" })).toExist();
+      s.expect(HtmlLocator.role("button", { name: "Next match" })).toExist();
       s.expect(Locator.attr("class", "lf-fp-mode")).toExist();
       s.click(HtmlLocator.role("button", { name: "Close search" }));
       s.emitted({ _tag: "PressedExit" });

@@ -48,12 +48,12 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
 
     leaf("package", "init", "custom", "--widget", "lf-risk-note")
     custom = tmp_path / "custom"
-    (custom / "runtime/helpers").mkdir(parents=True)
-    (custom / "runtime/helpers/État+v1.mjs").write_text(
+    (custom / "widgets/helpers").mkdir(parents=True)
+    (custom / "widgets/helpers/État+v1.mjs").write_text(
         'export * from "/runtime/widget-api.js";\n'
     )
     widget = custom / "widgets/lf-risk-note.js"
-    widget.write_text('import "/runtime/helpers/État+v1.mjs";\n' + widget.read_text())
+    widget.write_text('import "/widgets/helpers/État+v1.mjs";\n' + widget.read_text())
     leaf("package", "check", "custom")
     page_dir = tmp_path / "page"
     leaf(
@@ -135,10 +135,10 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
             # A stamped offline version is a read-only historical document.
             expect(choice).to_have_attribute("aria-disabled", "true")
             expect(choice).to_have_attribute("aria-checked", "true")
-    # Both source and prepared installations reject the same private override.
-    replacement = custom / "runtime/state/context.js"
-    replacement.parent.mkdir()
-    replacement.write_text("export const privateState = {};\n")
+    # Both source and prepared installations refuse the same private import.
+    (custom / "widgets/private.js").write_text(
+        'export { runtime } from "/runtime/state/context.js";\n'
+    )
     for runtime in (ROOT, install):
         refused = subprocess.run(
             [str(runtime / "bin/leaf"), "package", "check", str(custom)],
@@ -150,6 +150,6 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
         )
         assert refused.returncode != 0
         assert (
-            "replaces private kernel modules: runtime/state/context.js"
+            "imports private kernel module '/runtime/state/context.js'"
             in refused.stdout
         )

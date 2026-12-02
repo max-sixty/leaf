@@ -66,8 +66,8 @@ const ICONS                                      = {
     path("M13 3 9.25 6.75M9.25 3.25v3.5h3.5M3 13l3.75-3.75M3.25 9.25h3.5v3.5"),
   ],
   fit: [path("M6 3H3v3M10 3h3v3M3 10v3h3M13 10v3h-3")],
-  // Leaf's own mark, which a package may replace (`/icon.svg`): the square is filled
-  // in the text's colour and the stylesheet masks it with the mark (chrome.css).
+  // Leaf's own mark (`/icon.svg`): the square is filled in the text's colour and the
+  // stylesheet masks it with the mark (chrome.css).
   leaf: [rect({ width: "16", height: "16", ...SOLID })],
   // A drag handle's six dots, the grip a reader knows from lists they reorder.
   grip: [

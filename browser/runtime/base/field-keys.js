@@ -1,6 +1,5 @@
 /* Compiled from field-keys.ts by build/typescript.mjs; edit that file. */ /* Keys typed into a field Leaf builds stay with Leaf: the comment box and every other
- * `leaf-text` (annotations/composing/text-field.js), and the search boxes, `searchField`'s and the
- * panel's own (dom/control-labels.js, panel/floating-panel.js).
+ * `leaf-text` (annotations/composing/text-field.js), and Leaf's search boxes.
  *
  * Page shortcut code skips a key typed into a text field by asking whether the focused
  * element, or the event's target, is an input, a textarea or editable. A `leaf-text`
@@ -18,8 +17,8 @@
  * element but a check by tag or selector never does, and a page that checks nothing
  * hears every key regardless.
  *
- * Dependency-free, since `searchField` builds fields in documents without Leaf too,
- * where nothing reads the keys and they stop at the field all the same. */
+ * Dependency-free, so a document without Leaf's dispatcher can still keep its field's
+ * keys out of the surrounding page. */
 
 const readers                                      = new Set();
 export const readLeavingKeys = (read                                ) =>

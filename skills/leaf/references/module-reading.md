@@ -86,31 +86,32 @@ Take the user to another widget through an attribute declared in `refers`
 ([package-data.md, "References between widgets"](package-data.md#references-between-widgets)),
 rather than by finding its element and moving there yourself.
 
-A component issues `NavigateToDatum` with `{reference, key, success, missing, focus}`
-to take the user to the first element `key` names in the widget the attribute
+A component issues `Navigate` with `to` as `{datum, reference, success, missing, focus}`
+to take the user to the first element `datum` names in the widget the attribute
 `reference` refers to: a visual part's id, a projected datum's key, or whatever the
 target's `lfElementsFor(key)` maps it to (`lf-code` takes line ranges such as
 `"3-5,8"`). Leaf loads the datum, opens what holds it, reveals it, sets the URL's
-fragment to the widget's id and the key, and announces `success`. Where it moves focus or the page, Back returns the user to where they were,
-as after a followed link. An absent destination keeps the reader's place and history
-and shows `missing` in Leaf's notice seat; an empty `success` or `missing` says
-nothing. Focus stays on the source unless `focus` is true, as it stays on a file
-navigator beside the evidence it selects. A lazy target can implement
-`lfRevealDatum(key)`, returning a promise that resolves once the datum's element
-stands drawn in the page, where Leaf looks it up next, `lfDataDatum(key)` to map a key
-to its projected element, and `lfDatumLabel(key)` to name a datum not yet drawn. Leaf
-waits for that promise with no deadline, so it also resolves where a later reveal takes
-its place, the datum goes or the widget leaves. Leaf also asks `lfRevealDatum` for the key of a thread on
-the widget as it takes the user to that thread on the page, including a thread made
-on an earlier value of the data. Such a key can name a part that has since changed or gone,
-so open what would hold it, as a diff opens the file an earlier line was in, or return
-`null`. Leaf may ask again for a part that already shows, so leave such a part as it is
-rather than selecting or redrawing it again.
+fragment to the widget's id and the datum's key, and announces `success`. Where it moves
+focus or the page, Back returns the user to where they were, as after a followed link.
+An absent destination keeps the reader's place and history and shows `missing` in Leaf's
+notice seat; an empty `success` or `missing` says nothing. Focus stays on the source
+unless `focus` is true, as it stays on a file navigator beside the evidence it selects.
+A lazy target can implement `lfRevealDatum(key)`, returning a promise that resolves once
+the datum's element stands drawn in the page, where Leaf looks it up next,
+`lfDataDatum(key)` to map a key to its projected element, and `lfDatumLabel(key)` to
+name a datum not yet drawn. Leaf waits for that promise with no deadline, so it also
+resolves where a later reveal takes its place, the datum goes or the widget leaves. Leaf
+also asks `lfRevealDatum` for the key of a thread on the widget as it takes the user to
+that thread on the page, including a thread made on an earlier value of the data. Such a
+key can name a part that has since changed or gone, so open what would hold it, as a
+diff opens the file an earlier line was in, or return `null`. Leaf may ask again for a
+part that already shows, so leave such a part as it is rather than selecting or
+redrawing it again.
 
 A URL reaches the same parts, as `#<widget-id>:<key>`. Loading, following, reloading, or going Back or Forward to that URL draws the part
 through the same hooks; a load or followed link lands on it, or on the widget where the
-key names nothing. A widget that answers `NavigateToDatum` needs nothing more for links
-to its parts.
+key names nothing. A widget whose parts `Navigate` reaches needs nothing more for
+links to them.
 
 ## Content helpers
 
@@ -155,12 +156,14 @@ the page, and a page without Leaf shows none. A widget that draws marks of its o
 the block, as `lf-code` draws its notes mark and a draft its editing marks, sets the
 block's `lfBar` to the `.lf-mark-bar` it places and shows over the block, and Leaf
 stands Copy last in it. Place the bar in the seat a lone Copy has: inside the block's
-top-right corner, `--lf-block-control-inset` from both of the block's outer edges. A copy that stands among a widget's own controls rather than
-over a block, such as in a popover's header, is `copyControl(className, {label,
-success, error, role})`, a press of `role`, such as `"symbol"` for Copy's symbol; to
-copy through a press of your own built by its role, pass it as `trigger` instead. Set
-its `value` before it copies, and it reports `success` or `error` as a code block's
-does.
+top-right corner, `--lf-block-control-inset` from both of the block's outer edges.
+
+For a Copy button among a widget's own controls, build the button by role
+([module-controls.md](module-controls.md), "Generated controls") and attach
+`.onMount(PresentCopy({ value, success, error }))`. Pass the text to copy as
+`value` and the feedback messages as `success` and `error`. The mount reads
+the latest value when the user presses the button and honors the button's
+native disabled state.
 
 ### Media URLs
 
@@ -202,7 +205,8 @@ region of the page, keeping widget answer progress separate from actionable On M
   so widget progress counts (`"2 of 3 answered"`) stay stable when a conversation opens
   or closes.
 - `user` holds the leading obligations of the region's actionable On Me queue rows
-  (`lf-tabs`, `lf-parts`, `lf-tally`, `lf-deck`, `lf-toc`, and `NextOnMe` all read it):
+  (`lf-tabs`, `lf-parts`, `lf-tally`, `lf-deck`, `lf-toc`, and `Navigate`'s
+  `nextOnMeIn` all read it):
   page widgets, mounted inline-message widgets (filed inside their message region as well
   as their thread's outer page anchor), open anchored threads waiting on the user
   (including failed updates in an anchored thread, placed at the thread's element), and
@@ -276,13 +280,14 @@ does, gives each heading the stretch of the page from the element it titles
 (`titledElement`, "Naming") to the next heading's, and counts each item in the stretch
 holding its first word, comparing positions with `compareDocumentPosition`.
 
-A component takes the user to an obligation by issuing `OpenObligation` with its `id`,
-which arrives where On Me's row for it does, and to the next obligation waiting on the
-user inside an element by issuing `NextOnMe` with that element as `within`, as `m`
-steps through On Me. A control that issues `NextOnMe` prevents `mousedown`'s default, so
-focus stays put and a second press steps on. `nameOf(obligation)` names an obligation as
-On Me does ("Naming"). The user answers an obligation only through its widget's own
-command or its thread. Act on a collection only when its `phase` is `ready`.
+To take the user to an obligation, a component issues `Navigate` with
+`to: {obligation: id}`, which arrives where On Me's row for it does. To take them to the
+next obligation waiting on them inside an element, it uses `to: {nextOnMeIn: region}`,
+as `m` steps through On Me. A control that steps through On Me prevents `mousedown`'s
+default, so focus stays put and a second press steps on. `nameOf(obligation)` names an
+obligation as On Me does ("Naming"). The user answers an obligation only through its
+widget's own command or its thread. Act on a collection only when its `phase` is
+`ready`.
 
 ### Work hierarchies
 
@@ -301,8 +306,8 @@ finished leaves; a goal or worker finds its own row there by that `element`. Atl
 
 ### Page history and reports
 
-A widget that shows the page's history declares `history` and reads
-`readHistory()`: `{phase, events}`, the server's rows, newest first, each carrying its
+A widget that shows the page's history reads `readHistory()`: `{phase, events}`, the
+server's newest 50 rows, newest first, each carrying its
 thread, whether it was undone, the agent's name as `agent`, and a gesture's words. A
 widget restoring something the tab kept (`keptInTab`) compares it with the history once `phase` is
 `ready`.

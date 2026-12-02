@@ -29,6 +29,7 @@ from render_harness import (
     expect_design_mode,
     expect_panel_says,
     hold_selection,
+    holding,
     is_problem,
     leaf_page,
     open_page,
@@ -1052,7 +1053,7 @@ def test_shared_image_viewer_survives_its_source_popover_removal(browser, serve)
     held = []
     page.route("**/vendor/photoswipe.esm.js", lambda route: held.append(route))
     page.evaluate(
-        """async (image) => {
+        """async ({before, after}) => {
           const {shadowStage} = await window.__lfWidgetApi();
           const host = document.createElement('section');
           host.id = 'image-options-owner';
@@ -1063,41 +1064,62 @@ def test_shared_image_viewer_survives_its_source_popover_removal(browser, serve)
           popover.popover = 'auto';
           const original = document.createElement('a');
           original.className = 'lf-media-open';
-          original.href = image;
-          original.dataset.lfMediaUrl = image;
+          original.href = before;
+          original.dataset.lfMediaUrl = before;
           original.textContent = 'Open original';
           const another = original.cloneNode(true);
           another.textContent = 'Open another image';
+          another.href = after;
+          another.dataset.lfMediaUrl = after;
           popover.append(original);
           opener.popoverTargetElement = popover;
           document.querySelector('main').append(host, another);
           shadowStage(host, [opener, popover]);
         }""",
-        SHOT_SRC["before"],
+        SHOT_SRC,
     )
     page.get_by_role("button", name="Image options", exact=True).click()
     original = page.get_by_role("link", name="Open original", exact=True)
     original.click()
     viewer = page.get_by_role("dialog", name="Image preview", exact=True)
+    dialog = page.locator("#lf-media-viewer")
+    probe = dialog.locator(".lf-media-viewer-probe")
+    preparations_settled = (
+        "document.querySelector('script[data-lf-entry]')"
+        ".lfRenderingState().preparationsSettled"
+    )
     expect(viewer).to_be_visible()
     expect(page.locator("#image-options")).to_be_visible()
     assert viewer.evaluate("node => getComputedStyle(node).display") == "grid"
     assert viewer.bounding_box()["width"] == page.viewport_size["width"]
+    holding(page, held, 1, "PhotoSwipe")
+    expect(probe).to_have_count(1)
+    assert not page.evaluate(preparations_settled)
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(original).to_be_focused()
+    expect(probe).to_have_count(0)
+    assert page.evaluate(preparations_settled), (
+        "the closed preview still holds rendering"
+    )
     original.click()
     expect(viewer).to_be_visible()
     retained = viewer.element_handle()
     page.locator("#image-options-owner").evaluate("node => node.remove()")
     page.wait_for_function("node => node.isConnected && !node.open", arg=retained)
-    page.get_by_role("link", name="Open another image", exact=True).click()
+    another = page.get_by_role("link", name="Open another image", exact=True)
+    another.click()
     expect(viewer).to_be_visible()
     assert viewer.evaluate("(node, previous) => node === previous", retained)
+    assert not page.evaluate(preparations_settled)
+    expect(viewer.locator("img:visible")).to_have_count(0)
+    held.pop().continue_()
+    image = viewer.locator("img.pswp__img")
+    expect(image).to_have_attribute("src", SHOT_SRC["after"])
+    expect(image).to_be_visible()
+    rendered(page)
     page.keyboard.press("Escape")
-    expect(page.get_by_role("link", name="Open another image")).to_be_focused()
-    for route in held:
-        route.continue_()
+    expect(another).to_be_focused()
     page.unroute("**/vendor/photoswipe.esm.js")
 
 

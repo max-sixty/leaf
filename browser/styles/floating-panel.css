@@ -303,13 +303,10 @@
   /* Search borrows the field's place, not its editor. The scope remains visible
      after typing; a tint reinforces those words. Its mode and actions share the
      same field row; nothing reserves an extra strip. The host's `data-lf-search`
-     attribute toggles the search surface, editor seat, and thread-search input
-     synchronously so focus handoffs (`target-picker.ts`, `closeLayer`) land inside
-     the gesture task before the view commits. */
+     attribute swaps the search surface and editor seat, including when closing a
+     search hands focus back to the editor. */
   .lf-floating-panel:not([data-lf-search]) .lf-fp-search-surface,
-  .lf-floating-panel[data-lf-search] .lf-fp-editors,
-  .lf-floating-panel:not([data-lf-search="threads"], [data-lf-search="menu"])
-    .lf-fp-search {
+  .lf-floating-panel[data-lf-search] .lf-fp-editors {
     display: none;
   }
   .lf-fp-search-surface {

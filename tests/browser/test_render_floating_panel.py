@@ -1378,10 +1378,18 @@ def test_page_search_stands_with_its_controls_at_the_panel(browser, serve):
     still edits it, and the query stays on the panel's bottom row at every width. A press on the
     marked match selects it."""
     page = floating(browser, serve(LONG_PAGE))
+    page.evaluate("""() => {
+      document.addEventListener('focusin', event => {
+        if (event.target.matches('input[type=search]'))
+          window.searchFocusName = event.target.getAttribute('aria-label');
+      });
+    }""")
     page.locator("body").focus()
     page.keyboard.press("/")
     search = page.locator(".lf-page-search")
     expect(search).to_be_visible()
+    expect(search.get_by_role("searchbox")).to_be_focused()
+    assert page.evaluate("window.searchFocusName") == "Search page text"
     expect(page.locator('.lf-fp-exit[aria-label="Close search"]')).to_be_visible()
     box = search.bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
@@ -1475,6 +1483,13 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     page.locator("body").focus()
     page.keyboard.press("/")
     expect(page.locator(".lf-page-search")).to_be_visible()
+    shared = page.get_by_role("searchbox", name="Search page text")
+    shared.fill("two words ")
+    expect(page.locator(".lf-page-search-status")).to_have_attribute(
+        "aria-label", "No matches"
+    )
+    expect(shared).to_have_value("two words ")
+    search_field = shared.element_handle()
     heights["page search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator(".lf-page-search")).to_be_hidden()
@@ -1483,6 +1498,9 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
+    thread_search = page.get_by_role("searchbox", name="Search threads")
+    expect(thread_search).to_have_value("")
+    assert thread_search.evaluate("(node, shared) => node === shared", search_field)
     heights["threads search"] = row.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(page.locator("input.lf-fp-search")).to_be_hidden()

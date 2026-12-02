@@ -83,8 +83,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { HoldPresentation, Keys, widgetProps } from "/runtime/effect-widget.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import {
+  HoldPresentation,
+  Contribute,
+  widgetProps,
+  KeepInTab,
+} from "/runtime/effect-widget.js";
 import {
   afterPresentation,
   focusDestination,
@@ -909,9 +913,8 @@ export const Shot = Html.component({
                 // The scope describes Web Awesome's native bindings. The comparison's
                 // Mount reads the events that the library dispatches.
                 .onMount(
-                  Keys({
-                    scope:
-                      model.view === "slider" ? dividerKeys : { title: null, rows: [] },
+                  Contribute({
+                    keys: model.view === "slider" ? dividerKeys : undefined,
                   }),
                 )
                 .children(

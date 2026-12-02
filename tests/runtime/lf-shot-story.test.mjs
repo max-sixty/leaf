@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "@effect/ui/testing";
 import { AsyncResult, Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { KeepInTab } from "/runtime/widget-services.js";
+import { KeepInTab } from "/runtime/effect-widget.js";
 import {
   evidenceOf,
   savedInspection,

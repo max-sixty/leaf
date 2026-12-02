@@ -933,6 +933,8 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
+    pageSearchOpen: () => targets?.pageSearchOpen() ?? false,
+    searchPageText: (value) => targets.search(value),
     read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
@@ -992,7 +994,7 @@ function createApplication({
     updateFab: responseSurface.updateFab,
     readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
     armChanged: () => aim.armChanged(),
-    searchInPanel: floatingPanel.searchPage,
+    searchPanel: floatingPanel.searchPanel,
   });
   drawing = createDrawingController({
     refreshAim: aim.refreshAim,

@@ -55,10 +55,8 @@ export const statusReading = () => currentStatus()?.model ?? null;
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
-// The mark is the layer's icon.svg, composed like the theme, so a package
-// can put its own there, and all the runtime does to it is paint the one element it
-// declares. Refused rather than defaulted: a mark with no lf-tone leaves a tab that
-// never changes, which is a status readout that silently isn't one.
+// The mark is Leaf's icon.svg, and all the runtime does to it is paint its one
+// `lf-tone` element.
 const tabLink = Object.assign(document.createElement("link"), {
   rel: "icon",
   type: "image/svg+xml",
@@ -74,8 +72,7 @@ let iconMark: Element | null = null;
 const iconUrls = new Map<string, string>();
 // The mark with one colour written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
-// specificity of its own. So this knows nothing about the icon beyond the class it
-// promises, and a project's own mark is painted on the same terms.
+// specificity of its own. So this knows nothing about the icon beyond that class.
 function iconUrl(mark: Element, color: string) {
   let url = iconUrls.get(color);
   if (url === undefined) {
@@ -97,13 +94,6 @@ export async function loadIcon() {
   const response = await fetch(runtimeResource("/icon.svg"));
   if (!response.ok) throw new Error(`icon.svg answered ${response.status}`);
   const doc = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
-  // A package's replacement that is not SVG at all parses to an error document, which
-  // has no lf-tone element either.
-  if (!doc.querySelector(".lf-tone"))
-    throw new Error(
-      "icon.svg carries no lf-tone element, which is where the page's " +
-        "status is painted",
-    );
   iconMark = doc.documentElement;
   paintTab();
 }

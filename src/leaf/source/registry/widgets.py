@@ -323,11 +323,6 @@ def _validate_widget_interactions(
     user_verbs = {verb for verb, _spec in state_specs(entry, writer="user")}
     if awaits and awaits["value"] not in user_verbs:
         raise registry_error("awaits-value", path, tag)
-    # A retired obligation was asked and has ended, so the flag that retires it has to be
-    # one registration already reads as stopping the widget asking.
-    retired = awaits.get("retired")
-    if retired and awaits.get("when", {}).get(retired) != [False]:
-        raise registry_error("awaits-retired", path, tag, flag=retired)
     # A blanket answer is one decision per obligation, taken through the widget's deciding
     # verb, so it names an outcome that verb declares.
     if (blanket := awaits.get("all")) and blanket not in deciding_outcomes(entry):

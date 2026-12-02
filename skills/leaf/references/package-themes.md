@@ -7,8 +7,7 @@ as element rules and the tokens it sets on `:root`, belong in `theme.css`, below
 Layouts, Leaf's rules for what it draws and the page's `base` layer, so a page's CSS
 framework outranks them as it would any site's theme. Its rules for what
 Leaf draws, such as an idiom's or a widget's look, belong in `defaults.css`, and rules
-meant to win over widget defaults and Layouts in `overrides.css`. Idioms are declared
-in the package's registry.
+meant to win over widget defaults and Layouts in `overrides.css`.
 
 ## A page's theme
 
@@ -85,9 +84,8 @@ together, and restates a neutral only where it wants another. The three faces ar
 `--lf-serif` for prose, `--lf-sans` for Leaf's chrome, injected controls and notes on
 evidence, and `--lf-mono` for literal evidence, and `--lf-r` sets every corner. An
 ordinary selector tunes one element. A pattern the project reuses across pages, such as
-a callout, is an idiom: declare it under its CSS selector in the package's
-`registry.json`, with a `description`, an `example` and optional
-`instructions`, and style it in one of the package's sheets.
+a callout, is a class: style it in one of the package's sheets, and describe it, with
+an example of its markup, in the package's `instructions/author.md`.
 
 Where a Layout reads a page geometry token ("Theme tokens" below), set that token
 rather than overriding the Layout.

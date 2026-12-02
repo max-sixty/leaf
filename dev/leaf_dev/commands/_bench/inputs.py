@@ -755,6 +755,27 @@ def open_draft(tab: Tab) -> Goals:
     return {}
 
 
+def empty_draft(tab: Tab) -> Goals:
+    """A comment box on the third passage holding no words, so the next key starts its
+    draft: the drafts list gains it, and every reader of that list answers. The box
+    opens once; each later sample empties it, which takes the draft out of the list
+    again before the window opens."""
+    editor = tab.page.locator(".lf-composer leaf-text")
+    # Escape closes the box an earlier sample left and keeps its editor attached, hidden.
+    if not editor.first.is_visible():
+        write_comment(tab, nth=2)
+    editor.first.focus()
+    tab.page.keyboard.press("ControlOrMeta+a")
+    tab.page.keyboard.press("Backspace")
+    until(
+        tab.page,
+        "() => document.activeElement?.closest('.lf-composer') != null",
+        "the empty comment box never took the caret",
+    )
+    tab.quiet(600)
+    return {}
+
+
 def drop_draft(tab: Tab) -> None:
     """Take the draft's words out and close its box, so it leaves no draft behind."""
     tab.page.keyboard.press("ControlOrMeta+a")
@@ -1347,6 +1368,7 @@ INPUTS: dict[str, Input] = {
     "draft": Input(
         type_letter, 20, open_draft, leave=drop_draft, each=False, after=60, needs="h1"
     ),
+    "draft-start": Input(type_letter, 8, empty_draft, leave=drop_draft, after=60, needs="h1"),
     "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
     "fold": Input(
         press,

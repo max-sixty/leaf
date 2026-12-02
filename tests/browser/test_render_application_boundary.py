@@ -1598,7 +1598,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
         },
         layer_widgets={
             "lf-keyed-slot-list.js": """
-            import {holdFocus, shadowStage} from '/runtime/widget-api.js';
+            import {shadowStage} from '/runtime/widget-api.js';
             customElements.define('lf-keyed-slot-list', class extends HTMLElement {
               connectedCallback() {
                 this.scope = document.createElement('section');
@@ -1614,7 +1614,8 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
                 shadowStage(this, [this.scope]);
                 this.append(this.editor);
               }
-              replaceEditor() {
+              async replaceEditor() {
+                const {holdFocus} = await window.__lfCheckApi();
                 const restore = holdFocus(this.scope, {key: 'data-row'});
                 const row = this.row.cloneNode(true);
                 const editor = this.editor.cloneNode(true);
@@ -1963,7 +1964,9 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
     ).to_be_focused()
-    assert page.evaluate("typeof api.holdFocus(nestedReader()) === 'function'")
+    assert page.evaluate(
+        "async () => typeof (await window.__lfCheckApi()).holdFocus(nestedReader()) === 'function'"
+    )
     assert email.evaluate(
         "node => node === nestedOption && node.getRootNode() === document"
     )

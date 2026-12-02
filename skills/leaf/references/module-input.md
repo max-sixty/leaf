@@ -300,19 +300,6 @@ component's own messages start has no such hold, so the update that removes the 
 another parent says where they go with `HtmlCommand.focus`; otherwise they land on the
 body.
 
-Before code outside a view hides or replaces nodes the user may be in, as a Mount's own
-redraw that rebuilds or deletes a row does, call `const restore = holdFocus(scope)`, and
-call `restore?.(...standIns)` after; `holdFocus` returns `null` when the user is outside
-`scope`. Moving nodes needs no hold (`module-authoring.md`, "Retained nodes"). Unless
-the user has gone elsewhere since, `restore` puts them back on the same node, or else on
-the first stand-in that can take focus. For a keyed list, `holdFocus(list, { key })`
-names the attribute holding each item's key. `restore` then tries the same item, then
-the nearest item that survived, and lands on the control there like the one the user was
-on, such as its Remove. It tries the stand-ins last, so a Remove that empties the list
-can hand the user to the list's Add button. A command row whose `run` redraws the user's
-own place holds focus this way, and leaves `lands` to a press that takes the user
-somewhere else.
-
 A live revision moves focus from a generated control to its replacement by a
 `data-lf-carry` key, unique within the control's nearest authored ancestor with an id.
 For a control in a widget's shadow root, that ancestor is the widget.

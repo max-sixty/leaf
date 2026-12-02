@@ -194,16 +194,19 @@ def _name_thread(
     thread = message
     first_asked = time.monotonic()
     refusals = 0
+    reading = {}
     try:
         while True:
             # Read again before each ask, so a thread the agent named while a
             # refused title waited is asked about no more.
             asked = title_request(page_dir, message)
             if asked is None:
+                if refusals:
+                    record("thread_title_skipped", thread=thread, refusals=refusals)
                 return
             thread, request = asked
             if not request:
-                record("thread_title_skipped", thread=thread)
+                record("thread_title_skipped", thread=thread, refusals=refusals)
                 return
             asking = time.monotonic()
             try:
@@ -223,6 +226,8 @@ def _name_thread(
             thread=thread,
             error=type(error).__name__,
             code=error.findings[0].code,
+            refusals=refusals,
+            **reading,
         )
         return
     # Every class, because this thread's only way to report is `record`: a failure
@@ -234,6 +239,7 @@ def _name_thread(
             error=type(error).__name__,
             detail=str(error)[-500:],
             refusals=refusals,
+            **reading,
         )
         return
     record(
@@ -265,7 +271,7 @@ def name_thread(
 
 
 def name_admitted_thread(
-    generate: Generate, page_dir: Path, message: str, session_id: str
+    generate: Generate, page_dir: Path, message: str, session_id: str, harness: str
 ) -> None:
     """Start naming the thread a user's comment or reply `message` was just admitted
     to, if it is untitled, and return at once. What happens is a server row in the
@@ -273,6 +279,17 @@ def name_admitted_thread(
     nowhere."""
 
     def record(event: str, **fields) -> None:
-        append_interactions(page_dir, [{"source": "server", "type": event, **fields}])
+        append_interactions(
+            page_dir,
+            [
+                {
+                    "source": "server",
+                    "type": event,
+                    "harness": harness,
+                    "session": session_id,
+                    **fields,
+                }
+            ],
+        )
 
     name_thread(generate, page_dir, message, session_id, record)

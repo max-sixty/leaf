@@ -7,7 +7,9 @@ observations.jsonl.
 
 Each `leaf` command records how long it took in every page it acted on, one
 `leaf_command` observation as it exits (`record_command`), so a page says Leaf's own
-share of an agent's reply on any harness, and whether Leaf refused it. A command acts on the pages it names: an
+share of an agent's reply on any harness. The record carries its exit status or
+uncaught exception, its refusal and finding codes where refused, and the byte
+count where the CLI wrote the JSON result or stream. A command acts on the pages it names: an
 initialized page as a `PAGE` argument (`cli.resolve_dir`; `page init`, which
 creates or re-initializes one, records nothing), an answer reference's page
 (`delivery.response_address`), or the pages a delivery it reads or acknowledges
@@ -45,8 +47,10 @@ import fcntl
 import json
 import os
 import re
+import secrets
 import time
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -59,7 +63,9 @@ BATCH_SCHEMA = json.loads(
 )
 
 
-def append_interactions(page_dir: Path, records: list[dict]) -> list[dict]:
+def append_interactions(
+    page_dir: Path, records: list[dict], *, wait: bool = True
+) -> list[dict]:
     """Append a complete batch without interleaving other processes' lines.
 
     Diagnostics are best effort across a process crash; unlike admitted user
@@ -74,7 +80,7 @@ def append_interactions(page_dir: Path, records: list[dict]) -> list[dict]:
         page_dir / INTERACTIONS_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
     )
     with os.fdopen(descriptor, "wb") as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         stream.write(data)
     return records
 
@@ -103,13 +109,11 @@ def launched() -> float:
     return process.create_time()
 
 
-def record_command(command: str, *, refused: str | None = None) -> None:
-    """Record in each page this command acted on how long it has taken, with the
-    harness session that ran it, and the error it ended with where Leaf refused it
-    (`refused`, what `cli.LeafGroup` printed), once: a later call records nothing. A diagnostic
-    the system won't let this process gather or write, as a sandbox may refuse a
-    session record or a page, is dropped, since the command's own result has
-    already been decided."""
+def record_command(command: str, outcome: dict | None = None) -> None:
+    """Record one invocation across the pages it acted on. JSON output measured
+    by Leaf includes its terminating newline. A stream owned by another process
+    has no byte measurement. A wait records its setup before its outcome is known.
+    Process and file access may be refused without changing the command's result."""
     pages, ended = list(_ACTED_ON), time.time()
     _ACTED_ON.clear()
     if not pages:
@@ -129,18 +133,17 @@ def record_command(command: str, *, refused: str | None = None) -> None:
             "started": datetime.fromtimestamp(started, UTC).isoformat(),
             "durationMs": round((ended - started) * 1000, 1),
             "session": session,
-            **({"refused": refused} if refused is not None else {}),
+            **(outcome or {}),
             "context": session_context(session),
         }
     except (OSError, psutil.Error):
         return
+    writable = []
     for page_dir in pages:
-        try:
-            page = initialized(page_dir)
-        except OSError:
-            continue
-        if page:
-            note(page_dir, record)
+        with contextlib.suppress(OSError):
+            if initialized(page_dir):
+                writable.append(page_dir)
+    note_pages(writable, record)
 
 
 def record_watch(pages: list[Path], session: str, began: float, ended: str) -> None:
@@ -159,23 +162,39 @@ def record_watch(pages: list[Path], session: str, began: float, ended: str) -> N
         "protocol": kernel_protocol(),
         "ended": ended,
     }
-    for page_dir in pages:
-        note(page_dir, record)
+    note_pages(pages, record)
 
 
 def record_follower(pages: list[Path], session: str) -> None:
     """Record in each page a Claude Code session's pages follower starts listing
     (`hooks.cmd_pages`) that the follower runs, holding the session's forks lane.
     Dropped where the page can't be written, as `record_command` is."""
+    note_pages(pages, {"type": "follower", "session": session})
+
+
+def note_pages(pages: Iterable[Path], record: dict, *, wait: bool = True) -> None:
+    """One observation visible on each participating page, countable once across pages."""
+    stamped = {**record, "observation": secrets.token_hex(16), "ts": now_iso()}
     for page_dir in pages:
-        note(page_dir, {"type": "follower", "session": session})
+        note(page_dir, stamped, wait=wait)
 
 
-def note(page_dir: Path, record: dict) -> None:
+def distinct_observations(rows: Iterable[dict]) -> Iterator[dict]:
+    """Collapse page copies of the same observation. An unkeyed row stands alone."""
+    seen = set()
+    for row in rows:
+        if (identity := row.get("observation")) is not None:
+            if identity in seen:
+                continue
+            seen.add(identity)
+        yield row
+
+
+def note(page_dir: Path, record: dict, *, wait: bool = True) -> None:
     """Append `record`, a diagnostic a `leaf` command writes, to the page's
     diagnostics, dropped where the page can't be written, as `record_command` is."""
     with contextlib.suppress(OSError):
-        append_interactions(page_dir, [{"source": "cli", **record}])
+        append_interactions(page_dir, [{"source": "cli", **record}], wait=wait)
 
 
 def admit_batch(batch: object) -> dict:

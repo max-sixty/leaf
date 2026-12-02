@@ -37,6 +37,7 @@ from leaf.commands import hooks as hooks_model
 from leaf.commands import session as session_model
 from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
+from leaf.log.interaction_log import read_interactions
 from leaf.records import page_data as page_data_model
 from leaf.records import transaction as transaction_model
 from leaf.records.authored_checks.source import check_source
@@ -296,6 +297,12 @@ def test_a_reading_its_alarm_ended_is_told_as_a_failure_and_costs_it_once(
     sessions_model.close_session_turn("s1")
     handover_pass_model.HandoverPass(claimed).look()
     handover_pass_model.HandoverPass(claimed).look()
+    [run] = read_interactions(claimed, types=("render_pass",), gaps=False)
+    assert (run["outcome"], run["findingCodes"], run["told"]) == (
+        "timed-out",
+        ["reading-overran"],
+        1,
+    )
     assert len(ran) == 1
     [event] = [e for e in events_of(claimed) if e["kind"] == "render"]
     [finding] = event["findings"]
@@ -327,6 +334,26 @@ def test_a_reading_a_browser_could_not_finish_leaves_none(page_dir, unread):
         page_dir, "sha256:0", "data", SimpleNamespace(findings=lambda: [unread])
     )
     assert read_reading(page_dir) is None
+
+
+def test_unread_render_pass_records_the_reason_even_without_a_page_reading(claimed):
+    failure = Finding("no-browser", values={"error": "no browser launched"})
+
+    def check(page_dir, **_options):
+        return {}, (
+            read_digest(page_dir),
+            "data",
+            SimpleNamespace(findings=lambda: [failure]),
+        )
+
+    handover_pass_model.read_and_tell(claimed, check)
+    [run] = read_interactions(claimed, types=("render_pass",), gaps=False)
+    assert (run["outcome"], run["findingCodes"], run["told"]) == (
+        "unread",
+        ["no-browser"],
+        0,
+    )
+    assert read_reading(claimed) is None
 
 
 @pytest.fixture

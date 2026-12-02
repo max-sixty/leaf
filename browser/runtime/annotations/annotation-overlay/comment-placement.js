@@ -17,12 +17,12 @@
    with it in the page's plane would be carried by each scroll frame and placed back.
    `column` is where a passage's quoted words start: the left edge of their first line,
    or its right edge where their text's `direction` is right-to-left (`direction`);
-   without one, the card's width ends at `clear`'s right edge. Under or over, a card's
+   without a passage, its place starts at `clear`'s left edge. Under or over, a card's
    place keeps room for the measure (`--lf-thread-card`), or the boundary's width where
    that is narrower, running from `column` the way the words read, so where it would
    carry the card past the boundary's edge it stands further in rather than narrowing
    (`place-under-or-over`). A slim box or card stands at the end of that place nearer
-   the quoted words' first character, or nearer the element's right edge on a whole
+   the quoted words' first character, or nearer the element's left edge on a whole
    element, and widens toward the other end, so the comment box stands where its card
    will. `margin` is where across the page the margin row for it stands, or would stand
    in the rail once its thread is sent (margin-layout.js, `marginSpot`), or nothing
@@ -772,15 +772,11 @@ export const attachedEdge = (side      )                 =>
    A surface narrower than the measure, as the box and a slim card are, widens with its
    words away from the inline edge the placement holds (`holds`, `size-width`), in the
    same way wherever it stands: beside its subject, the edge facing it; under or over,
-   the end of its place nearer the quoted words or the element's right edge, a place
+   the end of its place nearer the quoted words or the element's left edge, a place
    that reserves the measure's width (`place-under-or-over`); carried, its left edge
    where the user dropped it; with nothing to stand by, the room's left edge. So a
    change of its room moves its far edge and never carries it across the words it
-   comments on. Held by the edge its words end at, its words move as it widens. In a
-   left-to-right page that is its right edge: left of its subject, on a whole element,
-   or under words whose place the room holds short of them. In a right-to-left page it
-   is its left edge: right of its subject, carried, or under words whose place the room
-   holds short of them. A first
+   comments on. Held by the edge its words end at, its words move as it widens. A first
    line typed into the box then slides the words before the caret toward its start,
    and a card's one widening moves its words where elsewhere it moves its far
    controls.
@@ -887,29 +883,22 @@ export function commentPlacement() {
     // measure, or the boundary's width where that is narrower.
     const span = (scale               ) =>
       Math.min(cardMeasure() * scale.x, boundary.width);
+    const start = column ?? box.left;
     const inlineStart = (scale               ) =>
-      unanchored
-        ? boundary.left
-        : clamp(
-            column === null
-              ? box.right - span(scale)
-              : direction === "rtl"
-                ? column - span(scale)
-                : column,
-            boundary.left,
-            boundary.right - span(scale),
-          );
-    // The inline edge the placement holds (the header's `fit`): the one a carried
-    // offset names; beside its subject, the edge facing it; under or over, the end of
-    // its place nearer the quoted words or the element's right edge, and the left with
-    // nothing to stand by.
+      clamp(
+        column !== null && direction === "rtl" ? column - span(scale) : start,
+        boundary.left,
+        boundary.right - span(scale),
+      );
+    // Beside its subject the surface holds the edge facing it. Under or over,
+    // it holds the end of its clamped place nearest the start of its attachment.
     const holdsLeft = (scale               ) => {
       if (carriedInline !== null) return holds !== "right";
       holds ??= !across
         ? side === "left"
           ? "right"
           : "left"
-        : unanchored || (column ?? box.right) - inlineStart(scale) <= span(scale) / 2
+        : start - inlineStart(scale) <= span(scale) / 2
           ? "left"
           : "right";
       return holds === "left";

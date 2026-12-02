@@ -107,7 +107,10 @@ def antigravity_generate(
         "model": ANTIGRAVITY_MODEL,
         "durationMs": round((time.monotonic() - started) * 1000),
         "usage": {
-            "inputTokens": int(usage.get("input_tokens") or 0),
-            "outputTokens": int(usage.get("output_tokens") or 0),
+            name: int(usage[key]) if usage.get(key) is not None else None
+            for name, key in (
+                ("inputTokens", "input_tokens"),
+                ("outputTokens", "output_tokens"),
+            )
         },
     }

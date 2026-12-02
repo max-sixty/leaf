@@ -27,6 +27,7 @@ import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { widgetAnswered } from "./host/widget-state.js";
 import { setMounted } from "./host/mounted.js";
 import { deferredArrival } from "./readings/presentation.js";
+import { viewsHost } from "./records/views.js";
 import { readFile, saveFile } from "./host/file-api.js";
 import { fetchConnection } from "./host/http-api.js";
 import { generate } from "./host/llm-api.js";
@@ -1100,6 +1101,7 @@ function createApplication({
     saveFile,
     draft,
     deferredArrival,
+    views: viewsHost,
     registerContribution,
   });
 

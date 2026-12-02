@@ -223,7 +223,7 @@ def scratch(payload: Path | None = None, *, state: Path | None = None):
 
 
 def authoring_sandbox(*owned: Path) -> str:
-    """Isolate shared scratch files, installed instructions and processes on macOS.
+    """Isolate native authoring sessions from the macOS host.
 
     The child's `TMPDIR` and zsh's `TMPPREFIX` are already private, but
     authoring agents also write fixed names such as `/tmp/chk.py`, which a
@@ -238,6 +238,8 @@ def authoring_sandbox(*owned: Path) -> str:
     cache path must not replace the sample's installed instructions. Credentials
     outside those payloads remain available. Signals stay within the inherited sandbox:
     an author's browser cleanup cannot terminate another sample's or the host's browser.
+    A child without a default keychain cannot ask the user to create one, even when
+    the author launches the installed Chrome directly.
     """
     uid = os.getuid()
     names = (
@@ -253,6 +255,7 @@ def authoring_sandbox(*owned: Path) -> str:
         [
             "(version 1)",
             "(allow default)",
+            '(deny authorization-right-obtain (right-name "system.keychain.create.loginkc"))',
             "(deny signal)",
             "(allow signal (target same-sandbox))",
             '(deny file-read-data file-write* (subpath "/private/tmp"))',

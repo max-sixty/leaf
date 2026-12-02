@@ -28,41 +28,11 @@ setup = "uv run --frozen leaf-dev setup"
 tests = "uv run pytest tests --changed-since main"
 node-checks = "pnpm run check"
 
-# Refresh the local Antigravity `leaf` plugin from `main` after landing changes.
-# `agy plugin` has no `update` subcommand and does not auto-update URL installs;
-# re-running `install` replaces the installed copy from `origin/main`.
-#
-# Guarded so contributors without Antigravity or an existing `leaf` plugin install
-# are unaffected. When `{{ target }}` is `{{ default_branch }}` (such as a local
-# `wt merge`), a concurrent user `post-merge` `push` hook may still be rebasing
-# and pushing `main`, so poll until `origin` matches local `main` (re-reading
-# local `main` each pass in case a rebase moves it). Otherwise (such as a manual
-# `wt hook post-merge --target=<branch>` after a PR lands on GitHub), `origin/main`
-# already holds the landed commit, so reinstall immediately.
+# Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`
+# or `wt merge`), since `agy plugin` has no `update` subcommand and does not
+# auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
 [[post-merge]]
-agy-plugin = '''
-if ! command -v agy >/dev/null 2>&1 || [ ! -d "$HOME/.gemini/config/plugins/leaf" ]; then
-  exit 0
-fi
-default_branch={{ default_branch }}
-target={{ target | default("") }}
-if [ "$target" = "$default_branch" ]; then
-  deadline=$(($(date +%s) + 60))
-  while true; do
-    local_sha=$(git rev-parse --verify "refs/heads/$default_branch" 2>/dev/null)
-    remote_sha=$(git ls-remote origin "refs/heads/$default_branch" | cut -f1)
-    if [ -n "$local_sha" ] && [ "$remote_sha" = "$local_sha" ]; then
-      break
-    fi
-    if [ "$(date +%s)" -ge "$deadline" ]; then
-      echo "origin's $default_branch never matched local $default_branch; Antigravity leaf plugin not updated. Re-run this hook once $default_branch is on origin." >&2
-      exit 1
-    fi
-    sleep 2
-  done
-fi
-agy plugin install https://github.com/max-sixty/leaf
-'''
+agy-plugin = 'if command -v agy >/dev/null 2>&1 && [ -d "$HOME/.gemini/config/plugins/leaf" ]; then agy plugin install https://github.com/max-sixty/leaf; fi'
 
 # Prepare a new worktree while the agent starts working. The setup command also
 # serializes overlapping installs; its foreground entry below is the test barrier.

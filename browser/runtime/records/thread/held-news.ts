@@ -809,10 +809,13 @@ export function showHeldReadings(owner: Element) {
   for (const reading of heldBy.get(owner) ?? []) reading.show();
 }
 
+export type HoldWake = "ready" | "show";
+
 export type HoldOptions<T> = {
   readonly shown?: T | null;
   readonly hasShown?: boolean;
   readonly moves?: (shown: T, current: T) => boolean;
+  readonly released?: boolean;
 };
 
 export type HoldDecision<T> = {
@@ -834,54 +837,44 @@ const defaultMoves = <T>(shown: T, current: T) => shown !== current;
 // Distinct sentinel for "no implicit baseline accepted yet" so `null` and `undefined`
 // remain valid accepted baselines (e.g. an empty worktree placeholder).
 const UNSET = Symbol("unset");
-// Microtask hops covering Effect UI's flush, `afterCommit`, and stream delivery while
-// expiring strictly before any queued macrotask (such as an SSE or fetch response).
-const RELEASE_MICROTASK_HOPS = 4;
 
 /** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. Once ready, `hold(current)` remembers
- *  the returned reading as the next baseline. `hold(current, shown)` (or `{ hasShown: true,
- *  shown }` via `decide`) uses the caller's drawn value for this decision and leaves the
- *  remembered baseline alone.
+ *  `region()` gives the nodes the reading draws. Once ready, `decide(current)` remembers
+ *  the returned reading as the next baseline; `{ hasShown: true, shown }` uses the
+ *  caller's drawn value for this decision and leaves the remembered baseline alone.
  *
- *  During preparation, `hold` returns `current`, and the one-argument form clears
- *  the remembered baseline. For the one-argument form preparation lasts until the
- *  page has applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `markStateApplied`); for the two-argument form, whose
+ *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
+ *  the remembered baseline. For the implicit form preparation lasts until the page has
+ *  applied its first answer, that answer's data delivered to every widget
+ *  (readings/presentation.js, `markStateApplied`); for the explicit-baseline form, whose
  *  caller already draws its baseline, until the page's state is ready, since a caller
  *  holding the log against what its tab kept, as the activity feed does, has its log
  *  with that state and would otherwise show its first reading whole. As the first
- *  answer applies the reading calls `changed()` once, so its owner reads again and
+ *  answer applies the reading calls `changed("ready")` once, so its owner reads again and
  *  its first reading of that data becomes the baseline even where the source held
- *  still. Once ready, `hold` returns `current` after release, if there is no baseline
- *  yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
+ *  still. Once ready, `decide` returns `current` when `released` is true, if there is no
+ *  baseline yet (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
  *  leave the reader's place alone. Otherwise it returns the baseline and watches the
- *  region. When growth would no longer move what the reader sees, the watch calls
- *  `show()` to release and request a redraw through `changed()`.
- *
- *  `ShowHeld` (`showHeldReadings`) releases a reading for the current gesture's
- *  microtask turn: both an already-held reading and an optimistic update published in
- *  that same turn are admitted, and the release expires within the microtask checkpoint
- *  strictly before any queued macrotask (such as an unrelated remote edit) runs.
+ *  region. When growth would no longer move what the reader sees, or when `ShowHeld`
+ *  (`showHeldReadings`) fires for `owner`, the reading calls `changed("show")` so the
+ *  owner (`HoldReading`) admits the committed reading with `released: true`.
  *
  *  The reading registers with `owner` for `ShowHeld`. Disconnecting pauses its
  *  viewport watch and reconnecting resumes it. `dispose()` stops the watch, the wake
- *  at the first answer, any pending release window and the connection subscription, and
- *  removes the `ShowHeld` registration. */
+ *  at the first answer and the connection subscription, and removes the `ShowHeld`
+ *  registration. */
 export class HeldReading<T> {
   #region;
   #changed;
   readonly dispose;
   #shown: T | typeof UNSET = UNSET;
-  #released = false;
-  #releaseToken = 0;
   #watch: { nodes: readonly Element[]; stop: (() => void) | null } | null = null;
 
   constructor(
     owner: Element,
     region: () => readonly Element[],
-    changed: () => void,
+    changed: (reason: HoldWake) => void,
     initial?: { readonly value: T },
   ) {
     this.#region = region;
@@ -904,13 +897,11 @@ export class HeldReading<T> {
     // A listener of its own, which another reading's `changed` can't stand for.
     const woken = new AbortController();
     if (!stateApplied())
-      firstAnswer.addEventListener("applied", () => changed(), {
+      firstAnswer.addEventListener("applied", () => changed("ready"), {
         once: true,
         signal: woken.signal,
       });
     this.dispose = () => {
-      this.#releaseToken += 1;
-      this.#released = false;
       woken.abort();
       this.#stop();
       unwatch();
@@ -925,6 +916,7 @@ export class HeldReading<T> {
   decide(reading: T, options: HoldOptions<T> = {}): HoldDecision<T> {
     const hasShown = options.hasShown === true;
     const moves = options.moves ?? defaultMoves;
+    const released = options.released === true;
     // Preparation draws no baseline. The first reading of the first answer's data
     // stands whole, unless the caller already owns a drawn reading, for instance in a
     // Model, which it compares from the moment the state is ready.
@@ -935,9 +927,9 @@ export class HeldReading<T> {
     }
     if (hasShown) {
       const shown = options.shown === null ? UNSET : (options.shown as T);
-      return this.#read(reading, shown, moves);
+      return this.#read(reading, shown, moves, released);
     }
-    const result = this.#read(reading, this.#shown, moves);
+    const result = this.#read(reading, this.#shown, moves, released);
     this.#shown = result.shown;
     return result;
   }
@@ -952,13 +944,14 @@ export class HeldReading<T> {
     reading: T,
     shown: T | typeof UNSET,
     moves: (shown: T, current: T) => boolean,
+    released: boolean,
   ): HoldDecision<T> {
     if (shown === UNSET || !moves(shown, reading)) {
       this.#stop();
       return { shown: reading, pending: false };
     }
     const nodes = this.#region();
-    if (this.#released || !growthMovesReading(nodes)) {
+    if (released || !growthMovesReading(nodes)) {
       this.#stop();
       return { shown: reading, pending: false };
     }
@@ -973,23 +966,8 @@ export class HeldReading<T> {
     return { shown, pending: true };
   }
 
-  // Every reading in this gesture's microtask turn draws whatever it moves: the user
-  // asked, or nobody can see. Expires within the microtask checkpoint so any later
-  // macrotask (including one already queued before the gesture) stays protected.
-  release() {
-    const token = ++this.#releaseToken;
-    this.#released = true;
-    const expire = (hops: number) => {
-      if (this.#releaseToken !== token) return;
-      if (hops > 0) queueMicrotask(() => expire(hops - 1));
-      else this.#released = false;
-    };
-    queueMicrotask(() => expire(RELEASE_MICROTASK_HOPS));
-  }
-
   show = () => {
-    this.release();
-    this.#changed();
+    this.#changed("show");
   };
 
   #stop() {
@@ -1001,7 +979,7 @@ export class HeldReading<T> {
 export function createHeldReading<T>(
   owner: Element,
   region: () => readonly Element[],
-  changed: () => void,
+  changed: (reason: HoldWake) => void,
   initial?: { readonly value: T },
 ): HeldReadingHandle<T> {
   const reading = new HeldReading<T>(owner, region, changed, initial);

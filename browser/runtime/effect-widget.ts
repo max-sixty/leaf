@@ -490,6 +490,9 @@ let mounts = 0;
 // Each standing root's container, a light or shadow box, to its element, which
 // `declare` finds from a node the root drew.
 const elementOf = new WeakMap<Node, HTMLElement>();
+// Each live widget element's latest pending draw promise (`keepAcross.committed`), so
+// `HoldReading` waits for an owner's commit before settling a `ShowHeld` wake.
+const committedOf = new WeakMap<Element, () => Promise<void>>();
 // Each declared member on an element to the token of the call that last installed it,
 // so a Mount's cleanup withdraws only what it still owns and root close clears the rest.
 const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
@@ -993,6 +996,12 @@ export type HeldReadingState<T> = {
  *  once the page's state is ready, with `null` admitting `current` immediately).
  *  `regions` defaults to `[mount]`, resolved after commit, and `moves` defaults to
  *  `shown !== current`. Off Leaf, emits `{ shown: current(args), pending: false }`. */
+const afterOwnerCommit = (owner: Element) =>
+  Effect.flatMap(afterCommit, () => {
+    const committed = committedOf.get(owner);
+    return committed ? Effect.promise(committed) : Effect.void;
+  });
+
 export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   args: In,
   options: HeldReadingOptions<UiCommand.ArgsOf<In>, T>,
@@ -1009,19 +1018,9 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>>((queue) =>
         Effect.gen(function* () {
-          let first = true;
-          const committed = changes.pipe(
-            Stream.mapEffect((next) => {
-              if (first) {
-                first = false;
-                return Effect.succeed(next);
-              }
-              return Effect.as(afterCommit, next);
-            }),
-          );
           const create = mounted()?.createHeldReading;
           if (!create) {
-            yield* Stream.runForEach(committed, (next) =>
+            yield* Stream.runForEach(changes, (next) =>
               Effect.sync(() => {
                 Queue.offerUnsafe(queue, { shown: current(next), pending: false });
               }),
@@ -1031,12 +1030,18 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
           let latest = initial;
           const owner = drawerOf(node.parentNode) ?? node;
           const wakes = yield* Queue.sliding<undefined>(1);
+          let wakePending = false;
+          let releasePending = false;
           const handle = yield* Effect.acquireRelease(
             Effect.sync(() =>
               create<T>(
                 owner,
                 () => (regions ? regions(node, latest) : [node]),
-                () => Queue.offerUnsafe(wakes, undefined),
+                (reason) => {
+                  wakePending = true;
+                  if (reason === "show") releasePending = true;
+                  Queue.offerUnsafe(wakes, undefined);
+                },
                 hasShown ? undefined : rememberedBy.get(owner),
               ),
             ),
@@ -1053,11 +1058,12 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
           let lastShown: T | undefined;
           let lastCurrent: T | undefined;
           let lastPending = false;
-          const evaluate = (next: Args) => {
+          const evaluate = (next: Args, released: boolean) => {
             latest = next;
             const value = current(next);
             const decision = handle.hold(value, {
               hasShown,
+              released,
               ...(hasShown && { shown: readShown(next) }),
               ...(moves && {
                 moves: (shownValue, currentValue) =>
@@ -1081,16 +1087,26 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           };
-          yield* Stream.runForEach(
-            Stream.zipLatestWith(
-              committed,
-              Stream.fromQueue(wakes).pipe(
-                Stream.mapEffect(() => afterCommit),
-                Stream.prepend([undefined]),
+          yield* Effect.forkScoped(
+            Stream.runForEach(Stream.fromQueue(wakes), () =>
+              Effect.flatMap(afterOwnerCommit(owner), () =>
+                Effect.sync(() => {
+                  if (!wakePending) return;
+                  wakePending = false;
+                  const released = releasePending;
+                  releasePending = false;
+                  evaluate(latest, released);
+                }),
               ),
-              (next) => next,
             ),
-            (next) => Effect.sync(() => evaluate(next)),
+          );
+          yield* Stream.runForEach(changes, (next) =>
+            Effect.sync(() => {
+              wakePending = false;
+              const released = releasePending;
+              releasePending = false;
+              evaluate(next, released);
+            }),
           );
         }),
       ),
@@ -1571,6 +1587,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         announced: false,
       };
       this.#phase = live;
+      committedOf.set(this, () => live.keeper.committed());
       let props: Props, root: Renderer.Root<Model, Msg, Props>;
       try {
         props = this.#props(live.inputs);
@@ -1622,6 +1639,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       // container so focus, caret and unsent words survive teardown synchronously.
       mounted()?.releaseThreadSeats?.(phase.container);
       elementOf.delete(phase.container);
+      committedOf.delete(this);
       phase.container.remove();
       const own = this as unknown as Record<PropertyKey, unknown>;
       for (const key of declaredOn.get(this)?.keys() ?? []) own[key] = undefined;

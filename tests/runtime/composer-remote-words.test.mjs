@@ -1,9 +1,13 @@
-/* What another tab's change to the draft an open comment box shows asks of the page's
-   threads (annotations/composing/selection.js, `watchComposer`): a new presentation
-   where the change moves what they draw of the box, its place, what it is about or its
-   drawing, and none for its words. */
+/* What another tab's change to the draft an open comment box shows does to what the
+   page's threads read of the box (`composerDraft`; annotations/composing/selection.js,
+   `adoptComposerDraft`): that reading moves where the change moves the box's place, what
+   it is about or its drawing, and stays as it was for words alone, so words alone ask
+   the thread presenter for no paint through it. The presenter also reads the drafts
+   list (records/drafts.js, `draftsReading`), which changes on its own as a listed
+   draft's drawing does. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { effect } from "/vendor/signals-core.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -26,34 +30,41 @@ window.lfStorage.tabStore = {
 
 const { saveDraft, tellDraft, composerCtx, composerPayload } =
   await import("/runtime/records/drafts.js");
-const { createSelectionComposer } =
+const { composerDraft, createSelectionComposer } =
   await import("/runtime/annotations/composing/selection.js");
 
-test("words another tab types in an open comment present no thread; a stroke presents them once", () => {
-  let presented = 0;
-  // A composer whose page answers nothing but counts each presentation it asks for.
-  const composer = createSelectionComposer(
-    new Proxy(
-      { refreshThread: async () => void (presented += 1) },
-      { get: (given, key) => given[key] ?? (() => null) },
-    ),
-  );
+test("words another tab types in an open comment leave what the threads read of the box as it was; a stroke moves it once", () => {
+  // A composer whose page answers nothing.
+  const composer = createSelectionComposer(new Proxy({}, { get: () => () => null }));
   composer.mount();
   const anchor = { section: "remote-words" };
   composer.openComposer(anchor, "Words");
   const ctx = composerCtx(anchor);
-  // Another tab's generation, as this document hears it.
+  // Another tab's generation, as this document hears it: read from the server's
+  // answer, so its anchor and drawing are new objects however little changed.
   const elsewhere = (words, drawing) => {
-    saveDraft(
-      ctx,
-      words,
-      composerPayload({ anchor, revision: 1, suggest: false, about: null, drawing }),
-    );
+    const payload = composerPayload({
+      anchor,
+      revision: 1,
+      suggest: false,
+      about: null,
+      drawing,
+    });
+    saveDraft(ctx, words, structuredClone(payload));
     tellDraft(ctx, words);
   };
-  presented = 0;
+  // Each change to what the threads read of the box, as the presenter hears it.
+  let moved = -1;
+  const stop = effect(() => {
+    composerDraft();
+    moved += 1;
+  });
   for (const words of ["Words.", "Words..", "Words..."]) elsewhere(words, null);
-  assert.equal(presented, 0);
-  elsewhere("Words...", { strokes: [[0, 0, 1, 1]] });
-  assert.equal(presented, 1);
+  assert.equal(moved, 0);
+  const stroke = { strokes: [[0, 0, 1, 1]] };
+  elsewhere("Words...", stroke);
+  assert.equal(moved, 1);
+  elsewhere("Words....", stroke);
+  assert.equal(moved, 1);
+  stop();
 });

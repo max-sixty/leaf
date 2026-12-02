@@ -41,7 +41,7 @@ export function createEngagement({
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
     return (
-      ((composerOpen || anchors.length > 0) && !keptPassages) ||
+      ((composerOpen.value || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
       unaccountedGesture() ||
       replyDraftsHold(retains) ||

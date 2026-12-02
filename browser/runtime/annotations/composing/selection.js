@@ -24,6 +24,7 @@
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
 import { signal } from "/vendor/signals-core.js";
+
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -92,6 +93,7 @@ import { PRESS, rowArrows } from "../../lib/keys.js";
 
 
 import { wireInput } from "./input.js";
+
 
 
 
@@ -225,9 +227,22 @@ fabBar.prepend(composer);
 
 
 
-export let pendingAnchor                = null;
-export let pendingAbout                  = null;
-export let pendingDrawing                      = null;
+// What the page's threads draw of the composer (`composerDraft`): whether it is open,
+// where it stands, what it is about and its drawing. Each is a signal the thread
+// presenter's paint reads, so setting one repaints the threads; this module alone sets
+// them. A stored draft read again holds new objects for the same anchor and drawing, so
+// taking it up keeps the standing ones where they say the same (`adoptComposerDraft`),
+// and another tab's words alone change none of them.
+export const composerOpen = signal(false);
+const pendingAnchor                        = signal(null);
+export const pendingAbout                          = signal(null);
+const pendingDrawing                              = signal(null);
+export const composerDraft = ()              => ({
+  open: composerOpen.value,
+  anchor: pendingAnchor.value,
+  about: pendingAbout.value,
+  drawing: pendingDrawing.value,
+});
 
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/pointed-place.js); null for none.
@@ -237,11 +252,6 @@ function wordsOf(element         ) {
   const words = anchorForRange(range);
   return words?.quote?.trim() ? words : null;
 }
-export let composerOpen = false;
-// Reactive mirror of `composerOpen`, read by `compositionSurface.active` so widgets reading
-// `readThreads().composing` react only when an actual editor opens or closes (not for a
-// target-only or reaction bar).
-export const composerOpenSignal = signal(false);
 
 export function createSelectionComposer({
   setReact,
@@ -284,14 +294,14 @@ export function createSelectionComposer({
   let suggestionMode = false;
   const composerDraftPayload = () =>
     composerPayload({
-      anchor: pendingAnchor,
+      anchor: pendingAnchor.value,
       revision: pendingRevision,
       suggest: suggestionMode,
-      about: pendingAbout,
-      drawing: pendingDrawing,
+      about: pendingAbout.value,
+      drawing: pendingDrawing.value,
     });
   const saveComposerDraft = (text = syncComposer.value()) =>
-    saveDraft(composerCtx(pendingAnchor), text, composerDraftPayload());
+    saveDraft(composerCtx(pendingAnchor.value), text, composerDraftPayload());
   // Words and their submission metadata belong to the shared draft generation.
   // The draft store parses and caches it once for every reader, including parked ink.
   const composerRecord = (ctx        ) => {
@@ -309,14 +319,18 @@ export function createSelectionComposer({
   // and has neither sent nor taken back, so the page shows all of it. `open` says the
   // composer stands on it now.
   function heldDrawings() {
-    const at = composerCtx(pendingAnchor);
+    const at = composerCtx(pendingAnchor.value);
     const held = [];
     for (const ctx of draftContexts()) {
       if (!ctx.startsWith(COMPOSER_KEY)) continue;
       const record = composerRecord(ctx);
-      const drawing = ctx === at ? pendingDrawing : record?.drawing;
+      const drawing = ctx === at ? pendingDrawing.value : record?.drawing;
       if (!record || !drawing) continue;
-      held.push({ anchor: record.anchor, drawing, open: composerOpen && ctx === at });
+      held.push({
+        anchor: record.anchor,
+        drawing,
+        open: composerOpen.value && ctx === at,
+      });
     }
     return held;
   }
@@ -326,8 +340,8 @@ export function createSelectionComposer({
   // where it is stored, and one left holding nothing is settled.
   function setDraftDrawing(anchor               , drawing                     ) {
     const ctx = composerCtx(anchor);
-    if (ctx === composerCtx(pendingAnchor)) {
-      pendingDrawing = drawing;
+    if (ctx === composerCtx(pendingAnchor.value)) {
+      pendingDrawing.value = drawing;
       saveComposerDraft();
       syncSuggestMode();
       return;
@@ -358,7 +372,7 @@ export function createSelectionComposer({
   // a spelling each, the one over the field alone would read a box holding a picture
   // and nothing else as empty.
   const holdsContent = (draft                           ) =>
-    Boolean(draft || pendingDrawing);
+    Boolean(draft || pendingDrawing.value);
   const composerHolds = () => holdsContent(syncComposer.value());
 
   // The composer's suggest-mode rendering — the offer of it, the button label and the
@@ -387,8 +401,8 @@ export function createSelectionComposer({
       return;
     }
     // Entering suggestion mode seeds the box with the passage to edit in place.
-    if (suggestionMode && !syncComposer.value() && pendingAnchor?.quote)
-      syncComposer.load((seededQuote = pendingAnchor.quote));
+    if (suggestionMode && !syncComposer.value() && pendingAnchor.value?.quote)
+      syncComposer.load((seededQuote = pendingAnchor.value.quote));
     syncSuggestMode();
     saveComposerDraft();
     focusDestination(composerInput, "return");
@@ -466,7 +480,7 @@ export function createSelectionComposer({
       !(
         anchor?.quote &&
         !designModeActive() &&
-        (!composerOpen || (!pendingAbout && !pendingDrawing))
+        (!composerOpen.value || (!pendingAbout.value && !pendingDrawing.value))
       ),
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
@@ -493,16 +507,15 @@ export function createSelectionComposer({
     // every path that discards the words empties the box before hiding it (leaveComposer),
     // so those stay silent. The notice offers the press that brings the draft back,
     // which is the whole of what the user needs from this moment.
-    if (composerOpen && !open && composerHolds()) noticeDraftKept();
-    composerOpen = open;
-    composerOpenSignal.value = open;
+    if (composerOpen.value && !open && composerHolds()) noticeDraftKept();
+    // The page's threads mark the passage while the box is open (`composerOpen`). An
+    // explicit Comment gesture focuses the field and drops the native selection, so
+    // this mark then becomes the durable pointer to the quoted passage. Automatic passage
+    // selection leaves both readings in place until the user enters the field.
+    composerOpen.value = open;
     // The wrapper contributes no card or box. Its field is the extended Comment
     // control inside the response bar; the other composer controls stay hidden there.
     composer.toggleAttribute("data-lf-open", open);
-    // An explicit Comment gesture focuses the field and drops the native selection, so
-    // this mark then becomes the durable pointer to the quoted passage. Automatic passage
-    // selection leaves both readings in place until the user enters the field.
-    refreshThread();
     repaint();
   }
 
@@ -513,6 +526,9 @@ export function createSelectionComposer({
   // Every view adopts the complete draft here. A fresh capture supplies its own
   // anchor/revision while taking existing words and modes; Resume supplies the saved
   // pair. Mirroring another tab takes that same pair rather than only its new text.
+  // An anchor or drawing that says what the standing one says stays, so taking up a
+  // draft repaints the page's threads only where it moves what they draw
+  // (`pendingAnchor`). It says which of the two it moved.
   function adoptComposerDraft({
     anchor,
     revision,
@@ -521,17 +537,19 @@ export function createSelectionComposer({
     about,
     drawing,
   }                                            ) {
-    const retargeted = JSON.stringify(pendingAnchor) !== JSON.stringify(anchor);
+    const retargeted = JSON.stringify(pendingAnchor.value) !== JSON.stringify(anchor);
+    const redrawn =
+      JSON.stringify(pendingDrawing.value) !== JSON.stringify(drawing ?? null);
     if (syncComposer.value() !== text) {
       syncComposer.load(text);
       seededQuote = "";
     }
-    pendingAnchor = anchor;
+    if (retargeted) pendingAnchor.value = anchor;
     pendingRevision = revision;
-    pendingAbout = about ?? null;
-    pendingDrawing = drawing ?? null;
+    pendingAbout.value = about ?? null;
+    if (redrawn) pendingDrawing.value = drawing ?? null;
     suggestionMode = Boolean(suggest);
-    return retargeted;
+    return { retargeted, redrawn };
   }
   // A new passage defaults to the mode current at the open — a composer opened in
   // design mode is about design — and a restored draft passes its saved modes. A pointing
@@ -558,7 +576,7 @@ export function createSelectionComposer({
   ) {
     closeReactions();
     const ctx = composerCtx(anchor || null);
-    const previousCtx = composerCtx(pendingAnchor);
+    const previousCtx = composerCtx(pendingAnchor.value);
     const drawingSupplied = drawing !== undefined;
     let storedDrawing = null;
     if (previousCtx !== ctx) {
@@ -572,7 +590,7 @@ export function createSelectionComposer({
       // Every passage keeps its own draft (records/drafts.js, `draftSubject`), so the box
       // takes up the one at the passage it opens on, whatever gesture opened it, and
       // the words it leaves stay with their passage, listed under Threads' Drafts.
-      const leaves = composerOpen && composerHolds();
+      const leaves = composerOpen.value && composerHolds();
       syncComposer.load("");
       if (leaves) noticeDraftKept();
       const record = text ? null : composerRecord(ctx);
@@ -584,10 +602,12 @@ export function createSelectionComposer({
       revision,
       text: text || syncComposer.value(),
       suggest: suggest === undefined ? suggestionMode : suggest,
-      about: about === undefined ? pendingAbout : about,
-      drawing: previousCtx !== ctx ? storedDrawing : pendingDrawing,
+      about: about === undefined ? pendingAbout.value : about,
+      drawing: previousCtx !== ctx ? storedDrawing : pendingDrawing.value,
     });
-    const target = pendingAnchor?.section ? elementById(pendingAnchor.section) : null;
+    const target = pendingAnchor.value?.section
+      ? elementById(pendingAnchor.value.section)
+      : null;
     keeps(
       fabBar,
       "data-lf-paint-plane",
@@ -596,7 +616,7 @@ export function createSelectionComposer({
     // The box takes up the passage's draft as it stands, and its history starts there; a
     // drawing the gesture brings is a change to that draft, which the history holds.
     if (previousCtx !== ctx) syncComposer.arrive();
-    if (drawingSupplied) pendingDrawing = drawing ?? null;
+    if (drawingSupplied) pendingDrawing.value = drawing ?? null;
     // Chromium may collapse the native page Selection before dispatching the field's
     // focus event. Mark the handoff before showing the surface so that an intermediate
     // selectionchange cannot dismiss the durable passage this composer is opening on.
@@ -612,14 +632,14 @@ export function createSelectionComposer({
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
       const focusEpoch = composerEpoch;
-      landFabFocus(handoff, pendingAnchor, () => focusEpoch === composerEpoch);
+      landFabFocus(handoff, pendingAnchor.value, () => focusEpoch === composerEpoch);
     }
     watchComposer();
     // An automatically opened empty field has no draft to save; its first edit does.
     if (
       drawingSupplied &&
       JSON.stringify(composerRecord(ctx)?.drawing ?? null) !==
-        JSON.stringify(pendingDrawing)
+        JSON.stringify(pendingDrawing.value)
     ) {
       saveComposerDraft();
       rememberWriting(composerInput);
@@ -645,30 +665,20 @@ export function createSelectionComposer({
   function watchComposer() {
     composerWatch?.();
     composerWatch = watchDraft(
-      composerCtx(pendingAnchor),
+      composerCtx(pendingAnchor.value),
       (value) => {
         // Settled, not discarded. A send masks its generation and leaves the record
         // in place, because a refusal has to give the words back; discarding here would
         // tombstone them first and there would be nothing left to give.
         if (value === null) return settleComposer();
-        const record = composerRecord(composerCtx(pendingAnchor));
+        const record = composerRecord(composerCtx(pendingAnchor.value));
         if (!record) return settleComposer();
-        const outside =
-          syncComposer.value() !== record.text ||
-          JSON.stringify(record.drawing ?? null) !== JSON.stringify(pendingDrawing);
-        // What the page's threads draw of the composer (`ThreadDraft`,
-        // records/thread/anchor-placement.js): where it stands, what it is about and its
-        // drawing, which another tab's words alone leave as they were. Settling closes
-        // the box above, which presents them itself.
-        const drawn = () =>
-          JSON.stringify([pendingAnchor, pendingAbout, pendingDrawing]);
-        const was = drawn();
-        const retargeted = adoptComposerDraft(record);
-        if (retargeted && composerOpen) showFab(pendingAnchor);
+        const typed = syncComposer.value() !== record.text;
+        const { retargeted, redrawn } = adoptComposerDraft(record);
+        if (retargeted && composerOpen.value) showFab(pendingAnchor.value);
         // Another tab's change is the draft this box takes up, not a step it can take back.
-        if (outside) syncComposer.arrive();
+        if (typed || redrawn) syncComposer.arrive();
         syncSuggestMode();
-        if (drawn() !== was) refreshThread();
       },
       { input: fabInput, box: () => syncComposer.composition().frame },
     );
@@ -677,16 +687,16 @@ export function createSelectionComposer({
   // either way: a marked passage with no composer on screen points at nothing.
   const hideComposer = () => showComposer(false);
   function leaveComposer(discard         ) {
-    if (discard) clearDraft(composerCtx(pendingAnchor)); // before the anchor goes: the key is the anchor
+    if (discard) clearDraft(composerCtx(pendingAnchor.value)); // before the anchor goes: the key is the anchor
     composerWatch?.();
     composerWatch = null;
     syncComposer.load(""); // the whole draft, so an attached image does not outlive its send
     seededQuote = "";
     suggestionMode = false;
-    pendingAnchor = null;
+    pendingAnchor.value = null;
     pendingRevision = null;
-    pendingAbout = null;
-    pendingDrawing = null;
+    pendingAbout.value = null;
+    pendingDrawing.value = null;
     syncComposer.arrive();
     syncSuggestMode(); // after the state it renders, which is now all of it
     hideComposer();
@@ -696,8 +706,8 @@ export function createSelectionComposer({
   // held words. Advancing the generation makes the detachment later than both a draft
   // watch and a send already in flight, so neither can reclaim the view when it settles.
   function leaveForThread() {
-    if (!pendingAnchor) return;
-    const kept = composerOpen && composerHolds();
+    if (!pendingAnchor.value) return;
+    const kept = composerOpen.value && composerHolds();
     composerEpoch += 1;
     leaveComposer(false);
     showFab(null);
@@ -747,13 +757,16 @@ export function createSelectionComposer({
         // Arrival clears covering surfaces before this same field is materialized.
         where: anchorTravelAt(record.anchor) ?? composerInput,
         input: () =>
-          composerOpen && composerCtx(pendingAnchor) === ctx ? composerInput : null,
+          composerOpen.value && composerCtx(pendingAnchor.value) === ctx
+            ? composerInput
+            : null,
         frame: () =>
-          composerOpen && composerCtx(pendingAnchor) === ctx
+          composerOpen.value && composerCtx(pendingAnchor.value) === ctx
             ? syncComposer.composition().field
             : null,
         close: () => {
-          if (composerOpen && composerCtx(pendingAnchor) === ctx) leaveForThread();
+          if (composerOpen.value && composerCtx(pendingAnchor.value) === ctx)
+            leaveForThread();
         },
         open: () => {
           openDraft(composerRecord(ctx), { focus: false });
@@ -771,7 +784,7 @@ export function createSelectionComposer({
       hint: () =>
         suggestionMode
           ? "Replacement text"
-          : pendingAbout
+          : pendingAbout.value
             ? "About the layer"
             : COMMENT_HINT,
       sends: () => (suggestionMode ? "suggest" : "comment"),
@@ -784,24 +797,25 @@ export function createSelectionComposer({
       // The floating composer stands for the page's life, moving between its seats.
       lasting: true,
       drawing: {
-        read: () => pendingDrawing,
-        target: () => drawingEdits.target(pendingAnchor),
-        replace: (drawn) => drawingEdits.replace(pendingAnchor, drawn),
-        undoStroke: () => drawingEdits.undoStroke(pendingAnchor),
-        remove: () => drawingEdits.remove(pendingAnchor),
+        read: () => pendingDrawing.value,
+        target: () => drawingEdits.target(pendingAnchor.value),
+        replace: (drawn) => drawingEdits.replace(pendingAnchor.value, drawn),
+        undoStroke: () => drawingEdits.undoStroke(pendingAnchor.value),
+        remove: () => drawingEdits.remove(pendingAnchor.value),
       },
       // The second send an outlet's hold offers (`fabHoldAt`), whose comment holds the
       // widget it is about while its thread is open. A suggestion and a drawing's
       // comment hold nothing (`$events`, comment).
-      altLabel: () => (suggestionMode || pendingDrawing ? null : fabHoldAt()),
+      altLabel: () => (suggestionMode || pendingDrawing.value ? null : fabHoldAt()),
       send: async (_text, raw, owns, _typed, alternate) => {
-        const anchor = structuredClone(pendingAnchor);
+        const anchor = structuredClone(pendingAnchor.value);
         const holds = alternate ? anchor?.section : null;
         const revision = pendingRevision;
         const ctx = composerCtx(anchor);
         const suggestion = suggestionMode;
-        const about = pendingAbout;
-        const drawing = pendingDrawing && sentDrawing(structuredClone(pendingDrawing));
+        const about = pendingAbout.value;
+        const drawing =
+          pendingDrawing.value && sentDrawing(structuredClone(pendingDrawing.value));
         // The accepted comment becomes a thread, drawn as a card beside the passage unless
         // Threads is open. The new card stands where the field did (`origin`).
         const origin = fabFrameAt();
@@ -818,7 +832,7 @@ export function createSelectionComposer({
         try {
           sent = sendMessage(
             ctx,
-            () => composerCtx(pendingAnchor) === ctx && owns(),
+            () => composerCtx(pendingAnchor.value) === ctx && owns(),
             (attempt) => {
               // Kept under the attempt, which names the thread before and after the log
               // answers (`threadKey`), with the words that find the row again.
@@ -843,7 +857,7 @@ export function createSelectionComposer({
             // box (records/draft-delivery.js, `sendMessage`), as the page comment card's does, unless
             // another passage's composer stands meanwhile.
             () => {
-              if (composerEpoch !== epoch || composerOpen) return;
+              if (composerEpoch !== epoch || composerOpen.value) return;
               const record = composerRecord(ctx);
               if (record) openDraft(record);
             },

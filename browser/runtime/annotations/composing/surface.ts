@@ -253,7 +253,9 @@ export function createResponseSurface({
 
   // ---------- selection → comment ----------
   // What the comment box's bar answers, a signal since its rows' availability reads it
-  // (dom/keyboard/scopes.js).
+  // (dom/keyboard/scopes.js), and so do the page's threads, which outline a target
+  // the bar stands on and seat an open box in a widget (application.js,
+  // `activeActionAnchor`).
   const fabAnchor: Signal<Anchor | null> = signal(null);
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
@@ -279,7 +281,7 @@ export function createResponseSurface({
   let fabPositionWaiters: ((ready: boolean) => void)[] = [];
   const fabFocused = () => focused(fabInlineOutlet ? null : document);
 
-  const fabDrawn = () => drawn(composerOpen ? fabInput : fabBar);
+  const fabDrawn = () => drawn(composerOpen.value ? fabInput : fabBar);
   const answerFabPosition = (positioned: boolean) => {
     // Physical completion cannot certify an editor hidden by its current seat.
     // Keep its waiters until a current placement commits it, or cancellation declines.
@@ -324,7 +326,9 @@ export function createResponseSurface({
   // on the widget's own target.
   const fabHold: Signal<string | null> = signal(null);
   const fabHoldAt = () =>
-    seatOf({ anchor: fabAnchor.value, about: pendingAbout }) ? fabHold.value : null;
+    seatOf({ anchor: fabAnchor.value, about: pendingAbout.value })
+      ? fabHold.value
+      : null;
   const presentFab = () => {
     keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
     fabHold.value = fabInlineOutlet?.lfHold ?? null;
@@ -358,7 +362,8 @@ export function createResponseSurface({
   // outlet would take it back, at every commit. Only admission, below, refuses the
   // outlet the editor stands in, once that outlet no longer draws it.
   function seatFab(outlet: Element) {
-    if (!(outlet instanceof Element) || !fabAnchor.value || !composerOpen) return false;
+    if (!(outlet instanceof Element) || !fabAnchor.value || !composerOpen.value)
+      return false;
     if (fabBar.parentNode !== outlet) {
       let seat: Element | null = outlet;
       while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
@@ -395,7 +400,7 @@ export function createResponseSurface({
 
   function restoreFab({ place = true } = {}) {
     if (
-      (placement || !place || !fabAnchor.value || !composerOpen) &&
+      (placement || !place || !fabAnchor.value || !composerOpen.value) &&
       fabBar.parentElement === responseHome &&
       (!fabInlineOutlet || fabInlineOutlet === responseHome)
     )
@@ -456,7 +461,7 @@ export function createResponseSurface({
     // draft. Its original anchor remains the event's meaning; its containing
     // subject supplies only a place to keep the editor visible and editable. An
     // explicitly detached quote never named that subject as its resolved location.
-    return composerOpen &&
+    return composerOpen.value &&
       anchor.quote &&
       !anchor.detached &&
       sameAnchor(anchor, fabAnchor.value)
@@ -475,7 +480,7 @@ export function createResponseSurface({
           return standingAnchor();
         },
         get open() {
-          return composerOpen;
+          return composerOpen.value;
         },
         get rests() {
           return Boolean(resting);
@@ -555,11 +560,11 @@ export function createResponseSurface({
   function paintFab() {
     fabBar.toggleAttribute(
       "data-lf-target-only",
-      Boolean(fabAnchor.value && !composerOpen),
+      Boolean(fabAnchor.value && !composerOpen.value),
     );
     composer.syncResponseOptions(fabAnchor.value);
     if (!fabAnchor.value) return;
-    const label = anchorLabel(fabAnchor.value, pendingAbout).replace(/^§\s*/, "");
+    const label = anchorLabel(fabAnchor.value, pendingAbout.value).replace(/^§\s*/, "");
     keeps(fabBar, "aria-label", label ? `Respond to ${label}` : "Respond");
     keeps(fabInput, "aria-label", label ? `Comment on ${label}` : "Comment");
     paintBarReactions(fabAnchor.value);
@@ -570,7 +575,7 @@ export function createResponseSurface({
     fabInputTakingFocus = false;
     composer.resetResponseOptions();
     placement?.release();
-    if (composerOpen) composer.hideComposer();
+    if (composerOpen.value) composer.hideComposer();
     fabPoint = null;
     stopFabPositioning({ reset: true });
     fabAnchor.value = null;
@@ -626,7 +631,6 @@ export function createResponseSurface({
     // to a new response, as opening a margin entry's options closes it.
     if (fabAnchor.value && activePlacement && !sameAnchor(previous, fabAnchor.value))
       dismissThreadView();
-    if (!sameAnchor(previous, fabAnchor.value)) refreshThread();
     repaint(); // the c row names this anchor, so the line is one more rendering of it
   }
   let dismissedSelectionKeyup = false;
@@ -639,7 +643,7 @@ export function createResponseSurface({
     if (resting) placement?.place();
     if (!fabAnchor.value || !activePlacement) return;
     // A bare selection's bar is the selection's, and goes with it.
-    if (fabAnchor.value.quote && !composerOpen && !fabHoldsCapturedPassage())
+    if (fabAnchor.value.quote && !composerOpen.value && !fabHoldsCapturedPassage())
       updateFab();
     else standFab();
   }
@@ -730,7 +734,7 @@ export function createResponseSurface({
     if (!fabAnchor.value) return;
     stopSelectionUpdate();
     const handoff = beginFabFocus();
-    if (!composerOpen) {
+    if (!composerOpen.value) {
       openComment(structuredClone(fabAnchor.value), "");
       return;
     }
@@ -960,7 +964,7 @@ export function createResponseSurface({
   ) {
     handoff.intent = restrictUserIntent(
       handoff.intent,
-      () => composerOpen && stands() && sameAnchor(anchor, fabAnchor.value),
+      () => composerOpen.value && stands() && sameAnchor(anchor, fabAnchor.value),
     );
     void fabPositioned().then((positioned) => {
       if (handoff !== fabFocusHandoff) return;
@@ -986,7 +990,7 @@ export function createResponseSurface({
       !revealResponseHome ||
       fabBar.parentElement !== responseHome ||
       !fabAnchor.value ||
-      !composerOpen
+      !composerOpen.value
     )
       return;
     if (!fabFocusHandoff?.intent.handoff(revealResponseHome)) {
@@ -1137,7 +1141,7 @@ export function createResponseSurface({
   // where it landed, so the bar lets go only of a user it still holds: one who pressed
   // its subject, or anything else that takes focus, stays there.
   function standDown() {
-    if (composerOpen) composer.hideComposer();
+    if (composerOpen.value) composer.hideComposer();
     if (fabAnchor.value)
       closeLayer(() => showFab(null), fabBar.contains(fabFocused()) && letGo);
     // The armed react press goes with the bar it was armed on.
@@ -1764,7 +1768,7 @@ export function createResponseSurface({
   // have focus — the user clicked away and the composer still stands, holding their draft.
   pageScope("composer", {
     title: "In the comment box",
-    at: () => composerOpen && !placement?.withheld(),
+    at: () => composerOpen.value && !placement?.withheld(),
     rows: [
       {
         id: "composer.close",

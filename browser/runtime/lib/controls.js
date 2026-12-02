@@ -356,6 +356,9 @@ export const selectableOffer = (
 // A button's keys for a span Leaf offers as a button (`selectableOffer("button", ...)` or
 // a margin reading entry): Enter presses on keydown, Space on keyup (preventing scroll on
 // keydown), as a default action on `window` so element and Leaf scopes still win first.
+// A listener on the element would press first, and a widget that still binds the press
+// would press twice. One gap is accepted: a listener that stops the key's propagation
+// without preventing its default silences the press, where a native button would activate.
 export const ROLE_BUTTON_OFFER = '[role="button"][data-lf-offer="button"]:not(button)';
 
 const roleButtonOfferPressed = (ev               ) => {

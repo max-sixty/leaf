@@ -58,9 +58,8 @@ export { readObligations } from "./records/obligations/place.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWords } from "./records/obligations/answer.js";
 export { readWork } from "./host/work.js";
-export const placePageThreads                                         = (
-  ...args
-) => requireMounted().placePageThreads(...args);
+export const placePageThreads                                         = (...args) =>
+  requireMounted().placePageThreads(...args);
 export const registerThreadPresentation                                                   =
   (...args) => requireMounted().registerThreadPresentation(...args);
 export { readThreads } from "./records/thread/placement.js";

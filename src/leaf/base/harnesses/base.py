@@ -77,11 +77,12 @@ class Harness:
     # None where it shows any size.
     hook_context_bytes: ClassVar[int | None] = None
     # How Leaf asks the harness's model a tool-free structured question, which
-    # `inference.dispatch.harness_generator` reads: a completion on the session's own
-    # model client, a private App Server, a print run, or Antigravity CLI; None where
-    # Leaf can't.
+    # `inference.dispatch.harness_generator` reads: a completion on the session's
+    # own model client (Claude Code or Pi), a private App Server, or Antigravity
+    # CLI; None where Leaf can't.
     inference: ClassVar[
-        Literal["completion", "app-server", "print", "antigravity"] | None
+        Literal["claude-completion", "pi-completion", "app-server", "antigravity"]
+        | None
     ] = None
 
     @classmethod

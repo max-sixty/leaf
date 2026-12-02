@@ -155,6 +155,50 @@ def test_pages_follower_lists_completions_whatever_its_pages_show(
     assert replied == [{"text": "Named"}]
 
 
+def test_pi_pages_follower_lists_completions_without_claude_module_or_forks(
+    page_dir, monkeypatch, capsys
+):
+    """Under Pi, `cmd_pages` carries completions only: it skips Claude Code's
+    module tracking (even if CLAUDE_PID is inherited) and emits no line forks."""
+    record_claim(page_dir, id="pi-s1", harness="pi", agent="Pi")
+    monkeypatch.setenv("CLAUDE_PID", "4242")
+    append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "hello"}
+    )
+    replied = []
+    asking = threading.Thread(
+        target=lambda: replied.append(
+            completions_model.ask(
+                "pi-s1", {"prompt": "Name it"}, timeout=STATED_TIMEOUT
+            )
+        )
+    )
+    asking.start()
+    [request] = wait_for(
+        lambda: completions_model.pending("pi-s1"), bool, failure="nothing was asked"
+    )
+
+    def release(_marks, _timeout):
+        sessions_model.end_session("pi-s1")
+
+    monkeypatch.setattr(file_changes_model, "wait", release)
+    hooks_model.cmd_pages({"session_id": "pi-s1"}, harness="pi")
+    [listed] = map(json.loads, capsys.readouterr().out.splitlines())
+    [instruction] = listed["do"]
+    assert (listed["pages"], instruction["do"], instruction["request"]) == (
+        [],
+        "complete",
+        {"prompt": "Name it"},
+    )
+    assert instruction["basis"] == {"kind": "completion", "completion": request["id"]}
+    assert sessions_model.module_process("pi-s1") is None
+    completions_model.replied(
+        "pi-s1", {**instruction, "text": "Named", "model": "openai-codex/gpt-6.1-sol"}
+    )
+    asking.join()
+    assert replied == [{"text": "Named", "model": "openai-codex/gpt-6.1-sol"}]
+
+
 def test_the_follower_hears_a_completion_as_it_is_asked():
     """The follower's subscription to the session's requests wakes it as one is
     written, rather than at its next presence read (`completions.watch`)."""

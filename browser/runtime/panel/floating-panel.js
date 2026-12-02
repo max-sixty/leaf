@@ -277,7 +277,7 @@ import { placedThread } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { gestureReading, noticeWords } from "../transport/notifications.js";
+import { gestureAtom, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -842,7 +842,8 @@ export function createFloatingPanel({
   let drafted = false;
   let drawnWriting = false;
   // The beat of the moment the leaf last answered (`gestureLeaf`).
-  let answered = gestureReading().beat;
+  const { registry } = documentRuntimeFor(host.ownerDocument);
+  let answered = registry.get(gestureAtom).beat;
 
   // ---------- one native editor per destination ----------
   const {
@@ -1473,7 +1474,7 @@ export function createFloatingPanel({
   // Synchronously reflect panel route/tab transitions into keyboard scopes (`scopes.ts`)
   // and supersede any in-flight thread presentation pass when leaving a nominating route.
   let observedState = store.read();
-  documentRuntimeFor(host.ownerDocument).registry.subscribe(store.atom, (next) => {
+  registry.subscribe(store.atom, (next) => {
     const prev = observedState;
     observedState = next;
     if (next.trail !== prev.trail || next.queueTab !== prev.queueTab) {
@@ -1926,7 +1927,7 @@ export function createFloatingPanel({
     // Each moment the leaf answers has a beat of its own (transport/notifications.js), so it plays
     // once per moment, a press repeating the words standing included, however often the
     // field leaves those words and returns; of several in one task, the latest.
-    const { moment, beat } = gestureReading();
+    const { moment, beat } = registry.get(gestureAtom);
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
@@ -2134,6 +2135,9 @@ export function createFloatingPanel({
     mountThreadPresentation();
     // Upgrade turns the status to its loading words without a publication.
     document.addEventListener(UPGRADE, () => paint(), { once: true });
+    registry.subscribe(gestureAtom, (next) => {
+      if (next.beat !== answered) schedulePaint();
+    });
     void paint();
   }
 

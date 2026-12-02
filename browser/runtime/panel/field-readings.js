@@ -48,8 +48,7 @@
  *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
  * - "none": nothing.
- * While the page holds keys pressed before it was ready, the end offers nothing, since a
- * key there would only join them. The end shows the page's shortcuts, so a press stands
+ * The end shows the page's shortcuts, so a press stands
  * there only while one of its keys would make it now, as the dispatcher reads it, and
  * otherwise the end shows nothing: with the caret in a card's reply, `m` types a letter,
  * so Next On Me leaves the end (annotations/composing/input.js, `enters`). A finger,
@@ -140,8 +139,6 @@ import { noticeWords } from "../transport/notifications.js";
 
 
 
-
-
 /** The readings in the order they claim the field; each names how long it stands. */
 export const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (transport/errors.js,
@@ -163,11 +160,6 @@ export const FIELD_READINGS                          = Object.freeze([
     press: (f) => f.error?.press ?? null,
     end: "key",
   },
-  // Keys pressed while the page loads, which wait for it, until it is ready
-  // (field-controller.ts, `heldWords`). The user chose this over a notice of their own
-  // beside the panel. An error, which says why the page may not get ready, comes
-  // first; the mode chip says the keys where it or a draft takes the field's words.
-  { says: "held", claims: (f) => (f.held ? leafSays(f.held) : null), end: "none" },
   // While the user writes in the field, the word every comment box says there
   // (field-controller.ts, `whereTo`). Nothing that passes is said over it, and the field
   // says what still stands once they stop.
@@ -287,16 +279,15 @@ export function readField(f            ) {
   throw new Error("No reading claimed the field");
 }
 
-/** While the page holds keys, every reading's end offers nothing (`held`), and while a
- * stance stands, its Close in place of what enters the field or the page's own press
- * (`still`). */
+/** While a stance stands, its Close takes the place of what enters the field or the
+ * page's own press (`still`). */
 function endOf(
   reading              ,
   f            ,
   words                            ,
 )                           {
   const kind = reading.end;
-  if (kind === "none" || f.held) return null;
+  if (kind === "none") return null;
   const own = reading.press?.(f);
   if (own) return own;
   if (kind === "comment") return COMMENT_HINT;

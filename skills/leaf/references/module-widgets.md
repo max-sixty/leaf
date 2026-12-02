@@ -167,11 +167,10 @@ a shadow root.
 
 - **Subscription**: use for outside sources that need no DOM node and feed `update`
   (media queries, tab visibility, `document` events via `HtmlSubscription`, or a keyed
-  `Subscription.make(name, deps, build)` stream). Conditional guards (like `beforeunload`
-  while unsaved) are Subscriptions returned only while that Model state holds. Because
-  custom-stream Subscriptions start after the first draw, any `pending-task` that must
-  hold first presentation belongs in a Mount (such as `HoldPresentation`;
-  `module-state.md`, "Asynchronous reads").
+  `Subscription.make(name, deps, build)` stream). Conditional guards and holds — such as
+  a `beforeunload` warning while unsaved, or `HoldPresentation` while a query loads
+  (`module-state.md`, "Asynchronous reads") — are Subscriptions returned only while that
+  Model or query state holds.
 - **`options.inputs(element, reread, signal)`**: for DOM changes no signal carries (such
   as an authored child's attributes), register a listener or observer inside `inputs`
   that only calls `reread()`. Bind it to `signal`, which aborts before the next reading
@@ -252,10 +251,6 @@ as `lf-hold`, `drawn`, or `lf-walk`, it dispatches from a Mount as described her
   active drag, grab, or scrub; settle it on end, cancel, or disconnect. While unsettled,
   Leaf defers revisions and Undo so nodes under the user's hand are not replaced (while
   still setting `state`).
-- **`lf-defer`.** Dispatched with a `complete` promise by imperative elements rewriting
-  their own nodes: Leaf delays marking `state` as drawn and re-reading the page until it
-  settles. `defineWidget` components drive gesture previews from Model and omit `lf-defer`
-  (and leave an editor mount's container empty so redraws don't overwrite it).
 - **`lf-commands`.** Dispatched with `{ within: true }` after set-driven draws so Leaf
   rereads `lfCommands` scopes on or inside the element (`page check --render` reports
   `unread-commands` if never read, and refuses malformed scopes as element failures).

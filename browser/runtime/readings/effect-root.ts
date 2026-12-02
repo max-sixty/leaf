@@ -74,7 +74,8 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { focusDestination, holdFocus } from "../dom/focus.js";
+import { focusDestination } from "../dom/focus.js";
+import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { isNode } from "../lib/shadow-tree.js";
@@ -163,7 +164,7 @@ type Keep = NonNullable<Parameters<typeof holdFocus>[1]> & {
 
 /** Keeps where the user is in `scope` across each draw of a view drawn there. `drawn`,
  *  called in the task that started a draw, holds the node the user is on
- *  (dom/focus.js, `holdFocus`, with `keep`'s options) and, once the draw has
+ *  (dom/focus-holds.js, `holdFocus`, with `keep`'s options) and, once the draw has
  *  committed, puts them back as that hold's restore says: where the draw took their
  *  node away, on the node `keep`'s key marks now, else on `keep`'s `standIns`, else
  *  nowhere. A draw started before the last one's draw committed carries that one's hold

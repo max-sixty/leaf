@@ -57,9 +57,7 @@
  *   field's width follows only the user's own moves, and what its end says never
  *   slides. The empty field says one thing at a time, the agent's status at rest, and
  *   its end the one press that matters most then (field-readings.js says which, for
- *   how long, and why). Before the panel stands, the row the document served from its
- *   first paint says the keys pressed while the page loads (`heldWords`;
- *   bootstrap.js). No transient message adds a row. A pointer resting on the field, or
+ *   how long, and why). No transient message adds a row. A pointer resting on the field, or
  *   a finger holding it, reads its words whole where the field cuts them short, as it
  *   cuts a long status, which the user asked for (`pageEditor`). Words the field shows
  *   whole preview nothing, since the user rejected a tooltip repeating them over the
@@ -231,13 +229,7 @@ import { contentTop, createBoxMotionController } from "./box-motion-controller.j
 import { createMenuController } from "./menu-controller.js";
 import { createThreadsController } from "./threads-controller.js";
 import { createQueueController, tabLabel } from "./queue-controller.js";
-import {
-  createFieldController,
-  heldText,
-  PAGE_FIELD_NAME,
-  passing,
-  pressReading,
-} from "./field-controller.js";
+import { createFieldController, passing, pressReading } from "./field-controller.js";
 import { createPanelThreadController } from "./panel-thread-controller.js";
 import {
   createPanelKeyboardController,
@@ -279,22 +271,20 @@ import { placedThread } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { announce, gestureReading, noticeWords } from "../transport/notifications.js";
+import { gestureReading, noticeWords } from "../transport/notifications.js";
 import { stanceWords } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import { pagePresented } from "../base/page-paint.js";
 import {
   focusDestination,
   focused,
-  holdFocus,
-  letGo,
   onCurrentLocation,
-  onPressAway,
-  openLayer,
   pressLed,
-  pressRecords,
   currentLocationIn,
 } from "../dom/focus.js";
+import { holdFocus } from "../dom/focus-holds.js";
+import { letGo, openLayer } from "../dom/focus-layers.js";
+import { onPressAway, pressRecords } from "../dom/press.js";
 import { rove } from "../lib/roving.js";
 import { counted } from "../lib/words.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -497,16 +487,8 @@ export function createFloatingPanel({
   }
   // One Effect UI root (`FloatingPanelView`) owns the panel's shell, views and editor
   // placement. Its detached first drawing (`initial`) establishes the retained nodes
-  // that setup wires below, and is also the row a served document stands from its first
-  // paint, before this module has loaded (build/panel-row.mjs writes it to
-  // runtime/panel-row.html, and bootstrap.js stands it): what the row shows before the
-  // panel has a reading or an editor. So it draws the leaf without a count and, in the
-  // editor's seat, the field's words in a box of their own (`.lf-fp-words`), which the
-  // bootstrap rewrites with the keys it holds, under a textarea the user writes in until
-  // the editor stands (`.lf-fp-served-field`); the panel's first live paint puts the
-  // editor there, saying the same words where they stood (floating-panel.css), and takes
-  // the textarea's words (`write`, at `mount`). The peek must follow the leaf in the
-  // tree so it can anchor to it.
+  // that setup wires below. The peek must follow the leaf in the tree so it can anchor
+  // to it.
   // The leaf's count keeps its room even when empty; a count arriving moves nothing
   // beside it. The corner mark presses the fold command's row, as the menu does, so
   // its press is announced and logged like the key's.
@@ -522,12 +504,6 @@ export function createFloatingPanel({
     const reading = initial ? null : fieldReading(top?.thread ?? null, input);
     const selection =
       !search && reading?.says === "selection" && Boolean(draftOf(input));
-    // Held keys the field's words don't say, under an error or a draft, stand in the
-    // mode chip, as selected words do.
-    const held =
-      reading && !search && (reading.says !== "held" || draftOf(input))
-        ? heldWords.value
-        : null;
     const folded = !initial && prefs().rest === "mark" && !top && !search;
     const statusModel = initial ? CONNECTING : status();
     const { onUser, news, newsOnUser, kept } = initial
@@ -547,20 +523,16 @@ export function createFloatingPanel({
     const stanceName = exit && !search ? stanceWords(innermostStance()?.scope) : null;
     const mode                        = search
       ? { kind: "search", scope: searchMode }
-      : held
-        ? { kind: "held", words: held }
-        : stanceName
-          ? { kind: "text", text: stanceName }
-          : selection
-            ? { kind: "text", text: "Selection" }
-            : null;
+      : stanceName
+        ? { kind: "text", text: stanceName }
+        : selection
+          ? { kind: "text", text: "Selection" }
+          : null;
     const modePreview = search
       ? searchLabel
-      : held
-        ? heldText(held)
-        : selection && !stanceName && reading
-          ? wordsText(reading.words)
-          : null;
+      : selection && !stanceName && reading
+        ? wordsText(reading.words)
+        : null;
     const leafName = [
       folded ? "Unfold Leaf" : LEAF_PRESSES[initial ? "menu" : leafOpens(reading)],
       leafMarks(onUser, news, kept),
@@ -578,9 +550,6 @@ export function createFloatingPanel({
     }
     const activeEditor = initial ? null : top?.thread ? replyOutlet : pageEditor().box;
     return {
-      initial,
-      initialWords: CONNECTING.summaryParts,
-      pageFieldName: PAGE_FIELD_NAME,
       resolved:
         !initial &&
         Boolean(top?.thread && (opening.resolved ?? threadOf(top)?.resolved)),
@@ -852,7 +821,6 @@ export function createFloatingPanel({
 
   // ---------- one native editor per destination ----------
   const {
-    heldWords,
     fieldReading,
     stanceHolds,
     errorsWaiting,
@@ -1274,7 +1242,7 @@ export function createFloatingPanel({
   // A row's press puts away the view it stands in, the menu or a list it leads to, and
   // the command owns any navigation it causes. Hand back to the leaf, the menu's door,
   // before its command runs, so the pressed row going takes no one's focus to the body:
-  // a layer the command opens records the leaf as where its close returns (dom/focus.js,
+  // a layer the command opens records the leaf as where its close returns (dom/focus-layers.js,
   // `openLayer`), folding leaves the user on the leaf it folds to, and a command that
   // places the user elsewhere still does. The command runs on the panel the put-away
   // drew, and may then open a view or fold the panel, as ⌘Z showing a thread does. The
@@ -2101,12 +2069,9 @@ export function createFloatingPanel({
   // the page's status under that, which the row and the menu already show unfolded; the
   // words keep still while they show, even as the live status ages.
   function peekProps()                        {
-    const held = heldWords.value;
     const notice = passing();
-    const telling = (held || notice) && host.dataset.lfRest === "mark";
-    if (!telling) return null;
-    if (held) return { kind: "held", words: held };
-    const words = noticeWords(notice ?? "");
+    if (!notice || host.dataset.lfRest !== "mark") return null;
+    const words = noticeWords(notice);
     return { kind: "notice", words: Array.isArray(words) ? words : [words] };
   }
   // The leaf's label carries the status's summary for a screen reader, which its
@@ -2144,7 +2109,7 @@ export function createFloatingPanel({
   holdPagePlace(() => (currentLocationIn(host) ? heldCurrentLocation : null));
   // A press reads it before the press moves focus, which may put away what held it, and
   // the focus that press moves, a finger's included, which lands only after its release,
-  // keeps it (dom/focus.js, `pressing`).
+  // keeps it (dom/press.js, `pressing`).
   const fromThePage = pressRecords         ();
   host.addEventListener(
     "pointerdown",
@@ -2173,7 +2138,7 @@ export function createFloatingPanel({
     if (painting) again = true;
     else schedulePaint();
   });
-  // A press away from the panel puts away what stands open above the row (dom/focus.js,
+  // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   onPressAway(
     (path) => trail.value.length > 0 && !path.includes(host) && nativeModalAdmits(host),
@@ -2227,66 +2192,10 @@ export function createFloatingPanel({
     mountThreadPresentation();
     // Upgrade turns the status to its loading words without a publication.
     document.addEventListener(UPGRADE, () => paint(), { once: true });
-    const first = paint();
-    const releaseHandoff = holdRendering();
-    void first.then(
-      () => {
-        try {
-          // The panel takes over the row the document served, and the field the held keys'
-          // words, once the live editor stands in the row (`heldWords`; bootstrap.js).
-          document.dispatchEvent(
-            new CustomEvent("lf-held-keys-seat", {
-              detail: {
-                show(words                  ) {
-                  heldWords.value = words;
-                  if (words) announce(heldText(words));
-                },
-                // The served row's field, which the user may have written in before the
-                // panel stood (`initial`): its words go on in the page's field, a space
-                // after a draft the field holds, which the row didn't show, and the caret,
-                // if the user is in the textarea, with the selection where it stood. The
-                // caret moves while the textarea still stands, so a phone's keyboard has a
-                // field to stay up for.
-                write(box                     ) {
-                  const inBox = focused() === box;
-                  if (!box.value && !inBox) return;
-                  const input = pageEditor().input;
-                  const draft =
-                    box.value && /\S$/.test(input.value)
-                      ? `${input.value} `
-                      : input.value;
-                  if (box.value) input.edit(draft + box.value);
-                  if (!inBox) return;
-                  input.setSelectionRange(
-                    draft.length + box.selectionStart,
-                    draft.length + box.selectionEnd,
-                    box.selectionDirection,
-                  );
-                  leavePageModes();
-                  if (prefs().rest === "mark") prefs().setRest("row");
-                  keeps(host, "data-lf-rest", "row");
-                  if (trail.value.length) clearRow();
-                  caretToField = false;
-                  focusDestination(input, "move");
-                  paint();
-                },
-              },
-            }),
-          );
-        } finally {
-          releaseHandoff();
-        }
-      },
-      (error) => {
-        releaseHandoff();
-        throw error;
-      },
-    );
+    void paint();
   }
 
   return {
-    // The panel's element, which holds its first drawing until it mounts: the row a
-    // served document stands from its first paint (build/panel-row.mjs).
     host,
     mount,
     clearFor,

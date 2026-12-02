@@ -1,12 +1,8 @@
 /* Compiled from focus.ts by build/typescript.mjs; edit that file. */ /* Focus readings shared by thread paint and commands. */
-import {
-  drawn,
-  focusDestination,
-  holdCurrentLocation,
-  focused,
-  onPress,
-  pressLed,
-} from "../../dom/focus.js";
+import { drawn } from "../../dom/focus-targets.js";
+import { focusDestination, focused, pressLed } from "../../dom/focus.js";
+import { holdCurrentLocation } from "../../dom/focus-holds.js";
+import { onPress } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";

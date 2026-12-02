@@ -100,13 +100,8 @@ import {
 import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import {
-  declareFocusPlace,
-  focused,
-  onUserInput,
-  recentPlaceInput,
-  typesText,
-} from "../dom/focus.js";
+import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
+import { onUserInput, typesText } from "../dom/focus-targets.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
@@ -369,7 +364,7 @@ export function holdPlace(
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields
 // to the user's own act since too, a press or a key anywhere but in the field held
-// (dom/focus.js, `onUserInput`), whose result is its own to place: a disclosure the user
+// (dom/focus-targets.js, `onUserInput`), whose result is its own to place: a disclosure the user
 // opened while a diff waited on its syntax grammar moved 140px when the keep put the
 // line read back. Words typed into the field held
 // grow it where it stands, and leave it kept; focus leaving a place it named leaves

@@ -5,6 +5,7 @@
 import {
   Component,
   Effect,
+  Equivalence,
   Html,
   Mount,
   Schema,
@@ -33,7 +34,7 @@ const Worktree = Schema.Struct({
 });
 const Snapshot = Schema.NullOr(Schema.Record(Schema.String, Worktree));
 const SnapshotIdentity = Snapshot.pipe(
-  Schema.overrideToEquivalence(() => (a, b) => a === b),
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
 /** @param {typeof Snapshot.Type} value @param {string} id */
 const worktree = (value, id) =>

@@ -20,11 +20,10 @@ PAGE_WIDGET = """\
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { once } from "/runtime/lib/once.js";
-import { CONNECT, DeferEvent, sendGesture } from "/runtime/lib/widget-events.js";
+import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 customElements.define("lf-local", class extends HTMLElement {
   #state;
-  #hold = null;
   #button;
   #output;
 
@@ -44,7 +43,7 @@ customElements.define("lf-local", class extends HTMLElement {
   }
   set state(value) {
     this.#state = value;
-    if (this.isConnected && !this.#hold) this.#draw();
+    if (this.isConnected) this.#draw();
   }
 
   connectedCallback() {
@@ -63,20 +62,6 @@ customElements.define("lf-local", class extends HTMLElement {
     if (held) this.shadowRoot.dispatchEvent(new PendingTaskEvent(held));
   }
 
-  defer() {
-    if (this.#hold) throw new Error("Widget presentation is already deferred");
-    const hold = (this.#hold = Promise.withResolvers());
-    this.dispatchEvent(new DeferEvent(hold.promise));
-    return () => {
-      if (this.#hold !== hold) return;
-      this.#hold = null;
-      hold.resolve();
-      if (this.isConnected && this.#state) this.#draw();
-    };
-  }
-
-  // The gesture writes its own result into the output, which a deferral holds the
-  // widget's drawing over.
   choose() {
     this.dataset.gestures = String(Number(this.dataset.gestures || 0) + 1);
     const delivery = sendGesture(this, "lf-action", {

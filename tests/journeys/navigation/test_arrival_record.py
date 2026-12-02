@@ -199,6 +199,8 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     expect(card).to_have_attribute("data-lf-thread", second)
     reply = card.locator(".lf-thread-reply leaf-text")
     write(reply, "Hold")
+    card.focus()
+    expect(card).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     module = []
     page.route("**/leaf.js", lambda route: module.append(route))
@@ -227,7 +229,7 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     page.wait_for_function("navigation.transition === null")
     page.go_forward()
     expect(card).to_have_attribute("data-lf-thread", second)
-    expect(reply).to_be_focused()
+    expect(card).to_be_focused()
     expect(reply).to_have_js_property("value", "Hold")
 
 
@@ -292,9 +294,7 @@ def test_back_during_a_revisions_arrival_keeps_its_comparison(browser, serve, th
         stamp_page(serve.page_dir, executable_revision(reworded, "third"), "Third")
         holding(page, held, 1, "the third revision's first reading")
         # The panel mounts in the task that installs the arrival (leaf.js).
-        page.wait_for_function(
-            "document.querySelector('.lf-floating-panel:not([data-lf-served])') !== null"
-        )
+        page.wait_for_function("document.querySelector('.lf-floating-panel') !== null")
         page.evaluate("history.back()")
         page.wait_for_function("location.hash === ''")
         if then == "another revision comes":

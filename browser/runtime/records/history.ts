@@ -38,7 +38,7 @@
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (dom/focus.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (dom/focus-layers.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -65,9 +65,7 @@
  * A revision's reload is a reload, so it returns to this record too; its handoff
  * (features/version.js) adds only what history never puts back: each reading region's place,
  * the values typed, the words being written with their native editing session, the
- * comparison and the pointer. Both hold where the user was writing, and the handoff's
- * is the newer, since words typed through the reload move its caret (bootstrap.js,
- * `typeBack`). Focus on a control of the page's own is the handoff's to put back, with
+ * comparison and the pointer. Focus on a control of the page's own is the handoff's to put back, with
  * its caret where the control has one; the record's return leaves focus there and
  * returns only the selection (`returnTo`). A draft's box stays the record's: its return
  * reopens the box and puts the user in it, and the handoff's restore, which runs after,
@@ -145,11 +143,10 @@ import {
   drawn,
   enteredInputCount,
   entryInputCount,
-  focusDestination,
-  focused,
   readCaret,
-  landAtReading,
-} from "../dom/focus.js";
+} from "../dom/focus-targets.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { landAtReading } from "../dom/focus-layers.js";
 
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
@@ -760,7 +757,7 @@ export type Restoration = {
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
 // and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/focus.js, `entryInputCount`), and the intent it runs
+// as for one that does (`stands`; dom/focus-targets.js, `entryInputCount`), and the intent it runs
 // under counts that input alone. A step Back or Forward is no such input: every
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to
@@ -771,8 +768,7 @@ export type Restoration = {
 // entry among them, and the document hands on the handoff such a reload brought as it
 // came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run, and keys held for it wait
-// until then (`settled`, features/version-continuity.js `installArrival`).
+// a navigation finds it to abort until the last has run.
 let restoring: Restoration | null = null;
 function beginRestoration(
   record: EntryRecord | null,
@@ -822,7 +818,7 @@ function beginRestoration(
 // and of none for a fresh visit, whose address alone says where to go, under the arrival's
 // intent still. Its intent counts the user's inputs within that entry from the latest
 // step to it, or from the document's start, as a document arrival's does
-// (dom/user-intent.js; dom/focus.js, `enteredInputCount`).
+// (dom/user-intent.js; dom/focus-targets.js, `enteredInputCount`).
 export function beginArrival(navigation: NavigationKind = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
   const record = isRestoredNavigation(navigation)

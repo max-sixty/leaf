@@ -374,16 +374,6 @@
     font: var(--lf-font-small);
     white-space: nowrap;
   }
-  /* Keys held beside a draft (panel/field-controller.ts, `heldWords`) leave the draft at least
-     half the field, their words cut short at the end. */
-  .lf-fp-mode:has(> .lf-held-key) {
-    display: block;
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 50%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .lf-fp-mode-icon {
     display: none;
     width: 12px;
@@ -610,9 +600,7 @@
     > .lf-fp-response {
     display: block;
   }
-  .lf-fp-field .lf-compose-field > leaf-text,
-  .lf-fp-field .lf-compose-field > .lf-fp-words,
-  .lf-fp-field .lf-compose-field > .lf-fp-served-field {
+  .lf-fp-field .lf-compose-field > leaf-text {
     flex: 1;
     min-width: 0;
     border: 0;
@@ -681,32 +669,6 @@
      the mark beside it. Reply is dim, as every comment box's word is: the user chose
      dim in every box over the ink the panel's Reply wore to stand apart from the
      agent's words, the one box whose word was inked. */
-  /* The served row's words, which stand in the editor's place until the panel mounts
-     (panel/floating-panel.js, `panelProps(true)` drawn by `FloatingPanelView`), wear the
-     ink every empty box's words do (theme, `--quiet`), where the editor says them. */
-  .lf-fp-words {
-    color: var(--lf-quiet);
-  }
-  /* The textarea the user writes in there until the editor stands stands over those
-     words (bootstrap.js, `standRow`) and draws its words as the editor does, in the
-     field's face and padding, wrapping at its width, so they stand where the editor
-     draws them. It grows with them where the browser sizes a field to its content. */
-  .lf-floating-panel[data-lf-served] .lf-fp-field .lf-compose-field {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .lf-floating-panel[data-lf-served] .lf-fp-field .lf-compose-field > * {
-    grid-area: 1 / 1;
-  }
-  .lf-fp-served-field {
-    margin: 0;
-    outline: none;
-    color: inherit;
-    font: inherit;
-    resize: none;
-    overflow: hidden;
-    field-sizing: content;
-  }
   /* The word naming what entering the field does, after the agent's or Leaf's words
      (annotations/composing/input.js, `enters`), or the press the field's end offers in its place,
      such as a Resolve's Next thread, keeps that face whatever ink the words before it

@@ -70,7 +70,7 @@ import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { controlKeys } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
-import { typesText } from "../dom/focus.js";
+import { typesText } from "../dom/focus-targets.js";
 import { declarationFor } from "../state/registry.js";
 import { labelWords } from "../lib/words.js";
 import {

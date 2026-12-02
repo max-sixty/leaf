@@ -812,13 +812,15 @@ export const Shot = Html.component({
       return $.set(next).run(keepInspection($.props, next));
     },
   },
+  subscriptions: ({ queries }) => [
+    (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(),
+  ],
   view: (h, model) =>
     h.keepAlive((s) => {
       const { host, optionsId } = h.props;
       const { alt } = h.props.attributes;
       const { queries } = h;
       const { error, ...shown } = evidenceOf(queries);
-      const loading = queries.capture.waiting || queries.mask.waiting;
       const source = sourceOf(shown, h.props);
       const geometry =
         model.room &&
@@ -918,9 +920,6 @@ export const Shot = Html.component({
                 .class("lf-error")
                 .attrs(generated)
                 .children(`<lf-shot> failed: ${error}`)
-            : undefined,
-          loading
-            ? h.span.attr("hidden", "").onMount(HoldPresentation({ host }))
             : undefined,
         );
     }),

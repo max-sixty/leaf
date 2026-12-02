@@ -55,7 +55,9 @@ import {
 } from "../../../readings/resolved-target.js";
 import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
-import { closeLayer, drawn, holdFocus } from "../../../dom/focus.js";
+import { closeLayer } from "../../../dom/focus-layers.js";
+import { drawn } from "../../../dom/focus-targets.js";
+import { holdFocus } from "../../../dom/focus-holds.js";
 import { coarsePointer } from "../../../base/pointer.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";

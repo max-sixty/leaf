@@ -96,7 +96,6 @@ import {
   commandEntries,
   commandRoutes,
   commandReady,
-  placeHandedBack,
   scopeAvailable,
   live,
   routedCommand,
@@ -111,7 +110,8 @@ import {
   universalCommandReference,
 } from "./register.js";
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
-import { takesLetters, focused, recoveredLabelFocus } from "../focus.js";
+import { takesLetters } from "../focus-targets.js";
+import { focused, recoveredLabelFocus } from "../focus.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
@@ -480,8 +480,8 @@ function unclaimedScopes(binding: string) {
 
 // ---------- the dispatcher ----------
 // One resolver decides the invocation, a command still waiting for its input, or
-// an ordinary declined key. Startup capture and real dispatch share every scope,
-// claim, contribution, and native-control check.
+// an ordinary declined key. Every surface reading and real dispatch share the same
+// scope, claim, contribution, and native-control check.
 const INPUT_PENDING = Symbol("command input pending");
 function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null {
   const recovered = recoveredLabelFocus(ev);
@@ -512,8 +512,6 @@ function resolveKey(ev: KeyboardEvent): Invocation | typeof INPUT_PENDING | null
   }
   return null;
 }
-export const keyReady = (ev: KeyboardEvent) =>
-  placeHandedBack() && resolveKey(ev) !== INPUT_PENDING;
 // What a press of `binding` would do now, resolved as the press itself would be with no
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and

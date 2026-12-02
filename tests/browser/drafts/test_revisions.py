@@ -44,12 +44,10 @@ from leaf_dev.browser import text_field
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-@pytest.mark.parametrize("installation", ["in-place", "fresh"])
-def test_an_automatic_revision_keeps_the_empty_panel_reply_focused(
-    browser, serve, installation
-):
-    """A revision, installed in place or as a fresh document, leaves the panel's empty
-    reply box, an open thread's, focused and empty."""
+def test_an_automatic_revision_keeps_the_empty_panel_reply_focused(browser, serve):
+    """An in-place revision leaves the panel's empty reply box focused and empty, while
+    a revision that needs a fresh document defers its reload until focus leaves the
+    reply box."""
     url = live_url(serve(REPLY_HOST_PAGE))
     root = panel_comment(
         serve.page_dir, "Should reads fall back?", author="agent", obligation=True
@@ -67,21 +65,33 @@ def test_an_automatic_revision_keeps_the_empty_panel_reply_focused(
             "content"
         )
     )
-    revised = REPLY_HOST_PAGE.replace(
+    in_place = REPLY_HOST_PAGE.replace(
         "with a signed-cookie fallback", "with a session-cookie fallback"
     )
-    if installation == "fresh":
-        revised = revised.replace(
-            "</head>",
-            '<script type="module">window.pageRevision = 2;</script></head>',
-        )
-    stamp_page(serve.page_dir, revised, "Revise the page beside its empty reply")
+    stamp_page(serve.page_dir, in_place, "Revise the page beside its empty reply")
     wait_for_revision(page, revision + 1)
-    assert (page.evaluate("performance.timeOrigin") != birth) == (
-        installation == "fresh"
-    )
+    assert page.evaluate("performance.timeOrigin") == birth
     expect(editor).to_be_focused()
     assert editor.evaluate("el => el.value") == ""
+
+    fresh = in_place.replace(
+        "</head>",
+        '<script type="module">window.pageRevision = 3;</script></head>',
+    )
+    stamp_page(serve.page_dir, fresh, "Revise scripts beside its empty reply")
+    told(page)
+    one_frame(page)
+    assert page.evaluate("performance.timeOrigin") == birth
+    expect(page.locator('meta[name="lf-revision"][data-lf-runtime]')).to_have_attribute(
+        "content", str(revision + 1)
+    )
+    expect(editor).to_be_focused()
+
+    with page.expect_navigation(wait_until="commit"):
+        page.evaluate("document.activeElement.blur()")
+    wait_until_ready(page)
+    wait_for_revision(page, revision + 2)
+    assert page.evaluate("performance.timeOrigin") != birth
 
 
 def test_foreign_edits_replay_in_order_under_a_live_draft(browser, serve):

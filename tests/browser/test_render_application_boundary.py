@@ -546,7 +546,7 @@ STARTUP_PROJECTION_WIDGET = PAGE_WIDGET.replace(
     """\
     if (!this.dataset.startupInvalidated) {
       this.dataset.startupInvalidated = "1";
-      this.defer()();
+      this.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
     }
     const held = globalThis.__heldLocalPresentations?.get(this.id);""",
 )
@@ -747,21 +747,10 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     expect(page.locator("#package-options .lf-pick")).to_have_count(2)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
-    deferred_at = page.evaluate(
-        "window.pageLocal = document.querySelector('#page-local'); "
-        "window.resumeLocal = pageLocal.defer(); "
-        "Number(pageLocal.dataset.readings)"
-    )
     page.locator("#page-local").get_by_role("button", name="Choose").click()
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     expect(page.locator("#page-local")).to_have_attribute("data-delivery", "pending")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == deferred_at
-    resumed_at = page.evaluate(
-        "resumeLocal(); const once = Number(pageLocal.dataset.readings); "
-        "resumeLocal(); [once, Number(pageLocal.dataset.readings)]"
-    )
-    assert resumed_at == [deferred_at + 1, deferred_at + 1]
-    holding(page, held, 1, "the resumed choose")
+    holding(page, held, 1, "the choose")
     assert len(held) == 1
     attempt = held[0].request.post_data_json["attempt"]
     held[0].fulfill(
@@ -956,61 +945,7 @@ customElements.define('lf-controller-stage', class extends HTMLElement {
     page.evaluate("secondPreparation.release('second')")
     page.wait_for_function("preparationReady")
 
-    # Deferral installs a held render ticket for each selected value. Refusal publishes
-    # the newest authoritative value, but neither it nor the older optimistic ticket may
-    # count as presented until the one-shot resume paints that newest reading.
-    held_events = []
-    page.route("**/api/event", lambda route: held_events.append(route))
-    before = int(page.locator("#page-local").get_attribute("data-readings"))
-    page.evaluate("() => { window.resumeLocal = pageLocal.defer(); }")
-    page.locator("#page-local").get_by_role("button", name="Choose").click()
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == before
-    page.wait_for_function(
-        "readLeafPresentation().pending.join() === 'widget:page-local:render'"
-    )
-    holding(page, held_events, 1, "the deferred choose")
-    attempt = held_events[0].request.post_data_json["attempt"]
-    held_events[0].fulfill(
-        status=200,
-        json={
-            "ok": False,
-            "attempt": attempt,
-            "error": "refused before append",
-            "final": True,
-        },
-    )
-    page.wait_for_function(
-        "attempt => readLeafApplication().unresolved.some("
-        "entry => entry.event.attempt === attempt && entry.state === 'refused')",
-        arg=attempt,
-    )
-    expect(page.locator("#page-local")).to_have_attribute("data-delivery", "refused")
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == before
-    assert page.locator("#page-local").get_by_role("status").text_content() == "chosen"
-    page.evaluate(
-        "presentationReady = false; "
-        "whenLeafPresented().then(() => { presentationReady = true; }); true"
-    )
-    assert page.evaluate("presentationReady") is False
-    rendered(page)  # A deferred local edit does not hold mechanical rendering.
-    resumed = page.evaluate(
-        "resumeLocal(); const once = Number(pageLocal.dataset.readings); "
-        "resumeLocal(); [once, Number(pageLocal.dataset.readings)]"
-    )
-    assert resumed == [before + 1, before + 1]
-    expect(page.locator("#page-local").get_by_role("status")).to_have_text("idle")
-    expect(page.locator("#page-local")).to_have_attribute("data-delivery", "refused")
-    page.wait_for_function(
-        "attempt => !readLeafApplication().unresolved.some("
-        "entry => entry.event.attempt === attempt)",
-        arg=attempt,
-    )
-    page.wait_for_function("presentationReady")
-    page.unroute("**/api/event")
-
     # A removed owner pauses its one retained subscription and retires both regions.
-    # Releasing a local edit after removal must not paint that detached owner.
     # Reconnecting the same instance catches up once and reattaches
     # its still-pending preparation at the same semantic epoch, so an already resolved
     # readiness call cannot be reused as proof for the replacement renderer.
@@ -1029,13 +964,11 @@ customElements.define('lf-controller-stage', class extends HTMLElement {
     page.evaluate(
         """() => {
           window.beforeDetachedReading = Number(pageLocal.dataset.readings);
-          window.resumeDetached = pageLocal.defer();
           window.reconnectPreparation = heldPreparation();
           prepareLocal(reconnectPreparation.promise);
           window.beforeRemovalReady = false;
           whenLeafPresented().then(() => { beforeRemovalReady = true; });
           localLifetimeOwner.remove();
-          resumeDetached();
         }"""
     )
     page.wait_for_function("beforeRemovalReady")
@@ -1665,7 +1598,7 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
         },
         layer_widgets={
             "lf-keyed-slot-list.js": """
-            import {holdFocus, shadowStage} from '/runtime/widget-api.js';
+            import {shadowStage} from '/runtime/widget-api.js';
             customElements.define('lf-keyed-slot-list', class extends HTMLElement {
               connectedCallback() {
                 this.scope = document.createElement('section');
@@ -1681,7 +1614,8 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
                 shadowStage(this, [this.scope]);
                 this.append(this.editor);
               }
-              replaceEditor() {
+              async replaceEditor() {
+                const {holdFocus} = await window.__lfCheckApi();
                 const restore = holdFocus(this.scope, {key: 'data-row'});
                 const row = this.row.cloneNode(true);
                 const editor = this.editor.cloneNode(true);
@@ -2030,7 +1964,9 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     expect(
         workspace.locator('.lf-msg[data-lf-event="nested-question"]')
     ).to_be_focused()
-    assert page.evaluate("typeof api.holdFocus(nestedReader()) === 'function'")
+    assert page.evaluate(
+        "async () => typeof (await window.__lfCheckApi()).holdFocus(nestedReader()) === 'function'"
+    )
     assert email.evaluate(
         "node => node === nestedOption && node.getRootNode() === document"
     )

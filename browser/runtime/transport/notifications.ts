@@ -52,7 +52,7 @@ import { el } from "../lib/elements.js";
 import { effect, signal, untracked } from "/vendor/signals-core.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { onUserInput } from "../dom/focus.js";
+import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import type { Words } from "../base/voice.js";
 import type { SemanticNews } from "../../types/domain.js";

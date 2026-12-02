@@ -3198,7 +3198,7 @@ WORDS_RECTS = (
 )
 
 # Put the user nowhere, with the next Tab starting at the top of the document: the
-# runtime's own let-go (dom/focus.js, `releaseFocus`). Body holds no stop of its own, so
+# runtime's own let-go (dom/focus-layers.js, `releaseFocus`). Body holds no stop of its own, so
 # `document.body.focus()` moves nothing on a page whose root does not scroll.
 # Each field's closed shadow root, so a test can read inside it.
 EDITOR_ROOTS = """

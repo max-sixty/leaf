@@ -14,7 +14,7 @@
  * Leaf puts the user on a part's element as it travels to the part or hands them back
  * from a comment on it. A visual whose parts are no places to stand, as the marks round
  * a chart's points are not, names `focus(id)` and takes that focus itself: Leaf calls
- * `focus(id)` as it places focus on the visual and at no other time (dom/focus.js,
+ * `focus(id)` as it places focus on the visual and at no other time (dom/focus-targets.js,
  * `FocusDestination`), and the visual settles on the part, as a chart moves its
  * reading to the point even where it holds focus already.
  *

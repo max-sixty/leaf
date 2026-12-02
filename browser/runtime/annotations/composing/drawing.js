@@ -58,7 +58,7 @@ import {
   sectionOf,
 } from "../../readings/anchor-resolution.js";
 import { pointerAt, pressIsKeyboardActivation } from "../../base/pointer.js";
-import { pressHolds, pressRecords } from "../../dom/focus.js";
+import { pressHolds, pressRecords } from "../../dom/press.js";
 import { repaint } from "../../dom/repaint.js";
 import { under } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
@@ -220,7 +220,7 @@ export function createDrawingController({
   // session, it outlasts Draw mode: leaving the mode does not change what was drawn last.
   let lastDrawn                            = null;
   let mounted = false;
-  // The press Draw mode claimed. The claim is the press's (dom/focus.js, `pressRecords`), so
+  // The press Draw mode claimed. The claim is the press's (dom/press.js, `pressRecords`), so
   // it stands from the pointerdown through the compatibility events its release owes,
   // and goes with the press: leaving Draw mode with the pointer still down, as Escape
   // can, keeps that physical press claimed through its click; only the drawing stops.

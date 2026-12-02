@@ -7,7 +7,7 @@
   if (Reflect.has(window, key)) return;
   // Inputs belong to this document from its first script, even while the module
   // graph is still loading. Delayed arrival work must not take focus or scroll
-  // back from someone already using the authored page. dom/focus.js exposes this
+  // back from someone already using the authored page. dom/focus-targets.js exposes this
   // same counter and subscription after startup; no later listener starts over.
   let inputs = 0;
   // The inputs among them that take the user away from the entry they are on rather
@@ -27,16 +27,6 @@
   // step came before Leaf handled steps. The count itself only grows, so a return an
   // act of theirs superseded stays superseded.
   let entered = 0;
-  // While a reload Leaf asked for hands a place back, a key the bootstrap holds acts
-  // only once the hold replays it, so until then it is no input, and the hand-back it
-  // waits for is not superseded by it; nor is the input a held word makes in a field
-  // as the hold types it in. The hold hears of the other inputs the clock
-  // counts (`counted`): an act within the entry, and a step Back or Forward the
-  // browser says the user took, which leaves the entry the held keys were typed at
-  // (`step`). It hears of no step the page's script takes, nor of leaving the window,
-  // after which the keys still land where the user then stands (bootstrap.js,
-  // `holdEarlyKeys`).
-  let hold: Parameters<DocumentInputs["holdKeys"]>[0] = null;
   const inputReaders: Set<(event: Event) => void> = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
   // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`): a field or
@@ -82,7 +72,7 @@
     const details = summary instanceof HTMLElement ? summary.parentElement : null;
     if (details instanceof HTMLDetailsElement) noteChange(details);
   };
-  // Early key holding and the runtime ask the same question of a key's origin.
+  // The runtime and its typing checks ask the same question of a control's role.
   // Selects and custom options keep typeahead without being text editors.
   const textField = "leaf-text";
   const textBox = `textarea, ${textField}`;
@@ -160,9 +150,6 @@
     get entered() {
       return entered;
     },
-    holdKeys(next) {
-      hold = next;
-    },
     edited(node) {
       if (changed.has(node)) return true;
       const group = groupOf(node);
@@ -182,10 +169,8 @@
     // input through that child. Only leaving the document supersedes its gesture.
     if (event.type === "blur" && (event.target !== window || document.hasFocus()))
       return;
-    if (hold?.holds(event)) return;
     inputs++;
     if (event.type === "blur") away++;
-    else hold?.counted(false);
     for (const read of inputReaders) read(event);
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
@@ -197,24 +182,17 @@
   // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has
   // no such handler, and the `popstate` that follows the step counts. An opaque frame,
   // as a live sample is, has the API with no entries and fires only `popstate`. Every
-  // step moves the clock and the arrival's baseline (`entered`), but only one the
-  // browser says the user took (`userInitiated`), rather than the page's script, lets
-  // held keys go; any other leaves them to run where the user then stands. `popstate`
-  // can't say who took a step, so it lets nothing go, and nor does Firefox, which
-  // reports no step as the user's, the browser's own Back included (Gecko bug
-  // 1903552): there a held run outlives the user's step and its keys run at the entry
-  // the step reached.
-  const step = (user: boolean) => {
+  // step moves the clock and the arrival's baseline (`entered`).
+  const step = () => {
     inputs++;
     away++;
     entered = inputs - away;
-    if (user) hold?.counted(true);
   };
   if (window.navigation?.currentEntry)
     window.navigation.addEventListener("navigate", (event) => {
-      if (event.navigationType === "traverse") step(event.userInitiated);
+      if (event.navigationType === "traverse") step();
     });
-  else window.addEventListener("popstate", () => step(false));
+  else window.addEventListener("popstate", () => step());
 
   Reflect.set(window, key, state);
 })();

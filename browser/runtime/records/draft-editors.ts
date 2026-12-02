@@ -17,19 +17,18 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { randomId } from "../base/ids.js";
-import { focusDestination, readCaret, focused } from "../dom/focus.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   DRAFT_NEWS,
-  HELD_WORDS,
   activeDraftRecord,
   currentWritingPlace,
   dropWritingPlace,
   keepWritingPlace,
-  noticeDraftKept,
 } from "./drafts.js";
 import type { Caret } from "../base/held-place.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
@@ -210,12 +209,6 @@ document.addEventListener(
   true,
 );
 document.addEventListener("pointerup", keepWritingCaret);
-// When bootstrap's early key hold finishes handing back words typed through a reload,
-// announce "Draft kept" with Resume writing if those words aren't on screen in their box.
-document.addEventListener(HELD_WORDS, (event) => {
-  const ended = event instanceof CustomEvent ? event.detail : null;
-  if (typeof ended === "string" && !shownIn(ended)) noticeDraftKept();
-});
 
 export function registerDraftHost(prefix: string, host: DraftHost) {
   // Availability can include an empty current editor. `destination().hasContent` tells

@@ -71,7 +71,7 @@ class ClaudeCodeHarness(EnvironmentHarness):
     # arrived whole and 10,010 did not. Which unit it counts is unmeasured, so the
     # limit counts UTF-8 bytes, the strictest reading.
     hook_context_bytes = 9_990
-    inference = "completion"
+    inference = "claude-completion"
 
     def lifetime(self) -> dict:
         """A session the user sits at is a process, and Claude Code states it

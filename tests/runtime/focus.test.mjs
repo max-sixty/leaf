@@ -25,25 +25,14 @@ before.matches = (selector) =>
   selector !== ":focus-visible" && Element.prototype.matches.call(before, selector);
 document.body.append(before);
 before.focus();
-const {
-  closeLayer,
-  documentHoldsKeys,
-  focusDestination,
-  focused,
-  handBack,
-  holdFocus,
-  layerLanding,
-  onCurrentLocation,
-  onDocumentKeyboardFocus,
-  onFocusVisibility,
-  onPress,
-  openLayer,
-  openerOf,
-  pressing,
-  pressRecords,
-  takesLetters,
-  typesText,
-} = await import("/runtime/dom/focus.js");
+const { focusDestination, focused, onCurrentLocation, onFocusVisibility } =
+  await import("/runtime/dom/focus.js");
+const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
+  await import("/runtime/dom/focus-targets.js");
+const { holdFocus } = await import("/runtime/dom/focus-holds.js");
+const { closeLayer, handBack, layerLanding, openLayer, openerOf } =
+  await import("/runtime/dom/focus-layers.js");
+const { onPress, pressing, pressRecords } = await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
 
@@ -909,7 +898,8 @@ test("documentHoldsKeys and advertisesKeys follow window focus and child frames"
 });
 
 test("landAtReading publishes null as a synchronous move and voids pending holds", async () => {
-  const { declareReading, landAtReading } = await import("/runtime/dom/focus.js");
+  const { declareReading, landAtReading } =
+    await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
   const block = document.createElement("p");
   block.textContent = "Reading block paragraph.";

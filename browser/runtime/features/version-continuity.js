@@ -26,20 +26,9 @@
  * document: the values, disclosures, comparison and pointer, which a Back within one
  * document keeps too. Since the handoff describes the moment the document went, a
  * reload that ends the document later, as after the user stays at a page's own leave
- * prompt, hands over the place they then left. Words the user types through the reload
- * change it after that moment: the key hold types them into the value and caret it
- * carries for a field of the page's own, and the drafts move its record of the box
- * being written (`draftEditing`) with the words they take in (bootstrap.js, `typeBack`;
- * records/drafts.js, `takeHeldWords`).
+ * prompt, hands over the place they then left.
  *
- * Until the arriving document has returned the user to the entry, printed keys wait
- * (dom/keyboard/bindings.js, `placeHandedBack`), then run where the user was put back.
- * Keys typed for the box the user was writing in are the exception: they are its words
- * as they are typed, so the box comes back holding them (bootstrap.js, `typeBack`).
- * Waiting keys are no input (base/document-inputs.js, `holdKeys`), so they don't end
- * the return; any other input does, and drops them. The keys not yet pressed when the
- * document goes carry to the next reload Leaf asks for of the address (bootstrap.js,
- * `holdEarlyKeys`). An in-place patch is no navigation, so it restores the page's
+ * An in-place patch is no navigation, so it restores the page's
  * place, the margin's and the panel's thread location, focus, and the selected
  * obligation by id itself; it gives an unnamed replaced control no guessed focus.
  *
@@ -67,16 +56,8 @@ import {
 } from "../base/rendering.js";
 
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
-import {
-  focusDestination,
-  focused,
-  inputCount,
-  onCurrentLocation,
-  onUserInput,
-  typesText,
-} from "../dom/focus.js";
-import { handingBackPlace } from "../dom/keyboard/bindings.js";
-import { paintKeys } from "../dom/keyboard/scopes.js";
+import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { inputCount, onUserInput } from "../dom/focus-targets.js";
 import {
   SCROLL_SLACK,
   chosenSince,
@@ -287,10 +268,6 @@ export function createVersionContinuity({
       view: { ...captureView(), page: null },
       ...captureEditingContinuity(),
       carry: records,
-      // Whether the user was writing in a box, which comes back: the arriving
-      // document's key hold then takes even a Space as text for it (bootstrap.js,
-      // `typingBack`).
-      typing: typesText(focused()),
       // The entry the user left, where the handoff's place belongs (`installArrival`).
       entry: window.navigation?.currentEntry?.key ?? null,
     };
@@ -1130,19 +1107,6 @@ export function createVersionContinuity({
     installReadingContinuity();
     // Where it puts the user back (prepaint.js, `placesUser`).
     const placed = arrival.handoffScope === "placed" ? handoff : null;
-    // Printed keys typed while the user is put back wait until the arrival has done so
-    // (records/history.js, `settled`), the entry's record's return and the handoff's restore
-    // (`landArrival`) among its work, then run where it put the user; those typed for
-    // the box they were writing in are its words already (bootstrap.js, `typeBack`). An
-    // input of theirs meanwhile ended the arrival, and the hold let the waiting keys go
-    // with it.
-    if (arrival.holdsKeysUntilSettled) {
-      handingBackPlace(true);
-      void restoration.settled.then(() => {
-        handingBackPlace(false);
-        paintKeys();
-      });
-    }
     addEventListener("pagehide", () => {
       if (anchoringIsReady() && !pendingRestoration()?.owes())
         tabStore.set(VIEW_KEY, JSON.stringify(captureView()));

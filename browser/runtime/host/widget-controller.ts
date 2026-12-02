@@ -16,9 +16,7 @@
    element's own drawing and holds its render claim (element-integration.js). Any
    other reaches the preparation region of the nearest widget the event passed
    through, or, where it passed through none, a region of the dispatching element's.
-   Either way it holds full rendering readiness until it is in. And it says it holds
-   its own drawing with `lf-defer` (`DeferEvent`), at whose end the document-wide
-   renderers read the page again.
+   Either way it holds full rendering readiness until it is in.
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
@@ -34,7 +32,6 @@ import {
   descriptorStillMatches,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { DEFER } from "../lib/widget-events.js";
 import { PENDING_TASK } from "../lib/pending-task.js";
 import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
@@ -203,14 +200,11 @@ const underWay: WeakMap<
   Element,
   Map<PromiseLike<unknown>, ReturnType<typeof holdRendering> | null>
 > = new WeakMap();
-const holding = new WeakMap<Element, Set<PromiseLike<unknown>>>();
 /** The drawing `element` has under way. */
 export const drawingOf = (element: Element) =>
   Promise.all(underWay.get(element)?.keys() ?? []);
 /** Whether `element` has drawing under way. */
 export const isDrawing = (element: Element) => Boolean(underWay.get(element)?.size);
-/** The holds standing on `element` now. */
-export const holdsOn = (element: Element) => [...(holding.get(element) ?? [])];
 /** Count a drawing `element` announced on itself. */
 export function announceDrawing(element: Element, complete: PromiseLike<unknown>) {
   let drawings = underWay.get(element);
@@ -256,9 +250,8 @@ document.addEventListener(PENDING_TASK, (event) => {
   if (owner) return void controllerOf(owner).prepare(event.complete);
   const [origin] = event.composedPath();
   if (!(origin instanceof Element)) return;
-  const held = holdsOn(origin);
   announceDrawing(origin, event.complete);
-  ownRegion(origin)?.resolve(Promise.all([drawingOf(origin), ...held]));
+  ownRegion(origin)?.resolve(drawingOf(origin));
 });
 
 // An element's own region, attached while it stands and announces drawing.
@@ -283,22 +276,6 @@ function ownRegion(origin: Element) {
   );
   return region.handle.present((reason) => showFailure(origin, reason));
 }
-
-// A hold an element has on its own drawing while it rewrites its nodes
-// (`DeferEvent`). A claim on the element's region made while it stands waits for the
-// hold to end, since the element draws nothing until then, and as it ends the
-// document-wide renderers read the page again.
-document.addEventListener(DEFER, (event) => {
-  const [origin] = event.composedPath();
-  let holds = origin instanceof Element ? holding.get(origin) : null;
-  if (!holds && origin instanceof Element) holding.set(origin, (holds = new Set()));
-  holds?.add(event.complete);
-  const ended = () => {
-    holds?.delete(event.complete);
-    void invalidateDom();
-  };
-  Promise.resolve(event.complete).then(ended, ended);
-});
 
 // What a widget records and takes back, heard on the element Leaf drives
 // (element-integration.js): an `lf-action` event whose detail is `{verb, detail, says?,

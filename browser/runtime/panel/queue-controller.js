@@ -1108,6 +1108,7 @@ export function createQueueController({
     openOnList,
     queueLists,
     afterCommit,
+    fitOpened,
     foldItem,
     showTodo,
     selectArrangement,

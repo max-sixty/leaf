@@ -312,6 +312,109 @@ test("MenuView renders a group subview without status block or search footer", (
     },
   ));
 
+test("HoldMenuLines measures and emits HeldLines once when status becomes ready and stays silent once held", async (t) => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const events = [];
+  const view = mountChrome(MenuView, box, {
+    onEmit: (event) => events.push(event),
+  });
+  t.after(() => {
+    view.close();
+    box.remove();
+  });
+
+  const makeProps = ({ ready, heldLines, summaryText = "Ready" }) => ({
+    status: {
+      summary: [{ text: summaryText, voice: "leaf" }],
+      explain: [{ text: "1 queued", voice: "leaf" }],
+      heldLines,
+      ready,
+    },
+    rows: [],
+    searchQuery: null,
+    observeFeedback: null,
+  });
+
+  // Before the first real status arrives (`ready: false`), HoldMenuLines stays silent.
+  view.draw(makeProps({ ready: false, heldLines: null, summaryText: "Connecting…" }));
+  assert.deepEqual(events, []);
+
+  // Stub computed line-height and box heights on the mounted summary/explain nodes.
+  const summary = box.querySelector(".lf-fp-summary");
+  const explain = box.querySelector(".lf-fp-explain");
+  assert.ok(summary && explain);
+  summary.style.lineHeight = "20px";
+  explain.style.lineHeight = "20px";
+  summary.getBoundingClientRect = () => ({ height: 40 });
+  explain.getBoundingClientRect = () => ({ height: 20 });
+
+  // Once the first real status arrives (`ready: true, heldLines: null`), HoldMenuLines
+  // measures both parts and emits HeldLines once.
+  await view.draw(makeProps({ ready: true, heldLines: null }));
+  assert.deepEqual(events, [{ _tag: "HeldLines", summary: 2, explain: 1 }]);
+
+  // Once heldLines is applied, later status updates emit no further HeldLines.
+  await view.draw(
+    makeProps({
+      ready: true,
+      heldLines: { summary: 2, explain: 1 },
+      summaryText: "A much longer later status line",
+    }),
+  );
+  assert.equal(events.length, 1);
+  assert.equal(
+    box.querySelector(".lf-fp-state")?.getAttribute("data-lf-held-lines"),
+    "",
+  );
+  assert.equal(
+    box.querySelector(".lf-fp-summary")?.style.getPropertyValue("--lines"),
+    "2",
+  );
+  assert.equal(
+    box.querySelector(".lf-fp-explain")?.style.getPropertyValue("--lines"),
+    "1",
+  );
+
+  // Switching to search (`status: null`) and back to the root menu with `heldLines`
+  // keeps the lock without re-emitting `HeldLines`.
+  await view.draw({
+    status: null,
+    rows: [],
+    searchQuery: "foo",
+    observeFeedback: null,
+  });
+  await view.draw(makeProps({ ready: true, heldLines: { summary: 2, explain: 1 } }));
+  assert.equal(events.length, 1);
+});
+
+test("HoldMenuLines emits immediately when the menu mounts with status already ready", (t) => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const events = [];
+  const view = mountChrome(MenuView, box, {
+    onEmit: (event) => events.push(event),
+  });
+  t.after(() => {
+    view.close();
+    box.remove();
+  });
+
+  // Initial synchronous mount with ready=true and heldLines=null fires HoldMenuLines once.
+  view.draw({
+    status: {
+      summary: [{ text: "Ready", voice: "leaf" }],
+      explain: [],
+      heldLines: null,
+      ready: true,
+    },
+    rows: [],
+    searchQuery: null,
+    observeFeedback: null,
+  });
+  assert.deepEqual(events, [{ _tag: "HeldLines", summary: 0, explain: 0 }]);
+});
+
 // ---------- ThreadsList ----------
 
 const threadRow = (key, overrides = {}) => ({

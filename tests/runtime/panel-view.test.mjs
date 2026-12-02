@@ -139,7 +139,6 @@ test("renders Errors view inline and emits its events directly", () => {
         route: "errors",
         threadId: null,
         rises: false,
-        room: 240,
         body: {
           kind: "errors",
           props: {
@@ -161,7 +160,7 @@ test("renders Errors view inline and emits its events directly", () => {
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: 240, mountView: null }));
+      s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: `Retry: Save failed, ${said}` }));
       s.emitted({ _tag: "ErrorsEvent", event: { _tag: "Pressed", id: 7 } });
       s.click(HtmlLocator.role("button", { name: `Dismiss: Save failed, ${said}` }));
@@ -194,7 +193,6 @@ test("renders Versions view inline and emits its events directly", () =>
         route: "versions",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "versions",
           props: {
@@ -229,7 +227,7 @@ test("renders Versions view inline and emits its events directly", () =>
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "v1 First draft" }));
       s.emitted({
         _tag: "VersionsEvent",
@@ -265,7 +263,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
         route: "queue",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "queue",
           props: {
@@ -333,7 +330,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.expectMount(PresentView({ mountView: null }));
       s.click(HtmlLocator.role("button", { name: "On Me" }));
       s.emitted({ _tag: "QueueEvent", event: { _tag: "PressedPlanOnMe" } });
       s.click(Locator.attr("data-lf-band", ""));
@@ -418,7 +415,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
           route: "errors",
           threadId: null,
           rises: false,
-          room: null,
           body: {
             kind: "errors",
             props: {
@@ -459,7 +455,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
           route: "versions",
           threadId: null,
           rises: false,
-          room: 180,
           body: {
             kind: "versions",
             props: {
@@ -485,8 +480,6 @@ test("mounted single root renders ErrorsList and VersionsList inline and preserv
     );
     // Adopted editor survives stage transition intact.
     assert.equal(host.querySelector(".lf-fp-editors .test-editor"), editor);
-    const view = /** @type {HTMLElement | null} */ (host.querySelector(".lf-fp-view"));
-    assert.equal(view?.style.height, "180px");
     const compare = /** @type {HTMLButtonElement | null} */ (
       host.querySelector(".lf-fp-compare")
     );
@@ -508,7 +501,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
         route: "menu",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "menu",
           props: {
@@ -539,7 +531,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.expectMount(PresentView({ mountView: null }));
       s.expectMount(
         WatchCopy({
           value: "/tmp/page",
@@ -563,7 +555,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
         route: "threads",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "threads",
           props: {
@@ -592,7 +583,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       },
     }),
     (s) => {
-      s.expectMount(PresentView({ room: null, mountView: null }));
+      s.expectMount(PresentView({ mountView: null }));
       s.click(Locator.attr("data-lf-key", "t-1"));
       s.emitted({ _tag: "ThreadsEvent", event: { _tag: "PressedThread", key: "t-1" } });
       s.click(Locator.attr("data-lf-band", ""));
@@ -630,7 +621,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
           route: "leaves",
           threadId: null,
           rises: false,
-          room: null,
           body: {
             kind: "leaves",
             props: {
@@ -671,7 +661,6 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
           route: "queue",
           threadId: null,
           rises: false,
-          room: null,
           body: {
             kind: "queue",
             props: {
@@ -731,7 +720,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
         route: "menu",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "menu",
           props: {
@@ -805,7 +793,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     route: "threads",
     threadId: null,
     rises: false,
-    room: null,
     body: {
       kind: "threads",
       props: {
@@ -905,7 +892,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     route: "queue",
     threadId: null,
     rises: false,
-    room: null,
     body: {
       kind: "queue",
       props: {
@@ -954,7 +940,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       route: "queue",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "queue",
         props: {
@@ -975,7 +960,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       route: "errors",
       threadId: null,
       rises: false,
-      room: null,
       body: { kind: "errors", props: { rows: [], details: null } },
     },
     {
@@ -983,7 +967,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       route: "thread",
       threadId: "t-1",
       rises: false,
-      room: null,
       body: { kind: "thread", threadKey: "t-1" },
     },
   ]) {
@@ -1002,7 +985,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
     route: "leaves",
     threadId: null,
     rises: false,
-    room: null,
     body: {
       kind: "leaves",
       props: {
@@ -1054,7 +1036,6 @@ test("story: Versions walks normalize from Compare and Left/Right switch columns
         route: "versions",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "versions",
           props: {
@@ -1169,7 +1150,6 @@ test("story: menu search keys and comment-field Escape issue their focus Command
         route: "menu",
         threadId: null,
         rises: false,
-        room: null,
         body: {
           kind: "menu",
           props: {
@@ -1241,7 +1221,6 @@ test("mountChrome preserves .lf-fp-editors and adopted editor across stage open 
           route: "errors",
           threadId: null,
           rises: false,
-          room: null,
           body: { kind: "errors", props: { rows: [], details: null } },
         },
       }),
@@ -1290,7 +1269,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "menu",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "menu",
         props: {
@@ -1332,7 +1310,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "threads",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "threads",
         props: {
@@ -1373,7 +1350,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "queue",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "queue",
         props: {
@@ -1406,7 +1382,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "versions",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "versions",
         props: {
@@ -1444,7 +1419,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "leaves",
       threadId: null,
       rises: false,
-      room: null,
       body: {
         kind: "leaves",
         props: {
@@ -1478,7 +1452,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "errors",
       threadId: null,
       rises: false,
-      room: null,
       body: { kind: "errors", props: { rows: [], details: null } },
     },
   ];

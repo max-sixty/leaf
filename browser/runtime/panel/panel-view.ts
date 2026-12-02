@@ -191,7 +191,6 @@ const PanelStageProps = Schema.Struct({
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   rises: Schema.Boolean,
-  room: Schema.NullOr(Schema.Number),
   landingKeys: Schema.optional(Schema.Array(Schema.String)),
   body: PanelStageBody,
 });
@@ -526,15 +525,12 @@ export const MENU_STAGE_KEYS: DeclaredKeys<FloatingPanelMessage> = (stage, send)
   ],
 });
 
-// Applies the opening's held height through CSSOM (`style.height`) so synchronous
-// thread holds (`holdThread`) and view commits never fight over the `style` attribute,
-// and binds view-scoped setup (thread parts, reading region, foot scroll, resize fit)
-// to the view element's mount lifetime.
+// Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
+// `opening.drawn`) to the view element's mount lifetime.
 export const PresentView = Mount.make(
   "FloatingPanel.presentView",
   {
     args: {
-      room: Schema.NullOr(Schema.Number),
       mountView: Schema.NullOr(MountViewSchema),
     },
     beforeCommit: true,
@@ -542,20 +538,11 @@ export const PresentView = Mount.make(
   (
     view: HTMLElement,
     args: {
-      room: number | null;
       mountView: ((view: HTMLElement) => () => void) | null;
     },
-    changes: Stream.Stream<{
-      room: number | null;
-      mountView: ((view: HTMLElement) => () => void) | null;
-    }>,
   ) => {
     const unmount = args.mountView?.(view) ?? null;
-    return Stream.runForEach(changes, ({ room }) =>
-      Effect.sync(() => {
-        view.style.height = room !== null ? `${room}px` : "";
-      }),
-    ).pipe(
+    return Effect.never.pipe(
       Effect.ensuring(
         Effect.sync(() => {
           unmount?.();
@@ -854,7 +841,6 @@ const stageView = (h: H, stage: PanelStageProps, callbacks: PanelCallbacks | nul
     .attr("data-lf-rises", stage.rises ? "" : undefined)
     .onMount(
       PresentView({
-        room: stage.room,
         mountView: callbacks?.mountView ?? null,
       }),
     );

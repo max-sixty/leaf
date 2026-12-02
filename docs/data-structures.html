@@ -10,21 +10,29 @@
     <style>
       .schema-entry {
         margin: 0;
-        padding: 18px 0;
+        padding: 14px 0;
         border-bottom: 1px solid var(--lf-rule);
         scroll-margin-top: 18px;
         container-type: inline-size;
       }
-      .schema-entry h3 {
-        margin: 0 0 8px;
+      .schema-entry h2 {
+        margin: 0 0 6px;
         font-size: var(--lf-t-4);
       }
       .schema-entry > p {
-        margin: 0 0 8px;
+        margin: 0 0 6px;
       }
       .schema-notes {
         color: var(--lf-ink-2);
         font-size: var(--lf-t-5);
+      }
+      .schema-fields-more {
+        margin-top: 6px;
+      }
+      .schema-fields-more > summary {
+        color: var(--lf-muted);
+        font-size: var(--lf-t-5);
+        cursor: pointer;
       }
       .schema-fields {
         font-size: var(--lf-t-5);
@@ -84,7 +92,7 @@
           padding-block-start: 2px;
         }
       }
-      .schema-entry:target h3 {
+      .schema-entry:target h2 {
         color: var(--lf-accent);
       }
     </style>
@@ -113,52 +121,65 @@
           <a href="/how-it-works/">How it works</a>.
         </p>
       </header>
-      <lf-toc id="data-structures-contents"></lf-toc>
-
-      <section id="served">
-        <h2>Served state</h2>
-        <p id="served-lede">
-          The page's runtime reads the state from <code>GET /api/state</code>. The
-          definitions at the end of this section describe JSON responses to POST
-          requests. The user-view and interaction endpoints return no response body.
-          <code>leaf page state</code> prints selected fields from the same state.
-        </p>
-        <div class="schema-list" data-schemas="served"></div>
-      </section>
-
-      <section id="events">
-        <h2>Events</h2>
-        <p id="events-lede">
-          Each line of a page's <code>events.jsonl</code> is one event, validated
-          against the schema for its kind before it is appended. The first table lists
-          the fields every kind shares; each kind's table lists the rest.
-        </p>
-        <div class="schema-list" data-schemas="events"></div>
-      </section>
-
-      <section id="records">
-        <h2>Records</h2>
-        <p id="records-lede">
-          Leaf keeps these JSON files outside a page's log and document, in the page
-          directory, the machine's state home, or the browser's storage. Each carries a
-          <code>format</code> naming the protocol at which its shape last changed. Each
-          file but a page's <code>layer.json</code> carries that number before its
-          suffix, as <code>drafts@51.json</code>, so a Leaf of one shape never reads or
-          replaces another's. <code>delivery</code> is the envelope an agent reads with
-          <code>leaf delivery read</code>.
-        </p>
-        <div class="schema-list" data-schemas="records"></div>
-      </section>
-
-      <section id="interactions">
-        <h2>Interaction batch</h2>
-        <p id="interactions-lede">
-          The browser posts what it observed of the user's session, such as DOM events,
-          to the page's diagnostic trace,
-          <code>observations.jsonl</code>. Nothing in the page's state is read from it.
-        </p>
-        <div class="schema-list" data-schemas="interactions"></div>
-      </section>
+      <lf-tabs id="schemas" flow="page"
+        ><lf-tab id="served" label="Served state"
+          ><lf-toc id="served-contents"></lf-toc>
+          <lf-dial id="served-dial"></lf-dial>
+          <p id="served-lede" class="gist">
+            The page's runtime reads the state from <code>GET /api/state</code>. The
+            definitions below describe its nested types and POST responses (user-view
+            and interaction endpoints return no body).
+            <code>leaf page state</code>
+            prints selected fields from the same state.
+          </p>
+          <div class="schema-list" data-schemas="served"></div></lf-tab
+        ><lf-tab id="events" label="Events"
+          ><lf-toc id="events-contents"></lf-toc>
+          <lf-dial id="events-dial"></lf-dial>
+          <p id="events-lede" class="gist">
+            Each line of a page's <code>events.jsonl</code> is one event, validated
+            against the schema for its kind before it is appended. The first table lists
+            the fields every kind shares; open any kind below to inspect its fields.
+          </p>
+          <div class="schema-list" data-schemas="events"></div></lf-tab
+        ><lf-tab id="records" label="Records"
+          ><lf-toc id="records-contents"></lf-toc>
+          <lf-dial id="records-dial"></lf-dial>
+          <p id="records-lede" class="gist">
+            Leaf keeps these JSON files outside a page's log and document, in the page
+            directory, the machine's state home, or browser storage. Each carries a
+            <code>format</code> naming the protocol at which its shape last changed (as
+            <code>drafts@51.json</code> for every file except <code>layer.json</code>).
+            <code>delivery</code> is the envelope an agent reads with
+            <code>leaf delivery read</code>.
+          </p>
+          <div class="schema-list" data-schemas="records"></div></lf-tab
+        ><lf-tab id="interactions" label="Interaction batch"
+          ><p id="interactions-lede">
+            The browser posts what it observed of the user's session, such as DOM
+            events, to the page's diagnostic trace,
+            <code>observations.jsonl</code>. Nothing in the page's state is read from
+            it.
+          </p>
+          <div class="schema-list" data-schemas="interactions"></div></lf-tab
+      ></lf-tabs>
+      <script type="module">
+        const openTargetSchema = () => {
+          let id = "";
+          try {
+            id = decodeURIComponent(location.hash.slice(1));
+          } catch {
+            return;
+          }
+          if (!id) return;
+          const entry = document.getElementById(id);
+          const fields = entry?.querySelector(":scope > details.schema-fields-more");
+          if (fields) fields.open = true;
+        };
+        openTargetSchema();
+        addEventListener("hashchange", openTargetSchema);
+        window.navigation?.addEventListener("currententrychange", openTargetSchema);
+      </script>
 
       <footer class="site-footer" id="colophon">
         <p id="links">

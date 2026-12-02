@@ -165,13 +165,12 @@ def test_a_control_previews_the_quiet_words_its_face_leaves_unsaid(browser, serv
 
 # A widget's worded control that `f` presses, as its command row names it (`lfCommands`,
 # `control`).
-KEYED = """import { once } from "/runtime/lib/once.js";
-import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
+KEYED = """import { COMMANDS, CONNECT } from "/runtime/lib/widget-events.js";
 import { offerAction } from "/runtime/lib/controls.js";
 customElements.define("lf-keyed", class extends HTMLElement {
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     const feedback = offerAction("word", "keyed-feedback", "Add feedback");
     this.append(feedback);
     this.lfCommands = {

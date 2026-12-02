@@ -468,13 +468,12 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { setChildLists } from '/runtime/widget-api.js';
-import { once } from '/runtime/lib/once.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 import { offer } from '/runtime/lib/controls.js';
 customElements.define('lf-derived', class extends HTMLElement {
   connectedCallback() {
     this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (!once(this)) return;
+    if (this._init) return; this._init = true;
     window.lfDerived = this;
     this.show([{key: 'api', value: 'Ready'}, {key: 'worker', value: 'Ready'}]);
   }
@@ -1200,11 +1199,10 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
     result = page.evaluate(
         """async () => {
           const api = await window.__lfWidgetApi();
-          const {once} = await window.__lfLibImport('once.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
           customElements.define('lf-held-probe', class extends HTMLElement {
             connectedCallback() {
-              if (once(this)) this.draw();
+              if (!this._init) { this._init = true; this.draw(); }
             }
             draw() {
               shown = held.hold(current);

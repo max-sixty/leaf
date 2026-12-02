@@ -2,7 +2,6 @@
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
 import { setChildLists } from "/runtime/widget-api.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { once } from "/runtime/lib/once.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
 const fact = (term, value) => {
@@ -41,7 +40,8 @@ customElements.define(
     }
 
     connectedCallback() {
-      if (once(this)) {
+      if (!this._init) {
+        this._init = true;
         this.#details = document.createElement("details");
         this.#details.className = "atlas-tree";
         this.#summary = document.createElement("summary");

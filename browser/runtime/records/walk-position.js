@@ -239,6 +239,96 @@ export const walkWords = (
   says                     ,
 ) => (walk.about !== null && says.has(walk.about) ? walk.place : walk.text);
 
+const STEPS                                            = Object.freeze([
+  "previous",
+  "next",
+  "first",
+  "last",
+]);
+// The row a walk's key lands on from `current`: the row beside it for ArrowUp and
+// ArrowDown, entering at the first where `current` is none of them, and the ends for
+// Home and End.
+export const walkTarget =    (rows              , current         , binding        ) =>
+  binding === "Home"
+    ? rows[0]
+    : binding === "End"
+      ? rows.at(-1)
+      : clampedRow(rows, current, binding === "ArrowDown" ? 1 : -1, 0);
+
+// Put the user on `row`, a landing of the walk `id`, and say where it stands among the
+// rows `position` reads, as `rowWalk` describes.
+export function landOn(
+  row             ,
+  {
+    id,
+    noun,
+    position,
+    list,
+    landed,
+    scroll = true,
+  }
+
+
+
+
+
+
+   ,
+) {
+  const was = focused();
+  focusDestination(row, "move");
+  // After the focus paint this move queued, since a landing measures the box wearing
+  // the row's ring, which that paint marks (dom/focus-paint.js, `ringBox`).
+  if (scroll) afterScript(() => scrollIntoView(row, { block: "nearest" }));
+  beginWalk(id, noun, position, { list });
+  if (row !== was) landed?.(row);
+}
+
+// The two register rows of such a walk, whose keys `step` answers with the key pressed:
+// a list that keeps its rows as nodes walks them with `rowWalk`, and a view that draws
+// them sends itself the step and lands with `walkTarget` and `landOn`.
+export function walkKeys({
+  id,
+  noun,
+  plural,
+  steps = STEPS,
+  scroll = true,
+  step,
+}
+
+
+
+
+
+
+ ) {
+  const [up, down, home, end] = steps;
+  const route = (binding        , step        ) => ({
+    id: `${id}.${step}`,
+    binding,
+    title: `${capitalized(step)} ${noun.toLowerCase()}`,
+  });
+  return [
+    {
+      id: `${id}.walk`,
+      keys: ["ArrowUp", "ArrowDown"],
+      routes: [route("ArrowUp", up), route("ArrowDown", down)],
+      title: `walk the ${plural}`,
+      repeat: true,
+      travels: scroll,
+      runKey: step,
+    },
+    {
+      id: `${id}.edge`,
+      keys: ["Home", "End"],
+      routes: [route("Home", home), route("End", end)],
+      title: `${home} / ${end}`,
+      travels: scroll,
+      runKey: step,
+    },
+  ];
+}
+
 // The walk over a flat list of focusable rows, declared once for every list that has
 // one: ArrowUp and ArrowDown step and clamp, Home and End land on the ends, and a
 // landing reports its position. It returns the two register rows, `<id>.walk` and
@@ -263,12 +353,6 @@ export const walkWords = (
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `cycledRow`
 // (dom/keyboard/bindings.js); the page's queue walk steps by document position.
-const STEPS                                            = Object.freeze([
-  "previous",
-  "next",
-  "first",
-  "last",
-]);
 export function rowWalk({
   id,
   noun,
@@ -290,46 +374,19 @@ export function rowWalk({
 
 
  ) {
-  const [up, down, home, end] = steps;
   const ends = () => {
     const all = rows();
     return [all[0], all.at(-1)];
   };
-  const route = (binding        , step        ) => ({
-    id: `${id}.${step}`,
-    binding,
-    title: `${capitalized(step)} ${noun.toLowerCase()}`,
+  return walkKeys({
+    id,
+    noun,
+    plural,
+    steps,
+    scroll,
+    step: (binding) => {
+      const row = walkTarget(rows(), from(), binding);
+      if (row) landOn(row, { id, noun, position, list: ends, landed, scroll });
+    },
   });
-  const land = (pick                                                  ) => {
-    const was = focused();
-    const row = pick(rows());
-    if (!row) return;
-    focusDestination(row, "move");
-    // After the focus paint this move queued, since a landing measures the box wearing
-    // the row's ring, which that paint marks (dom/focus-paint.js, `ringBox`).
-    if (scroll) afterScript(() => scrollIntoView(row, { block: "nearest" }));
-    beginWalk(id, noun, position, { list: ends });
-    if (row !== was) landed?.(row);
-  };
-  return [
-    {
-      id: `${id}.walk`,
-      keys: ["ArrowUp", "ArrowDown"],
-      routes: [route("ArrowUp", up), route("ArrowDown", down)],
-      title: `walk the ${plural}`,
-      repeat: true,
-      travels: scroll,
-      runKey: (binding        ) =>
-        land((list) => clampedRow(list, from(), binding === "ArrowDown" ? 1 : -1, 0)),
-    },
-    {
-      id: `${id}.edge`,
-      keys: ["Home", "End"],
-      routes: [route("Home", home), route("End", end)],
-      title: `${home} / ${end}`,
-      travels: scroll,
-      runKey: (binding        ) =>
-        land((list) => (binding === "Home" ? list[0] : list.at(-1))),
-    },
-  ];
 }

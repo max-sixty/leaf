@@ -759,6 +759,7 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
           let visible = {act: true, backup: true, locked: true, details: true};
           window.lfPrimaryClicks = 0;
           window.lfBackupClicks = 0;
+          window.lfRequestedMarginFocus = null;
           const registration = registerContribution({
             key: 'fixture', target: document.querySelector('#how-cap'),
             read: () => ({entries: [
@@ -773,9 +774,13 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
                 behavior: 'disclosure', rank: 'reading', visible: visible.details,
                 relation: {kind: 'element', id: 'how-cap', expanded: true}},
             ]}),
+            // A contributor hands the user on from a press with the update it
+            // publishes (features/contributions.js, `update`).
             activate: (token) => {
               if (token === 'act') window.lfPrimaryClicks += 1;
               if (token === 'backup') window.lfBackupClicks += 1;
+              if (window.lfRequestedMarginFocus)
+                registration.update({focus: window.lfRequestedMarginFocus});
             }
           });
           window.lfMarginEntryFixture = {
@@ -824,6 +829,18 @@ def test_secondary_margin_entry_proxies_preserve_disabled_and_focus_contract(
     )
     expect(options.get_by_role("button", name="Locked")).to_be_visible()
     expect(more).to_be_hidden()
+    expect(primary).to_be_focused()
+
+    # An activation that hands the user on lands on the primary's control, as a
+    # press of the primary itself leaves them there.
+    page.evaluate(
+        """() => {
+          document.activeElement.blur();
+          window.lfRequestedMarginFocus = 'act';
+          window.lfMarginEntryFixture.registration.activate('act');
+          window.lfRequestedMarginFocus = null;
+        }"""
+    )
     expect(primary).to_be_focused()
 
     page.evaluate("() => document.activeElement.blur()")

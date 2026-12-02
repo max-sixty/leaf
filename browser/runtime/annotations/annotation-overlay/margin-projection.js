@@ -877,9 +877,10 @@ export function createMarginProjection({
   const clusterViews = createMarginClusterViews({
     activateContribution: activateContributionControl,
     // A contribution's hand-off can land on a row its draw just made, which stays
-    // unpainted until layout gives it a place, so the rows are laid out first.
+    // unpainted until layout gives it a place, so such a row is laid out first.
     placeContribution: (control, cause) => {
-      layoutMarginRows();
+      if (!control.closest(".lf-margin-cluster")?.hasAttribute("data-lf-place"))
+        layoutMarginRows();
       return roving.focusForNavigation(control, cause);
     },
     materializeReading: materializeReadingItem,

@@ -1,0 +1,133 @@
+/* Document-scoped Effect runtime: active fiber cancellation, central defect reporting,
+   and shared `AtomRegistry` wiring into `mountChrome` (`UiAtom.share`). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Atom, Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  createDocumentRuntime,
+  documentRuntime,
+} from "/runtime/base/effect-runtime.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
+
+test("createDocumentRuntime starts fibers synchronously, routes defects centrally, and cancels all fibers on close", async () => {
+  const runtime = createDocumentRuntime();
+  const defects = [];
+  runtime.setDefectReporter((error, label) => defects.push({ error, label }));
+
+  const order = [];
+  let aborted = false;
+  const stop = runtime.fork(
+    Effect.gen(function* () {
+      order.push("started");
+      yield* Effect.tryPromise(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              aborted = true;
+              reject(signal.reason);
+            });
+          }),
+      );
+    }),
+    "watcher",
+  );
+  order.push("after-fork");
+
+  assert.deepEqual(order, ["started", "after-fork"]);
+  assert.equal(aborted, false);
+
+  // Interrupting via the returned cancel handle aborts synchronously and reports no defect.
+  stop();
+  assert.equal(aborted, true);
+  assert.deepEqual(defects, []);
+
+  // A fiber that dies with a defect routes to the central reporter with its label.
+  const boom = new Error("unexpected boom");
+  runtime.fork(Effect.die(boom), "broken loop");
+  assert.equal(defects.length, 1);
+  assert.equal(defects[0].error, boom);
+  assert.equal(defects[0].label, "broken loop");
+
+  // close() synchronously cancels every remaining active fiber without reporting defects.
+  let closedCount = 0;
+  for (let i = 0; i < 2; i++) {
+    runtime.fork(
+      Effect.tryPromise(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              closedCount += 1;
+              reject(signal.reason);
+            });
+          }),
+      ),
+      `worker-${i}`,
+    );
+  }
+  runtime.close();
+  assert.equal(closedCount, 2);
+  assert.equal(defects.length, 1);
+
+  // close() resets AtomRegistry resources and aborts fibers that call close() synchronously during startup.
+  let resourceFinalized = false;
+  const resource = Atom.make(
+    Effect.acquireRelease(
+      Effect.sync(() => "acquired"),
+      () =>
+        Effect.sync(() => {
+          resourceFinalized = true;
+        }),
+    ),
+  ).pipe(Atom.keepAlive);
+  runtime.registry.get(resource);
+  let reentrantAborted = false;
+  runtime.fork(
+    Effect.gen(function* () {
+      runtime.close();
+      yield* Effect.tryPromise(
+        (signal) =>
+          new Promise((_, reject) => {
+            signal.addEventListener("abort", () => {
+              reentrantAborted = true;
+              reject(signal.reason);
+            });
+          }),
+      );
+    }),
+    "reentrant",
+  );
+  assert.equal(resourceFinalized, true);
+  assert.equal(reentrantAborted, true);
+});
+
+test("mountChrome provides the document AtomRegistry so UiAtom.share readers follow updates", async (t) => {
+  const countAtom = Atom.make(1).pipe(Atom.keepAlive);
+  const Count = UiAtom.share(countAtom, { name: "Count", schema: Schema.Number });
+  const CounterView = Html.component({
+    name: "TestAtomCounter",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { count: Count },
+  }).make({
+    init: () => null,
+    update: ($) => $,
+    view: (h) => h.span.children(String(h.reads.count)),
+  });
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = mountChrome(CounterView, host);
+  t.after(() => {
+    view.close();
+    host.remove();
+  });
+
+  await view.draw({});
+  assert.equal(host.textContent, "1");
+
+  documentRuntime.registry.set(countAtom, 42);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(host.textContent, "42");
+});

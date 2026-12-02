@@ -2,8 +2,9 @@
    mounts (effect-widget.ts), and a surface of the runtime's own chrome, which mounts
    into a node the runtime made, as the Page Map mounts into its dialog
    (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, which its
-   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks for no
-   services, under a scope of its own, and reports a root that fails, or an owner's
+   owner draws with `draw`: the first draw runs `mountRoot` for a view that asks only
+   for the document's shared `AtomRegistry`, under a scope of its own, and reports a
+   root that fails, or an owner's
    handling of its events that throws, and each later one gives the root its props.
    Every draw holds the user's place in the view (`keepAcross`), and so does every draw
    a widget's element starts (effect-widget.ts), so the user stays on a control a
@@ -33,6 +34,9 @@
      hundred in one task: microtasks of the task that asked, so they too run before the
      browser's next frame (root AGENTS.md, "Responsiveness"). Without one, Effect UI
      posts them through its time-sliced HtmlScheduler, as later tasks.
+   - The document's shared `AtomRegistry` (`documentRuntimeFor(doc).layer`), so
+     `UiAtom` readers and writers across chrome roots and widgets share one reactive
+     graph per document.
 
    What reads the document a draw leaves follows it. The draw an `update` causes commits
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
@@ -58,6 +62,7 @@
    message words are written (records/thread/transcript.ts, `Words`). A Mount that
    writes a microtask later, as `Keys` does (effect-widget.ts), may not have. */
 import {
+  AtomRegistry,
   BrowserHost,
   Cause,
   Component,
@@ -73,6 +78,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
@@ -97,16 +103,22 @@ const syncScheduler = Layer.succeed(Scheduler.Scheduler, microtasks);
 const buildDocumentContext = (doc          ) =>
   Effect.runSync(
     Layer.buildWithScope(
-      Layer.mergeAll(BrowserHost.layer({ document: doc }), leafHost, syncScheduler),
+      Layer.mergeAll(
+        BrowserHost.layer({ document: doc }),
+        leafHost,
+        syncScheduler,
+        documentRuntimeFor(doc).layer,
+      ),
       Scope.makeUnsafe(),
     ),
   );
 
 
 
-// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler context per
-// document. `BrowserHost.layer` attaches document listeners per active subscription, so
-// holding the context for the document's lifetime leaves no idle listeners.
+// One shared BrowserHost + Leaf Html.Host + sync microtask Scheduler + AtomRegistry
+// context per document. `BrowserHost.layer` attaches document listeners per active
+// subscription, so holding the context for the document's lifetime leaves no idle
+// listeners.
 const documentContexts = new WeakMap                           ();
 
 function documentContextFor(doc          )                  {
@@ -215,7 +227,7 @@ let chromeMounts = 0;
 
 
 
-/** A view of the runtime's own chrome that asks for no services, drawn into
+/** A view of the runtime's own chrome that asks only for `AtomRegistry`, drawn into
  *  `container`, an empty node the caller owns. `draw(props)` mounts `component` on its
  *  first call, which draws at once, so its nodes stand as `draw` returns, and gives the
  *  root `props` on each later one, which draws in Effect UI's flush; across a later

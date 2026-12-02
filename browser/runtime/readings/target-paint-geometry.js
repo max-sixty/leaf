@@ -1,5 +1,5 @@
 /* Compiled from target-paint-geometry.ts by build/typescript.mjs; edit that file. */ /* Where paint Leaf stands beside the page's targets stands: the design legend and its
- * label, key chips, margin bars, the search's mark, drawing ink, and the comparison's
+ * label, key chips, margin bars, drawing ink, and the comparison's
  * bars and change card. Marks round a box are drawn by the box itself (surfaces.css).
  *
  * A stand says nothing to assistive technology of its own: each painter hides what

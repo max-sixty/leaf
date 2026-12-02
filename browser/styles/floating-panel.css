@@ -120,11 +120,6 @@
        stands at its foot beside the field (dom/scrolling.js, `keepFoot`). */
     max-height: var(--lf-fp-card-max-height);
   }
-  /* With no view open, align the row to the card's top edge so More room / Less room
-     carries the row, words, and attachment shelf in lockstep with the card's top edge. */
-  .lf-floating-panel:not([data-lf-open], [data-lf-rest="mark"]) .lf-fp-card {
-    justify-content: flex-start;
-  }
   /* An open view reaches its headroom cap on the card rather than the stage alone, so
      typing a multi-line draft shares that box (the view flex-shrinking while `keepFoot`
      holds its last turn above the field) instead of lifting the panel top and dropping it

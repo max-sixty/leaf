@@ -6,7 +6,8 @@
    stay in this directory; contributed actions resolve through their registration.
    No renderer folds events or owns a second target inventory. The Thread coordinator
    refreshes after current widget claims and required conversation commits. Mechanical
-   paints and immediate contribution updates refresh this same directory.
+   paints and the annotations presenter's paint, which a contribution's change claims,
+   refresh this same directory.
 
    Each collection reads the whole page's records, and the words of a target only where
    they changed (`passageRows`). An entry stays the same object from one collection to

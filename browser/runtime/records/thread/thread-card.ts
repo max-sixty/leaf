@@ -119,7 +119,7 @@ import { move } from "../../dom/dom-move.js";
 import { PRESS } from "../../lib/keys.js";
 import { offerAction } from "../../lib/controls.js";
 import { iconElement, showAction } from "../../lib/icon-paths.js";
-import { keys } from "../../dom/keyboard/scopes.js";
+import { standKeys } from "../../dom/keyboard/scopes.js";
 import type { DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import {
   createReplyView,
@@ -689,7 +689,7 @@ export class ThreadView {
   // Retained plain-DOM buttons for the head controls a container stands apart from the
   // thread view (`#drawApart`), matching `#notice` (`newsNotice()`).
   #apartControls: HTMLButtonElement | null = null;
-  #apartControlsKeys: DeclaredKeys | null = null;
+  #apartControlsKeys: DeclaredKeys<any> | null = null;
   #apartUnread: HTMLButtonElement | null = null;
   // The notice where the container stands it apart (`#drawApart`).
   #notice = newsNotice();
@@ -1221,8 +1221,7 @@ export class ThreadView {
       setChildren(this.#apart.controls, [button]);
       if (this.#apartControlsKeys !== declared) {
         this.#apartControlsKeys = declared;
-        const { at, title, rows } = declared(button);
-        keys(at, title, rows);
+        standKeys(button, declared, () => {});
       }
     } else {
       this.#apartControlsKeys = null;

@@ -107,11 +107,11 @@ def test_margin_entry_tone_stays_distinct_from_control_and_agent_state(
           );
           window.setToneState = state => {
             currentState = state;
-            registrations.forEach(registration => registration.update({immediate: true}));
+            registrations.forEach(registration => registration.update());
           };
           window.setToneReceiptPhase = next => {
             stage = next;
-            registrations.forEach(registration => registration.update({immediate: true}));
+            registrations.forEach(registration => registration.update());
           };
         }"""
     )
@@ -418,7 +418,7 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
       });
       window.setAgentCancelReceipt = receipt => {
         cancelReceipt = receipt;
-        window.agentContribution.update({immediate: true});
+        window.agentContribution.update();
       };
     }""")
     carrier = cluster.get_by_role("button", name="Edit", exact=True)
@@ -525,7 +525,7 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
       });
       window.offerApproval = () => {
         approving = true;
-        contribution.update({immediate: true});
+        contribution.update();
       };
     }""")
 

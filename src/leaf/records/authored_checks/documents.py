@@ -49,6 +49,7 @@ from leaf.records.markup_checks.instances import (
 from leaf.records.markup_checks.markup import (
     authored_allocation_errors,
     fragment_style_errors,
+    markdown_in_pre_advice,
     page_boundary_errors,
 )
 from leaf.records.page_view import InitialPageView
@@ -78,6 +79,7 @@ def _page_errors(
         return errors
     errors.extend(question_errors(parser, registry))
     errors.extend(inert_allocation_advice(parser, registry))
+    errors.extend(markdown_in_pre_advice(parser, registry))
     errors.extend(
         reference_errors(
             parser.lf_elements,

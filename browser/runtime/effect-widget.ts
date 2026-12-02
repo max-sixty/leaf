@@ -290,6 +290,7 @@
      loses focusability for an instant and Chromium blurs it. A widget keeps such a
      node focusable across both states (lf-activity.js, a row's target). */
 import {
+  type AtomRegistry,
   Cause,
   Command as UiCommand,
   Component,
@@ -342,9 +343,9 @@ export const widgetProps = {
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
 };
 
-// What a component's Commands and Mounts may ask for: Leaf's services and the
-// `Html.Host` its mount gives it (readings/effect-root.ts).
-type Provided = LeafServices | Html.Host;
+// What a component's Commands, Mounts, and shared `UiAtom`s may ask for: Leaf's
+// services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
+type Provided = LeafServices | Html.Host | AtomRegistry.AtomRegistry;
 
 // What `inputs` returns: every prop except `state`, which Leaf sets, for each member
 // of a union of props.

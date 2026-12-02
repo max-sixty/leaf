@@ -208,6 +208,10 @@ export function foldBlock(
 
 
 
+
+
+
+
 // Container `height` transition for a floating box whose natural height is `auto`
 // (panel fold/expand, More room, view switches, sends, and thread card resizes).
 // Leaves `height` unset at rest (zero inline `style` writes) so typing grows and shrinks
@@ -248,6 +252,7 @@ export function createHeightTransition(
     play({
       durationToken = "--lf-motion-box-resize",
       easingToken = "--lf-motion-ease",
+      alignTop = false,
     } = {}) {
       const from = captured;
       captured = null;
@@ -282,7 +287,13 @@ export function createHeightTransition(
       }
       target = to;
       onTarget?.(to);
-      const anim = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      const frames             = alignTop
+        ? [
+            { height: `${from}px`, justifyContent: "flex-start" },
+            { height: `${to}px`, justifyContent: "flex-start" },
+          ]
+        : [{ height: `${from}px` }, { height: `${to}px` }];
+      const anim = el.animate(frames, {
         duration,
         easing: motionEasing(easingToken, el),
       });

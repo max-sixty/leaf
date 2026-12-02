@@ -903,22 +903,22 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     reader.unregister();
     owner.remove();
   });
-  const never = new Promise(() => {});
+  const never = new AbortController().signal;
   await reader.prepare(collection(), never).paint();
   assert.equal(drawn.length, 1);
 
   for (const abandoned of ["superseded", "cancelled"]) {
     intent = abandoned;
-    const cancellation = Promise.withResolvers();
+    const cancellation = new AbortController();
     deferred = Promise.withResolvers();
-    const pending = reader.prepare(collection("Never drawn"), cancellation.promise);
+    const pending = reader.prepare(collection("Never drawn"), cancellation.signal);
     deferred = null;
     intent = "later navigation";
     const count = drawn.length;
     let accepted;
     if (abandoned === "superseded")
       accepted = reader.prepare(collection("Drawn answer"), never);
-    else cancellation.resolve();
+    else cancellation.abort();
     assert.equal(await pending, null);
     assert.equal(drawn.length, count);
     accepted ??= reader.prepare(collection("Drawn answer"), never);

@@ -2041,7 +2041,7 @@ print("no notes")
     expect(bar.locator(":scope > *")).to_have_count(2)
     assert bar.locator(":scope > *").evaluate_all(
         "marks => marks.map(m => m.getAttribute('aria-label'))"
-    ) == ["Hide notes", "Copy"]
+    ) == ["Hide notes", "Copy code"]
     expect(page.locator("#plain .lf-code-bar > *")).to_have_count(1)
     expect(page.locator("#plain .lf-code-bar > .lf-code-copy")).to_have_count(1)
     expect(note).to_be_visible()

@@ -22,6 +22,7 @@ import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
   ObserveFeedbackFnSchema,
+  PanelRowRef,
   statusNodes,
   StatusWord,
   type ObserveFeedbackFn,
@@ -162,6 +163,8 @@ const renderRow = <Msg>(
         ],
       )
         .key(item.key)
+        .ref(PanelRowRef.at(item.key))
+        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", "errors")
         .attr("data-lf-opens", "")
         .disabled(item.disabled)
@@ -172,6 +175,8 @@ const renderRow = <Msg>(
         iconSvg(h, "next", "lf-fp-chevron"),
       ])
         .key(item.key)
+        .ref(PanelRowRef.at(item.key))
+        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", `group:${item.name}`)
         .attr("data-lf-opens", "")
         .disabled(item.disabled)
@@ -196,6 +201,8 @@ const renderRow = <Msg>(
         item.opens ? iconSvg(h, "next", "lf-fp-chevron") : null,
       ])
         .key(item.key)
+        .ref(PanelRowRef.at(item.key))
+        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", item.row)
         .attr("data-lf-command", item.command ?? undefined)
         .attr("data-lf-urgent", item.urgent ? "" : undefined)
@@ -205,6 +212,8 @@ const renderRow = <Msg>(
     case "thread":
       return menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
         .key(item.key)
+        .ref(PanelRowRef.at(item.key))
+        .attr("data-lf-walk-key", item.key)
         .attr("data-lf-row", `thread:${item.threadKey}`)
         .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey })));
     case "version":
@@ -216,6 +225,8 @@ const renderRow = <Msg>(
         h.span.class("lf-fp-value").children("Version"),
       )
         .key(item.key)
+        .ref(PanelRowRef.at(item.key))
+        .attr("data-lf-walk-key", item.key)
         .prop("lfPreview", item.note ? () => ({ detail: [item.note] }) : null)
         .on(
           "click",
@@ -228,6 +239,15 @@ const renderRow = <Msg>(
           ),
         );
   }
+};
+
+const isMenuWalkRow = (item: MenuRowItem) =>
+  item.kind !== "rule" && !("disabled" in item && item.disabled);
+
+export const menuWalkStops = ({ rows, searchQuery }: MenuViewProps): string[] => {
+  const stops = rows.filter(isMenuWalkRow).map((row) => row.key);
+  if (searchQuery !== null) stops.push("find-commands");
+  return stops;
 };
 
 export const menuView = <Msg>(
@@ -257,6 +277,8 @@ export const menuView = <Msg>(
     searchQuery !== null
       ? menuRow(h, `Search commands for “${searchQuery}”`)
           .key("find-commands")
+          .ref(PanelRowRef.at("find-commands"))
+          .attr("data-lf-walk-key", "find-commands")
           .on(
             "click",
             onEvent(MenuViewEvents.PressedFindCommands({ query: searchQuery })),

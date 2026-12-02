@@ -199,7 +199,11 @@ export interface HeightTransition {
   /** Capture the element's current rendered height (in layout px) before a change. */
   capture: (fromHeight?: number) => void;
   /** Animate `height` from the captured height to natural height using theme tokens. */
-  play: (options?: { durationToken?: string; easingToken?: string }) => boolean;
+  play: (options?: {
+    durationToken?: string;
+    easingToken?: string;
+    alignTop?: boolean;
+  }) => boolean;
   /** Cancel any in-flight height animation and leave `height: auto`. */
   cancel: () => void;
   /** Whether a height animation is currently running. */
@@ -248,6 +252,7 @@ export function createHeightTransition(
     play({
       durationToken = "--lf-motion-box-resize",
       easingToken = "--lf-motion-ease",
+      alignTop = false,
     } = {}) {
       const from = captured;
       captured = null;
@@ -282,7 +287,13 @@ export function createHeightTransition(
       }
       target = to;
       onTarget?.(to);
-      const anim = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      const frames: Keyframe[] = alignTop
+        ? [
+            { height: `${from}px`, justifyContent: "flex-start" },
+            { height: `${to}px`, justifyContent: "flex-start" },
+          ]
+        : [{ height: `${from}px` }, { height: `${to}px` }];
+      const anim = el.animate(frames, {
         duration,
         easing: motionEasing(easingToken, el),
       });

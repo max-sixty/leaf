@@ -22,7 +22,7 @@ export const GROUPS = Object.freeze([
 export type MenuGroup = (typeof GROUPS)[number];
 
 // The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
-// (`turnTab`, `panel-keyboard-controller.ts`), and the Go-to door to each list
+// (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
 export const ON_TABS = Object.freeze(["menu", "you", "agent", "threads"] as const);
 
@@ -85,7 +85,6 @@ export interface PanelView<R extends PanelRoute> {
     parts: NominationParts,
   ) => unknown;
   over?: readonly ("threads" | "queue" | "menu")[];
-  rows?: string;
   at?: string;
   row?: PanelRoute;
   launcher?: boolean;

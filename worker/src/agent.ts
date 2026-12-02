@@ -9,6 +9,10 @@
  * whose fields `worker/README.md`, "Hosted turns", describes.
  */
 
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+
 import type { Env } from "./index";
 
 interface AgentTaskParams {
@@ -59,24 +63,25 @@ export function agentLog(
   });
 }
 
-async function measuredAgentOperation<T>(
+function measuredAgentOperation<A>(
   event: string,
   params: AgentTaskParams,
-  operation: () => Promise<T>,
-): Promise<T> {
-  const started = Date.now();
-  agentLog(`${event}_started`, params);
-  try {
-    const result = await operation();
-    agentLog(`${event}_completed`, params, { durationMs: Date.now() - started });
-    return result;
-  } catch (error) {
+  operation: Effect.Effect<A, unknown>,
+): Effect.Effect<A, unknown> {
+  return Effect.gen(function* () {
+    agentLog(`${event}_started`, params);
+    const [elapsed, outcome] = yield* Effect.timed(Effect.result(operation));
+    const durationMs = Math.round(Duration.toMillis(elapsed));
+    if (Result.isSuccess(outcome)) {
+      agentLog(`${event}_completed`, params, { durationMs });
+      return outcome.success;
+    }
     agentLog(`${event}_failed`, params, {
-      durationMs: Date.now() - started,
-      error: errorName(error),
+      durationMs,
+      error: errorName(outcome.failure),
     });
-    throw error;
-  }
+    return yield* Effect.fail(outcome.failure);
+  });
 }
 
 function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
@@ -88,47 +93,64 @@ function agentRequest(route: string, { action, ...body }: AgentAsk): Request {
   });
 }
 
-async function askContainer(
+function askContainer(
   env: Env,
   params: AgentTaskParams,
   ask: AgentAsk,
-): Promise<AgentResult> {
-  const response = await env.PAGES.getByName(params.containerId).fetch(
-    agentRequest(params.route, ask),
-  );
-  if (!response.ok) {
-    throw new Error(
-      `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
-    );
-  }
-  return (await response.json()) as AgentResult;
+): Effect.Effect<AgentResult["status"], unknown> {
+  return Effect.tryPromise({
+    try: async () => {
+      const response = await env.PAGES.getByName(params.containerId).fetch(
+        agentRequest(params.route, ask),
+      );
+      if (!response.ok) {
+        throw new Error(
+          `website agent ${ask.action} failed (${response.status}): ${await response.text()}`,
+        );
+      }
+      return ((await response.json()) as AgentResult).status;
+    },
+    catch: (error) => error,
+  });
 }
 
-async function runAgentTask(env: Env, params: AgentTaskParams): Promise<AgentResult> {
-  const allowed = await measuredAgentOperation(
-    "capacity_reservation",
-    params,
-    async () =>
-      (
-        await env.SOURCE_AGENT_RATE_LIMITER.limit({
-          key: params.sourceId,
-        })
-      ).success,
-  );
-  if (allowed) {
-    return measuredAgentOperation("container_start", params, () =>
-      askContainer(env, params, { action: "start", event: params.eventId }),
+function runAgentTask(
+  env: Env,
+  params: AgentTaskParams,
+): Effect.Effect<AgentResult["status"], unknown> {
+  return Effect.gen(function* () {
+    const allowed = yield* measuredAgentOperation(
+      "capacity_reservation",
+      params,
+      Effect.tryPromise({
+        try: async () =>
+          (
+            await env.SOURCE_AGENT_RATE_LIMITER.limit({
+              key: params.sourceId,
+            })
+          ).success,
+        catch: (error) => error,
+      }),
     );
-  }
-  // The words the user gets belong to the adapter, which declares them beside the
-  // code in `FAILURE_RECEIPTS`; naming the code here is the whole of what this knows.
-  return measuredAgentOperation("failure_receipt", params, () =>
-    askContainer(env, params, {
-      action: "fail",
-      event: params.eventId,
-      failure: "rate_limited",
-    }),
-  );
+    if (allowed) {
+      return yield* measuredAgentOperation(
+        "container_start",
+        params,
+        askContainer(env, params, { action: "start", event: params.eventId }),
+      );
+    }
+    // The words the user gets belong to the adapter, which declares them beside the
+    // code in `FAILURE_RECEIPTS`; naming the code here is the whole of what this knows.
+    return yield* measuredAgentOperation(
+      "failure_receipt",
+      params,
+      askContainer(env, params, {
+        action: "fail",
+        event: params.eventId,
+        failure: "rate_limited",
+      }),
+    );
+  });
 }
 
 // A page's first write waits while its container boots, restores the session's record,
@@ -143,63 +165,92 @@ export async function prewarmContainer(
   route: string,
   sourceId: string,
 ): Promise<void> {
-  const started = Date.now();
-  try {
-    const allowed = await env.SOURCE_AGENT_RATE_LIMITER.limit({
-      key: `prewarm:${sourceId}`,
+  const prewarm = Effect.gen(function* () {
+    const allowed = yield* Effect.tryPromise({
+      try: async () =>
+        (
+          await env.SOURCE_AGENT_RATE_LIMITER.limit({
+            key: `prewarm:${sourceId}`,
+          })
+        ).success,
+      catch: (error) => error,
     });
-    if (!allowed.success) {
-      leafAgentLog("container_prewarm_denied", { reference, route });
-      return;
-    }
-    const response = await env.PAGES.getByName(containerId).fetch(
-      agentRequest(route, { action: "prewarm" }),
-    );
-    if (!response.ok) throw new Error(`container prewarm returned ${response.status}`);
-    leafAgentLog("container_prewarm_completed", {
-      reference,
-      route,
-      durationMs: Date.now() - started,
+    if (!allowed) return false;
+    yield* Effect.tryPromise({
+      try: async () => {
+        const response = await env.PAGES.getByName(containerId).fetch(
+          agentRequest(route, { action: "prewarm" }),
+        );
+        if (!response.ok) {
+          throw new Error(`container prewarm returned ${response.status}`);
+        }
+      },
+      catch: (error) => error,
     });
-  } catch (error) {
-    leafAgentLog("container_prewarm_failed", {
-      reference,
-      route,
-      durationMs: Date.now() - started,
-      error: errorName(error),
-    });
-  }
+    return true;
+  });
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const [elapsed, outcome] = yield* Effect.timed(Effect.result(prewarm));
+      const durationMs = Math.round(Duration.toMillis(elapsed));
+      if (Result.isFailure(outcome)) {
+        leafAgentLog("container_prewarm_failed", {
+          reference,
+          route,
+          durationMs,
+          error: errorName(outcome.failure),
+        });
+        return;
+      }
+      if (!outcome.success) {
+        leafAgentLog("container_prewarm_denied", { reference, route });
+        return;
+      }
+      leafAgentLog("container_prewarm_completed", { reference, route, durationMs });
+    }),
+  );
 }
 
 export async function dispatchAgentTask(
   env: Env,
   params: AgentTaskParams,
 ): Promise<void> {
-  const started = Date.now();
-  agentLog("dispatch_started", params);
-  try {
-    const result = await runAgentTask(env, params);
-    agentLog("dispatch_completed", params, {
-      durationMs: Date.now() - started,
-      status: result.status,
-    });
-  } catch (error) {
-    agentLog("dispatch_failed", params, {
-      durationMs: Date.now() - started,
-      error: errorName(error),
-    });
-    try {
-      await measuredAgentOperation("failure_receipt", params, () =>
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      agentLog("dispatch_started", params);
+      const [elapsed, outcome] = yield* Effect.timed(
+        Effect.result(runAgentTask(env, params)),
+      );
+      const durationMs = Math.round(Duration.toMillis(elapsed));
+      if (Result.isSuccess(outcome)) {
+        agentLog("dispatch_completed", params, {
+          durationMs,
+          status: outcome.success,
+        });
+        return;
+      }
+      agentLog("dispatch_failed", params, {
+        durationMs,
+        error: errorName(outcome.failure),
+      });
+      yield* measuredAgentOperation(
+        "failure_receipt",
+        params,
         askContainer(env, params, {
           action: "fail",
           event: params.eventId,
           failure: "startup_failed",
         }),
+      ).pipe(
+        Effect.catch((receiptError) =>
+          Effect.sync(() => {
+            agentLog("dispatch_abandoned", params, {
+              error: errorName(receiptError),
+            });
+          }),
+        ),
       );
-    } catch (receiptError) {
-      agentLog("dispatch_abandoned", params, {
-        error: errorName(receiptError),
-      });
-    }
-  }
+    }),
+  );
 }

@@ -312,13 +312,18 @@ export function createPrimaryReader(
     nativeMessages.clear();
     rewrites.clear();
   };
-  function prepare(collection                   , cancelled                  ) {
+  function prepare(collection                   , signal             ) {
     const current = ++generation;
     failing = false;
     pending?.abort();
     const abort = new AbortController();
     pending = abort;
-    void cancelled.then(() => abort.abort());
+    if (signal.aborted) abort.abort();
+    else
+      signal.addEventListener("abort", () => abort.abort(), {
+        once: true,
+        signal: abort.signal,
+      });
     const candidate = held.prepare({
       threads: collection.threads.map((thread) =>
         threadReading(thread, "outlet", { ...commands, authoredRank: HOLDS.reader }),

@@ -66,8 +66,17 @@ window.lfStorage.tabStore = {
 import { servedState } from "../served.mjs";
 
 const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { PAGE_DRAFT, draftsWaiting, loadDraft, saveDraft, tellDraft, watchDrafts } =
-  await import("/runtime/records/drafts.js");
+const {
+  PAGE_DRAFT,
+  currentWritingPlace,
+  draftsWaiting,
+  loadDraft,
+  composerCtx,
+  composerPayload,
+  draftsReading,
+  saveDraft,
+  tellDraft,
+} = await import("/runtime/records/drafts.js");
 const {
   captureDraftEditing,
   closeDraft,
@@ -299,7 +308,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     resume: () => ({ where: staticField, input: () => staticField }),
   });
   const offDynamic = watchDraft("host:dynamic", () => {}, {
-    input: () => dynamicField,
+    input: dynamicField,
   });
   const offPrefixOld = registerDraftHost("prefix:", {
     reveal: async () => null,
@@ -327,7 +336,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     // Stale unregister from a replaced prefix host must not drop the newer host.
     offPrefixOld();
 
-    // Editor lookup handles both static elements and dynamic getter inputs.
+    // Each editor is found by its own box.
     assert.equal(captureDraftEditing(staticField)?.context, "host:static");
     assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
 
@@ -413,10 +422,10 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
   assert.equal(captureDraftEditing(dynamicField), null);
 });
 
-test("an edit to one draft wakes its own view and its kind's reader, however many drafts the page holds", () => {
-  // Who hears one draft's news, and how many functions it runs: each view's callback
-  // and each reader's of the drafts of its kind, and each listener they leave on the
-  // document or the window to hear the news there.
+test("an edit to one draft wakes its own view, however many drafts the page holds", () => {
+  // Who hears one draft's news, and how many functions it runs: each view's callback,
+  // and each listener the views leave on the document or the window to hear the news
+  // there.
   const tell = (drafts) => {
     let woken = 0;
     let inListener = false;
@@ -453,13 +462,9 @@ test("an edit to one draft wakes its own view and its kind's reader, however man
       if (!inListener) woken += 1;
       heard.push(`${who}: ${said}`);
     };
-    const offs = [
-      ...Array.from({ length: drafts }, (_, index) =>
-        watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
-      ),
-      watchDrafts(`reply:wakes-${drafts}-`, hear("reader")),
-      watchDrafts("composer:", hear("composer reader")),
-    ];
+    const offs = Array.from({ length: drafts }, (_, index) =>
+      watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
+    );
     try {
       woken = 0;
       tellDraft(`reply:wakes-${drafts}-0`, "Fit the bracket.");
@@ -470,8 +475,61 @@ test("an edit to one draft wakes its own view and its kind's reader, however man
     return { woken, heard };
   };
   for (const drafts of [8, 64])
-    assert.deepEqual(tell(drafts), {
-      woken: 2,
-      heard: ["view 0: Fit the bracket.", `reader: reply:wakes-${drafts}-0`],
-    });
+    assert.deepEqual(tell(drafts), { woken: 1, heard: ["view 0: Fit the bracket."] });
+});
+
+test("typing in a draft's box records its place by the box, however many boxes the page holds", () => {
+  for (const boxes of [8, 64]) {
+    const fields = Array.from({ length: boxes }, () =>
+      document.body.appendChild(document.createElement("textarea")),
+    );
+    const offs = fields.map((input, index) =>
+      watchDraft(`reply:typed-${boxes}-${index}`, () => {}, { input }),
+    );
+    // A word typed in a part of the box, as a rich box's editor holds one.
+    const part = fields.at(-1).appendChild(document.createElement("span"));
+    part.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    assert.equal(currentWritingPlace()?.context, `reply:typed-${boxes}-${boxes - 1}`);
+    for (const off of offs) off();
+    for (const field of fields) field.remove();
+  }
+});
+
+test("a comment draft's words leave the drafts list as it stood, and its drawing or place moves it", () => {
+  // The page's ink follows the list (records/thread/presentation.js), so words typed
+  // here or in another tab repaint none of it.
+  const anchor = { section: "ink-list" };
+  const ctx = composerCtx(anchor);
+  /** @param {string} text @param {number[][]} strokes @param {object} [at] */
+  const save = (text, strokes, at = anchor) =>
+    saveDraft(
+      ctx,
+      text,
+      composerPayload({
+        anchor: at,
+        revision: 1,
+        suggest: false,
+        about: null,
+        drawing: { strokes },
+      }),
+    );
+  save("Words", [[0, 0, 1, 1]]);
+  const listed = draftsReading();
+  save("Words, more of them", [[0, 0, 1, 1]]);
+  assert.equal(draftsReading(), listed);
+  save("Words, more of them", [
+    [0, 0, 1, 1],
+    [1, 1, 2, 2],
+  ]);
+  const drawn = draftsReading();
+  assert.notEqual(drawn, listed);
+  save(
+    "Words, more of them",
+    [
+      [0, 0, 1, 1],
+      [1, 1, 2, 2],
+    ],
+    { section: "ink-list-moved" },
+  );
+  assert.notEqual(draftsReading(), drawn);
 });

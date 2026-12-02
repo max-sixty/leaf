@@ -58,11 +58,12 @@ excerpt a log or a diff to the lines that show the claim.
 How long the material is decides where it goes, not whether it goes on the page. The
 case or the few lines that show the claim most plainly stand beside it, and the rest,
 such as every case behind a count or a whole diff, stays on the page; "Reading cost"
-says when to collapse it. A link to where the material lives goes beside the material
-rather than in its place, except where the reader has no reason to check the claim,
-as with a fact they already hold or a status they take on trust, such as a passing CI
-run. Where the cases are too many, too large or private to show, show those the claim
-turns on and say how to reach the rest.
+says when to collapse it. Collapsing already keeps a source out of what the reader
+faces on arrival, so a collapsed source stays whole. A link to where the material lives
+goes beside the material rather than in its place, except where the reader has no
+reason to check the claim, as with a fact they already hold or a status they take on
+trust, such as a passing CI run. Where the cases are too many, too large or private to
+show, show those the claim turns on and say how to reach the rest.
 
 ## Develop the work
 

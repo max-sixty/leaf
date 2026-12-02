@@ -4538,7 +4538,7 @@ OBLIGATION_PANE_PAGE = DESIGN_PANE_PAGE.replace(
 
 # What a paint over the page's targets is made of, by the places the write watch names.
 PAINT = re.compile(
-    r"lf-(chip-seat|key-chips|key-badge|paint-|legend|page-search-match|inspect|aim"
+    r"lf-(chip-seat|key-chips|key-badge|paint-|legend|inspect|aim"
     r"|drawing)"
 )
 
@@ -4559,16 +4559,12 @@ def _drawn_on(section):
     }
 
 
-def _paint_mode(page, mode, words):
+def _paint_mode(page, mode):
     page.evaluate(RELEASE_FOCUS)
     if mode == "obligation":
         page.keyboard.press("m")
         expect(page.locator("#pane-ask")).to_be_focused()
         expect(page.locator(".lf-command-binding-badge")).to_have_count(2)
-    elif mode == "search":
-        page.keyboard.press("/")
-        page.keyboard.type(words)
-        expect(page.locator(".lf-page-search-match").first).to_be_visible()
     elif mode == "design":
         _design_mode(page)
     elif mode == "ink":
@@ -4585,7 +4581,7 @@ def _paint_mode(page, mode, words):
     [
         *(
             (mode, "pane")
-            for mode in ("design", "picker", "go-to", "search", "obligation", "ink")
+            for mode in ("design", "picker", "go-to", "obligation", "ink")
         ),
         ("design", "window"),
         ("design", "header"),
@@ -4603,9 +4599,9 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
     changes, the map's members and a chip the window's head holds in, is read once it
     settles, and a legend's tags step inside their boxes as they cross a cut. A design
     legend whose boxes and tags were placed and written on every scroll would trail a
-    pane by a frame, and so would the picker's and Go-to's chips, the search's mark and
-    an obligation's binding digits, were each written on every frame of the gesture.
-    Saved ink stands the same way."""
+    pane by a frame, and so would the picker's and Go-to's chips and an obligation's
+    binding digits, were each written on every frame of the gesture. Saved ink stands
+    the same way."""
     source = {
         "window": LONG_PAGE,
         "header": HEADED_PAGE,
@@ -4621,7 +4617,7 @@ def test_a_scroll_carries_paint_over_targets_and_writes_it_once_settled(
     resized(page, 1280, 720)
     if scroller == "pane":
         pane_scroll_behavior(page, page.locator("#design-pane"), "bounded")
-    _paint_mode(page, mode, "finding" if scroller == "pane" else "Paragraph 3")
+    _paint_mode(page, mode)
     if mode == "design":
         named = ["pane-target", "pane-later"] if scroller == "pane" else ["p3", "p4"]
         expect(

@@ -87,8 +87,9 @@
  * `readOnly`, `name` — and brackets user edits with `lf-before-edit` and `input`.
  * The first announces the old layout before browser text input or an editor command
  * changes the words; the second announces the updated value and layout. A
- * write to `value` fires nothing, puts the caret at the end, and starts a new undo
- * history, so undo never walks back into a draft the runtime swapped out.
+ * write to `value` fires nothing, keeps the caret and selection where they stand in
+ * the words it leaves as they were, and starts a new undo history, so undo never walks
+ * back into a draft the runtime swapped out.
  * `edit(text)` replaces the words as external text input, such as dictation: it keeps
  * undo history and emits the same before-edit/input bracket as native typing.
  * That bracket bubbles across enclosing shadow stages, as a textarea's input does.
@@ -202,6 +203,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { loadFieldEditor } from "./field-editor.js";
 import { readFaces } from "./field-editor-faces.js";
+import { differing } from "./field-editor-reading.js";
 import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
@@ -1149,7 +1151,17 @@ class LeafText extends HTMLElement {
   }
 
   /** As a textarea's, a missing value writes no words: a widget may seed the box from
-   * a draft that doesn't exist yet (module-input.md, "Text entry and drafts"). */
+   * a draft that doesn't exist yet (module-input.md, "Text entry and drafts"). The
+   * words come in as the one change that tells them from the box's (`differing`), so
+   * the caret and selection keep their place in the words around it, as another tab's
+   * words arriving in a box the user is writing in must leave them. The next key types
+   * beside the words that came in, never over them: words added at a selection's edge
+   * stay outside it, and a selection whose words the change reaches stands as its
+   * caret. A caret inside the change, or where words are only added, stands after what
+   * came in, as at the end of a whole new draft. An input method's composition goes on
+   * through words added at the end of the draft, CodeMirror mapping it and its caret,
+   * since setting the selection would end it and leave the words it had composed beside
+   * its next ones. Any other change ends it, keeping the words it had composed. */
   set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
@@ -1162,18 +1174,31 @@ class LeafText extends HTMLElement {
       this.#paintEmpty();
       return;
     }
-    // Loading another draft ends the old native composition. Deactivating its
-    // attachment resets the platform's replacement range without moving focus.
     const { module, view } = storage;
+    const change = differing(view.state.doc.toString(), text);
+    const changes = view.state.changes(change);
+    const { main } = view.state.selection;
+    // A composition goes on through words added at the end of the draft past its caret;
+    // any other change ends it, since the composing words may run on past the caret.
+    // Deactivating an EditContext's attachment resets the platform's replacement range
+    // without moving focus; left in place, the range would land the composition's commit
+    // among the changed words.
+    const length = view.state.doc.length;
+    const carried = view.composing && change.from > main.to && change.from === length;
     const content = view.contentDOM;
-    const composing = view.composing && content.editContext;
+    const composing = view.composing && !carried && content.editContext;
     if (composing) content.editContext = null;
     // Updating the live view keeps its native input context in sync with the words.
     // Remove and restore history in successive states so the loaded draft starts it
     // empty, while both transactions paint together and announce no user edit.
+    const kept = main.map(changes, 1);
     const reset = view.state.update({
-      changes: { from: 0, to: view.state.doc.length, insert: text },
-      selection: { anchor: text.length },
+      changes,
+      selection: carried
+        ? undefined
+        : change.from < main.to && change.to > main.from
+          ? { anchor: changes.mapPos(main.head, 1) }
+          : { anchor: kept.anchor, head: kept.head },
       ...module.forgetHistory,
     });
     const fresh = reset.state.update(module.startHistory());

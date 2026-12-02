@@ -3,6 +3,8 @@
    Every observation is bounded; oversized content records an omission. Rows carry
    the document's monotonic clock and visibility. A session names
    one document lifetime, so only rows in that session share a browser clock. */
+import { Effect } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DELIVERY, PAGE_ROOT } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
@@ -40,9 +42,8 @@ const repetitive = new Set([
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
 let nextSequence = 0;
-let sending = false;
 let inFlightCount = 0;
-let scheduled                                       = null;
+let flushing = false;
 
 const timestamp = () => new Date().toISOString();
 const pagePath = (pathname        ) =>
@@ -189,12 +190,26 @@ function describe(event                                                     ) {
 /** Fields seen as password fields, whatever their type now. */
 const secretFields = new WeakSet();
 
-function schedule(delay         = 250) {
-  if (scheduled !== null || sending || !queue.length) return;
-  scheduled = setTimeout(() => {
-    scheduled = null;
-    void flush();
-  }, delay);
+function schedule() {
+  if (url === null || flushing || !queue.length) return;
+  flushing = true;
+  documentRuntime.fork(
+    Effect.gen(function* () {
+      let delay = 250;
+      while (queue.length > 0) {
+        yield* Effect.sleep(delay);
+        if (!queue.length) break;
+        delay = yield* flushOnce(url);
+      }
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          flushing = false;
+        }),
+      ),
+    ),
+    "interaction log flush",
+  );
 }
 
 function append(row                   ) {
@@ -257,7 +272,12 @@ function batch(start        , maxBytes        ) {
   };
 }
 
-function post(body        , destination        , keepalive         ) {
+function post(
+  body        ,
+  destination        ,
+  keepalive         ,
+  signal              ,
+) {
   // Beacon always includes credentials; explicit fetch semantics also work from
   // an opaque sample, whose capability URL is its authority rather than cookies.
   return fetch(destination, {
@@ -266,39 +286,45 @@ function post(body        , destination        , keepalive         ) {
     body,
     credentials: "same-origin",
     keepalive,
+    ...(signal ? { signal } : {}),
   });
 }
 
-async function flush() {
-  if (url === null || sending || !queue.length) return;
-  sending = true;
-  const { count, body } = batch(0, 100_000);
-  inFlightCount = count;
-  let delay = 250;
-  try {
-    // Tied to the document: if the page leaves first, the closeout sends the oldest
-    // of these entries again, and the 64 KiB a page may keep in flight past leaving
-    // stays free for the user's gestures (`postEvent`, layer-client.js).
-    const response = await post(body, url, false);
-    if (response.status >= 400 && response.status < 500) {
-      // A rejected batch cannot become valid by retrying. Its sequence gap is
-      // visible in later batches, and the console carries the immediate fault.
-      console.error(
-        `Leaf interaction log rejected ${count} records: ${response.status}`,
+const flushOnce = (destination        )                        =>
+  Effect.suspend(() => {
+    const { count, body } = batch(0, 100_000);
+    inFlightCount = count;
+    return Effect.gen(function* () {
+      // Tied to the document: if the page leaves first, the closeout sends the oldest
+      // of these entries again, and the 64 KiB a page may keep in flight past leaving
+      // stays free for the user's gestures (`postEvent`, layer-client.js).
+      const response = yield* Effect.tryPromise((signal) =>
+        post(body, destination, false, signal),
       );
+      if (response.status >= 400 && response.status < 500) {
+        // A rejected batch cannot become valid by retrying. Its sequence gap is
+        // visible in later batches, and the console carries the immediate fault.
+        console.error(
+          `Leaf interaction log rejected ${count} records: ${response.status}`,
+        );
+        queue.splice(0, count);
+        return 250;
+      }
+      if (!response.ok)
+        return yield* Effect.fail(
+          new Error(`interaction log returned ${response.status}`),
+        );
       queue.splice(0, count);
-      return;
-    }
-    if (!response.ok) throw new Error(`interaction log returned ${response.status}`);
-    queue.splice(0, count);
-  } catch {
-    delay = 2000;
-  } finally {
-    inFlightCount = 0;
-    sending = false;
-    schedule(delay);
-  }
-}
+      return 250;
+    }).pipe(
+      Effect.catch(() => Effect.succeed(2000)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          inFlightCount = 0;
+        }),
+      ),
+    );
+  });
 
 export function recordInteraction(type        , detail                          = {}) {
   enqueue({ type, ...detail });

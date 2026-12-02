@@ -549,6 +549,15 @@ const bundles = {
     },
   }),
 
+  // Bundle diff-match-patch-es's diff and semantic cleanup for inline prose alignment.
+  "diff-match-patch": () => ({
+    out: `${assets}/vendor/diff-match-patch.esm.js`,
+    entryPoints: [input("entries/diff-match-patch/entry.mjs")],
+    banner: {
+      js: `/*! diff-match-patch-es ${version("diff-match-patch-es")} — Apache-2.0 — https://github.com/antfu/diff-match-patch-es */`,
+    },
+  }),
+
   // The same array comparison for the default package's text documents, which bring
   // their own copy rather than import the runtime's.
   "array-diff": () => ({

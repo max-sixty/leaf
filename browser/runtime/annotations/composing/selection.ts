@@ -40,7 +40,6 @@ import {
   loadDraft,
   noticeDraftKept,
   saveDraft,
-  watchDrafts,
 } from "../../records/drafts.js";
 import {
   registerDraftHost,
@@ -339,9 +338,6 @@ export function createSelectionComposer({
     if (!text && !drawing) clearDraft(ctx);
     else saveDraft(ctx, text, { ...payload, drawing });
   }
-  // News of any passage's draft, whose ink the page shows whether or not its box is up.
-  const watchHeldDrawings = (callback: () => void) =>
-    watchDrafts(COMPOSER_KEY, callback);
   // An empty open box is not settled, but holds nothing to reopen. The newest draft
   // with words or ink stays recoverable even when its original passage is detached.
   function pendingComposer() {
@@ -660,12 +656,19 @@ export function createSelectionComposer({
         const outside =
           syncComposer.value() !== record.text ||
           JSON.stringify(record.drawing ?? null) !== JSON.stringify(pendingDrawing);
+        // What the page's threads draw of the composer (`ThreadDraft`,
+        // records/thread/anchor-placement.js): where it stands, what it is about and its
+        // drawing, which another tab's words alone leave as they were. Settling closes
+        // the box above, which presents them itself.
+        const drawn = () =>
+          JSON.stringify([pendingAnchor, pendingAbout, pendingDrawing]);
+        const was = drawn();
         const retargeted = adoptComposerDraft(record);
         if (retargeted && composerOpen) showFab(pendingAnchor);
         // Another tab's change is the draft this box takes up, not a step it can take back.
         if (outside) syncComposer.arrive();
         syncSuggestMode();
-        refreshThread();
+        if (drawn() !== was) refreshThread();
       },
       { input: fabInput, box: () => syncComposer.composition().frame },
     );
@@ -997,7 +1000,6 @@ export function createSelectionComposer({
     pendingComposer,
     draftDrawing,
     heldDrawings,
-    watchHeldDrawings,
     setDraftDrawing,
     composerHolds,
     responseOptionsAreOpen,

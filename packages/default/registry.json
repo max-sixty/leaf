@@ -136,7 +136,7 @@
     "example": "The import now takes <lf-num source=\"import-latency\" run=\"a41f103e236c985b\" via=\"uv run bench-import\">184 ms</lf-num> at p95."
   },
   "lf-text-document": {
-    "description": "Text written in the page, or from page data or a widget output, with numbered lines, syntax coloring, and an optional Markdown or HTML preview.",
+    "description": "A quoted passage, prompt or file: renders Markdown or HTML with Preview and Source tabs, or shows line-numbered, syntax-coloured text.",
     "attributes": {
       "properties": {
         "label": {

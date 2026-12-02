@@ -121,3 +121,234 @@ body.site-page footer.site-footer p + p {
 #anatomy q.said {
   quotes: none;
 }
+
+/* Visually hidden accessible text for geometric matrix marks; print restores words. */
+.site-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Comparison matrices (harness support, survival, container wake): uniform geometric
+   marks instead of mismatched Unicode glyphs, and quiet hairline micro-pills with a
+   circled-i cue for cells carrying a hover/tap note. */
+.site-matrix :is(th, td):not(:first-child) {
+  text-align: center;
+  vertical-align: middle;
+}
+.site-matrix thead th:not(:first-child) {
+  white-space: nowrap;
+}
+:is(.site-matrix, .site-compact) .site-group-row th {
+  text-align: start;
+  padding-block: 16px 6px;
+  color: var(--lf-muted);
+  font-size: var(--lf-t-6);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:is(.site-matrix, .site-compact) tbody tr:first-child.site-group-row th {
+  padding-block-start: 8px;
+}
+@media (hover: hover) {
+  :is(.site-matrix, .site-compact) tbody tr:not(.site-group-row):hover :is(th, td) {
+    background: color-mix(in srgb, var(--lf-rule) 30%, var(--lf-ground));
+  }
+}
+.site-compact :is(th, td) {
+  vertical-align: top;
+}
+.site-matrix tbody th[scope="row"],
+.site-compact tbody th[scope="row"] {
+  font-weight: 500;
+}
+
+/* Geometric matrix marks. */
+.site-matrix .m-yes {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--lf-ok-tint);
+  vertical-align: middle;
+}
+.site-matrix .m-yes::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--lf-ok-ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.site-matrix .m-partial {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--lf-warn-tint);
+  color: var(--lf-warn-ink);
+  font: var(--lf-font-tip);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.site-matrix .m-no {
+  display: inline-block;
+  width: 10px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--lf-muted);
+  vertical-align: middle;
+}
+.site-matrix .m-val {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: var(--lf-t-5);
+  color: var(--lf-ink);
+}
+
+/* In interactive docs tables, style matrix glosses and explicit note-cue pills with a
+   quiet hairline pill and trailing circled-i icon instead of a link-like underline.
+   Plain prose lf-gloss elements in table cells keep Leaf's default inline underline,
+   and non-interactive renders keep the inline parenthetical fallback untouched. */
+@media screen {
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> [popover]),
+  html[data-lf-interactive] body.site-page table lf-gloss.note-cue:has(> [popover]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--lf-rule);
+    background: color-mix(in srgb, var(--lf-rule) 24%, transparent);
+    text-decoration-line: none;
+    cursor: pointer;
+    vertical-align: middle;
+    transition:
+      border-color var(--lf-motion-disclosure) var(--lf-motion-ease),
+      background-color var(--lf-motion-disclosure) var(--lf-motion-ease);
+  }
+  html[data-lf-interactive]
+    body.site-page
+    .site-matrix
+    lf-gloss:has(> [popover])::after,
+  html[data-lf-interactive]
+    body.site-page
+    table
+    lf-gloss.note-cue:has(> [popover])::after {
+    content: "";
+    display: inline-block;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    background: var(--lf-muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='8' cy='5.2' r='0.95' fill='black'/%3E%3Cpath d='M8 7.5v3.6' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: background-color var(--lf-motion-disclosure) var(--lf-motion-ease);
+  }
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-yes) {
+    padding: 1px 6px 1px 2px;
+  }
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-partial) {
+    padding: 1px 6px 1px 8px;
+    border-color: color-mix(in srgb, var(--lf-warn) 32%, transparent);
+    background: var(--lf-warn-tint);
+    color: var(--lf-warn-ink);
+  }
+  html[data-lf-interactive]
+    body.site-page
+    .site-matrix
+    lf-gloss:has(> .m-partial)
+    > .m-partial {
+    padding: 0;
+    background: transparent;
+    color: inherit;
+  }
+  html[data-lf-interactive]
+    body.site-page
+    .site-matrix
+    lf-gloss:has(> .m-partial)::after {
+    background: var(--lf-warn-ink);
+  }
+  html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-no) {
+    padding: 3px 6px 3px 8px;
+  }
+  html[data-lf-interactive] body.site-page table lf-gloss.note-cue:has(> [popover]) {
+    margin-inline-start: 6px;
+    padding: 1px 6px 1px 7px;
+    font: var(--lf-font-tip);
+    color: var(--lf-muted);
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    html[data-lf-interactive]
+      body.site-page
+      .site-matrix
+      lf-gloss:has(> [popover]):hover,
+    html[data-lf-interactive]
+      body.site-page
+      table
+      lf-gloss.note-cue:has(> [popover]):hover {
+      border-color: color-mix(in srgb, var(--lf-accent) 45%, transparent);
+      background: var(--lf-accent-tint);
+      color: var(--lf-ink);
+    }
+    html[data-lf-interactive]
+      body.site-page
+      .site-matrix
+      lf-gloss:has(> [popover]):hover::after,
+    html[data-lf-interactive]
+      body.site-page
+      table
+      lf-gloss.note-cue:has(> [popover]):hover::after {
+      background: var(--lf-accent);
+    }
+  }
+  html[data-lf-interactive]
+    body.site-page
+    .site-matrix
+    lf-gloss:has(> [popover]:popover-open),
+  html[data-lf-interactive]
+    body.site-page
+    table
+    lf-gloss.note-cue:has(> [popover]:popover-open) {
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, transparent);
+    background: var(--lf-accent-tint);
+    color: var(--lf-ink);
+  }
+  html[data-lf-interactive]
+    body.site-page
+    .site-matrix
+    lf-gloss:has(> [popover]:popover-open)::after,
+  html[data-lf-interactive]
+    body.site-page
+    table
+    lf-gloss.note-cue:has(> [popover]:popover-open)::after {
+    background: var(--lf-accent);
+  }
+}
+
+@media print, (forced-colors: active) {
+  .site-matrix .site-sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .site-matrix .m-yes,
+  .site-matrix .m-partial,
+  .site-matrix .m-no {
+    display: inline;
+    width: auto;
+    height: auto;
+    padding: 0;
+    background: none;
+  }
+  .site-matrix .m-yes::before {
+    display: none;
+  }
+}

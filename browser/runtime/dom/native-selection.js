@@ -1,6 +1,7 @@
 /* Compiled from native-selection.ts by build/typescript.mjs; edit that file. */ /* Native selection endpoints and the provenance of programmatic writes. Passage
  * capture, view restoration and control activation share the same composed range;
  * none reads Chromium's retargeted light-DOM endpoints as the selected words. */
+import { inputs } from "../base/inputs.js";
 import { declaredRoot } from "./shadow.js";
 import { holdingElement, isElement, isText } from "../lib/shadow-tree.js";
 
@@ -139,8 +140,9 @@ function letterAt(node      , offset        ) {
 // `selectionchange` arrives in a task after the one that made the selection, and a
 // task between the two can already see it, as a task a press posts sees the press's
 // caret. So `mayHold` turns true as each input that can make the user's selection
-// starts: a press, a key, or `selectstart`, which a long press fires in the later task
-// that makes its selection. It also turns true when Leaf writes a selection
+// starts: a press or a key, which the page's input clock hears before any other
+// listener (base/document-inputs.js), or `selectstart`, which a long press fires in the
+// later task that makes its selection. It also turns true when Leaf writes a selection
 // (`selectEnds`) and at every `selectionchange`. A read that finds no selection turns
 // it false, except in the task of an input that has yet to make its selection. The
 // platform makes that selection after the input's handlers have run, and a placement
@@ -152,8 +154,10 @@ const inputMayMake = () => {
   mayHold = inputMaking = true;
   setTimeout(() => (inputMaking = false));
 };
-for (const type of ["pointerdown", "keydown", "selectstart"])
-  addEventListener(type, inputMayMake, { capture: true, passive: true });
+inputs.observe((event) => {
+  if (event.type === "pointerdown" || event.type === "keydown") inputMayMake();
+});
+addEventListener("selectstart", inputMayMake, { capture: true, passive: true });
 document.addEventListener("selectionchange", () => (mayHold = true));
 
 // Native page selections share one endpoint writer, including their provenance.

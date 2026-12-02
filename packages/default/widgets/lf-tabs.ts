@@ -126,13 +126,13 @@
  * version diff is on, each tab counts the marked passages its panel holds, including
  * inactive panels. While page search is open (mutually exclusive with the version diff),
  * `TabSearch` derives per-panel match counts and the active match's panel from
- * `PageSearch.atom` (`/runtime/widget-services.js`), showing each matching tab's count
- * in the same chip slot (amber for matches, green for the panel holding the active match)
- * and describing it in `aria-description`.
+ * `PageSearch.atom` (`/runtime/effect-widget.js`), showing each matching tab's count
+ * in the same chip slot via attributes on an always-mounted `aria-hidden` chip (amber
+ * for matches, green for the panel holding the active match) and describing it in
+ * `aria-description`.
  *
  * Unupgraded, panels stack as labeled sections; authored content is never replaced. */
 import {
-  Atom,
   Command,
   Component,
   Effect,
@@ -144,10 +144,8 @@ import {
   Renderer,
   Schema,
   Stream,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { PageSearch } from "/runtime/widget-services.js";
 import {
   agentName,
   answerWords,
@@ -170,15 +168,30 @@ import { actionSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { rove } from "/runtime/lib/roving.js";
-import { hostIn } from "/runtime/lib/shadow-tree.js";
+import { hostIn, isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
+import {
+  createSearchCountsFamily,
+  EMPTY_SEARCH_COUNTS,
+  makeSearchIndex,
+  rangeStartNode,
+  type SearchCountsState,
+} from "./search-counts.js";
 
 const ElementNode = strictRef(isElement);
 const HostNode = strictRef(isHTML);
+
+type TabPanels = {
+  readonly host: HTMLElement;
+  readonly panels: readonly Element[];
+};
+const TabPanelsSchema = Schema.declare(
+  (value): value is TabPanels =>
+    value !== null && typeof value === "object" && "host" in value && "panels" in value,
+);
 
 // A panel's obligations, where the list runs down beside the panels and the panel's
 // markup asks the user something: counted as `tally` counts them, with the answer's
@@ -209,6 +222,7 @@ type TabsPanel = typeof TabsPanel.Type;
 
 const TabsProps = Schema.Struct({
   host: HostNode,
+  panelScope: TabPanelsSchema,
   panels: Schema.Array(TabsPanel),
   side: Schema.Boolean,
   parts: Schema.Boolean,
@@ -590,11 +604,15 @@ export function rowFacts(
 // A run of neighbouring panels sharing a group, which a side list stands under its
 // group's label.
 function runsOf(panels: readonly TabsPanel[]) {
-  const runs: { group: string | null; panels: TabsPanel[] }[] = [];
-  for (const panel of panels) {
+  const runs: {
+    group: string | null;
+    panels: { panel: TabsPanel; index: number }[];
+  }[] = [];
+  for (let index = 0; index < panels.length; index++) {
+    const panel = panels[index]!;
     const run = runs.at(-1);
-    if (run && run.group === panel.group) run.panels.push(panel);
-    else runs.push({ group: panel.group, panels: [panel] });
+    if (run && run.group === panel.group) run.panels.push({ panel, index });
+    else runs.push({ group: panel.group, panels: [{ panel, index }] });
   }
   return runs;
 }
@@ -748,14 +766,21 @@ const Tab = (
       h.span
         .class("lf-tabdiff lf-chip lf-change-count")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
-      matches && !panel.changes
-        ? h.span
-            .key("matches")
-            .class("lf-tab-matches lf-chip")
-            .attr("data-lf-tone", activeMatch ? "ok" : "warn")
-            .attr("data-lf-tab-match", activeMatch ? "active" : "match")
-            .children(String(matches))
-        : null,
+      h.span
+        .class("lf-tab-matches lf-chip")
+        .attr("aria-hidden", "true")
+        .attr(
+          "data-lf-tab-matches",
+          matches && !panel.changes ? String(matches) : undefined,
+        )
+        .attr(
+          "data-lf-tone",
+          matches && !panel.changes ? (activeMatch ? "ok" : "warn") : undefined,
+        )
+        .attr(
+          "data-lf-tab-match",
+          matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
+        ),
       panel.asked || panel.onMe
         ? h.span
             .class("lf-tab-on-me")
@@ -860,72 +885,29 @@ export const TrackStrip = Mount.makeStream(
 // Derived page search state per tab set (`TabSearch`)
 // ---------------------------------------------------------------------------
 
-export type TabSearchState = {
-  readonly open: boolean;
-  readonly counts: readonly number[];
-  readonly activePanel: number;
-};
-
-export const EMPTY_TAB_SEARCH: TabSearchState = Object.freeze({
-  open: false,
-  counts: Object.freeze([]),
-  activePanel: -1,
-});
-
-const EMPTY_TAB_SEARCH_ATOM: Atom.Atom<TabSearchState> = Atom.make(
-  EMPTY_TAB_SEARCH,
-).pipe(Atom.keepAlive);
-
-const EMPTY_SEARCH_RANGES: readonly StaticRange[] = Object.freeze([]);
-
-type TabPanels = {
-  readonly host: HTMLElement;
-  readonly panels: readonly Element[];
-};
+export type TabSearchState = SearchCountsState;
+export const EMPTY_TAB_SEARCH: TabSearchState = EMPTY_SEARCH_COUNTS;
 
 const tabPanelsCache = new WeakMap<HTMLElement, TabPanels>();
 
-function stablePanels(host: HTMLElement, panels: readonly TabsPanel[]): TabPanels {
+function stablePanels(host: HTMLElement, panels: readonly Element[]): TabPanels {
   const held = tabPanelsCache.get(host);
   if (
     held &&
     held.panels.length === panels.length &&
-    held.panels.every((node, i) => node === panels[i]!.node)
+    held.panels.every((node, i) => node === panels[i])
   )
     return held;
-  const next: TabPanels = Equal.byReferenceUnsafe({
-    host,
-    panels: panels.map((panel) => panel.node),
-  });
+  const next: TabPanels = Equal.byReferenceUnsafe({ host, panels });
   tabPanelsCache.set(host, next);
   return next;
 }
 
-function rangeStartNode(range: StaticRange): Node {
-  const { startContainer, startOffset } = range;
-  if (startContainer.nodeType === Node.ELEMENT_NODE)
-    return startContainer.childNodes[startOffset] ?? startContainer;
-  return startContainer;
-}
-
-type PanelSearchMatcher = {
-  panelOf(match: StaticRange): number;
-  count(matches: readonly StaticRange[]): readonly number[];
-  countFrom(
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ): readonly number[];
-};
-
-function createPanelSearchMatcher(
-  host: Element,
-  panels: readonly Element[],
-): PanelSearchMatcher {
+function createPanelSearchIndex(host: Element, panels: readonly Element[]) {
   const root = host.getRootNode();
   const indexByPanel = new Map<Element, number>();
   for (let i = 0; i < panels.length; i++) indexByPanel.set(panels[i]!, i);
-  const panelOf = (match: StaticRange): number => {
+  return makeSearchIndex(panels.length, (match: StaticRange): number => {
     const inRoot = hostIn(rangeStartNode(match), root);
     let at: Element | null =
       inRoot instanceof Element ? inRoot : (inRoot?.parentElement ?? null);
@@ -935,112 +917,17 @@ function createPanelSearchMatcher(
       at = at.parentElement;
     }
     return -1;
-  };
-  const countFrom = (
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ): readonly number[] => {
-    const counts = previous.slice();
-    for (let i = from; i < matches.length; i++) {
-      const idx = panelOf(matches[i]!);
-      if (idx >= 0) counts[idx] = (counts[idx] ?? 0) + 1;
-    }
-    return counts;
-  };
-  return {
-    panelOf,
-    count(matches: readonly StaticRange[]): readonly number[] {
-      return countFrom(matches, new Array<number>(panels.length).fill(0), 0);
-    },
-    countFrom,
-  };
-}
-
-type IndexedTabSearch = {
-  readonly matcher: PanelSearchMatcher;
-  readonly counts: readonly number[];
-  readonly hasAny: boolean;
-  readonly counted: number;
-  readonly first: StaticRange | undefined;
-};
-
-const tabSearchAtoms = new WeakMap<TabPanels, Atom.Atom<TabSearchState>>();
-
-function tabSearchAtom(scope: TabPanels): Atom.Atom<TabSearchState> {
-  if (!scope.panels.length) return EMPTY_TAB_SEARCH_ATOM;
-  let atom = tabSearchAtoms.get(scope);
-  if (!atom) {
-    // Unchanged by Object.is when Tab/Shift+Tab moves `active` alone.
-    const matchesAtom = Atom.make((get) => {
-      const search = get(PageSearch.atom);
-      return search.open ? search.matches : EMPTY_SEARCH_RANGES;
-    });
-    // Builds the panel map once per search run and counts only newly streamed
-    // matches on each slice; returns null when search closes so DOM refs drop.
-    const indexedAtom = Atom.make((get): IndexedTabSearch | null => {
-      const matches = get(matchesAtom);
-      if (!matches.length) return null;
-      const previous = Option.getOrUndefined(get.self<IndexedTabSearch | null>());
-      if (
-        previous &&
-        matches.length >= previous.counted &&
-        (previous.counted === 0 || matches[0] === previous.first)
-      ) {
-        if (matches.length === previous.counted) return previous;
-        const counts = previous.matcher.countFrom(
-          matches,
-          previous.counts,
-          previous.counted,
-        );
-        return {
-          matcher: previous.matcher,
-          counts,
-          hasAny: previous.hasAny || counts.some((n) => n > 0),
-          counted: matches.length,
-          first: matches[0],
-        };
-      }
-      const matcher = createPanelSearchMatcher(scope.host, scope.panels);
-      const counts = matcher.count(matches);
-      return {
-        matcher,
-        counts,
-        hasAny: counts.some((n) => n > 0),
-        counted: matches.length,
-        first: matches[0],
-      };
-    });
-    // Returns EMPTY_TAB_SEARCH when no panel holds a match (zero re-renders on
-    // unrelated tab sets) and reuses the prior reference via `get.self()` when
-    // stepping stays within one panel.
-    atom = Atom.make((get): TabSearchState => {
-      const indexed = get(indexedAtom);
-      if (!indexed || !indexed.hasAny) return EMPTY_TAB_SEARCH;
-      const search = get(PageSearch.atom);
-      if (!search.open) return EMPTY_TAB_SEARCH;
-      const activeRange =
-        search.active >= 0 ? (search.matches[search.active] ?? null) : null;
-      const activePanel = activeRange ? indexed.matcher.panelOf(activeRange) : -1;
-      const previous = Option.getOrUndefined(get.self<TabSearchState>());
-      if (
-        previous &&
-        previous.open &&
-        previous.counts === indexed.counts &&
-        previous.activePanel === activePanel
-      )
-        return previous;
-      return { open: true, counts: indexed.counts, activePanel };
-    });
-    tabSearchAtoms.set(scope, atom);
-  }
-  return atom;
+  });
 }
 
 /** Per-tab-set derived page search state: match count per panel and which panel
  *  holds the active match, kept outside `view` so `TabSet` stays pure and only
  *  re-renders when a panel's count or active-match panel changes. */
-export const TabSearch = UiAtom.family(tabSearchAtom, { name: "TabSearch" });
+export const TabSearch = createSearchCountsFamily({
+  name: "TabSearch",
+  ready: (scope: TabPanels) => scope.panels.length > 0,
+  build: (scope: TabPanels) => createPanelSearchIndex(scope.host, scope.panels),
+});
 
 // ---------------------------------------------------------------------------
 // The component
@@ -1054,7 +941,7 @@ export const TabSet = Html.component({
   reads: {
     search: {
       owner: TabSearch,
-      select: (_model, props) => stablePanels(props.host, props.panels),
+      select: (_model, props) => props.panelScope,
     },
   },
 }).make({
@@ -1093,11 +980,9 @@ export const TabSet = Html.component({
     const { search } = h.reads;
     const { side, agent } = props;
     const down = side || (props.parts && props.root);
-    const indexById = new Map(props.panels.map((panel, index) => [panel.id, index]));
-    const tab = (panel: TabsPanel) => {
-      const index = indexById.get(panel.id) ?? -1;
-      const matches = search.open && index >= 0 ? (search.counts[index] ?? 0) : 0;
-      const activeMatch = search.open && index >= 0 && search.activePanel === index;
+    const tab = (panel: TabsPanel, index: number) => {
+      const matches = search.open ? (search.counts[index] ?? 0) : 0;
+      const activeMatch = search.open && search.active === index;
       return Tab(h, panel, panel.id === model.open, {
         side,
         down,
@@ -1110,7 +995,7 @@ export const TabSet = Html.component({
     const tabs = side
       ? runsOf(props.panels).map((run) =>
           h.div
-            .key(`run:${run.panels[0]!.id}`)
+            .key(`run:${run.panels[0]!.panel.id}`)
             .class("lf-tab-run")
             .attr("role", "none")
             .children(
@@ -1123,7 +1008,7 @@ export const TabSet = Html.component({
                     .attr("data-lf-said", "")
                     .children(run.group)
                 : null,
-              run.panels.map(tab),
+              run.panels.map(({ panel, index }) => tab(panel, index)),
             ),
         )
       : props.panels.map(tab);
@@ -1198,7 +1083,8 @@ export const tabSetInputs =
         ? getComputedStyle(main).getPropertyValue("--lf-layout-box").trim() !== "1"
         : main.querySelector(":scope > lf-tabs") === host);
     const down = side || (parts && root);
-    const panels = viewMembers(host).map((node) => {
+    const panelNodes = viewMembers(host);
+    const panels = panelNodes.map((node) => {
       const template = node.firstElementChild;
       // A row whose panel's markup asks the user something keeps the answer line's room.
       const held = down ? readObligations(node) : null;
@@ -1220,6 +1106,7 @@ export const tabSetInputs =
     });
     return {
       host,
+      panelScope: stablePanels(host, panelNodes),
       panels,
       side,
       parts,

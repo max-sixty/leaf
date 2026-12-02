@@ -9,7 +9,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { Keys } from "/runtime/effect-widget.js";
+import { Contribute } from "/runtime/effect-widget.js";
 import {
   EMPTY_TAB_SEARCH,
   OpenPanel,
@@ -41,9 +41,15 @@ const panel = (id, more = {}) => ({
   ...more,
 });
 
+const host = node("lf-tabs");
+const initialPanels = ["one", "two", "three"].map((id) => panel(id));
 const props = {
-  host: node("lf-tabs"),
-  panels: ["one", "two", "three"].map((id) => panel(id)),
+  host,
+  panelScope: Equal.byReferenceUnsafe({
+    host,
+    panels: initialPanels.map((each) => each.node),
+  }),
+  panels: initialPanels,
   side: false,
   parts: false,
   root: false,
@@ -275,38 +281,78 @@ function pick({ answer, waiting, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
+    const sideHost = node("lf-tabs");
+    const sidePanels = [
+      panel("one", { group: "Alpha" }),
+      panel("two", { group: "Alpha" }),
+      panel("three", { group: "Beta" }),
+    ];
     const sideProps = {
       ...props,
+      host: sideHost,
+      panelScope: Equal.byReferenceUnsafe({
+        host: sideHost,
+        panels: sidePanels.map((each) => each.node),
+      }),
       side: true,
-      panels: [
-        panel("one", { group: "Alpha" }),
-        panel("two", { group: "Alpha" }),
-        panel("three", { group: "Beta" }),
-      ],
+      panels: sidePanels,
     };
     const scene = yield* HtmlScene.make(TabSet, sideProps);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
-    scene.expectMount(Keys);
+    scene.expectMount(Contribute);
 
+    // Chips stay mounted with no children so updates touch only attributes (never
+    // bumping pageReadingVersion() via childList/characterData mutations).
     const chips = () =>
       scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
-        text: (chip.children ?? []).map((child) => child.text ?? "").join(""),
+        hidden: chip.attrs["aria-hidden"],
+        count: chip.attrs["data-lf-tab-matches"],
         tone: chip.attrs["data-lf-tone"],
         match: chip.attrs["data-lf-tab-match"],
+        children: chip.children,
       }));
     const descriptions = () =>
       scene
         .all(Locator.className("lf-tab-btn"))
         .map((tab) => tab.attrs["aria-description"]);
 
-    assert.deepEqual(chips(), []);
-
-    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], activePanel: 2 });
     assert.deepEqual(chips(), [
-      { text: "2", tone: "warn", match: "match" },
-      { text: "1", tone: "ok", match: "active" },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+    ]);
+
+    scene.shared(TabSearch, { open: true, counts: [2, 0, 1], active: 2 });
+    assert.deepEqual(chips(), [
+      { hidden: "true", count: "2", tone: "warn", match: "match", children: [] },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+      { hidden: "true", count: "1", tone: "ok", match: "active", children: [] },
     ]);
     assert.deepEqual(descriptions(), [
       "Alpha group. 2 matches",
@@ -315,7 +361,29 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     ]);
 
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
-    assert.deepEqual(chips(), []);
+    assert.deepEqual(chips(), [
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+      {
+        hidden: "true",
+        count: undefined,
+        tone: undefined,
+        match: undefined,
+        children: [],
+      },
+    ]);
     assert.deepEqual(descriptions(), ["Alpha group", "Alpha group", "Beta group"]);
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -411,10 +479,10 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.deepEqual(registry.get(partsAtom), {
     open: true,
     counts: [4, 0],
-    activePanel: 0,
+    active: 0,
   });
   const innerAt2 = registry.get(innerAtom);
-  assert.deepEqual(innerAt2, { open: true, counts: [2, 0, 0], activePanel: 0 });
+  assert.deepEqual(innerAt2, { open: true, counts: [2, 0, 0], active: 0 });
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
   // Stepping active within tab-1 (match 2 -> 3) returns the exact same object reference.
@@ -438,16 +506,16 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.deepEqual(registry.get(partsAtom), {
     open: true,
     counts: [5, 1],
-    activePanel: 0,
+    active: 0,
   });
   assert.deepEqual(registry.get(innerAtom), {
     open: true,
     counts: [2, 0, 1],
-    activePanel: 2,
+    active: 2,
   });
   assert.equal(registry.get(otherAtom), EMPTY_TAB_SEARCH);
 
-  // Stepping active into part-b marks part-b active and clears activePanel on inner-tabs.
+  // Stepping active into part-b marks part-b active and clears active on inner-tabs.
   publishPageSearch({
     open: true,
     query: "copper",
@@ -458,12 +526,12 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   assert.deepEqual(registry.get(partsAtom), {
     open: true,
     counts: [5, 1],
-    activePanel: 1,
+    active: 1,
   });
   assert.deepEqual(registry.get(innerAtom), {
     open: true,
     counts: [2, 0, 1],
-    activePanel: -1,
+    active: -1,
   });
 
   // Closing search returns EMPTY_TAB_SEARCH everywhere.

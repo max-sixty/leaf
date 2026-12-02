@@ -2076,6 +2076,10 @@ def tabs_side_search(page: Page) -> None:
     expect(page.locator(".lf-page-search-status")).to_have_text(
         re.compile(r"\d+ of \d+")
     )
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-tab-matches')"
+        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
+    )
 
 
 def parts_search(page: Page) -> None:
@@ -2085,6 +2089,10 @@ def parts_search(page: Page) -> None:
     page.get_by_role("searchbox", name="Search page text").fill("check")
     expect(page.locator(".lf-page-search-status")).to_have_text(
         re.compile(r"\d+ of \d+")
+    )
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-tab-matches')"
+        " || Boolean(document.querySelector('.lf-tab-matches[data-lf-tab-matches]'))"
     )
 
 

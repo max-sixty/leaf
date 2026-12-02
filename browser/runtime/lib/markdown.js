@@ -683,6 +683,11 @@ function sourcePositions(markdown            ) {
                 : token.type === "link_close"
                   ? [state.pos - 1, state.pos]
                   : [from + 1, state.pos - 1];
+          } else if (token.type === "hardbreak" && state.src[from] === "\n") {
+            // The newline rule consumes its trailing-space marker from pending text.
+            let start = from;
+            while (state.src[start - 1] === " ") start--;
+            span = [start, state.pos];
           }
           token.lfSource = {
             ...token.lfSource,

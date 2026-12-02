@@ -30,7 +30,7 @@ from render_harness import (
     write,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS
+from browser.margin import CARD_AT_REST, MARGIN_EDITOR_ROOTS
 from browser.threads import (
     LANDING_WORDS,
     _shadow_tree_widget,
@@ -146,11 +146,7 @@ def named_in_place(page, serve, request, root):
     # A message just sent rises into place on a transition that `rendered` doesn't wait
     # for, so the first read waits for the card's motion to end; read mid-rise, the
     # words stand below where they settle.
-    page.wait_for_function(
-        """() => !document.querySelector('.lf-margin-preview')
-          .getAnimations({subtree: true})
-          .some((move) => Number.isFinite(move.effect?.getComputedTiming().endTime))"""
-    )
+    page.wait_for_function(CARD_AT_REST)
     before = where()
     claim_for_codex(serve.page_dir, request)
     told(page)

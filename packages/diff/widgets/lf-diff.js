@@ -1200,12 +1200,13 @@ const Step = Schema.Struct({
 
 // `query` is the filter's words and `hold` the height the files keep while it applies;
 // `folds` the browser's folds as it reported them; `expanded` the hidden-line regions
-// the user or a datum reveal opened; `active` the file `view="file"` shows; `rendered`
-// and `refused` what Pierre made of each file's parse; `outlets` the datums whose
-// thread outlets the view draws, and `seats` how many asks for them the update has
-// heard; `step` a step awaiting its destination, and `pressed` a separator press
-// awaiting the rows it showed, numbered from one count (`steps`); `arrived` whether the
-// files have stood drawn, after which the authored slot never returns.
+// the user or a datum reveal opened, and `threadExpanded` those an unresolved thread
+// opened in this tab (retained across remote resolution so a line and its seat stay put
+// while the user reads or replies); `active` the file `view="file"` shows; `rendered`
+// and `refused` what Pierre made of each file's parse; `step` a step awaiting its
+// destination, and `pressed` a separator press awaiting the rows it showed, numbered
+// from one count (`steps`); `arrived` whether the files have stood drawn, after which
+// the authored slot never returns.
 const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
@@ -1214,6 +1215,7 @@ const DiffModel = Schema.Struct({
   /** The folds this tab kept as the diff mounted, which each file arrives with. */
   arrival: Schema.Record(Schema.String, Schema.Boolean),
   expanded: ExpandedRecord,
+  threadExpanded: ExpandedRecord,
   rendered: Schema.Record(Schema.String, RenderingSchema),
   refused: Schema.Record(
     Schema.String,
@@ -1257,6 +1259,10 @@ export const DiffMessage = UiSchema.TaggedEnum({
     path: Schema.String,
     start: Schema.Number,
     end: Schema.Number,
+  },
+  RetainedThreadExpansions: {
+    path: Schema.String,
+    ranges: Schema.Array(LineRangeSchema),
   },
   RenderedFile: { path: Schema.String, rendering: RenderingSchema },
   FailedRenderFile: {
@@ -1415,7 +1421,10 @@ function derive(props           , model           )          {
             .includes(needle),
         );
     const expanded = mergeRanges(
-      mergeRanges(model.expanded[path], fromNotes.get(path)),
+      mergeRanges(
+        mergeRanges(model.expanded[path], model.threadExpanded[path]),
+        fromNotes.get(path),
+      ),
       open && !filtered ? fromThreads.get(path) : undefined,
     );
     const expKey = fileExpandedKey(parsed?.file ?? null, expanded);
@@ -3068,6 +3077,41 @@ export function pressLanding(
     : null;
 }
 
+function initialThreadExpanded(props           )                                {
+  const records = recordsOf(props);
+  if (!records || !("files" in records) || !(props.unresolvedDatums?.length ?? 0))
+    return {};
+  const parsedEntries = records.files.flatMap((source) =>
+    "file" in source
+      ? [{ path: source.path, file: source.file, record: source.file.record }]
+      : [],
+  );
+  const fromThreads = threadExpansions(props.unresolvedDatums ?? [], parsedEntries);
+  return Object.fromEntries(fromThreads);
+}
+
+function retainThreadExpansions(props           , model           , derived         ) {
+  if (!(props.unresolvedDatums?.length ?? 0) || !derived.entries.length) return [];
+  const parsedEntries = derived.entries.flatMap(({ source }) =>
+    "file" in source
+      ? [{ path: source.path, file: source.file, record: source.file.record }]
+      : [],
+  );
+  const fromThreads = threadExpansions(props.unresolvedDatums ?? [], parsedEntries);
+  const subs = [];
+  for (const [path, ranges] of fromThreads) {
+    const merged = mergeRanges(model.threadExpanded[path], ranges);
+    if (sameRanges(model.threadExpanded[path], merged)) continue;
+    subs.push(
+      Subscription.make(
+        `diff-thread-expand:${path}:${merged.map((r) => `${r.start}-${r.end}`).join(",")}`,
+        Stream.make(DiffMessage.RetainedThreadExpansions({ path, ranges: merged })),
+      ),
+    );
+  }
+  return subs;
+}
+
 export const Diff = Html.component({
   name: "Diff",
   props: DiffProps,
@@ -3081,6 +3125,7 @@ export const Diff = Html.component({
     folds: savedFolds(props.savedFolds),
     arrival: savedFolds(props.savedFolds),
     expanded: savedExpanded(props.savedExpanded),
+    threadExpanded: initialThreadExpanded(props),
     rendered: {},
     refused: {},
     step: null,
@@ -3093,6 +3138,7 @@ export const Diff = Html.component({
     const ready = $.model.arrived || derived.settled;
     const failed = refusalOf($.props, derived) !== null;
     return [
+      ...retainThreadExpansions($.props, $.model, derived),
       ...derived.entries.flatMap(
         ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
           "file" in source && wanted && !current
@@ -3178,6 +3224,14 @@ export const Diff = Html.component({
       const expanded = { ...$.model.expanded, [path]: ranges };
       return $.evolve({ expanded }).run(keepExpanded(expanded));
     },
+    RetainedThreadExpansions: ($, { path, ranges }) => {
+      const current = $.model.threadExpanded[path];
+      const merged = mergeRanges(current, ranges);
+      if (sameRanges(current, merged)) return $.model;
+      return $.evolve({
+        threadExpanded: { ...$.model.threadExpanded, [path]: merged },
+      });
+    },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
     FailedRenderFile: ($, { path, fileKey, message }) =>
@@ -3252,6 +3306,30 @@ export const Diff = Html.component({
   view: (h, model) => view(h, h.props, model),
 });
 
+
+const sectionThreadsCache = new WeakMap
+
+
+ ();
+function threadsForSection(
+  threads                       ,
+  section        ,
+)                        {
+  let bySection = sectionThreadsCache.get(threads);
+  if (!bySection) {
+    bySection = new Map();
+    for (const thread of threads) {
+      const id = thread.anchor?.section;
+      if (!id) continue;
+      const list = bySection.get(id);
+      if (list) list.push(thread);
+      else bySection.set(id, [thread]);
+    }
+    sectionThreadsCache.set(threads, bySection);
+  }
+  return bySection.get(section) ?? [];
+}
+
 defineWidget("lf-diff", Diff, {
   shadow: true,
   // The patch text or file manifest, set by whoever hosts the widget: Leaf from the
@@ -3267,16 +3345,17 @@ defineWidget("lf-diff", Diff, {
     // draw rather than show a patch it was never meant to.
     const authored = host.getAttribute("overflow");
     const overflow = authored === "wrap" || authored === "scroll" ? authored : null;
-    const pageThreads = host.id ? readThreads().threads : [];
+    const sectionThreads = host.id
+      ? threadsForSection(readThreads().threads, host.id)
+      : [];
     const scopedThreads = host.id ? readThreads(host) : null;
     const outdated = scopedThreads?.outdated ?? null;
     const composing = scopedThreads?.composing ?? null;
     const seatSet = new Set        ();
     const unresolvedSet = new Set        ();
-    for (const thread of pageThreads) {
+    for (const thread of sectionThreads) {
       const anchor = thread.anchor;
-      if (anchor?.section !== host.id || !anchor.datum || outdated?.has(thread.id))
-        continue;
+      if (!anchor?.datum || outdated?.has(thread.id)) continue;
       seatSet.add(anchor.datum);
       if (!thread.resolved) unresolvedSet.add(anchor.datum);
     }

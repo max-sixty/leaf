@@ -475,3 +475,134 @@ test("ThreadSeat, PrimaryReader, and ThreadPart require no services and work in 
       .expectNone();
     assert.equal(Locator.textOf(scene.get(Locator.attr("data-opened", ""))), "t1");
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("PrimaryReader waits for ready token, emits edited threads, and avoids colon-prefix part collisions", async () => {
+  const tag = nextTag();
+  let registeredSpec = null;
+  const seenEvents = [];
+  const Msg = UiSchema.TaggedEnum({
+    GotEvent: { event: Schema.Any },
+    Ack: { token: Schema.Number },
+  });
+  const Comp = Html.component({
+    name: "ReadyReaderHost",
+    model: Schema.Struct({
+      ready: Schema.Number,
+      holdAck: Schema.Boolean,
+      pendingToken: Schema.Number,
+    }),
+    message: Msg,
+  }).make({
+    init: () => ({ ready: 0, holdAck: true, pendingToken: 0 }),
+    update: {
+      GotEvent: ($, { event }) => {
+        seenEvents.push(event);
+        return $.model.holdAck
+          ? $.evolve({ pendingToken: Math.max($.model.pendingToken, event.token) })
+          : $.evolve({ ready: Math.max($.model.ready, event.token) });
+      },
+      Ack: ($, { token }) =>
+        $.evolve({ holdAck: false, ready: Math.max($.model.ready, token) }),
+    },
+    view: (h, model) =>
+      h.section
+        .key("reader")
+        .onMount(
+          PrimaryReader({ ready: model.ready }).pipe(
+            Mount.map((event) => Msg.GotEvent({ event })),
+          ),
+        )
+        .children(
+          h.div
+            .key("ab-msg")
+            .onMount(ThreadPart({ kind: "message", thread: "a:b", message: "m1" })),
+          h.div.key("a-thread").onMount(ThreadPart({ kind: "thread", thread: "a" })),
+        ),
+  });
+  defineWidget(tag, Comp, {
+    members: {
+      ack: { get: () => null, set: (token) => Msg.Ack({ token: Number(token) }) },
+    },
+  });
+
+  await withMounted(
+    {
+      registerThreadPresentation: (_owner, spec) => {
+        registeredSpec = spec;
+        return { update: () => Promise.resolve(), unregister: () => {} };
+      },
+      releaseThreadSeats: () => {},
+    },
+    async () => {
+      const el = /** @type {any} */ (document.createElement(tag));
+      el.id = "ready-reader";
+      document.body.append(el);
+      try {
+        await settled();
+        assert.ok(registeredSpec);
+
+        // Reveal stays pending until `ready` echoes its token (even across deferred commits).
+        let revealDone = false;
+        const abort = new AbortController();
+        const revealPromise = Promise.resolve(
+          registeredSpec.reveal("a", {
+            part: "thread",
+            message: null,
+            page: false,
+            signal: abort.signal,
+          }),
+        ).then(() => {
+          revealDone = true;
+        });
+        await settled();
+        assert.equal(revealDone, false);
+        assert.equal(seenEvents.at(-1)._tag, "Open");
+
+        // Echoing the token resolves the reveal even when no ThreadParts changed.
+        el.ack = seenEvents.at(-1).token;
+        await revealPromise;
+        assert.equal(revealDone, true);
+
+        // Colon-prefixed thread "a:b" message claim must NOT block whole-thread "a".
+        const nominated = [];
+        const makeParts = () => ({
+          signal: new AbortController().signal,
+          thread: (key) => nominated.push(["thread", key]),
+          message: (key, msg) => nominated.push(["message", key, msg]),
+          reply: (key) => nominated.push(["reply", key]),
+        });
+        const tAB1 = {
+          key: "a:b",
+          resolved: false,
+          turns: [{ key: "m1", text: "first" }],
+        };
+        const tA = { key: "a", resolved: false, turns: [{ key: "m0", text: "root" }] };
+        await registeredSpec.render(
+          { phase: "live", threads: [tAB1, tA] },
+          makeParts(),
+        );
+        assert.deepEqual(nominated, [
+          ["message", "a:b", "m1"],
+          ["thread", "a"],
+        ]);
+
+        // Editing message text under the SAME message key emits a fresh Threads event.
+        const beforeCount = seenEvents.filter((e) => e._tag === "Threads").length;
+        const tAB2 = {
+          key: "a:b",
+          resolved: false,
+          turns: [{ key: "m1", text: "edited words" }],
+        };
+        await registeredSpec.render(
+          { phase: "live", threads: [tAB2, tA] },
+          makeParts(),
+        );
+        const afterEvents = seenEvents.filter((e) => e._tag === "Threads");
+        assert.equal(afterEvents.length, beforeCount + 1);
+        assert.equal(afterEvents.at(-1).threads[0].turns[0].text, "edited words");
+      } finally {
+        el.remove();
+      }
+    },
+  );
+});

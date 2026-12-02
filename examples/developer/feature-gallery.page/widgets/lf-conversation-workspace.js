@@ -82,8 +82,8 @@ const WorkspaceMessage = UiSchema.TaggedEnum({
   ClickedShowLists: {},
   ClickedThread: { key: Schema.String },
   ClickedObligation: { id: Schema.String },
-  RequestedThread: { key: Schema.String, part: Part },
-  ShownThreads: { threads: Schema.Array(Thread) },
+  RequestedThread: { token: Schema.Number, key: Schema.String, part: Part },
+  ShownThreads: { token: Schema.Number, threads: Schema.Array(Thread) },
 });
 
 const ComposerMessage = UiSchema.TaggedEnum({
@@ -174,6 +174,7 @@ const WorkspaceProps = Schema.Struct({
 const WorkspaceModel = Schema.Struct({
   mode: Mode,
   layout: Schema.Number,
+  ready: Schema.Number,
   selected: Schema.NullOr(Schema.String),
   shown: Schema.Array(Thread),
 });
@@ -187,6 +188,7 @@ export const ConversationWorkspace = Html.component({
   init: () => ({
     mode: "Conversation",
     layout: 0,
+    ready: 0,
     selected: null,
     shown: [],
   }),
@@ -196,18 +198,26 @@ export const ConversationWorkspace = Html.component({
     ClickedThread: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "thread" })),
     ClickedObligation: ($, { id }) => $.run(OpenObligation.make({ id })),
-    RequestedThread: ($, { key, part }) => {
+    RequestedThread: ($, { token, key, part }) => {
       // Shelf already shows every conversation. Feed shows every message and the
       // selected conversation's reply box.
       const { mode } = $.model;
       const drawn =
         mode === "Shelf" ||
         (mode === "Feed" && (part === "message" || part === "reply"));
-      return $.evolve({ selected: key, mode: drawn ? mode : "Conversation" });
+      return $.evolve({
+        selected: key,
+        mode: drawn ? mode : "Conversation",
+        ready: Math.max($.model.ready, token),
+      });
     },
-    ShownThreads: ($, { threads }) => {
+    ShownThreads: ($, { token, threads }) => {
       const selected = $.model.selected ?? threads[0]?.key ?? null;
-      return $.evolve({ selected, shown: threads });
+      return $.evolve({
+        selected,
+        shown: threads,
+        ready: Math.max($.model.ready, token),
+      });
     },
   },
   view: (h, model) => {
@@ -218,14 +228,16 @@ export const ConversationWorkspace = Html.component({
       .attr("aria-label", "Conversation reader")
       .attr("data-lf-scroll", "reader")
       .onMount(
-        PrimaryReader({ release: model.layout }).pipe(
+        PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
           Mount.map((event) =>
             event._tag === "Open"
               ? WorkspaceMessage.RequestedThread({
+                  token: event.token,
                   key: event.thread,
                   part: event.part,
                 })
               : WorkspaceMessage.ShownThreads({
+                  token: event.token,
                   threads: event.threads.map(({ key, turns }) => ({
                     key,
                     turns: turns.map((turn) => turn.key),

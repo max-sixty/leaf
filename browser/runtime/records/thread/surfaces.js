@@ -210,15 +210,43 @@ export function watchThreadSurfaces(commands                 ) {
     const [owner] = event.composedPath();
     if (!(owner instanceof Element) || !upgraded.has(owner.localName)) return;
     if (typeof owner.threadOutlets === "function") offer(owner);
-    else if (!mountedSeats.get(owner)?.size)
+    else if (!mountedSeats.get(owner)?.byOutlet.size)
       registrations.get(owner)?.handle.unregister();
   });
 }
 
-// Mounted declarative `ThreadSeat` outlets per widget owner (`runtime/threads.js`).
+// Mounted declarative `ThreadSeat` outlets per widget owner (`runtime/threads.js`),
+// indexed by datum for O(1) seat resolution per target.
 
-const mountedSeats = new WeakMap                                    ();
+
+
+
+
+const mountedSeats = new WeakMap                            ();
 const refusedSeatOwners = new WeakSet         ();
+
+const addSeatToDatum = (
+  byDatum                                  ,
+  datum               ,
+  outlet         ,
+) => {
+  let set = byDatum.get(datum);
+  if (!set) {
+    set = new Set();
+    byDatum.set(datum, set);
+  }
+  set.add(outlet);
+};
+const removeSeatFromDatum = (
+  byDatum                                  ,
+  datum               ,
+  outlet         ,
+) => {
+  const set = byDatum.get(datum);
+  if (!set) return;
+  set.delete(outlet);
+  if (set.size === 0) byDatum.delete(datum);
+};
 
 
 
@@ -254,11 +282,12 @@ export function registerThreadSeat(
   }
   let seats = mountedSeats.get(owner);
   if (!seats) {
-    seats = new Map();
+    seats = { byOutlet: new Map(), byDatum: new Map() };
     mountedSeats.set(owner, seats);
   }
   const entry              = { datum, hold };
-  seats.set(outlet, entry);
+  seats.byOutlet.set(outlet, entry);
+  addSeatToDatum(seats.byDatum, datum, outlet);
   if (hold !== null) outlet.lfHold = hold;
   else delete outlet.lfHold;
   const registration = registrations.get(owner);
@@ -267,13 +296,12 @@ export function registerThreadSeat(
       owner,
       (targets) => {
         const current = mountedSeats.get(owner);
-        if (!current?.size) return targets.map(() => null);
+        if (!current?.byOutlet.size) return targets.map(() => null);
         return targets.map(({ anchor }) => {
-          const wanted = anchor?.datum ?? null;
-          for (const [node, seat] of current) {
-            if (seat.datum === wanted && node.isConnected && under(node, owner))
-              return node;
-          }
+          const candidates = current.byDatum.get(anchor?.datum ?? null);
+          if (!candidates) return null;
+          for (const node of candidates)
+            if (node.isConnected && under(node, owner)) return node;
           return null;
         });
       },
@@ -288,6 +316,11 @@ export function registerThreadSeat(
     update(next) {
       if (!active) return;
       if (entry.datum === next.datum && entry.hold === next.hold) return;
+      const current = mountedSeats.get(owner);
+      if (current && entry.datum !== next.datum) {
+        removeSeatFromDatum(current.byDatum, entry.datum, outlet);
+        addSeatToDatum(current.byDatum, next.datum, outlet);
+      }
       entry.datum = next.datum;
       entry.hold = next.hold;
       if (next.hold !== null) outlet.lfHold = next.hold;
@@ -299,7 +332,10 @@ export function registerThreadSeat(
       if (!active) return;
       active = false;
       const current = mountedSeats.get(owner);
-      current?.delete(outlet);
+      if (current) {
+        current.byOutlet.delete(outlet);
+        removeSeatFromDatum(current.byDatum, entry.datum, outlet);
+      }
       delete outlet.lfHold;
       const standing = registrations.get(owner);
       if (standing) {
@@ -309,13 +345,13 @@ export function registerThreadSeat(
           outlet.removeAttribute("data-lf-thread-surface");
         }
         if (
-          (!current || current.size === 0) &&
+          (!current || current.byOutlet.size === 0) &&
           typeof owner.threadOutlets !== "function"
         )
           standing.handle.unregister();
         else updateSurface(standing);
       }
-      if (current && current.size === 0) mountedSeats.delete(owner);
+      if (current && current.byOutlet.size === 0) mountedSeats.delete(owner);
     },
   };
 }
@@ -323,7 +359,15 @@ export function registerThreadSeat(
 /** Synchronously rescue any seated composer or live reply editors under `node` before
  *  `node` leaves the document (e.g. during Effect UI root teardown). */
 export function releaseThreadSeats(node      ) {
+  if (registrations.size === 0) return;
   for (const registration of registrations.values()) {
+    if (registration.outlets.size === 0) continue;
+    if (
+      registration.owner !== node &&
+      !under(registration.owner, node) &&
+      !under(node, registration.owner)
+    )
+      continue;
     const compOutlet = registration.composition.outlet();
     if (compOutlet && registration.outlets.has(compOutlet) && under(compOutlet, node))
       registration.composition.restore();

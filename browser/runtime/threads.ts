@@ -31,8 +31,8 @@ import {
   type Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { drawingWidget } from "./base/widget-roots.js";
 import { whileConnected } from "./dom/arrivals.js";
-import { drawerOf } from "./effect-widget.js";
 import { ComposeThread, OpenThread, ThreadAction } from "./host/leaf-services.js";
 import {
   mounted,
@@ -99,7 +99,7 @@ export const ThreadSeat = Mount.make(
   },
   (outlet: Element, args, changes) =>
     Effect.suspend(() => {
-      const owner = drawerOf(outlet);
+      const owner = drawingWidget(outlet);
       const application = mounted();
       if (!owner || !application) return Effect.succeed(Component.noop);
       const seat = application.registerThreadSeat(owner, {
@@ -159,7 +159,7 @@ export const ThreadPart = Mount.make(
   },
   (node: Element, args, changes) =>
     Effect.suspend(() => {
-      const owner = drawerOf(node);
+      const owner = drawingWidget(node);
       if (!owner) return Effect.succeed(Component.noop);
       const state = primaryHostFor(owner);
       const entry: PartEntry = {
@@ -199,19 +199,21 @@ export const ThreadPart = Mount.make(
 export type PrimaryEvent =
   | {
       readonly _tag: "Open";
+      readonly token: number;
       readonly thread: string;
       readonly part: "thread" | "message" | "reply" | null;
       readonly message: string | null;
     }
   | {
       readonly _tag: "Threads";
+      readonly token: number;
       readonly phase: PrimaryCollection["phase"];
       readonly threads: PrimaryCollection["threads"];
     };
 
 // Wait past the microtask that delivers a queued Mount stream message and the microtask
 // that runs Effect UI's flush (mounting/updating/detaching any `ThreadPart` children).
-const waitForEffectCommit = (signal?: AbortSignal): Promise<void> =>
+const waitForMicrotaskCommit = (signal?: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
     if (signal?.aborted) {
       resolve();
@@ -231,42 +233,100 @@ const waitForEffectCommit = (signal?: AbortSignal): Promise<void> =>
     });
   });
 
-const collectionSignature = (collection: PrimaryCollection) =>
-  JSON.stringify([
-    collection.phase,
-    collection.threads.map((thread) => [
-      thread.key,
-      thread.resolved ?? null,
-      thread.turns.map((turn) => turn.key),
-    ]),
-  ]);
+const sameCollection = (previous: PrimaryCollection | null, next: PrimaryCollection) =>
+  previous !== null &&
+  previous.phase === next.phase &&
+  previous.threads.length === next.threads.length &&
+  previous.threads.every((thread, index) => thread === next.threads[index]);
 
 const PrimaryReaderMount = Mount.makeStream(
   "PrimaryReader",
-  { args: { release: Schema.optional(Schema.Number) } },
+  {
+    args: {
+      release: Schema.optional(Schema.Number),
+      ready: Schema.optional(Schema.Number),
+    },
+  },
   (
     node: Element,
-    args: { readonly release?: number | undefined },
-    changes: Stream.Stream<{ readonly release?: number | undefined }>,
+    args: {
+      readonly release?: number | undefined;
+      readonly ready?: number | undefined;
+    },
+    changes: Stream.Stream<{
+      readonly release?: number | undefined;
+      readonly ready?: number | undefined;
+    }>,
   ): Stream.Stream<PrimaryEvent, never, Scope.Scope> =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const owner = drawerOf(node);
+        const owner = drawingWidget(node);
         const application = mounted();
         if (!owner || !application) return;
         const hostState = primaryHostFor(owner);
         let presentation: ThreadPresentationHandle | undefined;
         let inRender = false;
+        let revealing = 0;
+        let partsDirtyDuringReveal = false;
         let updateQueued = false;
-        let emittedSignature: string | null = null;
+        let pendingRelease = false;
+        let emittedCollection: PrimaryCollection | null = null;
         let lastRelease = args.release;
+        const usesReady = args.ready !== undefined;
+        let latestReady = args.ready ?? 0;
+        let nextToken = 0;
+        const commitWaiters = new Set<{ token: number; resolve: () => void }>();
 
-        const scheduleUpdate = () => {
+        const settleReadyWaiters = () => {
+          const matched: Array<{ token: number; resolve: () => void }> = [];
+          for (const waiter of commitWaiters) {
+            if (waiter.token <= latestReady) {
+              commitWaiters.delete(waiter);
+              matched.push(waiter);
+            }
+          }
+          if (!matched.length) return;
+          // Effect UI delivers a parent Mount's `changes` inline during patch before child
+          // `ThreadPart` mounts settle; resolve after this commit's microtask.
+          queueMicrotask(() => {
+            for (const waiter of matched) waiter.resolve();
+          });
+        };
+
+        const awaitCommit = (token: number, signal?: AbortSignal): Promise<void> => {
+          if (!usesReady) return waitForMicrotaskCommit(signal);
+          if (signal?.aborted) return Promise.resolve();
+          if (latestReady >= token)
+            return new Promise((resolve) => queueMicrotask(resolve));
+          return new Promise((resolve) => {
+            let settled = false;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              commitWaiters.delete(waiter);
+              signal?.removeEventListener("abort", done);
+              resolve();
+            };
+            const waiter = { token, resolve: done };
+            commitWaiters.add(waiter);
+            signal?.addEventListener("abort", done, { once: true });
+          });
+        };
+
+        const scheduleUpdate = ({ release = false } = {}) => {
+          if (release) pendingRelease = true;
+          if (revealing > 0 && !release) {
+            partsDirtyDuringReveal = true;
+            return;
+          }
           if (inRender || updateQueued || !presentation) return;
           updateQueued = true;
           queueMicrotask(() => {
             updateQueued = false;
-            if (!inRender && presentation) void presentation.update();
+            if (inRender || (revealing > 0 && !pendingRelease) || !presentation) return;
+            const releaseNow = pendingRelease;
+            pendingRelease = false;
+            void presentation.update(releaseNow ? { release: true } : undefined);
           });
         };
         hostState.scheduleUpdate = scheduleUpdate;
@@ -274,6 +334,8 @@ const PrimaryReaderMount = Mount.makeStream(
           Effect.sync(() => {
             if (hostState.scheduleUpdate === scheduleUpdate)
               hostState.scheduleUpdate = null;
+            for (const waiter of [...commitWaiters]) waiter.resolve();
+            commitWaiters.clear();
           }),
         );
 
@@ -288,13 +350,22 @@ const PrimaryReaderMount = Mount.makeStream(
             },
           ) {
             if (request.page) return false;
+            revealing += 1;
+            const token = ++nextToken;
             Queue.offerUnsafe(queue, {
               _tag: "Open",
+              token,
               thread: key,
               part: request.part,
               message: request.message,
             });
-            return waitForEffectCommit(request.signal);
+            return awaitCommit(token, request.signal).finally(() => {
+              revealing -= 1;
+              if (revealing === 0 && partsDirtyDuringReveal) {
+                partsDirtyDuringReveal = false;
+                if (request.signal.aborted) scheduleUpdate();
+              }
+            });
           },
           async render(
             collection: PrimaryCollection,
@@ -308,15 +379,16 @@ const PrimaryReaderMount = Mount.makeStream(
             if (parts.signal.aborted) return;
             inRender = true;
             try {
-              const signature = collectionSignature(collection);
-              if (signature !== emittedSignature) {
-                emittedSignature = signature;
+              if (!sameCollection(emittedCollection, collection)) {
+                emittedCollection = collection;
+                const token = ++nextToken;
                 Queue.offerUnsafe(queue, {
                   _tag: "Threads",
+                  token,
                   phase: collection.phase,
                   threads: collection.threads,
                 });
-                await waitForEffectCommit(parts.signal);
+                await awaitCommit(token, parts.signal);
               }
               if (parts.signal.aborted) return;
               const byKey = new Map(
@@ -326,18 +398,20 @@ const PrimaryReaderMount = Mount.makeStream(
                 [...hostState.parts].filter((entry) => entry.node.isConnected),
                 (entry) => entry.node,
               );
-              const claimed = new Set<string>();
               const wholeThreads = new Set<string>();
+              const fragmentThreads = new Set<string>();
+              const claimedMessages = new Map<string, Set<string>>();
+              const claimedReplies = new Set<string>();
               for (const entry of ordered) {
                 const thread = byKey.get(entry.thread);
                 if (!thread) continue;
                 if (entry.kind === "thread") {
-                  if (wholeThreads.has(entry.thread)) continue;
-                  // Skip if any fragment of this thread was already nominated.
-                  if ([...claimed].some((id) => id.startsWith(`${entry.thread}:`)))
+                  if (
+                    wholeThreads.has(entry.thread) ||
+                    fragmentThreads.has(entry.thread)
+                  )
                     continue;
                   wholeThreads.add(entry.thread);
-                  claimed.add(`${entry.thread}:thread`);
                   parts.thread(entry.thread, entry.node);
                 } else if (entry.kind === "message") {
                   if (
@@ -346,15 +420,23 @@ const PrimaryReaderMount = Mount.makeStream(
                     !thread.turns.some((turn) => turn.key === entry.message)
                   )
                     continue;
-                  const id = `${entry.thread}:message:${entry.message}`;
-                  if (claimed.has(id)) continue;
-                  claimed.add(id);
+                  let messages = claimedMessages.get(entry.thread);
+                  if (messages?.has(entry.message)) continue;
+                  if (!messages) {
+                    messages = new Set();
+                    claimedMessages.set(entry.thread, messages);
+                  }
+                  messages.add(entry.message);
+                  fragmentThreads.add(entry.thread);
                   parts.message(entry.thread, entry.message, entry.node);
                 } else {
-                  if (wholeThreads.has(entry.thread)) continue;
-                  const id = `${entry.thread}:reply`;
-                  if (claimed.has(id)) continue;
-                  claimed.add(id);
+                  if (
+                    wholeThreads.has(entry.thread) ||
+                    claimedReplies.has(entry.thread)
+                  )
+                    continue;
+                  claimedReplies.add(entry.thread);
+                  fragmentThreads.add(entry.thread);
                   parts.reply(entry.thread, entry.node);
                 }
               }
@@ -369,7 +451,7 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             whileConnected(owner, () => {
-              emittedSignature = null;
+              emittedCollection = null;
               const registration = application.registerThreadPresentation(owner, spec);
               presentation = registration;
               return () => {
@@ -381,11 +463,15 @@ const PrimaryReaderMount = Mount.makeStream(
           (stop) => Effect.sync(stop),
         );
 
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ release }) =>
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ release, ready }) =>
           Effect.sync(() => {
+            if (ready !== undefined && ready > latestReady) {
+              latestReady = ready;
+              settleReadyWaiters();
+            }
             if (release !== lastRelease) {
               lastRelease = release;
-              void presentation?.update({ release: true });
+              scheduleUpdate({ release: true });
             }
           }),
         );
@@ -394,7 +480,9 @@ const PrimaryReaderMount = Mount.makeStream(
 );
 
 /** Register this widget as the page's primary conversation reader:
- *  `h.section.onMount(PrimaryReader({ release: model.layout }).pipe(Mount.map(...)))`.
+ *  `h.section.onMount(PrimaryReader({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
  *  Emits `Open` when Leaf asks to reveal a thread and `Threads` when the held collection
- *  updates. Advancing `release` explicitly releases held thread news. */
+ *  updates. Echoing `token` in `ready` acknowledges the exact committed layout (even
+ *  across deferred view transitions or empty/unchanged layouts). Advancing `release`
+ *  explicitly releases held thread news. */
 export const PrimaryReader = PrimaryReaderMount;

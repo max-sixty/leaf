@@ -58,6 +58,7 @@ import {
   pendingPlacement,
   placedThread,
   readThreads as readPlacementThreads,
+  threadsInSection,
 } from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
@@ -790,6 +791,18 @@ function createApplication({
       exact,
     });
   };
+  const cachedPageReadings = new WeakMap<
+    object,
+    import("./host/mounted.js").PageThreadsReading
+  >();
+  const cachedRegionReadings = new WeakMap<
+    Node,
+    {
+      phase: string;
+      threads: readonly unknown[];
+      reading: import("./host/mounted.js").RegionThreadsReading;
+    }
+  >();
   function readThreadsWithComposing(): import("./host/mounted.js").PageThreadsReading;
   function readThreadsWithComposing(
     region: Node,
@@ -797,7 +810,9 @@ function createApplication({
   function readThreadsWithComposing(region?: Node) {
     if (region === undefined) {
       const page = readPlacementThreads();
-      return {
+      const cached = cachedPageReadings.get(page);
+      if (cached) return cached;
+      const reading: import("./host/mounted.js").PageThreadsReading = {
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -807,37 +822,42 @@ function createApplication({
           return !offlineInteractive;
         },
       };
+      cachedPageReadings.set(page, reading);
+      return reading;
     }
     const scoped = readPlacementThreads(region);
-    let outdated: ReadonlySet<string> | null = null;
-    return {
+    const cached = cachedRegionReadings.get(region);
+    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
+      return cached.reading;
+    const regionId = region instanceof Element ? region.id : "";
+    const reading: import("./host/mounted.js").RegionThreadsReading = {
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
-        return scoped.places;
+        return readPlacementThreads(region).places;
       },
       get outdated() {
-        if (outdated) return outdated;
         const ids = new Set<string>();
-        const page = readPlacementThreads();
-        const regionId = region instanceof Element ? region.id : "";
-        for (const thread of page.threads) {
-          if (
-            (regionId && thread.anchor?.section === regionId) ||
-            scoped.places.has(thread.id)
-          ) {
-            if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
-          }
-        }
-        return (outdated = ids);
+        const sectionThreads = regionId ? threadsInSection(regionId) : [];
+        for (const thread of sectionThreads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        for (const thread of scoped.threads)
+          if (placedThread(thread.id)?.status === "outdated") ids.add(thread.id);
+        return ids;
       },
       get composing() {
         return readActiveComposition(region);
       },
       get commentable() {
-        return !offlineInteractive && Boolean(region instanceof Element && region.id);
+        return !offlineInteractive && Boolean(regionId);
       },
     };
+    cachedRegionReadings.set(region, {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      reading,
+    });
+    return reading;
   }
   const composeThread = (owner: Element, datum?: string) =>
     openThreadComposer(owner, datum, threadSurfaceCommands);

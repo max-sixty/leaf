@@ -1849,6 +1849,58 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "unresolve", "resolve", "reply", "reply", "undo"]
 
+    # `/runtime/threads.js`: `readThreads()` keeps stable object identity across repeated
+    # reads, and `ThreadAction` `edit` admits a matching `base` (`content_version`) while
+    # refusing a stale `base` after an intervening edit and preserving the newer words.
+    same_identity = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      return readThreads() === readThreads();
+    }""")
+    assert same_identity is True
+    base_version = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.content_version;
+    }""")
+    assert base_version is not None
+    with sending(page, "a fresh edit through ThreadAction"):
+        fresh_edit = issue(
+            page,
+            "ThreadAction",
+            {
+                "action": {
+                    "kind": "edit",
+                    "thread": "thread-action-root",
+                    "message": "thread-action-root",
+                    "text": "Updated approach.",
+                    "base": base_version,
+                }
+            },
+        )
+    assert fresh_edit == "admitted"
+    round_trip(page)
+    stale_edit = issue(
+        page,
+        "ThreadAction",
+        {
+            "action": {
+                "kind": "edit",
+                "thread": "thread-action-root",
+                "message": "thread-action-root",
+                "text": "Stale overwrite.",
+                "base": base_version,
+            }
+        },
+    )
+    assert stale_edit == "refused"
+    consume_browser_errors(page, http_error_console(400))
+    current_text = page.evaluate("""async () => {
+      const { readThreads } = await window.__lfThreadsApi();
+      const root = readThreads().threads.find(t => t.id === 'thread-action-root').root;
+      return root.body.text.trim();
+    }""")
+    assert current_text == "Updated approach."
+
 
 def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
     browser, serve

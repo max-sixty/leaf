@@ -319,7 +319,6 @@ import {
 import { SameNode, afterCommit, strictRef } from "./lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "./lib/failure.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
-import { shadowHost } from "./lib/shadow-tree.js";
 import { COMMANDS, CONNECT, layoutChanged } from "./lib/widget-events.js";
 import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
@@ -424,8 +423,8 @@ const sameProps = (a: object, b: object) => {
 };
 
 // The widget whose root drew the nodes at `at` and below.
-export const drawerOf = (at: Node | null) => {
-  while (at && !elementOf.has(at)) at = at.parentNode ?? shadowHost(at);
+const drawerOf = (at: Node | null) => {
+  while (at && !elementOf.has(at)) at = at.parentNode;
   return at ? elementOf.get(at) : undefined;
 };
 

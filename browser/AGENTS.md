@@ -801,14 +801,17 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   has one, and tells `update` only what `update` decides. It keeps no copy of the
   Model's state, which it reads from its args. It doesn't build or write nodes the view
   could draw.
-- To ask a Mount for an act that needs something only the Mount holds, such as where
-  a library drew a mark or the window of a frame the Mount loaded, name a target in the
-  Mount's args, such as the point a chart's reader crosses from and the series they
-  cross to. `update` keeps the target in the Model, or a page script sets it through one
-  of the widget's `properties`. A newer target replaces one the Mount hasn't reached, and
-  equal targets reach it as one. The component's header says how a caller asks for the
-  same target again, what a newer target does to one the Mount is still acting on, and
-  what a fresh Mount does with a target already standing, as Effect UI's guidance asks
+- To ask a Mount for an act that needs something only the Mount holds, name a target
+  in the Mount's args, such as the point a chart's reader crosses from and the series
+  they cross to. Only a Mount holds where a library drew a mark, the window of a frame
+  it loaded, and the latest args it has received, which a walk's "Entry 3 of 14"
+  reads as entries arrive while the user stays on the row the step landed on
+  (`runtime/panel/page-map-dialog.ts`, `Walk`). `update` keeps the target in the
+  Model, or a page script sets it through one of the widget's `properties`. A newer
+  target replaces one the Mount hasn't reached, and equal targets reach it as one. The
+  component's header says how a caller asks for the same target again, what a newer
+  target does to one the Mount is still acting on, and what a fresh Mount does with a
+  target already standing, as Effect UI's guidance asks
   (`node_modules/@effect/ui/CLAUDE.md`, "Who owns the state").
 - The view draws what its nodes say about the component, from its props and Model, and
   leaves Leaf's own marks on them, such as where focus stands (`data-lf-focus`), to
@@ -823,10 +826,13 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
 - Use the view's handler (`on`) on a node it drew when the handler has the payload
   and timing the event needs. A handler and a declared key row each send a message and
   decide nothing else, apart from filtering the event and cancelling its default, which
-  has to happen while the event is dispatched. A chrome view declares its key rows
-  with `DeclareKeys` (`runtime/dom/keyboard/scopes.js`), and for a button the view
-  draws and the row that names it, `../skills/leaf/references/module-input.md`,
-  "Command rows", says which of the two runs the press.
+  has to happen while the event is dispatched. A chrome view declares the key rows of
+  a node it draws with `DeclareKeys` or `standKeys` (`runtime/dom/keyboard/scopes.js`
+  says when to use each), and `runtime/dom/keyboard/AGENTS.md`, "Scope resolution",
+  says which keys a focused text field or option keeps from the scopes around it. For
+  a button the view draws and the row that names it,
+  `../skills/leaf/references/module-input.md`, "Command rows", says which of the two
+  runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
   (`runtime/effect-widget.js`, "Effects on its own nodes"). A reveal `HtmlCommand`'s

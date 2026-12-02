@@ -52,9 +52,15 @@ takes it.
 
 A press goes to scopes from the focused element outward, ending at the page and then the
 browser. A scope owns every binding it declares while the user is in it, so when its
-command is unavailable the press reaches no other Leaf command. A text field keeps
-characters, composition, caret movement and deletion, and a native control keeps its
-activation press, ahead of any widget or page scope around it (`dispatch.js`). A key
+command is unavailable the press reaches no other Leaf command. A focused text field,
+select or option (`takesLetters`) keeps characters, composition, Enter, caret movement
+and deletion, and a native control keeps its activation press, ahead of the widget
+scopes around it and the page scopes `STACK` places after `ELEMENTS` (`dispatch.js`).
+So a binding that gives one of its editing keys an action of the control's own, such as
+Enter submitting a search, stands in a scope on the control itself, and a surface that
+takes the whole keyboard declares its navigation in its page scope placed before
+`ELEMENTS`, as the command reference's ↑ ↓ Enter answer in its search and over its
+options. A key
 other than typing or Escape, pressed while the user has scrolled the focused control out
 of sight, lets go of it first, without closing what stands beside it, and then acts from
 what they see, so no Leaf command, listener on the control or browser default acts on
